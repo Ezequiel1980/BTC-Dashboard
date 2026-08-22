@@ -18,7 +18,11 @@
 set -euo pipefail
 
 VM_HOST="${VM_HOST:-openclaw-vm2}"
-VM_USER="${VM_USER:-$USER}"
+# El usuario de la VM, no el de la máquina desde la que se deploya. Antes
+# esto era $USER: rompía con "unbound variable" en Git Bash (que no lo
+# define), y cuando sí estaba definido daba una ruta que no existe en la VM
+# (/home/Ezequiel/...). El default correcto es el usuario del servidor.
+VM_USER="${VM_USER:-ubuntu}"
 WEB_ROOT="${WEB_ROOT:-/var/www/liq-terminal}"
 COLLECTOR_DIR="${COLLECTOR_DIR:-/home/${VM_USER}/liq-collector}"
 

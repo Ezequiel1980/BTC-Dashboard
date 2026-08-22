@@ -238,7 +238,7 @@
     "long_share": 0.6697,
     "long_share_source": "position_ratio",
     "price_bucket": 1050,
-    "price_range": 0.6,
+    "price_range": 0.7,
     "atr_4h": 1735.4,
     "magnet": {
       "score": -0.3777,

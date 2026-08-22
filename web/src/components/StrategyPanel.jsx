@@ -45,10 +45,19 @@ function Metric({ label, value, hint, color }) {
   );
 }
 
+/**
+ * El hit rate solo no dice nada: hay que leerlo contra la tasa base del
+ * mismo mercado. El criterio es una carrera (¿la reversión llegó antes que
+ * el movimiento en contra?), y su tasa base no es 50% — la carrera tiene tres
+ * resultados, porque puede no llegar ninguna de las dos dentro del horizonte.
+ * El collector la mide sobre el histórico y la publica en base_rate.
+ */
 function ScorecardCard({ scorecard }) {
   const n = scorecard?.n ?? 0;
   const hitRate = scorecard?.hit_rate ?? null;
   const pending = scorecard?.pending ?? 0;
+  const base = scorecard?.base_rate ?? null;
+  const hasEdge = hitRate !== null && base !== null ? hitRate > base : null;
 
   return (
     <div className="rounded border border-[#272b38] bg-[#12141c] p-3">
@@ -59,20 +68,27 @@ function ScorecardCard({ scorecard }) {
         <span className="text-[10px] text-gray-600">rolling últimos 50</span>
       </div>
 
-      <div className="mt-3 grid grid-cols-3 gap-3">
+      <div className="mt-3 grid grid-cols-4 gap-3">
         <Metric label="Resueltos" value={n} />
         <Metric
           label="Acierto"
           value={fmtPct(hitRate)}
-          color={hitRate === null ? undefined : hitRate >= 0.5 ? '#26a69a' : '#ef5350'}
+          color={hasEdge === null ? undefined : hasEdge ? '#26a69a' : '#ef5350'}
         />
-        <Metric label="En observación" value={pending} />
+        <Metric label="Sin señal" value={fmtPct(base)} hint="tasa base" />
+        <Metric label="Observando" value={pending} />
       </div>
 
-      {n === 0 && (
+      {n === 0 ? (
         <p className="mt-3 text-xs text-gray-600">
           Sin evaluaciones resueltas todavía — cada barrido de un nivel mayor tarda 24h en
           juzgarse. Va a empezar a llenarse solo.
+        </p>
+      ) : (
+        <p className="mt-3 text-[10px] text-gray-600">
+          Acierto = la reversión de {fmtPct(scorecard?.target)} llegó <em>antes</em> que el
+          movimiento en contra. Sólo hay señal si supera a la tasa base, que es lo que
+          da el mismo mercado sin mirar el mapa.
         </p>
       )}
     </div>

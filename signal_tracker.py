@@ -20,8 +20,9 @@ Setup B - Reversión post-barrido:
     "new_major_sweeps") y el precio confirma cerrando de vuelta del lado
     original dentro de 3 velas (~12h). Entra contra el barrido. Stop en el
     extremo del barrido + 0.25*ATR. T1 = origen del impulso (cierra la
-    mitad), T2 = pool mayor más cercano del lado opuesto. Tamaño: la mitad
-    de Setup A (weight 0.5 en las estadísticas agregadas).
+    mitad), T2 = pool mayor más cercano del lado opuesto. Vence a las 48h.
+    Tamaño: la mitad de Setup A (weight 0.5, aplicado de verdad en
+    stats_summary sobre expectativa, R acumulado y drawdown).
 
 Simplificación deliberada: como máximo UNA posición abierta por setup a la
 vez. Evita la complejidad de gestión de riesgo con posiciones superpuestas,
@@ -45,6 +46,8 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Dict, List, Optional
+
+import numpy as np
 
 # ============================================================================
 # CONFIGURACIÓN
@@ -81,6 +84,11 @@ SETUP_B_CONFIRM_HOURS = 12        # ~3 velas de 4h para confirmar
 SETUP_B_STOP_ATR_MULT = 0.25
 SETUP_B_IMPULSE_LOOKBACK_CANDLES = 8
 SETUP_B_SIZE_WEIGHT = 0.5         # mitad del tamaño de Setup A
+# Setup B necesita su propio vencimiento por tiempo. Sin él, un trade cuyo T2
+# quedó en None (no había pool mayor del lado opuesto) sólo podía cerrar por
+# stop — y como hay UNA sola posición B a la vez, se quedaba abierto
+# bloqueando todas las señales B futuras. Falla silenciosa y cara.
+SETUP_B_TIME_STOP_HOURS = 48
 
 MAJOR_PERCENTILE = 80             # mismo criterio que collector.py/backtest.py
 CLOSED_TRADES_MAX_LEN = 200
@@ -158,7 +166,6 @@ def major_threshold(pools: Dict[str, List[Dict]]) -> float:
     """P80 de volumen sobre los niveles YA agregados (bucket, post-decay) —
     la población que un trader realmente ve en el mapa, no las cohortes
     crudas internas del collector."""
-    import numpy as np
     vols = [lvl["volume"] for lvl in all_levels_flat(pools)]
     return float(np.quantile(vols, MAJOR_PERCENTILE / 100)) if vols else 0.0
 
@@ -328,10 +335,17 @@ def process_pending_b(levels: Dict, state: Dict, now: datetime) -> Optional[Dict
             still_pending.append(p)
             continue
 
-        # Confirmó. Si ya hay una B abierta o el ATR no está, se pierde esta
-        # oportunidad (no se re-encola: confirmar dos veces el mismo evento
-        # no tiene sentido).
-        if opened is not None or "B" in state["open"] or not atr:
+        # Sin ATR no se puede fijar el stop, pero eso es falta de dato, no un
+        # veredicto sobre la señal: se re-encola para la corrida siguiente en
+        # vez de descartar una oportunidad válida.
+        if not atr:
+            still_pending.append(p)
+            continue
+
+        # Ya hay una B abierta (o otra confirmó primero en esta misma
+        # corrida): se pierde esta oportunidad. No se re-encola — confirmar
+        # dos veces el mismo evento no tiene sentido.
+        if opened is not None or "B" in state["open"]:
             continue
 
         direction = "long" if side == "long" else "short"
@@ -371,6 +385,7 @@ def process_pending_b(levels: Dict, state: Dict, now: datetime) -> Optional[Dict
             "t1": round(t1, 2) if t1 is not None else None,
             "t2": round(t2, 2) if t2 is not None else None,
             "t1_hit": False,
+            "time_stop_at": iso_z(now + timedelta(hours=SETUP_B_TIME_STOP_HOURS)),
             "size_weight": SETUP_B_SIZE_WEIGHT,
             "context": {"liq_price": liq_price, "sweep_extreme": sweep_extreme, "leverage": p.get("leverage")},
         }
@@ -482,6 +497,21 @@ def manage_setup_b(levels: Dict, state: Dict, now: datetime):
             r_t2 = (trade["t2"] - entry) / risk if is_long else (entry - trade["t2"]) / risk
             r_total = (0.5 * trade["t1_r"] + 0.5 * r_t2) if trade["t1_hit"] else r_t2
             close_trade(state, "B", trade, trade["t2"], "target_t2", now, r_total)
+            return
+
+    # Vencimiento por tiempo: cierra a mercado lo que quede abierto. Los
+    # trades viejos existen (t2 puede ser None, o simplemente no llegar
+    # nunca) y sin esto bloquean el único slot de Setup B para siempre.
+    # `time_stop_at` puede faltar en trades abiertos por una versión previa
+    # del script: en ese caso se cuenta desde la entrada.
+    deadline = parse_iso(
+        trade.get("time_stop_at")
+        or iso_z(parse_iso(trade["entry_at"]) + timedelta(hours=SETUP_B_TIME_STOP_HOURS))
+    )
+    if now >= deadline:
+        r_open = ((price - entry) if is_long else (entry - price)) / risk
+        r_total = (0.5 * trade["t1_r"] + 0.5 * r_open) if trade["t1_hit"] else r_open
+        close_trade(state, "B", trade, price, "time_stop", now, r_total)
 
 
 # ============================================================================
@@ -489,6 +519,16 @@ def manage_setup_b(levels: Dict, state: Dict, now: datetime):
 # ============================================================================
 
 def stats_summary(state: Dict) -> Dict:
+    """
+    Expectativa, R acumulado y drawdown se calculan sobre el R PONDERADO por
+    size_weight (Setup B entra con la mitad del tamaño de Setup A). Antes el
+    campo se guardaba en cada trade y no se usaba en ningún lado, así que un
+    trade B pesaba igual que uno A y las estadísticas contradecían al
+    docstring del módulo.
+
+    win_rate queda SIN ponderar a propósito: es la frecuencia de aciertos de
+    la regla, y esa pregunta no depende de con cuánto tamaño se entró.
+    """
     trades = state["closed_trades"]
     n = len(trades)
     if n == 0:
@@ -498,7 +538,7 @@ def stats_summary(state: Dict) -> Dict:
         }
 
     wins = [t for t in trades if t["r_multiple"] > 0]
-    r_values = [t["r_multiple"] for t in trades]
+    r_values = [t["r_multiple"] * t.get("size_weight", 1.0) for t in trades]
 
     equity = 0.0
     peak = 0.0

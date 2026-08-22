@@ -123,13 +123,21 @@ como fuente principal y el funding sólo como **fallback** si ese endpoint
 falla:
 
 ```python
-real_long_share = fetch_long_short_ratio()
-long_share = real_long_share if real_long_share is not None \
+ls_df = fetch_long_short_history()      # SERIE, una fila por vela de 4h
+long_share = ls_df["long_share"].iloc[-1] if ls_df is not None \
              else long_share_from_funding(funding_rate)
 ```
 
 `metadata.long_share_source` en el output dice cuál se usó (`"position_ratio"`
 o `"funding_fallback"`) — nunca es ambiguo de dónde salió el número.
+
+**Se pide la serie completa, no sólo el valor actual.** Cada cohorte se
+reparte long/short con el sentimiento de *su* vela. Aplicar el `long_share`
+de hoy a 30 días de historia es reescribir el pasado, y además hacía que el
+heatmap (reconstruido del histórico completo en cada corrida) contara una
+historia distinta de la de los pools (cuyas cohortes congelaron el valor del
+día en que nacieron). El escalar de arriba queda sólo para mostrar en el
+dashboard y como fallback cuando la serie no está.
 
 **Esto importa muchísimo**: una versión más vieja de este collector asumía
 `is_long=True` para todo. Resultado: cero pools por encima del precio, y todas
@@ -236,8 +244,21 @@ df["high_since"] = df["high"][::-1].cummax()[::-1]
 > usara el mínimo global, una cohorte abierta ayer se marcaría como liquidada
 > por una caída que ocurrió tres semanas **antes de que existiera**.
 
-Y en cada corrida siguiente se actualizan sólo con las velas nuevas
+Y en cada corrida siguiente se actualizan con las velas nuevas
 (`update_extremes`).
+
+> **El watermark tiene que quedarse en la última vela CERRADA.** Este fue un
+> bug real y silencioso: se guardaba el timestamp de la última vela que
+> devolvía la API, que está *siempre* en formación. La corrida siguiente la
+> excluía con `>`, y cuando esa vela por fin cerraba, el watermark ya había
+> saltado a la próxima. Resultado: cada vela se leía **una sola vez, a los
+> minutos de abrir**. Medido contra velas de 15m: el collector veía el 25%
+> del rango real de cada vela de 4h. Los cruces se detectaban tarde o nunca,
+> y quedaban pools fantasma en el mapa. Lo más engañoso es que cuanto más
+> puntual corría el cron, peor era — saltearse una vela entera la leía
+> completa. El fix son dos cosas juntas: watermark en la última vela cerrada,
+> y comparación `>=` para volver a leer esa vela (es un min y un max, así que
+> releerla es idempotente).
 
 ### Las lápidas
 
@@ -491,10 +512,28 @@ pending.append({
     "side": c["side"], "reference_price": current_price,
 })
 
-# 24h después, en OTRA corrida:
-ret = (reference_price - low_desde_entonces) / reference_price   # side=short
-hit = ret >= 0.005
+# 24h después, en OTRA corrida: ¿llegó primero la reversión o el movimiento
+# en contra? (collector.reversal_race)
+hit = excursión_favorable_de_0.5%  llegó ANTES que  excursión_adversa_de_0.5%
 ```
+
+**Por qué una carrera y no "¿tocó +0,5% alguna vez?"** — que es como estaba
+antes. Ese criterio parece razonable y no mide nada: sobre 493 ventanas de
+24h tomadas al azar, *sin ningún barrido de por medio*, BTC toca +0,5% el
+79% de las veces y −0,5% el 74%. Un scorecard así habría marcado ~75% de
+acierto para siempre, midiendo la volatilidad de BTC en vez del valor
+predictivo del mapa. Exigir que la favorable llegue **antes** que la adversa
+convierte esto en una pregunta que se puede perder.
+
+Un empate (ambos umbrales tocados dentro de la misma vela de 4h) cuenta como
+fallo: no hay forma de saber el orden con esa granularidad, y el pesimismo
+es el único sesgo que no infla el resultado.
+
+**El hit rate no se lee solo.** La carrera tiene *tres* resultados —
+favorable primero, adversa primero, o ninguna dentro del horizonte — así que
+su tasa base no es 50%, y además depende del régimen. El collector la mide
+sobre el mismo histórico y la publica en `metadata.scorecard.base_rate`. Sólo
+hay señal si el hit rate la supera.
 
 **"Mayor" se define igual que en el backtest** (percentil 80 de volumen), pero
 calculado sobre las cohortes tal como estaban *antes* de podar — después de
@@ -515,11 +554,12 @@ Tres decisiones que evitan resultados falsos:
    vuelve cada vez más difícil de mover.
 
 `metadata.scorecard` en el output trae `n` (evaluaciones resueltas),
-`hit_rate` y `pending` (cuántas siguen en observación). Con el collector
-recién actualizado, `n` empieza en 0 — necesita que pase tiempo real para
-acumular veredictos. Verificado con 6 casos sintéticos (hit, miss, horizonte
-no vencido, sin datos frescos, recorte del rolling window) antes de
-confiar en el mecanismo con datos reales.
+`hit_rate`, `base_rate` (contra qué compararlo), `base_rate_by_side`,
+`criterion`, `target`, `horizon_hours` y `pending` (cuántas siguen en
+observación). Con el collector recién actualizado, `n` empieza en 0 —
+necesita que pase tiempo real para acumular veredictos. La carrera está
+verificada con casos sintéticos que cubren los cuatro desenlaces (favorable
+primero, adversa primero, empate en la misma vela, ninguna de las dos).
 
 ---
 

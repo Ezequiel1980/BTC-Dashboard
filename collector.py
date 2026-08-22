@@ -63,8 +63,15 @@ PRICE_RANGE_FALLBACK = 0.40
 BUCKET_ATR_MULT = 0.6      # bucket ≈ 60% del ATR de 4h
 BUCKET_ROUND_TO = 25       # redondeo a múltiplos de $25, legible en el eje
 BUCKET_MIN, BUCKET_MAX = 50, 2000
-RANGE_ATR_MULT = 45        # range = 45 × (ATR/precio); ~40% en volatilidad típica
-RANGE_MIN, RANGE_MAX = 0.15, 0.60
+# range = RANGE_ATR_MULT × (ATR/precio). Recalibrado contra 164 días reales
+# de BTC: la mediana de ATR(14,4h)/precio es 1.15%, no el ~0.9% que suponía
+# el multiplicador anterior (45). Con 45 y techo 0.60 el rango quedaba
+# clampeado en el techo el 33% del tiempo — o sea que un tercio de las
+# corridas la "adaptatividad" era una constante disfrazada. Con 35 y techo
+# 0.70 la mediana da 40% (el valor que el diseño siempre quiso) y se clampea
+# sólo el 7% del tiempo.
+RANGE_ATR_MULT = 35
+RANGE_MIN, RANGE_MAX = 0.15, 0.70
 # El heatmap siempre usó una ventana más angosta que PRICE_RANGE (0.25/0.40
 # ≈ 0.625); se mantiene la misma proporción al adaptar.
 HEATMAP_RANGE_RATIO = 0.625
@@ -139,6 +146,11 @@ def fetch_with_retry(url: str, params: dict = None, max_retries: int = 3) -> Opt
             resp.raise_for_status()
             return resp.json()
         except requests.exceptions.RequestException as e:
+            # Después del último intento no hay nada que esperar: dormir acá
+            # sólo retrasaba el fallo definitivo sin cambiar el resultado.
+            if attempt == max_retries - 1:
+                logger.warning(f"Request falló (intento {attempt+1}): {e}")
+                break
             wait = 2 ** attempt
             logger.warning(f"Request falló (intento {attempt+1}): {e}. Reintentando en {wait}s...")
             time.sleep(wait)
@@ -173,8 +185,20 @@ def fetch_open_interest_history(limit: int = HISTORY_LIMIT) -> Optional[pd.DataF
 
 
 def fetch_klines(limit: int = HISTORY_LIMIT) -> Optional[pd.DataFrame]:
-    """Klines de 4h: necesarias para el precio de entrada y para saber
-    si el precio ya cruzó (y por lo tanto liquidó) un nivel."""
+    """
+    Klines de 4h: necesarias para el precio de entrada y para saber si el
+    precio ya cruzó (y por lo tanto liquidó) un nivel.
+
+    Devuelve además `is_closed`, comparando close_time contra ahora. La última
+    vela que da /klines sin endTime está SIEMPRE en formación, y esa distinción
+    importa en dos lugares distintos:
+      - las cohortes nuevas no pueden derivarse de ella (su ΔOI todavía no es
+        definitivo, y el dedup por cohort_key congelaría el valor parcial);
+      - el watermark de update_extremes tiene que quedarse en la última vela
+        CERRADA, o cada vela se lee una sola vez, a los pocos minutos de abrir.
+    Se calcula por close_time y no como "la última fila" para que siga siendo
+    correcto si alguna vez Binance devuelve sólo velas cerradas.
+    """
     url = f"{BINANCE_API}/fapi/v1/klines"
     params = {"symbol": SYMBOL, "interval": PERIOD, "limit": limit}
 
@@ -189,11 +213,14 @@ def fetch_klines(limit: int = HISTORY_LIMIT) -> Optional[pd.DataFrame]:
         "taker_buy_quote_vol", "ignore"
     ])
     df["timestamp"] = pd.to_datetime(df["timestamp"], unit="ms", utc=True)
+    df["close_time"] = pd.to_datetime(df["close_time"], unit="ms", utc=True)
     df[["open", "high", "low", "close", "volume"]] = \
         df[["open", "high", "low", "close", "volume"]].astype(float)
+    df["is_closed"] = df["close_time"] <= pd.Timestamp(utc_now())
     # Precio típico: proxy del precio medio de entrada durante la vela
     df["hlc3"] = (df["high"] + df["low"] + df["close"]) / 3
-    return df[["timestamp", "open", "high", "low", "close", "volume", "hlc3"]].sort_values("timestamp")
+    cols = ["timestamp", "open", "high", "low", "close", "volume", "hlc3", "is_closed"]
+    return df[cols].sort_values("timestamp")
 
 
 def fetch_funding_rate() -> float:
@@ -215,19 +242,25 @@ def fetch_funding_rate() -> float:
     return float(np.mean(rates))
 
 
-def fetch_long_short_ratio() -> Optional[float]:
+def fetch_long_short_history(limit: int = HISTORY_LIMIT) -> Optional[pd.DataFrame]:
     """
-    Fracción de posiciones long entre traders "top" (por tamaño de posición,
-    no por cantidad de cuentas) — dato REAL de Binance, no inferido.
+    Serie histórica de la fracción de posiciones long entre traders "top"
+    (por tamaño de posición, no por cantidad de cuentas) — dato REAL de
+    Binance, no inferido.
 
     Reemplaza a long_share_from_funding() como fuente principal: el funding
     rate es una señal indirecta y ruidosa del desbalance del mercado; esto es
     el desbalance mismo, medido. Se usa la posición (no la cuenta) porque nos
     interesa cuánto VOLUMEN está de cada lado, que es lo que alimenta a los
     pools — un trader con 50 BTC pesa lo que pesa, no lo mismo que uno con 0.01.
+
+    Se pide la SERIE y no sólo el último valor porque cada cohorte tiene que
+    repartirse con el sentimiento de SU vela, no con el de hoy: aplicar el
+    long_share actual a 30 días de historia reescribe el pasado, y hacía que
+    el heatmap contara una historia distinta de la de los pools.
     """
     url = f"{BINANCE_API}/futures/data/topLongShortPositionRatio"
-    params = {"symbol": SYMBOL, "period": PERIOD, "limit": 1}
+    params = {"symbol": SYMBOL, "period": PERIOD, "limit": limit}
 
     data = fetch_with_retry(url, params)
     if not data:
@@ -235,8 +268,11 @@ def fetch_long_short_ratio() -> Optional[float]:
         return None
 
     try:
-        return float(data[-1]["longAccount"])
-    except (KeyError, ValueError, IndexError) as e:
+        df = pd.DataFrame(data)
+        df["timestamp"] = pd.to_datetime(df["timestamp"], unit="ms", utc=True)
+        df["long_share"] = df["longAccount"].astype(float)
+        return df[["timestamp", "long_share"]].sort_values("timestamp")
+    except (KeyError, ValueError) as e:
         logger.warning(f"Ratio long/short con formato inesperado: {e}")
         return None
 
@@ -330,6 +366,7 @@ def build_new_cohorts(
     oi_df: pd.DataFrame,
     klines_df: pd.DataFrame,
     long_share: float,
+    ls_df: Optional[pd.DataFrame] = None,
 ) -> List[Dict]:
     """
     Convierte el histórico de OI en "cohortes": grupos de posiciones abiertas
@@ -350,11 +387,16 @@ def build_new_cohorts(
 
     4. Precio de entrada = hlc3 de la vela (precio típico del período).
 
-    5. `long_share` ya viene resuelto por el llamador: dato real de
-       posicionamiento (fetch_long_short_ratio) o, si ese endpoint falla,
-       el fallback por funding rate. Acá sólo se reparte.
+    5. Reparto long/short con el ratio real de posicionamiento de LA VELA
+       (ls_df). Si esa serie no está disponible, se cae al escalar
+       `long_share` que resuelve el llamador (dato actual, o funding).
 
     6. Reparto por apalancamiento según LEVERAGE_WEIGHTS.
+
+    La vela en formación queda EXCLUIDA de generar cohortes: su ΔOI todavía
+    no es definitivo y el dedup por cohort_key congelaría para siempre ese
+    valor parcial. Sí participa del cálculo de extremos, donde su rango
+    parcial es información legítima.
 
     Resultado: una cohorte por (vela, apalancamiento, lado), con su volumen
     en BTC y su precio de liquidación proyectado.
@@ -367,11 +409,21 @@ def build_new_cohorts(
         logger.warning("Merge OI+klines dejó muy pocas filas")
         return []
 
+    # Sentimiento por vela; ffill/bfill cubre huecos puntuales de la serie
+    if ls_df is not None:
+        df = pd.merge(df, ls_df, on="timestamp", how="left")
+        df["long_share"] = df["long_share"].ffill().bfill()
+    else:
+        df["long_share"] = np.nan
+    df["long_share"] = df["long_share"].fillna(long_share)
+
     # 2. Apertura neta de posiciones por período
     df["oi_delta"] = df["open_interest"].diff()
-    opened = df[df["oi_delta"] > 0].copy()
+    # El percentil se calcula sólo sobre velas cerradas: el ΔOI parcial de la
+    # vela en curso es sistemáticamente chico y bajaría el umbral.
+    opened = df[(df["oi_delta"] > 0) & df["is_closed"]].copy()
     if opened.empty:
-        logger.warning("No hay períodos con apertura neta de OI")
+        logger.warning("No hay períodos cerrados con apertura neta de OI")
         return []
 
     # 3. Sólo aperturas significativas
@@ -394,11 +446,12 @@ def build_new_cohorts(
         entry_price = float(row["hlc3"])
         new_oi = float(row["oi_delta"])
         opened_at = row["timestamp"].to_pydatetime()
+        row_long_share = float(row["long_share"])
 
         for leverage, weight in LEVERAGE_WEIGHTS.items():
             # 6. El OI nuevo de esta vela se reparte entre apalancamientos
             #    y entre lados.
-            for is_long, side_share in ((True, long_share), (False, 1 - long_share)):
+            for is_long, side_share in ((True, row_long_share), (False, 1 - row_long_share)):
                 volume = new_oi * weight * side_share
                 if volume <= 0:
                     continue
@@ -445,6 +498,21 @@ def update_extremes(state: Dict, klines_df: pd.DataFrame) -> None:
     Actualiza low_since / high_since de cada cohorte con las velas nuevas
     desde la última corrida. Necesario para saber si el precio ya tocó
     (y por lo tanto ejecutó) un nivel de liquidación.
+
+    Dos detalles que parecen cosméticos y no lo son:
+
+    1. El watermark apunta a la última vela CERRADA, no a la última vela que
+       devolvió la API. Guardarlo en la vela en formación era un bug real: la
+       corrida siguiente la excluía con `>` y, cuando esa vela por fin
+       cerraba, el watermark ya había saltado a la siguiente. Resultado: cada
+       vela se leía UNA sola vez, a los minutos de abrir. Medido contra velas
+       de 15m: se veía el 25% del rango real de cada vela de 4h. Los cruces
+       se detectaban tarde y quedaban pools fantasma en el mapa. Y cuanto más
+       puntual el cron, peor — saltearse una vela entera la leía completa.
+
+    2. La comparación es `>=`, no `>`: hay que volver a leer la vela del
+       watermark, que la vez anterior estaba a medio formar. Re-leerla es
+       idempotente (esto es un min y un max), así que el costo es cero.
     """
     if klines_df is None or klines_df.empty:
         return
@@ -452,21 +520,20 @@ def update_extremes(state: Dict, klines_df: pd.DataFrame) -> None:
     last_seen = state.get("last_kline_ts")
     if last_seen:
         cutoff = parse_iso(last_seen)
-        fresh = klines_df[klines_df["timestamp"] > cutoff]
+        fresh = klines_df[klines_df["timestamp"] >= cutoff]
     else:
         fresh = klines_df
 
-    if fresh.empty:
-        return
+    if not fresh.empty:
+        new_low = float(fresh["low"].min())
+        new_high = float(fresh["high"].max())
+        for c in state["cohorts"]:
+            c["low_since"] = min(c["low_since"], new_low)
+            c["high_since"] = max(c["high_since"], new_high)
 
-    new_low = float(fresh["low"].min())
-    new_high = float(fresh["high"].max())
-
-    for c in state["cohorts"]:
-        c["low_since"] = min(c["low_since"], new_low)
-        c["high_since"] = max(c["high_since"], new_high)
-
-    state["last_kline_ts"] = iso_z(klines_df["timestamp"].max().to_pydatetime())
+    closed = klines_df[klines_df["is_closed"]]
+    if not closed.empty:
+        state["last_kline_ts"] = iso_z(closed["timestamp"].max().to_pydatetime())
 
 
 def prune_cohorts(state: Dict, now: datetime) -> Dict[str, int]:
@@ -530,6 +597,7 @@ def register_pending_evaluations(
     major_threshold: float,
     current_price: float,
     now: datetime,
+    skip_keys: Optional[set] = None,
 ) -> List[Dict]:
     """
     De las cohortes recién cruzadas, las "mayores" (P80+ de volumen) entran
@@ -545,11 +613,21 @@ def register_pending_evaluations(
     de Setup B para signal_tracker.py. sweep_extreme es el low_since/high_since
     de la cohorte en el momento del cruce: aproxima "hasta dónde llegó el
     barrido", que el stop de Setup B necesita.
+
+    skip_keys son las cohortes DERIVADAS EN ESTA MISMA CORRIDA. Se excluyen
+    porque el umbral de significancia de ΔOI se mueve entre corridas: una vela
+    vieja puede calificar hoy por primera vez, generar una cohorte que ya nace
+    cruzada, y salir publicada como "barrido nuevo". Setup B abriría entonces
+    contra una liquidación de hace semanas. Un barrido sólo es noticia si la
+    cohorte existía antes de que el precio la cruzara.
     """
     pending = state.setdefault("pending_evaluations", [])
+    skip_keys = skip_keys or set()
     added = []
     for c in crossed_cohorts:
         if c["volume"] < major_threshold:
+            continue
+        if cohort_key(c) in skip_keys:
             continue
         entry = {
             "detected_at": iso_z(now),
@@ -566,12 +644,57 @@ def register_pending_evaluations(
     return added
 
 
+def reversal_race(window: pd.DataFrame, ref: float, side: str, target: float) -> Dict:
+    """
+    ¿Llegó primero la excursión FAVORABLE o la ADVERSA?
+
+    Esta función existe porque el criterio anterior — "el precio tocó
+    +target en algún momento del horizonte" — no distinguía señal de ruido.
+    Medido sobre 493 ventanas de 24h tomadas al azar, sin ningún barrido de
+    por medio, BTC toca +0.5% el 79% de las veces y -0.5% el 74%. Un
+    scorecard con ese criterio marca ~75% de acierto sin tener nada de edge:
+    estaba midiendo la volatilidad de BTC, no el valor predictivo del mapa.
+
+    Exigir que la favorable llegue ANTES que la adversa convierte esto en una
+    carrera simétrica, con tasa base ~50% — un benchmark contra el que un
+    número sí significa algo.
+
+    Empate dentro de la misma vela (ambos umbrales tocados en la misma vela
+    de 4h): cuenta como fallo. No hay forma de saber el orden con esta
+    granularidad, y el pesimismo es el único sesgo que no infla el resultado.
+
+    Devuelve además mfe/mae (excursión máxima favorable y adversa del período
+    completo) como contexto: sirven para ver CUÁNTO se movió, no sólo si ganó.
+    """
+    favorable_up = (side == "long")  # cohorte long barrida -> se espera rebote
+    up_target = ref * (1 + target)
+    down_target = ref * (1 - target)
+
+    hit = False
+    for _, c in window.iterrows():
+        up_hit = c["high"] >= up_target
+        down_hit = c["low"] <= down_target
+        fav = up_hit if favorable_up else down_hit
+        adv = down_hit if favorable_up else up_hit
+        if adv:
+            break        # la adversa llegó primero, o empataron: fallo
+        if fav:
+            hit = True
+            break
+
+    hi = float(window["high"].max())
+    lo = float(window["low"].min())
+    mfe = (hi - ref) / ref if favorable_up else (ref - lo) / ref
+    mae = (ref - lo) / ref if favorable_up else (hi - ref) / ref
+
+    return {"hit": hit, "mfe": round(float(mfe), 5), "mae": round(float(mae), 5)}
+
+
 def resolve_pending_evaluations(state: Dict, klines_df: Optional[pd.DataFrame], now: datetime) -> None:
     """
-    Resuelve evaluaciones cuyo horizonte ya pasó: ¿el precio se movió
-    >= SCORECARD_REVERSAL_TARGET en la dirección esperada desde que se
-    detectó el barrido? Actualiza el scorecard rodante (últimas
-    SCORECARD_MAX_LEN evaluaciones resueltas).
+    Resuelve evaluaciones cuyo horizonte ya pasó, con el criterio de
+    reversal_race: ¿la reversión esperada llegó antes que el movimiento en
+    contra? Actualiza el scorecard rodante (últimas SCORECARD_MAX_LEN).
 
     Si todavía no hay velas nuevas para juzgar una evaluación vencida, se la
     deja pendiente una corrida más en vez de forzar un veredicto sin datos.
@@ -595,36 +718,97 @@ def resolve_pending_evaluations(state: Dict, klines_df: Optional[pd.DataFrame], 
             still_pending.append(p)
             continue
 
-        ref = p["reference_price"]
-        if p["side"] == "short":  # reversión esperada: precio BAJA
-            extreme = float(window["low"].min())
-            ret = (ref - extreme) / ref
-        else:  # long: reversión esperada: precio SUBE
-            extreme = float(window["high"].max())
-            ret = (extreme - ref) / ref
-
+        race = reversal_race(window, p["reference_price"], p["side"], SCORECARD_REVERSAL_TARGET)
         scorecard.append({
             "resolved_at": iso_z(now),
             "side": p["side"],
             "leverage": p["leverage"],
-            "hit": bool(ret >= SCORECARD_REVERSAL_TARGET),
-            "ret": round(float(ret), 5),
+            **race,
         })
 
     state["pending_evaluations"] = still_pending
     state["scorecard"] = scorecard[-SCORECARD_MAX_LEN:]
 
 
-def scorecard_summary(state: Dict) -> Dict:
-    """Resumen para publicar en metadata: n resuelto, hit_rate, y cuántas
-    evaluaciones siguen esperando su horizonte."""
+def unconditional_base_rate(
+    klines_df: Optional[pd.DataFrame], horizon_candles: int, target: float
+) -> Dict[str, Optional[float]]:
+    """
+    ¿Con qué frecuencia gana la carrera cada lado SIN ninguna señal de por
+    medio? Es el número contra el que hay que leer el hit_rate del scorecard.
+
+    Tentador suponer 50% por simetría, y es incorrecto: la carrera tiene TRES
+    resultados, no dos — favorable primero, adversa primero, o ninguna de las
+    dos dentro del horizonte. El reparto además depende del régimen. Medido
+    sobre el mismo histórico que estamos mirando da una comparación honesta;
+    asumido, no.
+    """
+    if klines_df is None or len(klines_df) < horizon_candles + 2:
+        return {"long": None, "short": None}
+
+    closes = klines_df["close"].to_numpy()
+    highs = klines_df["high"].to_numpy()
+    lows = klines_df["low"].to_numpy()
+    n = len(closes)
+    out: Dict[str, Optional[float]] = {}
+
+    for label, favorable_up in (("long", True), ("short", False)):
+        wins = total = 0
+        for i in range(n - horizon_candles - 1):
+            ref = closes[i]
+            up_t, dn_t = ref * (1 + target), ref * (1 - target)
+            won = False
+            for k in range(i + 1, i + horizon_candles + 1):
+                up_hit = highs[k] >= up_t
+                dn_hit = lows[k] <= dn_t
+                adv = dn_hit if favorable_up else up_hit
+                fav = up_hit if favorable_up else dn_hit
+                if adv:
+                    break
+                if fav:
+                    won = True
+                    break
+            wins += won
+            total += 1
+        out[label] = round(wins / total, 4) if total else None
+
+    return out
+
+
+def scorecard_summary(state: Dict, klines_df: Optional[pd.DataFrame] = None) -> Dict:
+    """
+    Resumen para publicar en metadata: n resuelto, hit_rate, cuántas
+    evaluaciones siguen esperando su horizonte, y — explícito, para que nadie
+    lea el hit_rate sin contexto — la tasa base medida contra la que hay que
+    compararlo, ya ponderada por la mezcla de lados que tienen los eventos
+    realmente resueltos.
+    """
     sc = state.get("scorecard", [])
     n = len(sc)
-    pending_n = len(state.get("pending_evaluations", []))
+    horizon_candles = max(1, SCORECARD_HORIZON_HOURS // 4)
+    base_rate = unconditional_base_rate(klines_df, horizon_candles, SCORECARD_REVERSAL_TARGET)
+
+    summary = {
+        "n": n,
+        "hit_rate": None,
+        "criterion": "mfe_before_mae",
+        "target": SCORECARD_REVERSAL_TARGET,
+        "horizon_hours": SCORECARD_HORIZON_HOURS,
+        "base_rate_by_side": base_rate,
+        "base_rate": None,
+        "pending": len(state.get("pending_evaluations", [])),
+    }
     if n == 0:
-        return {"n": 0, "hit_rate": None, "pending": pending_n}
-    hits = sum(1 for s in sc if s["hit"])
-    return {"n": n, "hit_rate": round(hits / n, 4), "pending": pending_n}
+        return summary
+
+    summary["hit_rate"] = round(sum(1 for s in sc if s["hit"]) / n, 4)
+
+    sides = [s["side"] for s in sc]
+    weighted = [base_rate[s] for s in sides if base_rate.get(s) is not None]
+    if weighted:
+        summary["base_rate"] = round(sum(weighted) / len(weighted), 4)
+
+    return summary
 
 
 def aggregate_pools(
@@ -1023,11 +1207,13 @@ def collect_and_compute():
     klines_df = fetch_klines()
     funding_rate = fetch_funding_rate()
 
-    # 2b. Sesgo long/short: dato real de posicionamiento primero, funding
-    #     como fallback si el endpoint de posiciones falla.
-    real_long_share = fetch_long_short_ratio()
-    if real_long_share is not None:
-        long_share = real_long_share
+    # 2b. Sesgo long/short: serie real de posicionamiento primero, funding
+    #     como fallback si el endpoint de posiciones falla. Cada cohorte se
+    #     reparte con el valor de SU vela; el escalar de abajo es sólo el
+    #     valor actual, para mostrar en el dashboard y como fallback.
+    ls_df = fetch_long_short_history()
+    if ls_df is not None and not ls_df.empty:
+        long_share = float(ls_df["long_share"].iloc[-1])
         long_share_source = "position_ratio"
     else:
         long_share = long_share_from_funding(funding_rate)
@@ -1055,8 +1241,9 @@ def collect_and_compute():
     #    estado (una corrida cada 15 min vuelve a ver las mismas velas de 4h)
     #    y las ya liquidadas, que no deben resucitar.
     seen = {cohort_key(c) for c in state["cohorts"]} | set(state.get("retired", []))
-    new_cohorts = build_new_cohorts(oi_df, klines_df, long_share)
+    new_cohorts = build_new_cohorts(oi_df, klines_df, long_share, ls_df)
     added = [c for c in new_cohorts if cohort_key(c) not in seen]
+    added_keys = {cohort_key(c) for c in added}
     state["cohorts"].extend(added)
     logger.info(f"Cohortes: {len(added)} nuevas, {len(state['cohorts'])} en total")
 
@@ -1081,15 +1268,17 @@ def collect_and_compute():
     #     además el disparador de Setup B para signal_tracker.py — se
     #     publica tal cual en el output.
     new_sweeps = register_pending_evaluations(
-        state, stats["crossed_cohorts"], major_threshold, current_price, now
+        state, stats["crossed_cohorts"], major_threshold, current_price, now,
+        skip_keys=added_keys,
     )
     resolve_pending_evaluations(state, klines_df, now)
-    scorecard = scorecard_summary(state)
+    scorecard = scorecard_summary(state, klines_df)
     if new_sweeps:
         logger.info(f"Scorecard: {len(new_sweeps)} barrido(s) mayor(es) nuevo(s) en observación")
     hit_rate_desc = f"{scorecard['hit_rate']:.0%}" if scorecard["hit_rate"] is not None else "sin datos"
+    base_desc = f", base {scorecard['base_rate']:.0%}" if scorecard["base_rate"] is not None else ""
     logger.info(
-        f"Scorecard: {scorecard['n']} resueltos (hit rate {hit_rate_desc}), "
+        f"Scorecard: {scorecard['n']} resueltos (hit rate {hit_rate_desc}{base_desc}), "
         f"{scorecard['pending']} pendientes"
     )
 

@@ -41,6 +41,10 @@ import pandas as pd
 
 import collector as C  # reutiliza fetch_*, calculate_liquidation_price, compute_atr, etc.
 
+# Velas mínimas antes de que un percentil calculado con datos crecientes
+# signifique algo. Por debajo de esto no se generan cohortes ni eventos.
+OI_WARMUP_CANDLES = 30
+
 
 def fetch_historical_long_share(limit: int = C.HISTORY_LIMIT):
     """
@@ -83,12 +87,22 @@ def build_backtest_cohorts(oi_df, klines_df, ls_df):
         df = df.iloc[:-1].reset_index(drop=True)
 
     df["oi_delta"] = df["open_interest"].diff()
-    opened = df[df["oi_delta"] > 0].copy()
-    if opened.empty:
+    if (df["oi_delta"] > 0).sum() == 0:
         return [], df
 
-    threshold = opened["oi_delta"].quantile(C.OI_PERCENTILE / 100)
-    significant_idx = opened[opened["oi_delta"] >= threshold].index
+    # Umbral de significancia CAUSAL: percentil sobre las velas vistas hasta
+    # ese momento, no sobre la ventana entera. Con un percentil global, la
+    # decisión de "esta apertura fue significativa" usaba información de
+    # velas posteriores al evento — look-ahead que infla cualquier resultado.
+    # min_periods evita juzgar con una muestra ridícula al principio.
+    positive = df["oi_delta"].where(df["oi_delta"] > 0)
+    df["oi_threshold"] = positive.expanding(min_periods=OI_WARMUP_CANDLES).quantile(
+        C.OI_PERCENTILE / 100
+    )
+
+    significant_idx = df.index[
+        (df["oi_delta"] > 0) & df["oi_threshold"].notna() & (df["oi_delta"] >= df["oi_threshold"])
+    ]
 
     cohorts = []
     for idx in significant_idx:
@@ -127,6 +141,11 @@ def find_sweep_events(cohorts, df, major_percentile: float):
     simplificación deliberada — para un event study sobre eventos ya
     ocurridos, decay no aporta (decay existe para "olvidar" cohortes viejas
     en el mapa EN VIVO, no para juzgar si un barrido histórico fue relevante).
+
+    El umbral de "mayor", en cambio, sí es CAUSAL: para cada cohorte se
+    calcula el percentil sobre las cohortes abiertas hasta ese momento. Con
+    un percentil global, la etiqueta "este nivel era mayor" dependía de
+    volúmenes que todavía no existían cuando el precio lo barrió.
     """
     if not cohorts:
         return []
@@ -135,11 +154,19 @@ def find_sweep_events(cohorts, df, major_percentile: float):
     highs = df["high"].to_numpy()
     n = len(df)
 
-    volumes = np.array([c["volume"] for c in cohorts])
-    major_threshold = float(np.quantile(volumes, major_percentile / 100))
+    ordered = sorted(cohorts, key=lambda c: c["opened_idx"])
 
     events = []
-    for c in cohorts:
+    seen_volumes: list = []
+    for c in ordered:
+        # El umbral se evalúa ANTES de sumar esta cohorte: el percentil
+        # describe la población previa, no una que ya se incluye a sí misma.
+        if len(seen_volumes) < OI_WARMUP_CANDLES:
+            seen_volumes.append(c["volume"])
+            continue
+        major_threshold = float(np.quantile(seen_volumes, major_percentile / 100))
+        seen_volumes.append(c["volume"])
+
         if c["volume"] < major_threshold:
             continue
 
@@ -167,13 +194,65 @@ def find_sweep_events(cohorts, df, major_percentile: float):
 HORIZONS = (1, 2, 3, 6, 12)
 
 
+def race_from(closes, highs, lows, start: int, horizon: int, is_long: bool,
+              target: float) -> bool:
+    """
+    ¿La excursión favorable de `target` llegó antes que la adversa, dentro de
+    `horizon` velas desde `start`? Misma definición que
+    collector.reversal_race — tienen que coincidir o el backtest y el
+    scorecard en vivo estarían midiendo cosas distintas y comparándolas igual.
+
+    Empate en la misma vela = fallo (no se puede saber el orden con velas de
+    4h, y el pesimismo es el único sesgo que no infla el resultado).
+    """
+    ref = closes[start]
+    up_t = ref * (1 + target)
+    dn_t = ref * (1 - target)
+    end = min(start + horizon, len(closes) - 1)
+
+    for k in range(start + 1, end + 1):
+        up_hit = highs[k] >= up_t
+        dn_hit = lows[k] <= dn_t
+        fav = up_hit if is_long else dn_hit
+        adv = dn_hit if is_long else up_hit
+        if adv:
+            return False
+        if fav:
+            return True
+    return False
+
+
+def unconditional_base_rate(df, horizon: int, target: float) -> dict:
+    """
+    Tasa base: si NO hubiera ninguna señal, ¿con qué frecuencia gana la
+    carrera cada lado? Es el número contra el que hay que comparar el hit
+    rate de los eventos — sin esto no se sabe si 57% es bueno, malo o
+    exactamente lo que da tirar una moneda.
+    """
+    closes = df["close"].to_numpy()
+    highs = df["high"].to_numpy()
+    lows = df["low"].to_numpy()
+    out = {}
+    for label, is_long in (("long", True), ("short", False)):
+        wins = tot = 0
+        for i in range(len(closes) - horizon - 1):
+            wins += race_from(closes, highs, lows, i, horizon, is_long, target)
+            tot += 1
+        out[label] = wins / tot if tot else None
+    return out
+
+
 def evaluate_events(events, df, confirm_within: int, reversal_target: float):
     """
     Para cada barrido:
       - ¿confirmó? (cierre de vuelta del lado original dentro de N velas)
       - retorno hacia la reversión en cada horizonte (+1..+12 velas)
-      - ¿hit del umbral de reversión (0.5% por defecto) dentro de 6 velas?
-        Esta es la definición exacta del scorecard (mejora 05).
+      - ¿ganó la carrera favorable-vs-adversa en 6 velas? Esta es la
+        definición exacta del scorecard en vivo (collector.reversal_race).
+
+    Por qué una carrera y no "¿tocó +0.5% alguna vez?": ese criterio, medido
+    sobre ventanas al azar, da ~76% de acierto sin ninguna señal de por
+    medio. Medía la volatilidad de BTC, no el valor predictivo del mapa.
 
     El retorno se mide desde el CIERRE DE LA VELA DE CONFIRMACIÓN, no desde
     la vela que cruzó el nivel — son la misma vela cuando el precio barre y
@@ -216,11 +295,14 @@ def evaluate_events(events, df, confirm_within: int, reversal_target: float):
         if confirmed_at is None:
             for h in HORIZONS:
                 row[f"ret_{h}c"] = None
-            row[f"reversal_hit_{reversal_target:.1%}_6c"] = False
+            row["race_won_6c"] = False
             rows.append(row)
             continue
 
         entry_close = closes[confirmed_at]
+        row["race_won_6c"] = race_from(
+            closes, highs, lows, confirmed_at, 6, is_long, reversal_target
+        )
         for h in HORIZONS:
             end = confirmed_at + h
             if end >= n:
@@ -233,15 +315,24 @@ def evaluate_events(events, df, confirm_within: int, reversal_target: float):
                 fwd_extreme = lows[confirmed_at + 1:end + 1].min()
                 row[f"ret_{h}c"] = (entry_close - fwd_extreme) / entry_close
 
-        h6 = row.get("ret_6c")
-        row[f"reversal_hit_{reversal_target:.1%}_6c"] = h6 is not None and h6 >= reversal_target
         rows.append(row)
 
     return pd.DataFrame(rows)
 
 
-def summarize(results: pd.DataFrame, reversal_target: float, r_multiple: float = 2.0):
-    reversal_col = f"reversal_hit_{reversal_target:.1%}_6c"
+def summarize(results: pd.DataFrame, reversal_target: float, base_rate: dict):
+    """
+    El benchmark es la TASA BASE medida sobre el mismo histórico, no el
+    breakeven de un múltiplo de R inventado.
+
+    La versión anterior comparaba el hit rate contra "breakeven a 2R = 33%" y
+    concluía "por ENCIMA del breakeven". Estaba mal por dos motivos: el
+    breakeven de 2R supone un trade con stop, y la métrica medida no tenía
+    stop (era la excursión favorable máxima). Con la carrera favorable-vs-
+    adversa la comparación correcta es contra lo que da el mismo mercado sin
+    ninguna señal — que es lo que se imprime acá.
+    """
+    reversal_col = "race_won_6c"
 
     if results.empty:
         print("Sin eventos de barrido mayor en la ventana disponible.")
@@ -249,8 +340,15 @@ def summarize(results: pd.DataFrame, reversal_target: float, r_multiple: float =
         return
 
     n = len(results)
-    breakeven = 1 / (1 + r_multiple)
     distinct_moments = results["cross_at"].nunique()
+
+    # Tasa base ponderada por la mezcla de lados que tienen los eventos: si
+    # todos los barridos son de shorts, comparar contra el promedio de ambos
+    # lados sería comparar contra otra cosa.
+    side_mix = results["side"].value_counts(normalize=True)
+    benchmark = sum(
+        share * base_rate[side] for side, share in side_mix.items() if base_rate.get(side)
+    )
 
     print(f"Eventos de barrido (nivel P80+ cruzado): {n}")
     if distinct_moments < n:
@@ -266,12 +364,17 @@ def summarize(results: pd.DataFrame, reversal_target: float, r_multiple: float =
     )
     hit_rate = results[reversal_col].mean()
     print(
-        f"Reversión >= {reversal_target:.1%} en 6 velas: "
-        f"{int(results[reversal_col].sum())} ({hit_rate:.0%})"
+        f"Reversión de {reversal_target:.1%} ANTES que el movimiento en contra, "
+        f"en 6 velas: {int(results[reversal_col].sum())} ({hit_rate:.0%})"
     )
     print(
-        f"Breakeven a {r_multiple:.0f}R: {breakeven:.0%} -> "
-        f"{'por ENCIMA' if hit_rate > breakeven else 'por DEBAJO'} del breakeven"
+        f"Tasa base del mismo histórico, sin señal: {benchmark:.0%} "
+        f"(long {base_rate['long']:.0%} / short {base_rate['short']:.0%})"
+    )
+    edge = hit_rate - benchmark
+    print(
+        f"Edge sobre la tasa base: {edge:+.0%} -> "
+        f"{'HAY diferencia a favor' if edge > 0 else 'NO hay edge (igual o peor que el azar)'}"
     )
     print()
 
@@ -293,7 +396,10 @@ def summarize(results: pd.DataFrame, reversal_target: float, r_multiple: float =
     print(grp.to_string())
     print()
 
-    print("Retorno medio hacia la reversión, por horizonte (todos los eventos):")
+    # Esto es excursión máxima favorable, NO el retorno de un trade: no
+    # descuenta que el stop pudo tocarse antes. Sirve para dimensionar cuánto
+    # se mueve el precio, no para estimar rentabilidad.
+    print("Excursión máxima favorable, por horizonte (contexto, no rentabilidad):")
     for h in HORIZONS:
         vals = results[f"ret_{h}c"].dropna()
         if vals.empty:
@@ -331,7 +437,8 @@ def main():
     print(f"Niveles mayores (P{args.major_percentile:.0f}+) que fueron barridos: {len(events)}\n", file=sys.stderr)
 
     results = evaluate_events(events, df, args.confirm_within, args.reversal_target)
-    summarize(results, args.reversal_target)
+    base_rate = unconditional_base_rate(df, horizon=6, target=args.reversal_target)
+    summarize(results, args.reversal_target, base_rate)
 
     if args.csv and not results.empty:
         results.to_csv(args.csv, index=False)

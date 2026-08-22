@@ -81,9 +81,13 @@ def on_message(ws, message):
         order = data.get("o")
         if not order:
             return
+        # ap = precio promedio de EJECUCIÓN, z = cantidad efectivamente
+        # llenada. El browser (binanceSocket.js) usa esos mismos campos; con
+        # p/q acá, el mismo evento llegaba con números distintos por cada vía
+        # y el dedup del frontend nunca lo reconocía como duplicado.
         event = {
-            "price": float(order["p"]),
-            "quantity": float(order["q"]),
+            "price": float(order.get("ap") or order["p"]),
+            "quantity": float(order.get("z") or order["q"]),
             "timestamp": datetime.fromtimestamp(data["E"] / 1000, timezone.utc)
                                  .strftime("%Y-%m-%dT%H:%M:%SZ"),
             "side": order["S"],  # BUY o SELL
@@ -108,32 +112,47 @@ def on_open(ws):
     logger.info("WebSocket conectado a forceOrder stream")
 
 
-def warn_if_silent():
+def housekeeping_loop():
     """
-    Avisa si el socket está conectado pero no llega nada.
+    Poda periódica + watchdog de silencio, en un thread propio.
 
-    Existe porque hay un modo de falla silencioso: algunos streams de Binance
-    aceptan la conexión, responden OK al SUBSCRIBE, y después no mandan nunca
-    un solo mensaje. Sin este aviso el daemon corre durante semanas y el
-    dashboard muestra "0 liquidaciones" como si el mercado estuviera calmo.
+    El trim vivía en el loop de reconexión, o sea que sólo corría cuando el
+    socket se caía. Con una conexión estable de semanas el archivo crecía sin
+    límite, y collector.py lo lee ENTERO cada 15 min. Acá corre siempre,
+    dependa o no de que algo falle.
 
-    Si esto se dispara, correr: python3 check_streams.py 60
+    El watchdog existe porque hay un modo de falla silencioso: algunos streams
+    de Binance aceptan la conexión, responden OK al SUBSCRIBE, y después no
+    mandan nunca un solo mensaje. Se cuenta por VENTANA y no desde el arranque
+    del proceso: con un contador acumulado, el primer evento de la historia
+    apagaba el aviso para siempre y el caso "andaba y se calló" —el que más
+    importa— quedaba sin cubrir.
+
+    Si el aviso se dispara, correr: python3 check_streams.py 60
     """
+    global _events_seen
+    last_trim = time.time()
+
     while True:
         time.sleep(SILENCE_WARN_S)
+
         if _events_seen == 0:
             logger.warning(
                 f"Sin liquidaciones en {SILENCE_WARN_S // 60} min. Puede ser un "
                 f"mercado tranquilo, o que el stream forceOrder no entregue desde "
                 f"esta red. Verificalo con: python3 check_streams.py 60"
             )
+        _events_seen = 0
+
+        if time.time() - last_trim >= TRIM_EVERY_S:
+            trim_old_events()
+            last_trim = time.time()
 
 
 def run_forever_with_reconnect():
     """Reconecta con backoff si la conexión se cae."""
     backoff = 5
-    last_trim = 0.0
-    threading.Thread(target=warn_if_silent, daemon=True).start()
+    threading.Thread(target=housekeeping_loop, daemon=True).start()
     while True:
         ws = WebSocketApp(
             BINANCE_WS,
@@ -142,14 +161,17 @@ def run_forever_with_reconnect():
             on_close=on_close,
             on_open=on_open,
         )
+        connected_at = time.time()
         try:
             ws.run_forever(ping_interval=60, ping_timeout=10)
         except Exception as e:
             logger.error(f"run_forever excepción: {e}")
 
-        if time.time() - last_trim > TRIM_EVERY_S:
-            trim_old_events()
-            last_trim = time.time()
+        # Una conexión que duró lo suficiente no es parte de una racha de
+        # fallos: sin este reset, una caída puntual cada tanto terminaba
+        # arrastrando el backoff hasta el tope de 60s para siempre.
+        if time.time() - connected_at > 300:
+            backoff = 5
 
         logger.info(f"Reconectando en {backoff}s...")
         time.sleep(backoff)

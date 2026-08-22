@@ -229,10 +229,14 @@ Ver [EXAMPLE_OUTPUT.json](EXAMPLE_OUTPUT.json) (generado por una corrida real).
     "long_share": 0.6697,
     "long_share_source": "position_ratio",
     "price_bucket": 1050,
-    "price_range": 0.6,
+    "price_range": 0.7,
     "atr_4h": 1735.4,
     "magnet": {"score": -0.3777, "pull_up": 62.28, "pull_down": 137.9},
-    "scorecard": {"n": 0, "hit_rate": null, "pending": 5},
+    "scorecard": {
+      "n": 0, "hit_rate": null, "pending": 5,
+      "criterion": "mfe_before_mae", "target": 0.005, "horizon_hours": 24,
+      "base_rate": null, "base_rate_by_side": {"long": 0.4913, "short": 0.3064}
+    },
     "cascade": {
       "up":   {"depth": 1, "swept": [{"price": 80275, "volume": 152.5, "side": "short"}], "cumulative_volume": 152.5, "reach_pct": 0.0003},
       "down": {"depth": 1, "swept": [{"price": 74575, "volume": 309.6, "side": "long"}],  "cumulative_volume": 309.6, "reach_pct": 0.0004}
@@ -331,6 +335,19 @@ apalancamientos al mismo tiempo (no observaciones independientes). El script
 lo señala explícitamente en la salida. Es una primera mirada, no evidencia
 estadística — no arriesgar capital con esto solo.
 
+**Qué dice hoy: no se detecta edge.** Con el criterio actual (¿la reversión
+llegó antes que el movimiento en contra?), 0 de 7 eventos ganaron la carrera,
+contra una tasa base de 33% medida sobre el mismo histórico. Con n=7 eso no
+prueba que la estrategia no sirva — pero desde luego no prueba que sirva.
+
+Vale contar cómo cambió, porque es la parte que más fácil se lee mal: una
+versión anterior reportaba 57% de acierto "por encima del breakeven a 2R" y
+parecía prometedor. Ese número estaba mal por dos motivos. Medía la excursión
+máxima favorable, sin mirar si el stop se habría tocado antes; y la comparaba
+contra el breakeven de un trade con stop, que es otra cosa. Contra la tasa
+base real de ese criterio (~76%), aquel 57% ya estaba *por debajo* del azar.
+La conclusión favorable era un artefacto del benchmark equivocado.
+
 ---
 
 ## 🧪 Paper trading — `signal_tracker.py`
@@ -349,7 +366,14 @@ edge antes de arriesgar dinero.
   `collector.py` en cada corrida como disparador — un barrido de nivel mayor
   entra en una ventana de confirmación de 12h; si el precio cierra de vuelta
   del lado original, abre la reversión. T1 = origen del impulso (cierra la
-  mitad), T2 = pool mayor más cercano del lado opuesto.
+  mitad), T2 = pool mayor más cercano del lado opuesto, y vence a las 48h
+  igual que el A (sin ese vencimiento, un trade cuyo T2 quedó en `None` sólo
+  podía cerrar por stop, y bloqueaba el único slot de Setup B para siempre).
+
+Setup B entra con la mitad del tamaño de Setup A, y ese peso se aplica de
+verdad sobre expectativa, R acumulado y drawdown. El win rate va sin
+ponderar a propósito: es la frecuencia de aciertos de la regla, y esa
+pregunta no depende de con cuánto tamaño se entró.
 
 Simplificación deliberada: como máximo una posición abierta por setup a la
 vez — la pregunta que este script responde es si las *reglas* tienen edge,

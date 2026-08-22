@@ -524,6 +524,19 @@ function LeverageStats({ leverage, pool, currentPrice }) {
  * El collector guarda el lado como BUY/SELL (el de la orden). Se normaliza a
  * long/short, que es lo que realmente se liquidó.
  */
+
+/**
+ * Clave de deduplicación tolerante a las diferencias de formato entre las dos
+ * fuentes. El listener escribe el timestamp al segundo y el browser lo tiene
+ * al milisegundo, así que comparar los strings crudos jamás daba match: el
+ * mismo evento aparecía dos veces. Se trunca al segundo y se redondean los
+ * números a la precisión que ambas fuentes garantizan.
+ */
+function liqKey(l) {
+  const t = Math.floor(Date.parse(l.timestamp) / 1000);
+  return `${t}|${Math.round(l.price * 100)}|${Math.round(l.quantity * 1000)}`;
+}
+
 function RecentLiquidations({ live = [], fromCollector = [] }) {
   const rows = useMemo(() => {
     const normalized = fromCollector.map((l) => ({
@@ -531,11 +544,8 @@ function RecentLiquidations({ live = [], fromCollector = [] }) {
       side: l.side === 'SELL' || l.side === 'long' ? 'long' : 'short',
     }));
 
-    const seen = new Set(live.map((l) => `${l.timestamp}|${l.price}|${l.quantity}`));
-    const merged = [
-      ...normalized.filter((l) => !seen.has(`${l.timestamp}|${l.price}|${l.quantity}`)),
-      ...live,
-    ];
+    const seen = new Set(live.map(liqKey));
+    const merged = [...normalized.filter((l) => !seen.has(liqKey(l))), ...live];
 
     return merged
       .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp))
