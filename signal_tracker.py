@@ -77,7 +77,19 @@ SETUP_A_POOL_MAX_DIST = 0.04
 SETUP_A_TARGET_MARGIN = 0.003     # sale 0.3% antes del pool
 SETUP_A_MIN_STOP_DIST = 0.008     # si el ATR pone el stop a <0.8%, no hay trade
 SETUP_A_TIME_STOP_HOURS = 48      # 12 velas de 4h
-SETUP_A_FUNDING_VETO = 0.0005     # funding extremo que contradice la dirección
+# Veto por funding: DESACTIVADO tras testearlo (None = sin veto).
+#
+# Era 0.0005, un número que inventé sin ningún dato detrás. Testeado con
+# signal_test.py sobre 4.327 eventos de funding (2019-2026): entrar largo con
+# el funding contradiciendo la dirección acertó 49.7% (n=183) contra 49.1%
+# (n=4.121) sin funding extremo — diferencia +0.6%, p=0.880. O sea: ninguna
+# diferencia, y el estimador puntual va levemente AL REVÉS de lo que el veto
+# supone. Rechazaba ~4% de las señales largas a cambio de nada.
+#
+# El mismo test tampoco encontró poder direccional en el funding por sí solo
+# (ver signal_test.py, ninguna variante pasó Bonferroni). Si algún día
+# aparece evidencia, poner acá el umbral y el veto vuelve a funcionar solo.
+SETUP_A_FUNDING_VETO = None
 
 # --- Setup B ---
 SETUP_B_CONFIRM_HOURS = 12        # ~3 velas de 4h para confirmar
@@ -224,9 +236,9 @@ def try_open_setup_a(levels: Dict, state: Dict, now: datetime) -> Optional[Dict]
     if pool is None:
         return None
 
-    # Filtro de funding extremo en contra
+    # Filtro de funding extremo en contra (desactivado: ver SETUP_A_FUNDING_VETO)
     funding = meta.get("funding_rate", 0.0)
-    if abs(funding) > SETUP_A_FUNDING_VETO:
+    if SETUP_A_FUNDING_VETO is not None and abs(funding) > SETUP_A_FUNDING_VETO:
         contradicts = (direction == "short" and funding > 0) or (direction == "long" and funding < 0)
         if contradicts:
             logger.info(f"Setup A: funding {funding:.4%} contradice {direction}, se descarta")
