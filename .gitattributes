@@ -1,0 +1,11 @@
+# Fuerza LF en los archivos que corren en la VM Linux, sin importar la
+# configuración de core.autocrlf de quien clone el repo. Sin esto, git en
+# Windows reintroduce CRLF en cada checkout — exactamente el bug que rompió
+# bash/python varias veces durante el desarrollo de este proyecto.
+*.py    text eol=lf
+*.sh    text eol=lf
+*.conf  text eol=lf
+
+# El resto, normalización estándar de git (no importa su final de línea:
+# nunca corren como script en el servidor, sólo los procesa Vite/Node)
+*       text=auto

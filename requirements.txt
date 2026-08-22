@@ -1,0 +1,10 @@
+# Sin pines exactos a propósito: las versiones exactas de 2026-08 (numpy
+# 1.24.3, pandas 2.0.3) no tienen wheels para Python 3.14 y pip intenta
+# compilarlas desde source y falla (setuptools.build_meta no disponible en
+# el entorno de build). Verificado en openclaw-vm2. Se fija sólo la mínima
+# compatible con la API que usa collector.py.
+requests>=2.31
+websocket-client>=1.6
+numpy>=2.0
+pandas>=2.2
+python-dotenv>=1.0

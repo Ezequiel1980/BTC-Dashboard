@@ -1,0 +1,283 @@
+{
+  "timestamp": "2026-08-22T15:26:15Z",
+  "price": 76993.6,
+  "pools": {
+    "x3": [
+      {
+        "price": 42525.0,
+        "volume": 573.7092,
+        "side": "long"
+      },
+      {
+        "price": 43575.0,
+        "volume": 191.1141,
+        "side": "long"
+      },
+      {
+        "price": 45675.0,
+        "volume": 357.9948,
+        "side": "long"
+      }
+    ],
+    "x5": [
+      {
+        "price": 49875.0,
+        "volume": 34.7453,
+        "side": "long"
+      },
+      {
+        "price": 50925.0,
+        "volume": 781.6563,
+        "side": "long"
+      },
+      {
+        "price": 51975.0,
+        "volume": 458.3039,
+        "side": "long"
+      }
+    ],
+    "x10": [
+      {
+        "price": 56175.0,
+        "volume": 48.6433,
+        "side": "long"
+      },
+      {
+        "price": 57225.0,
+        "volume": 1094.3189,
+        "side": "long"
+      },
+      {
+        "price": 58275.0,
+        "volume": 502.6542,
+        "side": "long"
+      }
+    ],
+    "x25": [
+      {
+        "price": 60375.0,
+        "volume": 423.5863,
+        "side": "long"
+      },
+      {
+        "price": 61425.0,
+        "volume": 551.4911,
+        "side": "long"
+      },
+      {
+        "price": 62475.0,
+        "volume": 94.7533,
+        "side": "long"
+      }
+    ]
+  },
+  "heatmap": {
+    "times": [
+      "2026-08-17T16:00:00Z",
+      "2026-08-17T20:00:00Z"
+    ],
+    "prices": [
+      48696.0,
+      49846.0,
+      50996.0
+    ],
+    "bucket": 1150,
+    "z_by_leverage": {
+      "x3": {
+        "long": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0
+          ]
+        ],
+        "short": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0
+          ]
+        ]
+      },
+      "x5": {
+        "long": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            56.87,
+            55.94
+          ],
+          [
+            1508.27,
+            1483.58
+          ]
+        ],
+        "short": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0
+          ]
+        ]
+      },
+      "x10": {
+        "long": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0
+          ]
+        ],
+        "short": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0
+          ]
+        ]
+      },
+      "x25": {
+        "long": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0
+          ]
+        ],
+        "short": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0
+          ]
+        ]
+      }
+    },
+    "ohlc": [
+      {
+        "t": "2026-08-17T16:00:00Z",
+        "o": 64169.8,
+        "h": 64600.8,
+        "l": 63944.3,
+        "c": 64280.4
+      }
+    ],
+    "_nota": "RECORTADO. Real: z_by_leverage[lev][side][50 precios][30 tiempos]."
+  },
+  "liquidations_executed": [
+    {
+      "price": 77120.5,
+      "quantity": 0.412,
+      "timestamp": "2026-08-22T04:12:08Z",
+      "side": "SELL"
+    }
+  ],
+  "stale": false,
+  "metadata": {
+    "leverage_levels": [
+      3,
+      5,
+      10,
+      25
+    ],
+    "safety_margin_bps": 50,
+    "decay_half_life_days": 7,
+    "oi_percentile_threshold": 70,
+    "funding_rate": 8.732e-05,
+    "long_share": 0.6697,
+    "long_share_source": "position_ratio",
+    "price_bucket": 1050,
+    "price_range": 0.6,
+    "atr_4h": 1735.4,
+    "magnet": {
+      "score": -0.3777,
+      "pull_up": 62.28,
+      "pull_down": 137.9
+    },
+    "active_cohorts": 117,
+    "cohorts_crossed_last_run": 0,
+    "scorecard": {
+      "n": 0,
+      "hit_rate": null,
+      "pending": 5
+    },
+    "cascade": {
+      "up": {
+        "depth": 1,
+        "swept": [
+          {
+            "price": 80275.0,
+            "volume": 152.5452,
+            "side": "short"
+          }
+        ],
+        "cumulative_volume": 152.55,
+        "reach_pct": 0.0003
+      },
+      "down": {
+        "depth": 1,
+        "swept": [
+          {
+            "price": 74575.0,
+            "volume": 309.573,
+            "side": "long"
+          }
+        ],
+        "cumulative_volume": 309.57,
+        "reach_pct": 0.0004
+      }
+    }
+  },
+  "_nota": "Generado por una corrida real de collector.py, con pools y heatmap recortados."
+}

@@ -1,0 +1,233 @@
+import { usePaperTrades } from '../hooks/usePaperTrades.js';
+
+/**
+ * StrategyPanel — visibilidad de las dos capas que miden si el mapa tiene
+ * edge de verdad, no sólo se ve interesante:
+ *
+ *   Scorecard: "¿los barridos de niveles mayores revirtieron?" — rolling de
+ *   las últimas 50 evaluaciones, publicado por collector.py.
+ *
+ *   Paper trading: los setups A/B corriendo con stops y targets reales
+ *   (sin capital, en R), publicado por signal_tracker.py.
+ *
+ * Ambos arrancan en n=0 el día que se prendieron — necesitan tiempo real
+ * corriendo para decir algo. Este panel está diseñado para verse honesto en
+ * ese estado, no para simular actividad que todavía no existe.
+ */
+
+const fmtPct = (x) => (x === null || x === undefined ? '—' : `${(x * 100).toFixed(0)}%`);
+const fmtR = (x) => (x === null || x === undefined ? '—' : `${x >= 0 ? '+' : ''}${x.toFixed(2)}R`);
+const fmtUsd = (n) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+
+const SETUP_LABEL = { A: 'A · Deriva al imán', B: 'B · Reversión post-barrido' };
+
+export default function StrategyPanel({ scorecard, cascade }) {
+  const { data: paper, missing } = usePaperTrades();
+
+  return (
+    <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <ScorecardCard scorecard={scorecard} />
+      <PaperTradingCard paper={paper} missing={missing} />
+      <CascadeCard cascade={cascade} />
+    </div>
+  );
+}
+
+function Metric({ label, value, hint, color }) {
+  return (
+    <div>
+      <div className="text-[10px] uppercase tracking-wider text-gray-600">{label}</div>
+      <div className="font-mono text-lg font-semibold tabular-nums" style={{ color: color ?? '#d1d5db' }}>
+        {value}
+      </div>
+      {hint && <div className="text-[10px] text-gray-600">{hint}</div>}
+    </div>
+  );
+}
+
+function ScorecardCard({ scorecard }) {
+  const n = scorecard?.n ?? 0;
+  const hitRate = scorecard?.hit_rate ?? null;
+  const pending = scorecard?.pending ?? 0;
+
+  return (
+    <div className="rounded border border-[#272b38] bg-[#12141c] p-3">
+      <div className="flex items-baseline justify-between">
+        <h2 className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+          Scorecard: ¿los barridos revierten?
+        </h2>
+        <span className="text-[10px] text-gray-600">rolling últimos 50</span>
+      </div>
+
+      <div className="mt-3 grid grid-cols-3 gap-3">
+        <Metric label="Resueltos" value={n} />
+        <Metric
+          label="Acierto"
+          value={fmtPct(hitRate)}
+          color={hitRate === null ? undefined : hitRate >= 0.5 ? '#26a69a' : '#ef5350'}
+        />
+        <Metric label="En observación" value={pending} />
+      </div>
+
+      {n === 0 && (
+        <p className="mt-3 text-xs text-gray-600">
+          Sin evaluaciones resueltas todavía — cada barrido de un nivel mayor tarda 24h en
+          juzgarse. Va a empezar a llenarse solo.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Cascada: si se barre el pool más cercano en una dirección, ¿el impacto de
+ * ese volumen alcanza al siguiente? Modelo de impacto de raíz cuadrada
+ * (Kyle/Almgren-Chriss) — el estándar cuando no hay order book profundo
+ * real, que Binance no expone más allá de ±0.4% del precio.
+ */
+const fmtBtc = (n) => n.toLocaleString('en-US', { maximumFractionDigits: 1 });
+
+function CascadeSide({ label, color, data }) {
+  if (!data) {
+    return (
+      <div>
+        <div className="text-[10px] uppercase tracking-wider text-gray-600">{label}</div>
+        <div className="text-xs text-gray-600">sin volatilidad/volumen suficiente</div>
+      </div>
+    );
+  }
+
+  const chain = data.depth > 1;
+
+  return (
+    <div>
+      <div className="flex items-baseline justify-between">
+        <span className="text-[10px] uppercase tracking-wider text-gray-600">{label}</span>
+        <span className="font-mono text-xs tabular-nums" style={{ color }}>
+          {data.depth === 0 ? 'sin niveles' : `${data.depth} nivel${data.depth > 1 ? 'es' : ''}`}
+        </span>
+      </div>
+      {data.depth > 0 && (
+        <div className="mt-0.5 text-[11px] text-gray-500">
+          {fmtBtc(data.cumulative_volume)} BTC · alcance {(data.reach_pct * 100).toFixed(2)}%
+          {chain && <span style={{ color }}> · en cadena</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CascadeCard({ cascade }) {
+  return (
+    <div className="rounded border border-[#272b38] bg-[#12141c] p-3">
+      <div className="flex items-baseline justify-between">
+        <h2 className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+          Simulador de cascadas
+        </h2>
+        <span className="text-[10px] text-gray-600">sin calibrar</span>
+      </div>
+
+      <div className="mt-3 space-y-3">
+        <CascadeSide label="Hacia arriba (shorts)" color="#26a69a" data={cascade?.up} />
+        <CascadeSide label="Hacia abajo (longs)" color="#ef5350" data={cascade?.down} />
+      </div>
+
+      <p className="mt-3 text-[10px] text-gray-600">
+        "En cadena" = barrer el primer nivel movería el precio lo suficiente
+        para alcanzar al siguiente. El coeficiente de impacto es de la
+        literatura, no está calibrado contra este mercado — es una primera
+        aproximación.
+      </p>
+    </div>
+  );
+}
+
+function PaperTradingCard({ paper, missing }) {
+  if (missing) {
+    return (
+      <div className="rounded border border-[#272b38] bg-[#12141c] p-3">
+        <h2 className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+          Paper trading (setups A/B)
+        </h2>
+        <p className="mt-3 text-xs text-gray-600">
+          Todavía no corrió signal_tracker.py en el servidor.
+        </p>
+      </div>
+    );
+  }
+
+  if (!paper) {
+    return (
+      <div className="rounded border border-[#272b38] bg-[#12141c] p-3">
+        <h2 className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+          Paper trading (setups A/B)
+        </h2>
+        <p className="mt-3 text-xs text-gray-600">Cargando…</p>
+      </div>
+    );
+  }
+
+  const s = paper.stats;
+  const open = Object.entries(paper.open || {});
+  const recent = (paper.recent_closed || []).slice(-6).reverse();
+
+  return (
+    <div className="rounded border border-[#272b38] bg-[#12141c] p-3">
+      <h2 className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+        Paper trading (setups A/B)
+      </h2>
+
+      <div className="mt-3 grid grid-cols-4 gap-3">
+        <Metric label="Trades" value={s.n} />
+        <Metric
+          label="Acierto"
+          value={fmtPct(s.win_rate)}
+          color={s.win_rate === null ? undefined : s.win_rate >= 0.5 ? '#26a69a' : '#ef5350'}
+        />
+        <Metric
+          label="Expectativa"
+          value={fmtR(s.expectancy_r)}
+          color={s.expectancy_r === null ? undefined : s.expectancy_r >= 0 ? '#26a69a' : '#ef5350'}
+        />
+        <Metric label="Drawdown máx" value={s.max_drawdown_r != null ? `${s.max_drawdown_r.toFixed(2)}R` : '—'} />
+      </div>
+
+      {open.length > 0 && (
+        <div className="mt-3 flex gap-1.5">
+          {open.map(([key, t]) => (
+            <span
+              key={key}
+              className="rounded border px-2 py-0.5 text-[10px]"
+              style={{
+                color: t.direction === 'long' ? '#26a69a' : '#ef5350',
+                borderColor: t.direction === 'long' ? '#26a69a55' : '#ef535055',
+              }}
+            >
+              {SETUP_LABEL[t.setup]} · {t.direction} @ ${fmtUsd(t.entry_price)}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {s.n === 0 ? (
+        <p className="mt-3 text-xs text-gray-600">
+          Sin trades cerrados todavía. Setup A necesita desbalance fuerte + pool mayor cerca;
+          Setup B necesita un barrido confirmado. Puede tardar en aparecer la primera señal.
+        </p>
+      ) : (
+        <div className="mt-3 space-y-1">
+          {recent.map((t, i) => (
+            <div key={i} className="flex justify-between font-mono text-xs tabular-nums">
+              <span className="text-gray-500">
+                {SETUP_LABEL[t.setup]?.slice(0, 1)} · {t.direction} · {t.exit_reason}
+              </span>
+              <span style={{ color: t.r_multiple >= 0 ? '#26a69a' : '#ef5350' }}>
+                {fmtR(t.r_multiple)}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

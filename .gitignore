@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# backtest.py corre aislado del estado real, pero igual genera un directorio
+# local si se ejecuta sin LIQ_DATA_DIR seteado explícitamente
+backtest_data/
+
+# Node (por si se instala algo en la raíz; web/ tiene su propio .gitignore)
+node_modules/
+
+# Logs y datos que sólo tienen sentido en el servidor, nunca en el repo
+*.log
+liq_levels.json
+liq_state.json
+liq_cache.json
+liq_events.jsonl
+paper_state.json
+
+# Editor / OS
+.DS_Store
+Thumbs.db

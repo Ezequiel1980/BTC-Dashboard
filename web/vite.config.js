@@ -1,0 +1,58 @@
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
+import fs from 'node:fs';
+import path from 'node:path';
+
+/**
+ * En producción nginx sirve /api/liq-levels.json haciendo alias al archivo que
+ * escribe el collector en la VM. En desarrollo no existe ese archivo, así que:
+ *
+ *   - Si VITE_API_TARGET está seteado (ej. http://openclaw-vm2), se proxea ahí
+ *     y trabajás contra los datos reales de la VM.
+ *   - Si no, se sirve el snapshot de dev-data/ para poder trabajar offline.
+ *
+ * El snapshot vive fuera de public/ a propósito: si estuviera en public/ se
+ * copiaría a dist/ y en producción taparía al archivo real de nginx.
+ */
+function serveDevDataFile(server, urlPath, fileName, hint) {
+  server.middlewares.use(urlPath, (_req, res) => {
+    const file = path.resolve(import.meta.dirname, 'dev-data', fileName);
+    if (!fs.existsSync(file)) {
+      // paper-trades.json en particular es normal que falte (es opcional,
+      // signal_tracker.py todavía no corrió) — 404 silencioso, no ruidoso.
+      res.statusCode = 404;
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ error: `Falta web/dev-data/${fileName}. ${hint}` }));
+      return;
+    }
+    res.setHeader('Content-Type', 'application/json');
+    res.end(fs.readFileSync(file));
+  });
+}
+
+function devApi() {
+  return {
+    name: 'dev-api',
+    apply: 'serve',
+    configureServer(server) {
+      serveDevDataFile(server, '/api/liq-levels.json', 'liq-levels.json', 'Generalo con: python collector.py');
+      serveDevDataFile(server, '/api/paper-trades.json', 'paper-trades.json', 'Generalo con: python signal_tracker.py');
+    },
+  };
+}
+
+export default defineConfig(() => {
+  const target = process.env.VITE_API_TARGET;
+
+  return {
+    plugins: [react(), tailwindcss(), ...(target ? [] : [devApi()])],
+    server: {
+      port: 5173,
+      proxy: target ? { '/api': { target, changeOrigin: true } } : undefined,
+    },
+    build: {
+      outDir: 'dist',
+    },
+  };
+});

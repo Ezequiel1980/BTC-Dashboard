@@ -1,0 +1,199 @@
+#!/usr/bin/env bash
+###############################################################################
+# deploy.sh - Publica el Liquidation Terminal en openclaw-vm2
+#
+# Uso:
+#   bash deploy/deploy.sh                      # deploy completo
+#   VM_HOST=otra-vm bash deploy/deploy.sh      # a otra máquina
+#   bash deploy/deploy.sh --web-only           # sólo el front, sin tocar nginx
+#
+# Qué hace:
+#   1. Buildea web/ localmente
+#   2. rsync de web/dist -> VM:/var/www/liq-terminal
+#   3. Instala la config de nginx (sólo la primera vez o con --nginx)
+#   4. Arregla permisos para que nginx pueda leer el JSON del collector
+#   5. Verifica que el sitio responda
+###############################################################################
+
+set -euo pipefail
+
+VM_HOST="${VM_HOST:-openclaw-vm2}"
+VM_USER="${VM_USER:-$USER}"
+WEB_ROOT="${WEB_ROOT:-/var/www/liq-terminal}"
+COLLECTOR_DIR="${COLLECTOR_DIR:-/home/${VM_USER}/liq-collector}"
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_DIR="$(dirname "${SCRIPT_DIR}")"
+WEB_DIR="${REPO_DIR}/web"
+
+SKIP_NGINX=0
+FORCE_NGINX=0
+for arg in "$@"; do
+    case "$arg" in
+        --web-only) SKIP_NGINX=1 ;;
+        --nginx)    FORCE_NGINX=1 ;;
+        *) echo "Argumento desconocido: $arg" >&2; exit 1 ;;
+    esac
+done
+
+SSH="ssh ${VM_USER}@${VM_HOST}"
+
+echo "=========================================="
+echo "Deploy: ${VM_USER}@${VM_HOST}"
+echo "  web root      ${WEB_ROOT}"
+echo "  collector     ${COLLECTOR_DIR}"
+echo "=========================================="
+
+# --- 1. Build -----------------------------------------------------------------
+echo ""
+echo "[1/5] Build del front..."
+cd "${WEB_DIR}"
+if [ ! -d node_modules ]; then
+    echo "      node_modules no existe, instalando..."
+    npm ci 2>/dev/null || npm install
+fi
+npm run build
+echo "      OK: $(du -sh dist | cut -f1) en dist/"
+
+# --- 2. Subir el build --------------------------------------------------------
+echo ""
+echo "[2/5] Subiendo build a la VM..."
+$SSH "sudo mkdir -p '${WEB_ROOT}' && sudo chown ${VM_USER}:${VM_USER} '${WEB_ROOT}'"
+
+if command -v rsync >/dev/null 2>&1; then
+    # --delete deja el web root espejando dist/ y limpia assets de deploys viejos
+    rsync -az --delete --info=stats1 dist/ "${VM_USER}@${VM_HOST}:${WEB_ROOT}/"
+else
+    # Sin rsync (típico en Git Bash de Windows): scp no borra lo que ya no
+    # está en dist/, así que se limpia el remoto a mano antes de copiar.
+    echo "      (rsync no disponible, usando scp -r)"
+    $SSH "rm -rf '${WEB_ROOT}'/* '${WEB_ROOT}'/.[!.]* 2>/dev/null; true"
+    scp -rq dist/. "${VM_USER}@${VM_HOST}:${WEB_ROOT}/"
+fi
+
+# --- 3. nginx -----------------------------------------------------------------
+if [ "${SKIP_NGINX}" -eq 1 ]; then
+    echo ""
+    echo "[3/5] nginx: omitido (--web-only)"
+else
+    NGINX_EXISTS=$($SSH "test -f /etc/nginx/sites-available/liq-terminal && echo yes || echo no")
+    if [ "${NGINX_EXISTS}" = "yes" ] && [ "${FORCE_NGINX}" -eq 0 ]; then
+        echo ""
+        echo "[3/5] nginx: ya instalado (usá --nginx para reinstalar)"
+    else
+        echo ""
+        echo "[3/5] Instalando config de nginx..."
+        sed -e "s|__WEB_ROOT__|${WEB_ROOT}|g" \
+            -e "s|__COLLECTOR_DIR__|${COLLECTOR_DIR}|g" \
+            "${SCRIPT_DIR}/nginx-liq-terminal.conf" \
+            | $SSH "cat > /tmp/liq-terminal.conf"
+
+        $SSH "
+            set -e
+            sudo mv /tmp/liq-terminal.conf /etc/nginx/sites-available/liq-terminal
+            sudo ln -sf /etc/nginx/sites-available/liq-terminal /etc/nginx/sites-enabled/liq-terminal
+            sudo rm -f /etc/nginx/sites-enabled/default
+            sudo nginx -t
+            sudo systemctl reload nginx
+        "
+        echo "      OK: nginx recargado"
+    fi
+fi
+
+# --- 3b. logrotate y supervivencia a reboots ----------------------------------
+if [ "${SKIP_NGINX}" -eq 0 ]; then
+    echo ""
+    echo "[3b/5] logrotate y arranque automático..."
+
+    sed -e "s|__COLLECTOR_DIR__|${COLLECTOR_DIR}|g" \
+        -e "s|__VM_USER__|${VM_USER}|g" \
+        "${SCRIPT_DIR}/logrotate-liq.conf" \
+        | $SSH "cat > /tmp/liq-collector.logrotate"
+
+    $SSH "
+        sudo mv /tmp/liq-collector.logrotate /etc/logrotate.d/liq-collector
+        sudo chown root:root /etc/logrotate.d/liq-collector
+        sudo chmod 644 /etc/logrotate.d/liq-collector
+        sudo logrotate --debug /etc/logrotate.d/liq-collector >/dev/null && echo '      logrotate OK'
+    "
+
+    # Los servicios systemd --user mueren al cerrar sesión salvo que el usuario
+    # tenga lingering. Sin esto el listener no sobrevive un reboot.
+    LINGER=$($SSH "loginctl show-user ${VM_USER} -p Linger --value 2>/dev/null || echo unknown")
+    if [ "${LINGER}" = "yes" ]; then
+        echo "      lingering ya habilitado (el listener sobrevive al reboot)"
+    else
+        echo "      habilitando lingering para que el listener arranque solo..."
+        $SSH "sudo loginctl enable-linger ${VM_USER}" && echo "      OK"
+    fi
+fi
+
+# --- 4. Permisos --------------------------------------------------------------
+# nginx corre como www-data y necesita atravesar el home del usuario para
+# llegar al JSON del collector. Los homes suelen venir en 750, que lo bloquea.
+echo ""
+echo "[4/5] Ajustando permisos de lectura para nginx..."
+$SSH "
+    chmod o+x /home/${VM_USER} 2>/dev/null || true
+    chmod o+rx '${COLLECTOR_DIR}' 2>/dev/null || true
+    chmod o+r '${COLLECTOR_DIR}/liq_levels.json' 2>/dev/null || true
+    # paper_trades.json puede no existir todavía en un deploy fresco (recién
+    # lo crea signal_tracker.py en su primera corrida) — no falla si falta.
+    chmod o+r '${COLLECTOR_DIR}/paper_trades.json' 2>/dev/null || true
+"
+echo "      OK"
+
+# --- 5. Verificación ----------------------------------------------------------
+echo ""
+echo "[5/5] Verificando..."
+
+HTML_CODE=$($SSH "curl -s -o /dev/null -w '%{http_code}' http://localhost/")
+echo "      GET /                     -> ${HTML_CODE}"
+
+API_CODE=$($SSH "curl -s -o /dev/null -w '%{http_code}' http://localhost/api/liq-levels.json")
+echo "      GET /api/liq-levels.json  -> ${API_CODE}"
+
+if [ "${API_CODE}" = "200" ]; then
+    TS=$($SSH "python3 -c \"
+import json
+d = json.load(open('${COLLECTOR_DIR}/liq_levels.json'))
+niveles = sum(len(p) for p in d['pools'].values())
+print(d['timestamp'], '| precio', d['price'], '|', niveles, 'niveles')
+\"" 2>/dev/null || echo "(no se pudo leer el JSON)")
+    echo "      Datos: ${TS}"
+fi
+
+# El listener es opcional para los pools, pero si está caído no hay
+# liquidaciones reales y conviene enterarse ahora y no en tres semanas.
+LISTENER=$($SSH "systemctl --user is-active liq-listener.service 2>/dev/null || echo inactive")
+echo "      listener                  -> ${LISTENER}"
+if [ "${LISTENER}" = "active" ]; then
+    # test -f primero: "wc -l < archivo_inexistente 2>/dev/null" no alcanza a
+    # silenciar el error, porque bash falla la redirección de entrada ANTES
+    # de aplicar la de stderr que viene después en la misma línea.
+    EVENTS=$($SSH "test -f '${COLLECTOR_DIR}/liq_events.jsonl' && wc -l < '${COLLECTOR_DIR}/liq_events.jsonl' || echo 0")
+    echo "      liquidaciones capturadas  -> ${EVENTS}"
+    if [ "${EVENTS}" = "0" ]; then
+        echo "      (si sigue en 0 después de un rato, puede ser el stream mudo:"
+        echo "       ssh ${VM_USER}@${VM_HOST} '${COLLECTOR_DIR}/venv/bin/python3 ${COLLECTOR_DIR}/check_streams.py 60')"
+    fi
+fi
+
+echo ""
+if [ "${HTML_CODE}" = "200" ] && [ "${API_CODE}" = "200" ]; then
+    echo "=========================================="
+    echo "Deploy OK -> http://${VM_HOST}/"
+    echo "=========================================="
+    echo ""
+    echo "Para HTTPS, si tenés un dominio apuntando a la VM:"
+    echo "  ssh ${VM_USER}@${VM_HOST} 'sudo apt install -y certbot python3-certbot-nginx'"
+    echo "  ssh ${VM_USER}@${VM_HOST} 'sudo certbot --nginx -d tu-dominio.com'"
+    echo "certbot edita la config de nginx y deja la renovación automática."
+else
+    echo "=========================================="
+    echo "Algo no responde. Para diagnosticar:"
+    echo "  ssh ${VM_USER}@${VM_HOST} 'sudo tail -20 /var/log/nginx/liq-terminal.error.log'"
+    [ "${API_CODE}" != "200" ] && echo "  El 404/403 en /api suele ser permisos: revisá el paso 4"
+    echo "=========================================="
+    exit 1
+fi
