@@ -12,7 +12,7 @@ import { fetchKlines, INTERVALS } from '../lib/binance.js';
 const LEVERAGES = ['x3', 'x5', 'x10', 'x25'];
 
 /** Segundos que dura una vela de cada timeframe. */
-const TF_SECONDS = { '1h': 3600, '4h': 14400, '1d': 86400 };
+const TF_SECONDS = { '15m': 900, '1h': 3600, '4h': 14400, '1d': 86400, '1w': 604800 };
 
 /** Cuántas liquidaciones se marcan en el chart. Más satura el gráfico. */
 const MAX_MARKERS = 40;

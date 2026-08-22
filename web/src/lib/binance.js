@@ -8,9 +8,11 @@
 const REST = 'https://fapi.binance.com';
 
 export const INTERVALS = [
+  { id: '15m', label: '15m' },
   { id: '1h', label: '1H' },
   { id: '4h', label: '4H' },
   { id: '1d', label: '1D' },
+  { id: '1w', label: '1W' },
 ];
 
 /**
