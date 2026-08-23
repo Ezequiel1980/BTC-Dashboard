@@ -25,10 +25,12 @@ VM_HOST="${VM_HOST:-openclaw-vm2}"
 VM_USER="${VM_USER:-ubuntu}"
 WEB_ROOT="${WEB_ROOT:-/var/www/liq-terminal}"
 COLLECTOR_DIR="${COLLECTOR_DIR:-/home/${VM_USER}/liq-collector}"
+CYCLE_DATA_DIR="${CYCLE_DATA_DIR:-/home/${VM_USER}/btc-cycle-collector}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(dirname "${SCRIPT_DIR}")"
 WEB_DIR="${REPO_DIR}/web"
+CYCLE_DIR="${REPO_DIR}/btc_cycle"
 
 SKIP_NGINX=0
 FORCE_NGINX=0
@@ -75,6 +77,11 @@ else
     scp -rq dist/. "${VM_USER}@${VM_HOST}:${WEB_ROOT}/"
 fi
 
+# BTC Cycle Terminal: página estática de un solo archivo, sin build. Se copia
+# directo dentro del web root del dashboard principal, en /cycle.
+$SSH "mkdir -p '${WEB_ROOT}/cycle'"
+scp -q "${CYCLE_DIR}/index.html" "${VM_USER}@${VM_HOST}:${WEB_ROOT}/cycle/index.html"
+
 # --- 3. nginx -----------------------------------------------------------------
 if [ "${SKIP_NGINX}" -eq 1 ]; then
     echo ""
@@ -89,6 +96,7 @@ else
         echo "[3/5] Instalando config de nginx..."
         sed -e "s|__WEB_ROOT__|${WEB_ROOT}|g" \
             -e "s|__COLLECTOR_DIR__|${COLLECTOR_DIR}|g" \
+            -e "s|__CYCLE_DATA_DIR__|${CYCLE_DATA_DIR}|g" \
             "${SCRIPT_DIR}/nginx-liq-terminal.conf" \
             | $SSH "cat > /tmp/liq-terminal.conf"
 
@@ -111,6 +119,7 @@ if [ "${SKIP_NGINX}" -eq 0 ]; then
 
     sed -e "s|__COLLECTOR_DIR__|${COLLECTOR_DIR}|g" \
         -e "s|__VM_USER__|${VM_USER}|g" \
+        -e "s|__CYCLE_DATA_DIR__|${CYCLE_DATA_DIR}|g" \
         "${SCRIPT_DIR}/logrotate-liq.conf" \
         | $SSH "cat > /tmp/liq-collector.logrotate"
 
@@ -144,6 +153,8 @@ $SSH "
     # paper_trades.json puede no existir todavía en un deploy fresco (recién
     # lo crea signal_tracker.py en su primera corrida) — no falla si falta.
     chmod o+r '${COLLECTOR_DIR}/paper_trades.json' 2>/dev/null || true
+    chmod o+x '${CYCLE_DATA_DIR}' 2>/dev/null || true
+    chmod o+r '${CYCLE_DATA_DIR}/data.json' 2>/dev/null || true
 "
 echo "      OK"
 
@@ -156,6 +167,11 @@ echo "      GET /                     -> ${HTML_CODE}"
 
 API_CODE=$($SSH "curl -s -o /dev/null -w '%{http_code}' http://localhost/api/liq-levels.json")
 echo "      GET /api/liq-levels.json  -> ${API_CODE}"
+
+CYCLE_HTML_CODE=$($SSH "curl -s -o /dev/null -w '%{http_code}' http://localhost/cycle/")
+echo "      GET /cycle/               -> ${CYCLE_HTML_CODE}"
+CYCLE_DATA_CODE=$($SSH "curl -s -o /dev/null -w '%{http_code}' http://localhost/cycle/data.json")
+echo "      GET /cycle/data.json      -> ${CYCLE_DATA_CODE} $([ "${CYCLE_DATA_CODE}" = "404" ] && echo '(normal si el cron de btc_cycle todavía no corrió)')"
 
 if [ "${API_CODE}" = "200" ]; then
     TS=$($SSH "python3 -c \"

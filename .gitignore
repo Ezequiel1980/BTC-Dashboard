@@ -19,6 +19,11 @@ liq_cache.json
 liq_events.jsonl
 paper_state.json
 
+# btc_cycle: secretos y datos generados, nunca al repo (la key de FRED va acá)
+btc_cycle/.env
+btc_cycle/data.json
+btc_cycle/onchain_free_cache.json
+
 # Editor / OS
 .DS_Store
 Thumbs.db
