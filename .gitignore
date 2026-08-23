@@ -27,3 +27,6 @@ btc_cycle/onchain_free_cache.json
 # Editor / OS
 .DS_Store
 Thumbs.db
+
+# Config local del harness de Claude Code, no del proyecto
+.claude/settings.json
