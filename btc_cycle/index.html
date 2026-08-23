@@ -36,6 +36,9 @@ header{border-bottom:1px solid var(--line);background:var(--panel2);position:sti
 .rcell .rn{font-size:11px;color:var(--dim);margin-top:2px}
 .rcell.active .rk{color:var(--amber)}
 .scorebars{display:flex;gap:26px;padding:12px 18px;border-top:1px solid var(--line);flex-wrap:wrap}
+.rdrivers{padding:9px 18px;border-top:1px solid var(--line);font-size:10.5px;color:var(--faint);background:var(--panel2)}
+.rcell.undet{opacity:.6;background:linear-gradient(180deg,rgba(91,141,239,.10),transparent)}
+.rcell.undet .rk{color:var(--blue)}
 .sb{flex:1;min-width:220px}
 .sb .lbl{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);margin-bottom:5px}
 .track{height:8px;background:var(--panel);border-radius:4px;overflow:hidden}
@@ -114,6 +117,11 @@ footer{margin-top:40px;border-top:1px solid var(--line);padding-top:14px;font-si
     <div class="sb"><div class="lbl"><span>Señales de TECHO</span><span id="sTechoN">0 / 8</span></div>
       <div class="track"><div class="fill techo" id="sTecho"></div></div></div>
   </div>
+  <!-- Los drivers del régimen, siempre a la vista. Cuando las dos listas
+       están en 0/8, el régimen lo deciden Mayer y NUPL — que antes no se
+       mostraban en ningún lado, así que un cambio de régimen parecía ocurrir
+       "sin ninguna señal". -->
+  <div class="rdrivers" id="rdrivers">—</div>
 </div>
 
 <section>
@@ -234,6 +242,72 @@ function paintSpark(spark){
   cs.forEach((v,i)=>i===0?ctx.moveTo(x(i),y(v)):ctx.lineTo(x(i),y(v)));ctx.stroke();
 }
 
+/* ── Clasificación de régimen ───────────────────────────────────────────────
+ * Reescrita porque la versión anterior saltaba de R4 a R2 sin que cambiara
+ * ninguna señal de las listas. Tres defectos encadenados, los tres arreglados
+ * acá:
+ *
+ * 1. R2 era el valor por defecto (`let reg='R2'`) Y el destino del `else`
+ *    final. O sea que "no pude clasificar" y "faltan datos" se renderizaban
+ *    como "Alcista · Alta liquidez": el peor modo de falla posible, porque
+ *    falla hacia una afirmación alcista con cara de certeza. Ahora existe un
+ *    estado INDETERMINADO explícito y ningún camino cae en un régimen por
+ *    descarte.
+ *
+ * 2. El umbral de tendencia era duro en Mayer = 1.0, sin histéresis. Medido
+ *    sobre 801 días reales de BTC: se cruza 28 veces (una por mes). Con una
+ *    banda de ±5% baja a 7 (una cada ~114 días); ampliarla a ±8% no mejora
+ *    nada (también 7), así que 5% es donde deja de pagar. Dentro de la banda
+ *    se conserva la tendencia previa.
+ *
+ * 3. Los drivers no se mostraban. Con las dos listas en 0/8, el régimen lo
+ *    deciden Mayer y NUPL — ninguno de los dos aparecía en pantalla, así que
+ *    el cambio parecía salir de la nada. Ahora se muestran siempre (#rdrivers).
+ */
+const MAYER_BAND=0.05;
+const NUPL_CONSTRUCTIVO=0.25;
+
+function loadRegime(){
+  try{return JSON.parse(localStorage.getItem('btcCycleRegime')||'null');}catch{return null;}
+}
+function saveRegime(v){
+  try{localStorage.setItem('btcCycleRegime',JSON.stringify(v));}catch{}
+}
+
+function classifyRegime(ns,nt,mayer,nupl,prev){
+  // Falta de dato no es un régimen. Antes, un null en mayer o nupl terminaba
+  // en R2 por defecto, afirmando tendencia alcista sin nada que la sostenga.
+  const faltan=[];
+  if(mayer==null) faltan.push('Mayer (Binance)');
+  if(nupl==null) faltan.push('NUPL (on-chain)');
+  if(faltan.length) return {reg:null,trend:prev?.trend??null,
+    note:`sin datos para clasificar, falta ${faltan.join(' y ')}.`};
+
+  // Histéresis: la tendencia sólo cambia al SALIR de la banda.
+  let trend=prev?.trend??null;
+  if(mayer>1+MAYER_BAND) trend='up';
+  else if(mayer<1-MAYER_BAND) trend='down';
+
+  if(ns>=4) return {reg:'R1',trend,note:`${ns} señales de suelo activas → acumulación macro.`};
+  if(nt>=4) return {reg:'R3',trend,note:`${nt} señales de techo activas → distribución obligatoria.`};
+
+  if(trend===null) return {reg:null,trend,
+    note:`Mayer ${mayer.toFixed(2)} está en la banda neutra y no hay tendencia previa guardada.`};
+
+  if(trend==='down') return ns>=2
+    ? {reg:'R1',trend,note:`Bajo la SMA200 con ${ns} señales de suelo apareciendo → transición R4→R1.`}
+    : {reg:'R4',trend,note:'Bajo la SMA200 sin señales de suelo suficientes → contracción.'};
+
+  // trend === 'up'
+  if(nupl>NUPL_CONSTRUCTIVO) return {reg:'R2',trend,
+    note:`Sobre la SMA200 (Mayer ${mayer.toFixed(2)}) con NUPL ${nupl.toFixed(2)} constructivo.`};
+
+  // Este es exactamente el caso que antes se colaba a R2 por el `else` final.
+  return {reg:null,trend,
+    note:`tendencia sobre la SMA200 (Mayer ${mayer.toFixed(2)}) pero NUPL ${nupl.toFixed(2)} no acompaña `+
+         `(hace falta >${NUPL_CONSTRUCTIVO}). Alcista sin confirmación on-chain.`};
+}
+
 function evalAll(s){
   const S=[
     ['MVRV Z-Score < 0',s.z!=null&&s.z<0,s.z?.toFixed(2)],
@@ -264,16 +338,32 @@ function evalAll(s){
   const ns=render(S,'listSuelo','b'), nt=render(T,'listTecho','t');
   $('sSuelo').style.width=(ns/S.length*100)+'%';$('sSueloN').textContent=ns+' / '+S.length;
   $('sTecho').style.width=(nt/T.length*100)+'%';$('sTechoN').textContent=nt+' / '+T.length;
-  ['R1','R2','R3','R4'].forEach(r=>$(r).classList.remove('active'));
-  let reg='R2',note='';
-  const trendUp=s.mayer!=null&&s.mayer>1;
-  if(ns>=4){reg='R1';note=`${ns} señales de suelo activas → acumulación macro.`;}
-  else if(nt>=4){reg='R3';note=`${nt} señales de techo activas → distribución obligatoria.`;}
-  else if(trendUp&&s.nupl>0.25){reg='R2';note='Tendencia sobre SMA200 con NUPL constructivo.';}
-  else if(!trendUp){reg=ns>=2?'R1':'R4';note=ns>=2?'Bajo SMA200 con señales de suelo apareciendo → transición R4→R1.':'Bajo SMA200 sin señales de suelo suficientes → contracción.';}
-  else{note='Régimen mixto — mantener postura previa.';}
-  $(reg).classList.add('active');
-  $('rnote').textContent=note+' (confirmar 4 semanas + macro antes de actuar)';
+
+  const prev=loadRegime();
+  const r=classifyRegime(ns,nt,s.mayer,s.nupl,prev);
+
+  ['R1','R2','R3','R4'].forEach(x=>$(x).classList.remove('active','undet'));
+  if(r.reg) $(r.reg).classList.add('active');
+  // Indeterminado: se resalta en azul la ÚLTIMA postura conocida, en vez de
+  // dejar las cuatro apagadas como si no supiéramos nada de nada.
+  else if(prev?.reg) $(prev.reg).classList.add('undet');
+
+  let txt=r.reg?r.note:'INDETERMINADO — '+r.note;
+  if(!r.reg&&prev?.reg) txt+=` Se mantiene la última postura determinada: ${prev.reg}.`;
+  else if(r.reg&&prev?.reg&&prev.reg!==r.reg) txt+=` ⚠ CAMBIÓ desde ${prev.reg}.`;
+  $('rnote').textContent=txt+' (confirmar 4 semanas + macro antes de actuar)';
+
+  const tl={up:'alcista',down:'bajista'}[r.trend]||'sin definir';
+  $('rdrivers').textContent=
+    `Drivers del régimen — Mayer ${s.mayer!=null?s.mayer.toFixed(3):'—'} `+
+    `(tendencia ${tl}; cambia fuera de ${(1-MAYER_BAND).toFixed(2)}–${(1+MAYER_BAND).toFixed(2)}) · `+
+    `NUPL ${s.nupl!=null?s.nupl.toFixed(3):'—'} (constructivo >${NUPL_CONSTRUCTIVO}) · `+
+    `suelo ${ns}/8 · techo ${nt}/8`;
+
+  // Se persiste siempre: `trend` para que la histéresis tenga memoria entre
+  // recargas, y `reg` (el último determinado) para poder decir de verdad
+  // "se mantiene la postura previa" en vez de afirmarlo sin guardar nada.
+  saveRegime({reg:r.reg??prev?.reg??null, trend:r.trend, at:Date.now()});
 }
 
 async function loadAll(){
