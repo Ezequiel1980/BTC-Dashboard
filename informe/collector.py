@@ -38,6 +38,8 @@ from zoneinfo import ZoneInfo
 
 import requests
 
+import newsflow
+
 DATA_DIR = Path(os.path.expanduser(os.environ.get("INFORME_DATA_DIR", "~/informe-collector")))
 OUTPUT_PATH = DATA_DIR / "data.json"
 LOG_PATH = DATA_DIR / "collector.log"
@@ -291,7 +293,8 @@ def get_cot_leveraged_funds() -> Optional[dict]:
 
 def classify_regime(d: dict) -> dict:
     """
-    Tres capas, cada una bajista/alcista/neutral con un criterio explícito
+    Cuatro capas: macro, on-chain, derivados (datos duros) y newsflow. Las
+    tres primeras, cada una bajista/alcista/neutral con un criterio explícito
     (el spec da la fórmula general, no la definición exacta de "capa
     bajista" — se fija acá para que sea auditable y no una caja negra):
 
@@ -301,11 +304,19 @@ def classify_regime(d: dict) -> dict:
 
     RISK-OFF si se cumple la combinación fuerte del spec (liquidez
     contrayendo + (funding negativo o F&G<30) + precio bajo RP) O si 2 de
-    las 3 capas están bajistas. RISK-ON si liquidez expande + ETF positivo
-    sostenido + NUPL saliendo de capitulación (ninguna de las dos primeras
-    condiciones se puede confirmar hoy: ETF no tiene dato, así que RISK-ON
-    fuerte no se puede declarar mientras Farside siga bloqueado — se
+    las 3 capas DURAS están bajistas. RISK-ON si liquidez expande + ETF
+    positivo sostenido + NUPL saliendo de capitulación (ninguna de las dos
+    primeras condiciones se puede confirmar hoy: ETF no tiene dato, así que
+    RISK-ON fuerte no se puede declarar mientras Farside siga bloqueado — se
     documenta esa limitación en vez de forzar una conclusión con datos a medias).
+
+    NEWSFLOW (4ª capa) NUNCA determina el régimen por sí solo — regla dura
+    del spec. Se implementa literal: sólo puede actuar quando ya hay 1 capa
+    dura bajista (un caso borderline, ni RISK-OFF ni limpiamente NEUTRAL) y
+    el newsflow es HAWKISH, para TIPEAR ese borderline a RISK-OFF. Con 0
+    capas duras bajistas, newsflow jamás empuja a RISK-OFF por sí mismo —
+    aunque sea HAWKISH unánime. Mismo criterio, más débil, del lado RISK-ON:
+    nunca sustituye al ETF que falta, sólo se anota como contexto.
     """
     macro = d.get("net_liquidity") or {}
     onchain = d.get("onchain") or {}
@@ -341,23 +352,42 @@ def classify_regime(d: dict) -> dict:
     nupl_saliendo_capitulacion = nupl is not None and -0.1 < nupl < 0.25  # saliendo de <0, todavía no eufórico
     risk_on_parcial = macro.get("direction") == "expandiendo" and nupl_saliendo_capitulacion
 
+    nf = d.get("newsflow") or {}
+    nf_balance = nf.get("balance")
+    nf_confirmed_off = False  # sólo True si newsflow de verdad tipeó un borderline
+
     if known_layers < 2:
         regime = "INDETERMINADO"
         note = "faltan demasiadas fuentes para clasificar el régimen con confianza."
     elif strong_risk_off or bearish_layers >= 2:
         regime = "RISK-OFF"
-        note = f"{bearish_layers}/{known_layers} capas evaluadas en bajista."
+        note = f"{bearish_layers}/{known_layers} capas duras evaluadas en bajista."
+    elif bearish_layers == 1 and nf_balance == "HAWKISH":
+        # El único caso en que newsflow pesa en la decisión: ya había 1 capa
+        # dura bajista (borderline real, no un NEUTRAL limpio) y el newsflow
+        # confirma esa dirección. Nunca dispara con 0 capas duras bajistas,
+        # sin importar cuán hawkish sea el newsflow — así se cumple "nunca
+        # determina el régimen por sí solo" de forma literal, no como frase.
+        regime = "RISK-OFF"
+        note = f"1/{known_layers} capa dura bajista + newsflow HAWKISH confirma → RISK-OFF."
+        nf_confirmed_off = True
     elif risk_on_parcial and etf is None:
         regime = "NEUTRAL"
         note = "liquidez expandiendo y NUPL saliendo de capitulación, pero RISK-ON pleno requiere flujos de ETF sostenidos — sin dato (Farside bloqueado). No se declara RISK-ON con esa pata coja."
+        if nf_balance == "DOVISH":
+            note += " Newsflow DOVISH acompaña, pero no reemplaza al dato de ETF que falta."
     elif bearish_layers == 0 and known_layers >= 2:
         regime = "NEUTRAL"
-        note = "ninguna capa evaluada es bajista, pero tampoco se confirma el combo completo de RISK-ON."
+        note = "ninguna capa dura evaluada es bajista, pero tampoco se confirma el combo completo de RISK-ON."
     else:
         regime = "NEUTRAL"
-        note = "señales mixtas entre capas."
+        note = "señales mixtas entre capas duras."
 
-    return {"regime": regime, "note": note, "bearish_layers": bearish_layers, "known_layers": known_layers}
+    if nf_balance and nf_balance not in ("SIN DATO", "SIN SEÑAL") and not nf_confirmed_off:
+        note += f" (newsflow: {nf_balance}, no alteró el régimen — sólo confirma/duda con capas duras ya inclinadas)"
+
+    return {"regime": regime, "note": note, "bearish_layers": bearish_layers, "known_layers": known_layers,
+            "newsflow_balance": nf_balance, "newsflow_tipped_regime": nf_confirmed_off}
 
 
 def classify_tesis(d: dict, regime: dict) -> dict:
@@ -365,6 +395,12 @@ def classify_tesis(d: dict, regime: dict) -> dict:
     Tesis del usuario: piso de ciclo $40k-$50k, short abierto. Esto NO es una
     recomendación de trade (regla dura #3) — es una lectura de si la
     evidencia de hoy tensiona o sostiene esa tesis específica.
+
+    `newsflow_note` es deliberadamente un campo APARTE de `status`: regla
+    dura #7 del spec prohíbe cambiar el estado de la tesis sólo por
+    newsflow sin confirmación en precio/datos. `status` de acá abajo nunca
+    lee `d.get("newsflow")` — así la separación es estructural, no una
+    promesa que se pueda romper por accidente en un cambio futuro.
     """
     price = d.get("price")
     onchain = d.get("onchain") or {}
@@ -392,7 +428,8 @@ def classify_tesis(d: dict, regime: dict) -> dict:
         status = "VIGENTE"
         note = "sin señales que la contradigan hoy."
 
-    return {"status": status, "note": note}
+    nf = d.get("newsflow") or {}
+    return {"status": status, "note": note, "newsflow_note": nf.get("thesis_note")}
 
 
 # ============================================================================
@@ -464,6 +501,13 @@ def collect() -> None:
     else:
         d["macro"] = {"us10y": macro_c.get("us10y"), "dxyProxy": macro_c.get("dxyProxy")}
         d["sources"]["macro"] = "ok (via btc_cycle)"
+
+    # Módulo 8: newsflow político-monetario. safe() ya cubre "una fuente
+    # falla y el informe sigue"; acá adentro newsflow.get_newsflow() aplica
+    # lo mismo por cada uno de sus 5 feeds internos (nunca lanza, degrada a
+    # lista vacía por feed). Va ANTES de classify_regime/classify_tesis:
+    # ambas leen d["newsflow"] para la regla de "confirma, no decide".
+    safe("newsflow", newsflow.get_newsflow)
 
     # COT sólo los lunes (hora de Argentina, coincide con la corrida de las 08:00 ART)
     if now_art.weekday() == 0:  # lunes

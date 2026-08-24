@@ -49,6 +49,15 @@ header{border-bottom:1px solid var(--line);background:var(--panel2);position:sti
 
 .up{color:var(--bull)} .down{color:var(--bear)} .neutral-c{color:var(--amber)}
 
+.news-list{display:flex;flex-direction:column;gap:8px}
+.news-item{font-size:11.5px;line-height:1.5}
+.news-tag{display:inline-block;font-size:9.5px;font-weight:700;padding:2px 7px;border-radius:4px;
+  background:var(--panel2);color:var(--dim);margin-right:6px;letter-spacing:.3px}
+.news-tag.up{background:rgba(63,208,166,.15);color:var(--bull)}
+.news-tag.down{background:rgba(242,109,109,.15);color:var(--bear)}
+.news-figure{font-weight:600;color:var(--txt)}
+.news-source{color:var(--faint);font-size:10.5px}
+
 .regime-badge{display:inline-block;font-family:var(--disp);font-weight:700;font-size:14px;
   padding:6px 14px;border-radius:8px;letter-spacing:.5px}
 .regime-badge.risk-off{background:rgba(242,109,109,.15);color:var(--bear)}
@@ -95,7 +104,7 @@ const slug=s=>(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').repl
 function sourceLine(sources, missing){
   const names={price:'Binance',funding:'Binance Futuros',onchain:'bitcoin-data.com',derivs:'Deribit',
     long_short:'Binance Futuros',net_liquidity:'FRED',fng:'Alternative.me',etf_flows:'Farside',
-    macro:'FRED',cot:'CFTC (Socrata)'};
+    macro:'FRED',cot:'CFTC (Socrata)',newsflow:'Google News RSS + Fed'};
   let html='<b>Fuentes:</b> '+Object.entries(sources).map(([k,v])=>{
     const ok=typeof v==='string' && (v.startsWith('ok')||v==='no aplica hoy (sólo lunes)');
     return `${names[k]||k} ${ok?'✓':'✗'}`;
@@ -210,6 +219,37 @@ function render(d){
     `);
   }
 
+  const nf=d.newsflow;
+  if(nf && nf.items && nf.items.length){
+    const tagClass={DOVISH:'up',HAWKISH:'down',['RISK-ON']:'up',['RISK-OFF']:'down',NEUTRAL:''};
+    parts.push(`
+      <div class="section">
+        <div class="section-title">🗣️ Newsflow (24h)</div>
+        <div class="news-list">
+          ${nf.items.map(it=>`
+            <div class="news-item">
+              <span class="news-tag ${tagClass[it.tag]||''}">${it.tag}</span>
+              <span class="news-figure">${it.figure}:</span>
+              <span class="news-headline">${it.headline}</span>
+              <span class="news-source">(${it.source})</span>
+            </div>
+          `).join('')}
+        </div>
+        <div class="reading">
+          Balance: <b class="${tagClass[nf.balance]||''}">${nf.balance}</b>
+          ${nf.tension_ejecutivo_fed?' — <span class="down">⚠ tensión Ejecutivo-Fed: las voces del gobierno y de la Fed empujan en direcciones distintas hoy</span>':''}
+        </div>
+      </div>
+    `);
+  } else if(nf){
+    parts.push(`
+      <div class="section">
+        <div class="section-title">🗣️ Newsflow (24h)</div>
+        <div class="no-data">Newsflow: sin declaraciones de impacto en 24h.</div>
+      </div>
+    `);
+  }
+
   parts.push(`
     <div class="section">
       <div class="section-title">⚖️ Régimen</div>
@@ -224,6 +264,7 @@ function render(d){
       <div class="tesis-box">
         <div class="tesis-status ${tesisClass}">${t.status||'—'}</div>
         <div class="reading">${t.note||''}</div>
+        ${t.newsflow_note?`<div class="reading" style="margin-top:6px;color:var(--amber)">🗣️ ${t.newsflow_note}</div>`:''}
       </div>
     </div>
   `);
