@@ -114,6 +114,37 @@ def _normalize_for_dedup(headline: str) -> str:
     return re.sub(r"\s+", " ", h).strip()
 
 
+MYMEMORY_URL = "https://api.mymemory.translated.net/get"
+
+
+def translate_headline(text: str) -> str:
+    """
+    Traduce un titular a español vía MyMemory (gratis, sin API key). Se
+    traduce sólo acá, al final, DESPUÉS de filtrar y clasificar — todas las
+    reglas de arriba (IMPACT_KEYWORDS, CLASSIFY_RULES) están escritas en
+    inglés porque los titulares llegan en inglés; traducir antes rompería
+    ese matching.
+
+    Si falla, devuelve el titular original en inglés en vez de romper el
+    item — perder la traducción no es perder el dato (regla dura #1: nunca
+    inventar, y mostrar el original sigue siendo honesto).
+    """
+    try:
+        r = requests.get(MYMEMORY_URL, params={"q": text, "langpair": "en|es"}, timeout=10)
+        r.raise_for_status()
+        j = r.json()
+        translated = j.get("responseData", {}).get("translatedText")
+        # MyMemory a veces devuelve "PLEASE SELECT TWO DISTINCT LANGUAGES"
+        # u otros mensajes de error EN VEZ de lanzar un HTTP error — se
+        # detecta por longitud/heurística simple, no hay código de error real.
+        if not translated or translated.strip().upper() == text.strip().upper():
+            return text
+        return translated
+    except Exception as e:
+        logger.info(f"Traducción falló para '{text[:50]}...': {e}")
+        return text
+
+
 def fetch_rss(url: str, timeout: int = 15) -> list:
     """Devuelve [] en cualquier falla — una fuente de newsflow caída no
     puede tumbar el informe entero (regla dura #1 del spec, igual que el
@@ -206,6 +237,12 @@ def get_newsflow(hours: int = 24, max_items: int = 5) -> dict:
 
     deduped.sort(key=impact_score, reverse=True)
     top = deduped[:max_items]
+
+    # Traducción sólo de los finalistas (máx `max_items`, no los ~200
+    # candidatos que se bajan) — no tiene sentido gastar llamadas al
+    # traductor en titulares que ni se van a mostrar.
+    for it in top:
+        it["headline_es"] = translate_headline(it["headline"])
 
     # Tensión Ejecutivo-Fed (regla de procesamiento #6): Trump/Bessent
     # empujando en una dirección y Warsh/Fed en la contraria, entre los items

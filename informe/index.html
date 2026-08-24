@@ -230,7 +230,7 @@ function render(d){
             <div class="news-item">
               <span class="news-tag ${tagClass[it.tag]||''}">${it.tag}</span>
               <span class="news-figure">${it.figure}:</span>
-              <span class="news-headline">${it.headline}</span>
+              <span class="news-headline">${it.headline_es||it.headline}</span>
               <span class="news-source">(${it.source})</span>
             </div>
           `).join('')}
