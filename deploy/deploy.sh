@@ -26,11 +26,13 @@ VM_USER="${VM_USER:-ubuntu}"
 WEB_ROOT="${WEB_ROOT:-/var/www/liq-terminal}"
 COLLECTOR_DIR="${COLLECTOR_DIR:-/home/${VM_USER}/liq-collector}"
 CYCLE_DATA_DIR="${CYCLE_DATA_DIR:-/home/${VM_USER}/btc-cycle-collector}"
+INFORME_DATA_DIR="${INFORME_DATA_DIR:-/home/${VM_USER}/informe-collector}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(dirname "${SCRIPT_DIR}")"
 WEB_DIR="${REPO_DIR}/web"
 CYCLE_DIR="${REPO_DIR}/btc_cycle"
+INFORME_DIR="${REPO_DIR}/informe"
 
 SKIP_NGINX=0
 FORCE_NGINX=0
@@ -82,6 +84,10 @@ fi
 $SSH "mkdir -p '${WEB_ROOT}/cycle'"
 scp -q "${CYCLE_DIR}/index.html" "${VM_USER}@${VM_HOST}:${WEB_ROOT}/cycle/index.html"
 
+# Informe Diario: mismo patrón, en /informe.
+$SSH "mkdir -p '${WEB_ROOT}/informe'"
+scp -q "${INFORME_DIR}/index.html" "${VM_USER}@${VM_HOST}:${WEB_ROOT}/informe/index.html"
+
 # --- 3. nginx -----------------------------------------------------------------
 if [ "${SKIP_NGINX}" -eq 1 ]; then
     echo ""
@@ -97,6 +103,7 @@ else
         sed -e "s|__WEB_ROOT__|${WEB_ROOT}|g" \
             -e "s|__COLLECTOR_DIR__|${COLLECTOR_DIR}|g" \
             -e "s|__CYCLE_DATA_DIR__|${CYCLE_DATA_DIR}|g" \
+            -e "s|__INFORME_DATA_DIR__|${INFORME_DATA_DIR}|g" \
             "${SCRIPT_DIR}/nginx-liq-terminal.conf" \
             | $SSH "cat > /tmp/liq-terminal.conf"
 
@@ -120,6 +127,7 @@ if [ "${SKIP_NGINX}" -eq 0 ]; then
     sed -e "s|__COLLECTOR_DIR__|${COLLECTOR_DIR}|g" \
         -e "s|__VM_USER__|${VM_USER}|g" \
         -e "s|__CYCLE_DATA_DIR__|${CYCLE_DATA_DIR}|g" \
+        -e "s|__INFORME_DATA_DIR__|${INFORME_DATA_DIR}|g" \
         "${SCRIPT_DIR}/logrotate-liq.conf" \
         | $SSH "cat > /tmp/liq-collector.logrotate"
 
@@ -155,6 +163,8 @@ $SSH "
     chmod o+r '${COLLECTOR_DIR}/paper_trades.json' 2>/dev/null || true
     chmod o+x '${CYCLE_DATA_DIR}' 2>/dev/null || true
     chmod o+r '${CYCLE_DATA_DIR}/data.json' 2>/dev/null || true
+    chmod o+x '${INFORME_DATA_DIR}' 2>/dev/null || true
+    chmod o+r '${INFORME_DATA_DIR}/data.json' 2>/dev/null || true
 "
 echo "      OK"
 
@@ -172,6 +182,11 @@ CYCLE_HTML_CODE=$($SSH "curl -s -o /dev/null -w '%{http_code}' http://localhost/
 echo "      GET /cycle/               -> ${CYCLE_HTML_CODE}"
 CYCLE_DATA_CODE=$($SSH "curl -s -o /dev/null -w '%{http_code}' http://localhost/cycle/data.json")
 echo "      GET /cycle/data.json      -> ${CYCLE_DATA_CODE} $([ "${CYCLE_DATA_CODE}" = "404" ] && echo '(normal si el cron de btc_cycle todavía no corrió)')"
+
+INFORME_HTML_CODE=$($SSH "curl -s -o /dev/null -w '%{http_code}' http://localhost/informe/")
+echo "      GET /informe/             -> ${INFORME_HTML_CODE}"
+INFORME_DATA_CODE=$($SSH "curl -s -o /dev/null -w '%{http_code}' http://localhost/informe/data.json")
+echo "      GET /informe/data.json    -> ${INFORME_DATA_CODE} $([ "${INFORME_DATA_CODE}" = "404" ] && echo '(normal hasta la primera corrida del cron diario)')"
 
 if [ "${API_CODE}" = "200" ]; then
     TS=$($SSH "python3 -c \"

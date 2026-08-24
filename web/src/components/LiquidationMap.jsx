@@ -258,12 +258,20 @@ function Header({
           <span className={`inline-block h-1.5 w-1.5 rounded-full ${status.dot}`} />
           {status.label}
         </p>
-        <a
-          href="/cycle/"
-          className="mt-2 inline-block rounded border border-[#272b38] px-2.5 py-1 text-xs font-medium text-gray-500 transition-colors hover:text-gray-300"
-        >
-          BTC Cycle Terminal →
-        </a>
+        <div className="mt-2 flex justify-end gap-2">
+          <a
+            href="/cycle/"
+            className="inline-block rounded border border-[#272b38] px-2.5 py-1 text-xs font-medium text-gray-500 transition-colors hover:text-gray-300"
+          >
+            BTC Cycle Terminal →
+          </a>
+          <a
+            href="/informe/"
+            className="inline-block rounded border border-[#272b38] px-2.5 py-1 text-xs font-medium text-gray-500 transition-colors hover:text-gray-300"
+          >
+            Informe Diario →
+          </a>
+        </div>
       </div>
     </div>
   );

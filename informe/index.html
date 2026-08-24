@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Informe Diario · BTC</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#0A0F1A; --panel:#111827; --panel2:#0E1622; --line:#1E2A3D;
+  --txt:#E8ECF3; --dim:#8A97AB; --faint:#5A6578;
+  --bull:#3FD0A6; --bear:#F26D6D; --amber:#F0A93B; --blue:#5B8DEF;
+  --mono:'IBM Plex Mono',ui-monospace,monospace; --disp:'Space Grotesk',sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--ink);color:var(--txt);font-family:var(--mono);font-size:13px;line-height:1.55;padding-bottom:60px}
+.wrap{max-width:760px;margin:0 auto;padding:0 18px}
+header{border-bottom:1px solid var(--line);background:var(--panel2);position:sticky;top:0;z-index:9}
+.hbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 0}
+.logo{font-family:var(--disp);font-weight:700;font-size:17px;letter-spacing:.5px}
+.logo span{color:var(--amber)}
+.navlink{text-decoration:none;font-size:11px;color:var(--dim);border:1px solid var(--line);border-radius:6px;padding:6px 10px;transition:color .15s}
+.navlink:hover{color:var(--txt)}
+.btn{background:var(--amber);color:#141414;border:none;font-family:var(--mono);font-weight:600;
+  font-size:12px;padding:8px 14px;border-radius:6px;cursor:pointer;margin-left:auto}
+.btn:disabled{opacity:.5;cursor:wait}
+
+/* ── Chat feed ── */
+.feed{margin-top:28px;display:flex;flex-direction:column;gap:14px}
+.bubble{background:var(--panel);border:1px solid var(--line);border-radius:14px;border-top-left-radius:4px;
+  padding:18px 20px;max-width:100%}
+.bubble-meta{display:flex;align-items:center;gap:8px;margin-bottom:12px;font-size:11px;color:var(--faint)}
+.bot-avatar{width:22px;height:22px;border-radius:50%;background:linear-gradient(135deg,var(--amber),var(--bear));
+  display:flex;align-items:center;justify-content:center;font-size:12px;flex:none}
+
+.degraded-flag{display:inline-block;background:rgba(242,109,109,.15);color:var(--bear);
+  font-size:10.5px;font-weight:600;padding:4px 10px;border-radius:20px;margin-bottom:12px}
+
+.section{margin-top:16px;padding-top:14px;border-top:1px dashed var(--line)}
+.section:first-of-type{margin-top:0;padding-top:0;border-top:none}
+.section-title{font-family:var(--disp);font-size:12.5px;font-weight:700;letter-spacing:.3px;
+  color:var(--dim);text-transform:uppercase;display:flex;align-items:center;gap:6px;margin-bottom:8px}
+.kv{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12.5px}
+.kv .k{color:var(--faint)}
+.kv .v{font-weight:600}
+.reading{margin-top:6px;font-size:11.5px;color:var(--dim)}
+.no-data{color:var(--faint);font-style:italic}
+
+.up{color:var(--bull)} .down{color:var(--bear)} .neutral-c{color:var(--amber)}
+
+.regime-badge{display:inline-block;font-family:var(--disp);font-weight:700;font-size:14px;
+  padding:6px 14px;border-radius:8px;letter-spacing:.5px}
+.regime-badge.risk-off{background:rgba(242,109,109,.15);color:var(--bear)}
+.regime-badge.risk-on{background:rgba(63,208,166,.15);color:var(--bull)}
+.regime-badge.neutral{background:rgba(240,169,59,.15);color:var(--amber)}
+.regime-badge.indeterminado{background:rgba(91,141,239,.15);color:var(--blue)}
+
+.tesis-box{margin-top:10px;padding:12px 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel2)}
+.tesis-status{font-family:var(--disp);font-weight:700;font-size:12.5px;letter-spacing:.3px}
+.tesis-status.vigente{color:var(--bull)} .tesis-status.en-duda{color:var(--amber)}
+.tesis-status.senal-de-invalidacion{color:var(--bear)} .tesis-status.sin-dato{color:var(--faint)}
+
+.sources-footer{margin-top:26px;padding-top:14px;border-top:1px solid var(--line);
+  font-size:10.5px;color:var(--faint);line-height:1.7}
+.sources-footer b{color:var(--dim)}
+.missing-pill{display:inline-block;background:rgba(242,109,109,.12);color:var(--bear);
+  font-size:10px;padding:2px 8px;border-radius:20px;margin:2px 4px 2px 0}
+
+.empty-state{margin-top:40px;text-align:center;color:var(--dim);font-size:12px}
+</style>
+</head>
+<body>
+
+<header><div class="wrap hbar">
+  <div class="logo">INFORME<span>·</span>DIARIO</div>
+  <a href="/" class="navlink">← Mapa de liquidaciones</a>
+  <a href="/cycle/" class="navlink">Ciclo BTC</a>
+  <button class="btn" id="refresh">↻ Actualizar</button>
+</div></header>
+
+<div class="wrap">
+  <div class="feed" id="feed">
+    <div class="empty-state">cargando el informe de hoy…</div>
+  </div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const fmt=(n,d=0)=>n==null?'—':n.toLocaleString('en-US',{maximumFractionDigits:d,minimumFractionDigits:d});
+const pct=(n,d=2)=>n==null?'—':(n>=0?'+':'')+n.toFixed(d)+'%';
+const cls=n=>n==null?'':n>0?'up':n<0?'down':'';
+const slug=s=>(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,'-');
+
+function sourceLine(sources, missing){
+  const names={price:'Binance',funding:'Binance Futuros',onchain:'bitcoin-data.com',derivs:'Deribit',
+    long_short:'Binance Futuros',net_liquidity:'FRED',fng:'Alternative.me',etf_flows:'Farside',
+    macro:'FRED',cot:'CFTC (Socrata)'};
+  let html='<b>Fuentes:</b> '+Object.entries(sources).map(([k,v])=>{
+    const ok=typeof v==='string' && (v.startsWith('ok')||v==='no aplica hoy (sólo lunes)');
+    return `${names[k]||k} ${ok?'✓':'✗'}`;
+  }).join(' · ');
+  if(missing && missing.length){
+    html+='<br>'+missing.map(k=>`<span class="missing-pill">${names[k]||k}: sin dato</span>`).join('');
+  }
+  return html;
+}
+
+function render(d){
+  const feed=$('feed');
+  if(!d){ feed.innerHTML='<div class="empty-state">No se pudo cargar el informe. Probá "Actualizar".</div>'; return; }
+
+  const r=d.regime||{}, t=d.tesis||{};
+  const regimeClass=slug(r.regime||'indeterminado');
+  const tesisClass=slug(t.status||'sin-dato');
+
+  const parts=[];
+
+  if(d.degraded){
+    parts.push(`<span class="degraded-flag">⚠️ INFORME DEGRADADO — ${(d.missing_sources||[]).length} fuente(s) sin dato</span>`);
+  }
+
+  parts.push(`
+    <div class="section">
+      <div class="section-title">📊 Precio</div>
+      <div class="kv">
+        <span><span class="k">BTC</span> <span class="v">$${fmt(d.price)}</span></span>
+        <span class="${cls(d.chg24h)}">${pct(d.chg24h)} 24h</span>
+        <span><span class="k">OI</span> <span class="v">${fmt(d.funding?.oiBtc)} BTC</span></span>
+        <span><span class="k">Funding</span> <span class="v">${d.funding?.fundingPct!=null?d.funding.fundingPct.toFixed(4)+'%':'—'}</span></span>
+        <span><span class="k">L/S</span> <span class="v">${d.long_short?.ratio!=null?d.long_short.ratio.toFixed(2):'—'}</span></span>
+      </div>
+    </div>
+  `);
+
+  const nl=d.net_liquidity;
+  parts.push(`
+    <div class="section">
+      <div class="section-title">🏦 Macro</div>
+      ${nl ? `
+        <div class="kv">
+          <span><span class="k">Liquidez Neta Fed</span> <span class="v">$${fmt(nl.value_t,2)}T</span></span>
+          <span class="${nl.direction==='expandiendo'?'up':nl.direction==='contrayendo'?'down':''}">
+            ${nl.direction==='expandiendo'?'↑ expandiendo':nl.direction==='contrayendo'?'↓ contrayendo':'≈ estable'}
+            ${nl.prev_t!=null?' (semana pasada $'+fmt(nl.prev_t,2)+'T)':''}
+          </span>
+          ${!nl.sane?'<span class="down">⚠ fuera de rango esperado, revisar unidades</span>':''}
+        </div>
+        <div class="reading">dato al ${nl.as_of} (WALCL/TGA semanal, RRP diario — el más viejo manda)</div>
+      `:'<span class="no-data">Liquidez Neta: sin dato (falló FRED)</span>'}
+      <div class="kv" style="margin-top:8px">
+        <span><span class="k">10Y</span> <span class="v">${d.macro?.us10y!=null?d.macro.us10y.toFixed(2)+'%':'—'}</span></span>
+        <span><span class="k">DXY (proxy Fed)</span> <span class="v">${d.macro?.dxyProxy!=null?d.macro.dxyProxy.toFixed(1):'—'}</span></span>
+      </div>
+    </div>
+  `);
+
+  const oc=d.onchain||{};
+  const rpDist=(d.price!=null && oc.realizedPrice)?((d.price/oc.realizedPrice-1)*100):null;
+  parts.push(`
+    <div class="section">
+      <div class="section-title">⛓️ Ciclo on-chain</div>
+      <div class="kv">
+        <span><span class="k">MVRV-Z</span> <span class="v">${oc.mvrvZ!=null?oc.mvrvZ.toFixed(2):'—'}</span></span>
+        <span><span class="k">NUPL</span> <span class="v">${oc.nupl!=null?oc.nupl.toFixed(2):'—'}</span></span>
+        <span><span class="k">Realized Price</span> <span class="v">$${fmt(oc.realizedPrice)}</span></span>
+        ${oc.manual?'<span class="neutral-c">(valor manual)</span>':''}
+      </div>
+      ${rpDist!=null?`<div class="reading">Precio ${rpDist>=0?'+':''}${rpDist.toFixed(1)}% sobre el Realized Price</div>`:''}
+    </div>
+  `);
+
+  const dv=d.derivs||{};
+  parts.push(`
+    <div class="section">
+      <div class="section-title">📈 Derivados</div>
+      <div class="kv">
+        <span><span class="k">DVOL</span> <span class="v">${dv.dvol!=null?dv.dvol.toFixed(1):'—'}</span></span>
+        <span><span class="k">Put/Call</span> <span class="v">${dv.putCall!=null?dv.putCall.toFixed(2):'—'}</span></span>
+      </div>
+      <div class="reading">${dv.dvol!=null?(dv.dvol<40?'complacencia en volatilidad implícita':dv.dvol>90?'pánico en volatilidad implícita':'volatilidad implícita en zona media'):''}</div>
+    </div>
+  `);
+
+  const fg=d.fng||{};
+  parts.push(`
+    <div class="section">
+      <div class="section-title">💰 Flujos y sentimiento</div>
+      <div class="kv">
+        <span><span class="k">ETFs</span> <span class="v">${d.etf_flows?'—':'<span class=\"no-data\">sin dato (Farside bloqueado)</span>'}</span></span>
+      </div>
+      <div class="kv" style="margin-top:6px">
+        <span><span class="k">F&amp;G</span> <span class="v">${fg.value!=null?fg.value:'—'}</span> ${fg.label?'('+fg.label+')':''}</span>
+        <span class="k">ayer: ${fg.value_yesterday!=null?fg.value_yesterday:'—'}</span>
+      </div>
+    </div>
+  `);
+
+  if(d.cot){
+    const c=d.cot;
+    parts.push(`
+      <div class="section">
+        <div class="section-title">🏛️ COT CME (semanal, sólo lunes)</div>
+        <div class="kv">
+          <span><span class="k">Leveraged funds, neto</span> <span class="v">${fmt(c.net)} contratos</span></span>
+          ${c.change_weekly!=null?`<span class="${cls(c.change_weekly)}">${c.change_weekly>=0?'+':''}${fmt(c.change_weekly)} vs semana pasada</span>`:''}
+        </div>
+        <div class="reading">dato al ${c.report_date} (reporte semanal del CFTC, siempre rezagado)</div>
+      </div>
+    `);
+  }
+
+  parts.push(`
+    <div class="section">
+      <div class="section-title">⚖️ Régimen</div>
+      <span class="regime-badge ${regimeClass}">${r.regime||'—'}</span>
+      <div class="reading">${r.note||''}</div>
+    </div>
+  `);
+
+  parts.push(`
+    <div class="section">
+      <div class="section-title">🎯 Tesis ($40k–$50k piso)</div>
+      <div class="tesis-box">
+        <div class="tesis-status ${tesisClass}">${t.status||'—'}</div>
+        <div class="reading">${t.note||''}</div>
+      </div>
+    </div>
+  `);
+
+  parts.push(`<div class="sources-footer">${sourceLine(d.sources||{}, d.missing_sources)}</div>`);
+
+  feed.innerHTML = `
+    <div class="bubble">
+      <div class="bubble-meta"><span class="bot-avatar">🌅</span> Informe del ${d.date_art} · generado ${new Date(d.generated_at).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'})}</div>
+      ${parts.join('')}
+    </div>
+  `;
+}
+
+async function load(){
+  $('refresh').disabled=true;
+  try{
+    const r=await fetch('data.json');
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    render(await r.json());
+  }catch(e){
+    $('feed').innerHTML=`<div class="empty-state">No se pudo cargar data.json (${e.message}). El cron corre una vez por día a las 08:00 ART.</div>`;
+  }
+  $('refresh').disabled=false;
+}
+$('refresh').onclick=load;
+load();
+setInterval(load, 30*60*1000);
+</script>
+</body>
+</html>
