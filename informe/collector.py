@@ -246,33 +246,54 @@ def get_fear_greed_2d() -> Optional[dict]:
 
 
 # ============================================================================
-# 4. Flujos ETF (Farside) — confirmado bloqueado por Cloudflare (403,
-# "cf-mitigated: challenge") a un fetch simple de servidor. Se intenta igual
-# por si algún día lo destraban, pero SIEMPRE con fallback a "sin dato": no
-# vale la pena un navegador headless en esta VM para una fuente que además
-# el propio spec ya contempla que puede fallar.
+# 4. Flujos ETF (SoSoValue) — Farside quedó descartado: confirmado bloqueado
+# por Cloudflare (403, "cf-mitigated: challenge") a cualquier fetch de
+# servidor, no intermitente. SoSoValue tiene API oficial para esto y el
+# usuario se registró para conseguir una key propia (2026-08-25).
 # ============================================================================
 
-def get_etf_flows() -> Optional[dict]:
+SOSOVALUE_URL = "https://api.sosovalue.xyz/openapi/v2/etf/historicalInflowChart"
+
+# "Sostenido" para la rama RISK-ON del spec: no un solo día positivo (podría
+# ser ruido de una sola creación grande), sino mayoría de la última semana.
+ETF_SOSTENIDO_DIAS_POSITIVOS_MIN = 5   # de los últimos 7
+
+
+def get_etf_flows(key: Optional[str]) -> Optional[dict]:
     """
-    Verificado (2026-08-24): Farside está detrás de un desafío de Cloudflare
-    ("cf-mitigated: challenge") que devuelve 403 a cualquier fetch de
-    servidor sin ejecutar JS — no es intermitente, es la postura del sitio.
-    No hay parser que arreglar acá: hasta que eso cambie, esta fuente
-    siempre va a devolver None y el informe lo va a mostrar como "sin dato",
-    tal como contempla la regla dura #1 del spec.
+    Verificado (2026-08-25) con key real: POST, header x-soso-api-key,
+    body {"type": "us-btc-spot"}. Devuelve hasta 300 días, orden DESCENDENTE
+    (data[0] es el más reciente) — ojo si algún día cambia el orden, romper
+    silencioso ahí sería devolver el día equivocado como "hoy".
     """
-    try:
-        r = requests.get("https://farside.co.uk/btc/",
-                          headers={"User-Agent": "Mozilla/5.0"}, timeout=15)
-        if r.status_code != 200:
-            logger.info(f"Farside: HTTP {r.status_code} (bloqueado por Cloudflare)")
-            return None
-        # Si algún día deja de estar bloqueado, acá va el parseo de la tabla
-        # HTML — no escrito todavía porque no se puede validar sin acceso real.
+    if not key:
         return None
+    try:
+        r = requests.post(SOSOVALUE_URL, headers={"x-soso-api-key": key},
+                           json={"type": "us-btc-spot"}, timeout=15)
+        r.raise_for_status()
+        j = r.json()
+        if j.get("code") != 0:
+            raise RuntimeError(f"SoSoValue code={j.get('code')} msg={j.get('msg')}")
+        data = j.get("data") or []
+        if not data:
+            return None
+
+        last7 = data[:7]
+        positive_days = sum(1 for row in last7 if row["totalNetInflow"] > 0)
+        weekly_net = sum(row["totalNetInflow"] for row in last7)
+        latest = data[0]
+
+        return {
+            "date": latest["date"],
+            "daily_net_inflow_usd": latest["totalNetInflow"],
+            "weekly_net_inflow_usd": weekly_net,
+            "total_net_assets_usd": latest["totalNetAssets"],
+            "positive_days_last7": positive_days,
+            "sostenido": positive_days >= ETF_SOSTENIDO_DIAS_POSITIVOS_MIN and weekly_net > 0,
+        }
     except Exception as e:
-        logger.info(f"Farside falló: {e}")
+        logger.warning(f"SoSoValue falló: {e}")
         return None
 
 
@@ -366,11 +387,15 @@ def classify_regime(d: dict) -> dict:
         and (rp is not None and price is not None and price < rp)
     )
 
-    # RISK-ON del spec necesita ETF sostenido, que hoy no se puede confirmar
-    # (Farside bloqueado). Se evalúa lo demás y se marca la limitación.
+    # RISK-ON del spec: liquidez expandiendo + ETF sostenido + NUPL saliendo
+    # de capitulación. Con SoSoValue ya se puede confirmar la pata que antes
+    # faltaba (Farside bloqueado) — "sostenido" es explícito y auditable:
+    # ver ETF_SOSTENIDO_DIAS_POSITIVOS_MIN en get_etf_flows(), no un solo
+    # día positivo (podría ser ruido de una creación grande puntual).
     etf = d.get("etf_flows")
     nupl_saliendo_capitulacion = nupl is not None and -0.1 < nupl < 0.25  # saliendo de <0, todavía no eufórico
-    risk_on_parcial = macro.get("direction") == "expandiendo" and nupl_saliendo_capitulacion
+    macro_expandiendo = macro.get("direction") == "expandiendo"
+    risk_on_parcial = macro_expandiendo and nupl_saliendo_capitulacion
 
     nf = d.get("newsflow") or {}
     nf_balance = nf.get("balance")
@@ -391,9 +416,18 @@ def classify_regime(d: dict) -> dict:
         regime = "RISK-OFF"
         note = f"1/{known_layers} capa dura bajista + newsflow HAWKISH confirma → RISK-OFF."
         nf_confirmed_off = True
+    elif risk_on_parcial and etf is not None and etf["sostenido"]:
+        regime = "RISK-ON"
+        note = (f"liquidez expandiendo + NUPL saliendo de capitulación + ETF con flujo sostenido "
+                f"({etf['positive_days_last7']}/7 días positivos, +${etf['weekly_net_inflow_usd']/1e6:,.0f}M "
+                f"en la semana) → combo completo de RISK-ON.")
+    elif risk_on_parcial and etf is not None and not etf["sostenido"]:
+        regime = "NEUTRAL"
+        note = (f"liquidez expandiendo y NUPL saliendo de capitulación, pero los flujos de ETF NO confirman "
+                f"({etf['positive_days_last7']}/7 días positivos) — no se declara RISK-ON.")
     elif risk_on_parcial and etf is None:
         regime = "NEUTRAL"
-        note = "liquidez expandiendo y NUPL saliendo de capitulación, pero RISK-ON pleno requiere flujos de ETF sostenidos — sin dato (Farside bloqueado). No se declara RISK-ON con esa pata coja."
+        note = "liquidez expandiendo y NUPL saliendo de capitulación, pero RISK-ON pleno requiere flujos de ETF sostenidos — sin dato (falló SoSoValue). No se declara RISK-ON con esa pata coja."
         if nf_balance == "DOVISH":
             note += " Newsflow DOVISH acompaña, pero no reemplaza al dato de ETF que falta."
     elif bearish_layers == 0 and known_layers >= 2:
@@ -511,7 +545,7 @@ def collect() -> None:
     safe("spot_volume", get_spot_volume)
     safe("net_liquidity", lambda: get_net_liquidity(fred_key))
     safe("fng", get_fear_greed_2d)
-    safe("etf_flows", get_etf_flows)
+    safe("etf_flows", lambda: get_etf_flows(os.environ.get("SOSOVALUE_API_KEY")))
 
     # Fallback si por algún motivo btc_cycle no tiene us10y/dxy frescos.
     if macro_c.get("us10y") is None or macro_c.get("dxyProxy") is None:
