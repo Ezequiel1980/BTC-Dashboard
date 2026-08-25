@@ -57,6 +57,8 @@ function ScorecardCard({ scorecard }) {
   const hitRate = scorecard?.hit_rate ?? null;
   const pending = scorecard?.pending ?? 0;
   const base = scorecard?.base_rate ?? null;
+  const nMajor = scorecard?.n_major ?? 0;
+  const hitMajor = scorecard?.hit_rate_major ?? null;
   const hasEdge = hitRate !== null && base !== null ? hitRate > base : null;
 
   return (
@@ -65,7 +67,7 @@ function ScorecardCard({ scorecard }) {
         <h2 className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
           Scorecard: ¿los barridos revierten?
         </h2>
-        <span className="text-[10px] text-gray-600">rolling últimos 50</span>
+        <span className="text-[10px] text-gray-600">rolling últimos 400</span>
       </div>
 
       <div className="mt-3 grid grid-cols-4 gap-3">
@@ -81,14 +83,21 @@ function ScorecardCard({ scorecard }) {
 
       {n === 0 ? (
         <p className="mt-3 text-xs text-gray-600">
-          Sin evaluaciones resueltas todavía — cada barrido de un nivel mayor tarda 24h en
-          juzgarse. Va a empezar a llenarse solo.
+          Sin evaluaciones resueltas todavía — cada barrido tarda 24h en juzgarse.
+          Se observan todos los cruces (con su percentil de volumen); Setup B sigue
+          operando sólo los mayores.
         </p>
       ) : (
         <p className="mt-3 text-[10px] text-gray-600">
           Acierto = la reversión de {fmtPct(scorecard?.target)} llegó <em>antes</em> que el
           movimiento en contra. Sólo hay señal si supera a la tasa base, que es lo que
           da el mismo mercado sin mirar el mapa.
+          {nMajor > 0 && (
+            <>
+              {' '}Niveles mayores (P80+, los que opera Setup B): {nMajor} resueltos,
+              acierto {fmtPct(hitMajor)}.
+            </>
+          )}
         </p>
       )}
     </div>

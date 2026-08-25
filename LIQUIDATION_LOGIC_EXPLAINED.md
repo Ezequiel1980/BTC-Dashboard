@@ -505,7 +505,10 @@ confirmar "cerró de vuelta en la siguiente vela" como hace `backtest.py`
 (ver más abajo). Lo que sí puede hacer es un mecanismo de dos tiempos:
 
 ```python
-# Cuando se detecta un barrido de nivel MAYOR (P80+ de volumen):
+# Cuando se detecta un barrido de CUALQUIER nivel (con su percentil de
+# volumen como etiqueta; antes sólo P80+, pero con los niveles grandes lejos
+# del precio eso acumulaba ~1-2 evaluaciones POR MES — se filtra al analizar,
+# no al recolectar. Setup B sigue disparando sólo con mayores):
 pending.append({
     "detected_at": now,
     "resolves_at": now + timedelta(hours=24),   # ~6 velas de 4h

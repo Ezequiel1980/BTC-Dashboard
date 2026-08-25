@@ -86,7 +86,11 @@ HEATMAP_RANGE_RATIO = 0.625
 MAJOR_PERCENTILE = 80
 SCORECARD_HORIZON_HOURS = 24     # ~6 velas de 4h, igual que el backtest
 SCORECARD_REVERSAL_TARGET = 0.005
-SCORECARD_MAX_LEN = 50
+# Era 50 cuando sólo se observaban barridos mayores (P80+). Al ensanchar la
+# observación a todos los cruces, 50 se llenaría de menores en semanas y
+# desalojaría a los mayores — que son los más escasos y los que más importa
+# conservar. 400 a ~3-4 cruces/día es un rolling de ~3-4 meses.
+SCORECARD_MAX_LEN = 400
 
 # --- Simulador de cascadas -------------------------------------------------
 # Si se barre el pool más cercano, ¿el impacto de precio de ese volumen
@@ -594,23 +598,26 @@ def prune_cohorts(state: Dict, now: datetime) -> Dict[str, int]:
 def register_pending_evaluations(
     state: Dict,
     crossed_cohorts: List[Dict],
+    all_volumes: List[float],
     major_threshold: float,
     current_price: float,
     now: datetime,
     skip_keys: Optional[set] = None,
 ) -> List[Dict]:
     """
-    De las cohortes recién cruzadas, las "mayores" (P80+ de volumen) entran
-    en observación: se van a evaluar SCORECARD_HORIZON_HOURS después, mirando
-    si el precio efectivamente revirtió. reference_price es el precio actual
-    en el momento de la detección — una aproximación razonable a "dónde
-    estaba el precio cuando esto se confirmó", dado que el collector corre
-    cada 15 min y no puede saber la vela exacta de cruce como sí hace el
-    backtest.
+    TODA cohorte recién cruzada entra en observación (con su percentil de
+    volumen como etiqueta): se evalúa SCORECARD_HORIZON_HOURS después,
+    mirando si el precio efectivamente revirtió. reference_price es el precio
+    actual en el momento de la detección — una aproximación razonable a
+    "dónde estaba el precio cuando esto se confirmó", dado que el collector
+    corre cada 15 min y no puede saber la vela exacta de cruce como sí hace
+    el backtest.
 
-    Devuelve la lista de entradas agregadas (no sólo el conteo): es la misma
-    lista que se publica en el output como "new_major_sweeps" — el disparador
-    de Setup B para signal_tracker.py. sweep_extreme es el low_since/high_since
+    Devuelve TODAS las entradas agregadas; el que llama filtra las mayores
+    (is_major, P80+) para publicarlas como "new_major_sweeps" — el disparador
+    de Setup B en signal_tracker.py NO cambia con el ensanchamiento del
+    scorecard: sigue operando sólo niveles mayores. Lo que cambia es qué se
+    OBSERVA para juntar evidencia. sweep_extreme es el low_since/high_since
     de la cohorte en el momento del cruce: aproxima "hasta dónde llegó el
     barrido", que el stop de Setup B necesita.
 
@@ -623,18 +630,31 @@ def register_pending_evaluations(
     """
     pending = state.setdefault("pending_evaluations", [])
     skip_keys = skip_keys or set()
+    sorted_vols = sorted(all_volumes) if all_volumes else []
     added = []
     for c in crossed_cohorts:
-        if c["volume"] < major_threshold:
-            continue
         if cohort_key(c) in skip_keys:
             continue
+        # Percentil del volumen de esta cohorte dentro del mapa de esta
+        # corrida. Antes acá había un `continue` para todo lo sub-P80: se
+        # tiraba el 80% de la evidencia ANTES de saber si el volumen del
+        # nivel importa para la predicción. Con niveles grandes lejos del
+        # precio, eso dejaba al scorecard acumulando ~1-2 evaluaciones por
+        # mes — más de un año para juntar una muestra testeable. Ahora se
+        # observa TODO cruce y se filtra al analizar, no al recolectar.
+        if sorted_vols:
+            rank = sum(1 for v in sorted_vols if v <= c["volume"])
+            volume_percentile = round(100.0 * rank / len(sorted_vols), 1)
+        else:
+            volume_percentile = None
         entry = {
             "detected_at": iso_z(now),
             "resolves_at": iso_z(now + timedelta(hours=SCORECARD_HORIZON_HOURS)),
             "side": c["side"],
             "leverage": c["leverage"],
             "volume": round(c["volume"], 4),
+            "volume_percentile": volume_percentile,
+            "is_major": c["volume"] >= major_threshold,
             "reference_price": round(current_price, 2),
             "liq_price": c["liq_price"],
             "sweep_extreme": c["low_since"] if c["side"] == "long" else c["high_since"],
@@ -723,6 +743,12 @@ def resolve_pending_evaluations(state: Dict, klines_df: Optional[pd.DataFrame], 
             "resolved_at": iso_z(now),
             "side": p["side"],
             "leverage": p["leverage"],
+            # El percentil viaja hasta el scorecard resuelto: es la etiqueta
+            # que va a permitir, con muestra acumulada, preguntar si los
+            # barridos de niveles grandes predicen mejor que los chicos — en
+            # vez de haberlo decidido a priori tirando los chicos.
+            "volume_percentile": p.get("volume_percentile"),
+            "is_major": p.get("is_major", True),
             **race,
         })
 
@@ -791,6 +817,13 @@ def scorecard_summary(state: Dict, klines_df: Optional[pd.DataFrame] = None) -> 
     summary = {
         "n": n,
         "hit_rate": None,
+        # Desglose por tamaño de nivel: el scorecard ahora observa TODOS los
+        # cruces, así que el hit_rate global mezcla mayores y menores. Los
+        # mayores (P80+, lo único que se observaba antes y lo único que
+        # dispara Setup B) se reportan aparte para que el número que importa
+        # a la estrategia no quede diluido en el agregado.
+        "n_major": 0,
+        "hit_rate_major": None,
         "criterion": "mfe_before_mae",
         "target": SCORECARD_REVERSAL_TARGET,
         "horizon_hours": SCORECARD_HORIZON_HOURS,
@@ -802,6 +835,11 @@ def scorecard_summary(state: Dict, klines_df: Optional[pd.DataFrame] = None) -> 
         return summary
 
     summary["hit_rate"] = round(sum(1 for s in sc if s["hit"]) / n, 4)
+
+    majors = [s for s in sc if s.get("is_major")]
+    summary["n_major"] = len(majors)
+    if majors:
+        summary["hit_rate_major"] = round(sum(1 for s in majors if s["hit"]) / len(majors), 4)
 
     sides = [s["side"] for s in sc]
     weighted = [base_rate[s] for s in sides if base_rate.get(s) is not None]
@@ -1267,10 +1305,13 @@ def collect_and_compute():
     #     resuelven las evaluaciones cuyo horizonte ya pasó. new_sweeps es
     #     además el disparador de Setup B para signal_tracker.py — se
     #     publica tal cual en el output.
-    new_sweeps = register_pending_evaluations(
-        state, stats["crossed_cohorts"], major_threshold, current_price, now,
+    all_new_sweeps = register_pending_evaluations(
+        state, stats["crossed_cohorts"], all_volumes, major_threshold, current_price, now,
         skip_keys=added_keys,
     )
+    # Setup B sigue disparando SÓLO con niveles mayores — el ensanchamiento
+    # es de la observación (scorecard), no de la estrategia.
+    new_sweeps = [e for e in all_new_sweeps if e.get("is_major")]
     resolve_pending_evaluations(state, klines_df, now)
     scorecard = scorecard_summary(state, klines_df)
     if new_sweeps:
