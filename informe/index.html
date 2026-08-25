@@ -101,6 +101,25 @@ const pct=(n,d=2)=>n==null?'—':(n>=0?'+':'')+n.toFixed(d)+'%';
 const cls=n=>n==null?'':n>0?'up':n<0?'down':'';
 const slug=s=>(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,'-');
 
+/* ── Descripciones y lecturas ─────────────────────────────────────────────
+ * Para cada dato: qué ES (una definición corta) y qué dice el valor de HOY
+ * específicamente (no un texto fijo — se arma con el número real). Pedido
+ * explícito del usuario: que el informe no sea sólo números sueltos.
+ * `zone()` es el patrón que se repite (bajo/medio/alto con dos umbrales);
+ * se define una vez y cada métrica le pasa sus propios umbrales y etiquetas,
+ * porque el significado de "alto" cambia según qué se esté midiendo.
+ */
+function zone(n, lo, hi, loLabel, midLabel, hiLabel){
+  if(n==null) return null;
+  return n<lo ? loLabel : n>hi ? hiLabel : midLabel;
+}
+function nuplPhase(n){
+  if(n==null) return null;
+  const phases=[[0,'Capitulación'],[0.25,'Esperanza'],[0.5,'Optimismo'],[0.75,'Creencia/Ansiedad']];
+  for(const [th,name] of phases){ if(n<th) return name; }
+  return 'Euforia';
+}
+
 function sourceLine(sources, missing){
   const names={price:'Binance',funding:'Binance Futuros',onchain:'bitcoin-data.com',derivs:'Deribit',
     long_short:'Binance Futuros',net_liquidity:'FRED',fng:'Alternative.me',etf_flows:'SoSoValue',
@@ -143,6 +162,13 @@ function render(d){
         <span><span class="k">Volumen spot 24h (Coinbase)</span> <span class="v">${fmt(d.spot_volume?.volume24h,0)} BTC</span></span>
         <span><span class="k">30d</span> <span class="v">${fmt(d.spot_volume?.volume30d,0)} BTC</span></span>
       </div>
+      <div class="reading">
+        ${d.chg24h!=null?`Variación de precio en 24h — ${Math.abs(d.chg24h)>5?'movimiento fuerte, prestar atención':Math.abs(d.chg24h)>2?'movimiento moderado':'rango tranquilo'}. `:''}
+        Open Interest: contratos de futuros abiertos en Binance — mide apalancamiento total, no dirección por sí solo.
+        Funding: lo que pagan los longs a los shorts cada 8h (o al revés si es negativo)${d.funding?.fundingPct!=null?(d.funding.fundingPct>0.05?' — longs pagando caro por estar apalancados, sesgo alcista con costo creciente':d.funding.fundingPct<0?' — shorts pagando: sesgo bajista, puede ser base de un short squeeze si se revierte':' — costo bajo, sin exceso de apalancamiento de un lado'):''}.
+        L/S: proporción de CUENTAS long vs short en Binance — cuenta cuentas, no tamaño; pocas cuentas grandes del otro lado pueden pesar más de lo que parece.
+        ${d.spot_volume?.volume24h!=null&&d.spot_volume?.volume30d!=null?`Volumen spot: ${d.spot_volume.volume24h>d.spot_volume.volume30d/30?'hoy por encima del promedio de 30 días — más participación real que lo habitual':'hoy por debajo del promedio de 30 días — participación real más floja que lo habitual'}.`:''}
+      </div>
     </div>
   `);
 
@@ -159,11 +185,15 @@ function render(d){
           </span>
           ${!nl.sane?'<span class="down">⚠ fuera de rango esperado, revisar unidades</span>':''}
         </div>
-        <div class="reading">dato al ${nl.as_of} (WALCL/TGA semanal, RRP diario — el más viejo manda)</div>
+        <div class="reading">Dinero disponible en el sistema financiero de EE.UU. (balance de la Fed − cuenta del Tesoro − reverse repo) — más liquidez, más combustible para activos de riesgo como BTC. Dato al ${nl.as_of} (WALCL/TGA semanal, RRP diario — el más viejo manda).</div>
       `:'<span class="no-data">Liquidez Neta: sin dato (falló FRED)</span>'}
       <div class="kv" style="margin-top:8px">
         <span><span class="k">10Y</span> <span class="v">${d.macro?.us10y!=null?d.macro.us10y.toFixed(2)+'%':'—'}</span></span>
         <span><span class="k">DXY (proxy Fed)</span> <span class="v">${d.macro?.dxyProxy!=null?d.macro.dxyProxy.toFixed(1):'—'}</span></span>
+      </div>
+      <div class="reading">
+        10Y: tasa de referencia de EE.UU. a 10 años${d.macro?.us10y!=null?(d.macro.us10y<3.5?' — zona que suele favorecer la rotación hacia activos de riesgo':d.macro.us10y>4.5?' — zona que suele drenar liquidez de activos de riesgo':' — zona neutral'):''}.
+        DXY: fortaleza del dólar contra una canasta de monedas — un dólar fuerte típicamente presiona a la baja a BTC, uno débil es viento a favor.
       </div>
     </div>
   `);
@@ -179,7 +209,11 @@ function render(d){
         <span><span class="k">Realized Price</span> <span class="v">$${fmt(oc.realizedPrice)}</span></span>
         ${oc.manual?'<span class="neutral-c">(valor manual)</span>':''}
       </div>
-      ${rpDist!=null?`<div class="reading">Precio ${rpDist>=0?'+':''}${rpDist.toFixed(1)}% sobre el Realized Price</div>`:''}
+      <div class="reading">
+        MVRV-Z: compara el valor de mercado contra el "valor realizado" (lo que pagó cada holder en promedio, ajustado por dispersión) — mide qué tan caro o barato está el mercado en términos históricos${oc.mvrvZ!=null?(oc.mvrvZ<0?' — zona de suelo histórico':oc.mvrvZ>3.5?' — zona de techo terminal':' — zona media'):''}.
+        NUPL: ganancia o pérdida no realizada de todos los holders — mide la fase psicológica del mercado${oc.nupl!=null?` — fase actual: ${nuplPhase(oc.nupl)}`:''}.
+        Realized Price: precio promedio al que se movió por última vez cada bitcoin en circulación, funciona como piso psicológico de ciclo${rpDist!=null?` — hoy el precio está ${rpDist>=0?'+':''}${rpDist.toFixed(1)}% ${rpDist>=0?'sobre':'bajo'} ese piso`:''}.
+      </div>
     </div>
   `);
 
@@ -191,7 +225,10 @@ function render(d){
         <span><span class="k">DVOL</span> <span class="v">${dv.dvol!=null?dv.dvol.toFixed(1):'—'}</span></span>
         <span><span class="k">Put/Call</span> <span class="v">${dv.putCall!=null?dv.putCall.toFixed(2):'—'}</span></span>
       </div>
-      <div class="reading">${dv.dvol!=null?(dv.dvol<40?'complacencia en volatilidad implícita':dv.dvol>90?'pánico en volatilidad implícita':'volatilidad implícita en zona media'):''}</div>
+      <div class="reading">
+        DVOL: volatilidad implícita de opciones de BTC en Deribit (equivalente al VIX)${dv.dvol!=null?(dv.dvol<40?' — complacencia, el mercado no espera movimientos grandes':dv.dvol>90?' — pánico, el mercado paga caro por cobertura':' — zona media'):''}.
+        Put/Call: relación entre opciones put (protección/apuesta bajista) y calls (apuesta alcista) abiertas en Deribit${dv.putCall!=null?(dv.putCall<0.4?' — complacencia, pocas coberturas bajistas abiertas':dv.putCall>1?' — miedo extremo, puede coincidir con suelos':' — zona neutral'):''}.
+      </div>
     </div>
   `);
 
@@ -206,8 +243,8 @@ function render(d){
           <span><span class="k">semana</span>
             <span class="v ${cls(d.etf_flows.weekly_net_inflow_usd)}">${d.etf_flows.weekly_net_inflow_usd>=0?'+':''}$${fmt(d.etf_flows.weekly_net_inflow_usd/1e6,1)}M (${d.etf_flows.positive_days_last7}/7 días positivos)</span></span>
         </div>
-        <div class="reading">AUM total: $${fmt(d.etf_flows.total_net_assets_usd/1e9,2)}B · dato al ${d.etf_flows.date} (SoSoValue) ·
-          flujo ${d.etf_flows.sostenido?'<span class="up">sostenido</span>':'<span class="neutral-c">no sostenido</span>'}</div>
+        <div class="reading">Flujo neto hacia (o desde) los ETFs spot de Bitcoin en EE.UU. — demanda institucional regulada, no apalancada. AUM total: $${fmt(d.etf_flows.total_net_assets_usd/1e9,2)}B · dato al ${d.etf_flows.date} (SoSoValue) ·
+          flujo ${d.etf_flows.sostenido?'<span class="up">sostenido</span> (mayoría de la semana en positivo)':'<span class="neutral-c">no sostenido</span> (no alcanza mayoría de días positivos)'}</div>
       ` : `
         <div class="kv"><span class="no-data">ETFs: sin dato (falló SoSoValue)</span></div>
       `}
@@ -215,6 +252,7 @@ function render(d){
         <span><span class="k">F&amp;G</span> <span class="v">${fg.value!=null?fg.value:'—'}</span> ${fg.label?'('+fg.label+')':''}</span>
         <span class="k">ayer: ${fg.value_yesterday!=null?fg.value_yesterday:'—'}</span>
       </div>
+      <div class="reading">Índice compuesto de sentimiento (volatilidad, momentum, redes sociales, encuestas, dominancia)${fg.value!=null?(fg.value<20?' — miedo extremo, zona que históricamente coincidió con suelos':fg.value>85?' — codicia extrema, zona que históricamente coincidió con techos':' — zona neutral'):''}.</div>
     </div>
   `);
 
@@ -227,7 +265,7 @@ function render(d){
           <span><span class="k">Leveraged funds, neto</span> <span class="v">${fmt(c.net)} contratos</span></span>
           ${c.change_weekly!=null?`<span class="${cls(c.change_weekly)}">${c.change_weekly>=0?'+':''}${fmt(c.change_weekly)} vs semana pasada</span>`:''}
         </div>
-        <div class="reading">dato al ${c.report_date} (reporte semanal del CFTC, siempre rezagado)</div>
+        <div class="reading">Posición neta de los grandes especuladores apalancados (hedge funds) en futuros de Bitcoin del CME — termómetro de lo que hace el "dinero inteligente" institucional${c.net!=null?(c.net>0?' — netos comprados':' — netos vendidos'):''}${c.change_weekly!=null?(c.change_weekly>0?', aumentando exposición larga esta semana':c.change_weekly<0?', reduciendo exposición larga esta semana':''):''}. Dato al ${c.report_date} (reporte semanal del CFTC, siempre rezagado).</div>
       </div>
     `);
   }
@@ -249,6 +287,7 @@ function render(d){
           `).join('')}
         </div>
         <div class="reading">
+          Cobertura de prensa de las figuras con más peso en política monetaria/fiscal de EE.UU., clasificada por si el tono empuja a políticas más restrictivas (hawkish) o más laxas (dovish).
           Balance: <b class="${tagClass[nf.balance]||''}">${nf.balance}</b>
           ${nf.tension_ejecutivo_fed?' — <span class="down">⚠ tensión Ejecutivo-Fed: las voces del gobierno y de la Fed empujan en direcciones distintas hoy</span>':''}
         </div>
@@ -267,7 +306,7 @@ function render(d){
     <div class="section">
       <div class="section-title">⚖️ Régimen</div>
       <span class="regime-badge ${regimeClass}">${r.regime||'—'}</span>
-      <div class="reading">${r.note||''}</div>
+      <div class="reading">Síntesis de las capas duras (macro, on-chain, derivados) más el newsflow del día — el newsflow nunca decide el régimen solo, sólo confirma o pone en duda lo que ya dicen los datos duros. ${r.note||''}</div>
     </div>
   `);
 
