@@ -2,11 +2,16 @@
 """
 informe/collector.py - Informe matutino BTC: macro + on-chain + derivados.
 
-Corre una vez por día (cron 11:00 UTC = 08:00 America/Argentina/Buenos_Aires,
-sin DST así que el offset es fijo). Escribe informe/data.json, que
-informe/index.html renderiza como una página estilo chat — no manda nada por
-WhatsApp/Telegram, es autohospedado en la misma VM, mismo patrón que
-btc_cycle/.
+Corre cada 3 horas (cron en horas UTC 11,14,17,20,23,2,5,8 — anclado a las
+08:00 America/Argentina/Buenos_Aires y sumando de a 3h desde ahí, sin DST así
+que el offset es fijo). Escribe informe/data.json, que informe/index.html
+renderiza como una página estilo chat — no manda nada por WhatsApp/Telegram,
+es autohospedado en la misma VM, mismo patrón que btc_cycle/.
+
+COT sigue evaluándose sólo los lunes (semanal, no cambia intradía), así que
+corre hasta 8 veces ese día sin necesidad — no hace daño (CFTC/Socrata no
+tiene un límite de cuota agresivo como bitcoin-data.com) pero es sabido, no
+un descuido.
 
 REUTILIZA en vez de duplicar: btc_cycle/collector.py ya corre cada 30 min y
 ya trae precio, chg24h, funding, OI, on-chain (MVRV/Z/NUPL/RP), DVOL/putCall
@@ -117,6 +122,21 @@ def load_cycle_data() -> dict:
 # ============================================================================
 # 1. Long/Short ratio (Binance) — lo único de futuros que btc_cycle no trae
 # ============================================================================
+
+def get_spot_volume() -> Optional[dict]:
+    """
+    Volumen spot desde Coinbase Exchange (público, sin API key — verificado
+    2026-08-25). No es todo el volumen spot del mercado (falta Binance,
+    Kraken, etc.), pero Coinbase es la referencia más citada para "flujo
+    institucional/US real" en contraste con el volumen apalancado de futuros
+    que ya cubre la sección de Derivados — por eso se muestra aparte, no se
+    suma a nada.
+    """
+    j = get_json("https://api.exchange.coinbase.com/products/BTC-USD/stats")
+    if not j:
+        return None
+    return {"volume24h": float(j["volume"]), "volume30d": float(j["volume_30day"])}
+
 
 def get_long_short_ratio() -> Optional[dict]:
     j = get_json("https://fapi.binance.com/futures/data/globalLongShortAccountRatio",
@@ -488,6 +508,7 @@ def collect() -> None:
 
     # --- Nuevo, pedido acá ---
     safe("long_short", get_long_short_ratio)
+    safe("spot_volume", get_spot_volume)
     safe("net_liquidity", lambda: get_net_liquidity(fred_key))
     safe("fng", get_fear_greed_2d)
     safe("etf_flows", get_etf_flows)

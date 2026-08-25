@@ -104,7 +104,7 @@ const slug=s=>(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').repl
 function sourceLine(sources, missing){
   const names={price:'Binance',funding:'Binance Futuros',onchain:'bitcoin-data.com',derivs:'Deribit',
     long_short:'Binance Futuros',net_liquidity:'FRED',fng:'Alternative.me',etf_flows:'Farside',
-    macro:'FRED',cot:'CFTC (Socrata)',newsflow:'Google News RSS + Fed'};
+    macro:'FRED',cot:'CFTC (Socrata)',newsflow:'Google News RSS + Fed',spot_volume:'Coinbase'};
   let html='<b>Fuentes:</b> '+Object.entries(sources).map(([k,v])=>{
     const ok=typeof v==='string' && (v.startsWith('ok')||v==='no aplica hoy (sólo lunes)');
     return `${names[k]||k} ${ok?'✓':'✗'}`;
@@ -138,6 +138,10 @@ function render(d){
         <span><span class="k">OI</span> <span class="v">${fmt(d.funding?.oiBtc)} BTC</span></span>
         <span><span class="k">Funding</span> <span class="v">${d.funding?.fundingPct!=null?d.funding.fundingPct.toFixed(4)+'%':'—'}</span></span>
         <span><span class="k">L/S</span> <span class="v">${d.long_short?.ratio!=null?d.long_short.ratio.toFixed(2):'—'}</span></span>
+      </div>
+      <div class="kv" style="margin-top:6px">
+        <span><span class="k">Volumen spot 24h (Coinbase)</span> <span class="v">${fmt(d.spot_volume?.volume24h,0)} BTC</span></span>
+        <span><span class="k">30d</span> <span class="v">${fmt(d.spot_volume?.volume30d,0)} BTC</span></span>
       </div>
     </div>
   `);
