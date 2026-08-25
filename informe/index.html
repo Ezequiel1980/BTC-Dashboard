@@ -241,10 +241,10 @@ function render(d){
           <span><span class="k">ETFs BTC spot, neto hoy</span>
             <span class="v ${cls(d.etf_flows.daily_net_inflow_usd)}">${d.etf_flows.daily_net_inflow_usd>=0?'+':''}$${fmt(d.etf_flows.daily_net_inflow_usd/1e6,1)}M</span></span>
           <span><span class="k">semana</span>
-            <span class="v ${cls(d.etf_flows.weekly_net_inflow_usd)}">${d.etf_flows.weekly_net_inflow_usd>=0?'+':''}$${fmt(d.etf_flows.weekly_net_inflow_usd/1e6,1)}M (${d.etf_flows.positive_days_last7}/7 días positivos)</span></span>
+            <span class="v ${cls(d.etf_flows.weekly_net_inflow_usd)}">${d.etf_flows.weekly_net_inflow_usd>=0?'+':''}$${fmt(d.etf_flows.weekly_net_inflow_usd/1e6,1)}M (${d.etf_flows.positive_days_last7}/7 ruedas positivas)</span></span>
         </div>
         <div class="reading">Flujo neto hacia (o desde) los ETFs spot de Bitcoin en EE.UU. — demanda institucional regulada, no apalancada. AUM total: $${fmt(d.etf_flows.total_net_assets_usd/1e9,2)}B · dato al ${d.etf_flows.date} (SoSoValue) ·
-          flujo ${d.etf_flows.sostenido?'<span class="up">sostenido</span> (mayoría de la semana en positivo)':'<span class="neutral-c">no sostenido</span> (no alcanza mayoría de días positivos)'}</div>
+          flujo ${d.etf_flows.sostenido?'<span class="up">sostenido</span> (mayoría de las últimas 7 ruedas en positivo)':'<span class="neutral-c">no sostenido</span> (no alcanza mayoría de ruedas positivas)'}</div>
       ` : `
         <div class="kv"><span class="no-data">ETFs: sin dato (falló SoSoValue)</span></div>
       `}
@@ -289,6 +289,7 @@ function render(d){
         <div class="reading">
           Cobertura de prensa de las figuras con más peso en política monetaria/fiscal de EE.UU., clasificada por si el tono empuja a políticas más restrictivas (hawkish) o más laxas (dovish).
           Balance: <b class="${tagClass[nf.balance]||''}">${nf.balance}</b>
+          ${nf.balance_single_figure?' <span class="neutral-c">(impulsado por una sola voz — leerlo como un evento, no como consenso)</span>':''}
           ${nf.tension_ejecutivo_fed?' — <span class="down">⚠ tensión Ejecutivo-Fed: las voces del gobierno y de la Fed empujan en direcciones distintas hoy</span>':''}
         </div>
       </div>
@@ -338,7 +339,7 @@ async function load(){
     if(!r.ok) throw new Error('HTTP '+r.status);
     render(await r.json());
   }catch(e){
-    $('feed').innerHTML=`<div class="empty-state">No se pudo cargar data.json (${e.message}). El cron corre una vez por día a las 08:00 ART.</div>`;
+    $('feed').innerHTML=`<div class="empty-state">No se pudo cargar data.json (${e.message}). El cron corre cada 3 horas (08:00, 11:00, 14:00… hora Argentina).</div>`;
   }
   $('refresh').disabled=false;
 }

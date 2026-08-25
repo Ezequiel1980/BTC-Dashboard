@@ -134,10 +134,16 @@ def translate_headline(text: str) -> str:
         r.raise_for_status()
         j = r.json()
         translated = j.get("responseData", {}).get("translatedText")
-        # MyMemory a veces devuelve "PLEASE SELECT TWO DISTINCT LANGUAGES"
-        # u otros mensajes de error EN VEZ de lanzar un HTTP error — se
-        # detecta por longitud/heurística simple, no hay código de error real.
-        if not translated or translated.strip().upper() == text.strip().upper():
+        # MyMemory devuelve sus mensajes de error DENTRO de translatedText,
+        # con HTTP 200 — el más grave es el de cuota agotada ("MYMEMORY
+        # WARNING: YOU USED ALL AVAILABLE FREE TRANSLATIONS..."), que sin
+        # este filtro se mostraría como si fuera el titular. Con 8 corridas
+        # diarias × 5 titulares el informe está cerca del límite gratuito
+        # anónimo, así que no es teórico: va a pasar.
+        error_markers = ("MYMEMORY", "QUERY LENGTH LIMIT", "PLEASE SELECT", "INVALID LANGUAGE")
+        if (not translated
+                or any(m in translated.upper() for m in error_markers)
+                or translated.strip().upper() == text.strip().upper()):
             return text
         return translated
     except Exception as e:
@@ -236,7 +242,23 @@ def get_newsflow(hours: int = 24, max_items: int = 5) -> dict:
         return source_score + tag_score
 
     deduped.sort(key=impact_score, reverse=True)
-    top = deduped[:max_items]
+
+    # Tope de 2 items por figura. Motivado por un caso real (2026-08-24): la
+    # escalada arancelaria con Canadá llenó los 5 lugares con la misma
+    # historia desde ángulos distintos, todos Trump — el dedup por titular
+    # exacto no agarra "misma declaración, distinta redacción" (regla #2 del
+    # spec), y un solo evento terminó definiendo el balance completo. Sin
+    # NLP no se puede clusterizar redacciones con confianza; el tope por
+    # figura es el proxy honesto: fuerza diversidad de voces sin pretender
+    # entender el contenido.
+    top, per_figure = [], {}
+    for it in deduped:
+        if per_figure.get(it["figure"], 0) >= 2:
+            continue
+        top.append(it)
+        per_figure[it["figure"]] = per_figure.get(it["figure"], 0) + 1
+        if len(top) >= max_items:
+            break
 
     # Traducción sólo de los finalistas (máx `max_items`, no los ~200
     # candidatos que se bajan) — no tiene sentido gastar llamadas al
@@ -270,6 +292,13 @@ def get_newsflow(hours: int = 24, max_items: int = 5) -> dict:
     else:
         balance = "MIXTO"
 
+    # ¿El balance direccional sale de UNA sola figura? Con el tope de 2 por
+    # figura ya no puede monopolizar los 5 lugares, pero 2 items de la misma
+    # voz igual pueden decidir el balance. Se marca para que el lector (y la
+    # nota de régimen) sepa que la "señal" tiene una sola fuente de origen.
+    directional_figures = {it["figure"] for it in top if it["tag"] != "NEUTRAL"}
+    balance_single_figure = balance in ("DOVISH", "HAWKISH") and len(directional_figures) == 1
+
     # Nota para la sección TESIS: sólo se arma si hay algo directamente
     # relevante a un giro dovish de la Fed (riesgo de invalidación de la
     # tesis) o una escalada de tarifas (refuerzo). Es informativa, NUNCA
@@ -288,6 +317,7 @@ def get_newsflow(hours: int = 24, max_items: int = 5) -> dict:
     return {
         "items": top,
         "balance": balance,
+        "balance_single_figure": balance_single_figure,
         "tension_ejecutivo_fed": tension,
         "thesis_note": thesis_note,
         "total_candidates": len(deduped),

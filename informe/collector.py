@@ -108,15 +108,43 @@ def get_json(url: str, params: dict = None, timeout: int = 15, retries: int = 2)
 # Datos que YA trae btc_cycle/collector.py — se leen, no se vuelven a pedir
 # ============================================================================
 
-def load_cycle_data() -> dict:
+# Edad máxima aceptable del data.json de btc_cycle. Su cron corre cada 30
+# min, así que 2h = 4 corridas perdidas seguidas: algo está roto de verdad,
+# no es un hipo puntual.
+CYCLE_MAX_AGE_MIN = 120
+
+
+def load_cycle_data() -> tuple:
+    """
+    Devuelve (data, age_min). El chequeo de edad existe por una lección ya
+    vivida en este proyecto: cuando el host Windows se suspende, la VM entera
+    se pausa y los crons no corren — sin este chequeo, el informe reportaría
+    precio y on-chain de hace días con cara de "ok (via btc_cycle)", que es
+    exactamente lo que la regla dura #1 (nunca inventar datos) prohíbe. Un
+    dato viejo presentado como fresco es un dato inventado.
+    """
     if not CYCLE_DATA_PATH.exists():
         logger.warning(f"{CYCLE_DATA_PATH} no existe todavía (¿corrió btc_cycle al menos una vez?)")
-        return {}
+        return {}, None
     try:
-        return json.loads(CYCLE_DATA_PATH.read_text(encoding="utf-8"))
+        data = json.loads(CYCLE_DATA_PATH.read_text(encoding="utf-8"))
     except Exception as e:
         logger.warning(f"No se pudo leer {CYCLE_DATA_PATH}: {e}")
-        return {}
+        return {}, None
+
+    age_min = None
+    try:
+        updated = datetime.fromisoformat(data.get("updatedAt", ""))
+        if updated.tzinfo is None:
+            updated = updated.replace(tzinfo=timezone.utc)
+        age_min = (datetime.now(timezone.utc) - updated).total_seconds() / 60
+    except Exception:
+        pass
+
+    if age_min is not None and age_min > CYCLE_MAX_AGE_MIN:
+        logger.warning(f"btc_cycle data.json tiene {age_min/60:.1f}h de antigüedad "
+                        f"(umbral: {CYCLE_MAX_AGE_MIN} min) — se marca como desactualizado")
+    return data, age_min
 
 
 # ============================================================================
@@ -177,7 +205,14 @@ def get_net_liquidity(fred_key: Optional[str]) -> Optional[dict]:
     # Todo se normaliza a billones (trillions) antes de operar.
     walcl = fred_series("WALCL", fred_key)
     wtregen = fred_series("WTREGEN", fred_key)
-    rrp = fred_series("RRPONTSYD", fred_key)
+    # RRP es DIARIO mientras WALCL/WTREGEN son semanales. Para la dirección
+    # "vs semana anterior" hace falta el RRP de la MISMA fecha que el WALCL
+    # previo — usar el RRP de ayer contra el WALCL de la semana pasada
+    # mezclaría deltas de escalas distintas. Hoy es inocuo (RRP ≈ 0) pero si
+    # el RRP vuelve a los cientos de miles de millones, la dirección saldría
+    # mal calculada en silencio. Por eso se piden 10 observaciones y se
+    # alinea por fecha.
+    rrp = fred_series("RRPONTSYD", fred_key, limit=10)
     if not (walcl and wtregen and rrp):
         return None
 
@@ -198,8 +233,14 @@ def get_net_liquidity(fred_key: Optional[str]) -> Optional[dict]:
                         f"(WALCL={walcl_t:.2f}T WTREGEN={wtregen_t:.2f}T RRP={rrp_t:.2f}T)")
 
     prev = None
-    if len(walcl) > 1 and len(wtregen) > 1 and len(rrp) > 1:
-        prev = to_trillions_millones(walcl[1]) - to_trillions_millones(wtregen[1]) - to_trillions_billones(rrp[1])
+    if len(walcl) > 1 and len(wtregen) > 1:
+        prev_date = walcl[1]["date"]
+        # rrp viene en orden descendente: el primero con fecha <= prev_date
+        # es la observación diaria vigente en esa fecha.
+        rrp_prev = next((o for o in rrp if o["date"] <= prev_date), None)
+        if rrp_prev is not None:
+            prev = (to_trillions_millones(walcl[1]) - to_trillions_millones(wtregen[1])
+                    - to_trillions_billones(rrp_prev))
 
     direction = None
     if prev is not None:
@@ -346,10 +387,9 @@ def classify_regime(d: dict) -> dict:
     RISK-OFF si se cumple la combinación fuerte del spec (liquidez
     contrayendo + (funding negativo o F&G<30) + precio bajo RP) O si 2 de
     las 3 capas DURAS están bajistas. RISK-ON si liquidez expande + ETF
-    positivo sostenido + NUPL saliendo de capitulación (ninguna de las dos
-    primeras condiciones se puede confirmar hoy: ETF no tiene dato, así que
-    RISK-ON fuerte no se puede declarar mientras Farside siga bloqueado — se
-    documenta esa limitación en vez de forzar una conclusión con datos a medias).
+    positivo sostenido + NUPL saliendo de capitulación — las tres patas
+    confirmables desde 2026-08-25 (ETF vía SoSoValue; antes Farside estaba
+    bloqueado y esta rama nunca podía completarse).
 
     NEWSFLOW (4ª capa) NUNCA determina el régimen por sí solo — regla dura
     del spec. Se implementa literal: sólo puede actuar quando ya hay 1 capa
@@ -496,15 +536,81 @@ def save_json_atomic(path: Path, data: dict) -> None:
     os.replace(tmp, path)
 
 
+HISTORY_PATH = DATA_DIR / "history.jsonl"
+
+
+def append_history(d: dict) -> None:
+    """
+    Una línea compacta por corrida, APPEND — data.json se pisa en cada
+    corrida y sin esto no queda registro de nada. La lección central de toda
+    la semana de auditoría fue que cada señal de esta plataforma que se pudo
+    testear contra datos históricos resultó no superar al azar — y la única
+    razón por la que se PUDO testear es que había historia guardada. El
+    régimen RISK-ON/OFF/NEUTRAL que este informe emite 8 veces por día es
+    una señal más: sin acumular sus emisiones con los valores que las
+    justificaron, dentro de seis meses va a ser imposible preguntarle a
+    signal_test.py si significó algo. Esto es la materia prima de ese test
+    futuro. No se rota (history.jsonl no matchea *.log a propósito): a ~8
+    líneas/día son ~350 KB/año, un costo irrelevante contra su valor.
+    """
+    etf = d.get("etf_flows") or {}
+    nl = d.get("net_liquidity") or {}
+    row = {
+        "ts": d["generated_at"],
+        "price": d.get("price"),
+        "funding_pct": (d.get("funding") or {}).get("fundingPct"),
+        "oi_btc": (d.get("funding") or {}).get("oiBtc"),
+        "ls_ratio": (d.get("long_short") or {}).get("ratio"),
+        "spot_vol_24h": (d.get("spot_volume") or {}).get("volume24h"),
+        "net_liq_t": nl.get("value_t"),
+        "net_liq_dir": nl.get("direction"),
+        "us10y": (d.get("macro") or {}).get("us10y"),
+        "dxy": (d.get("macro") or {}).get("dxyProxy"),
+        "mvrv_z": (d.get("onchain") or {}).get("mvrvZ"),
+        "nupl": (d.get("onchain") or {}).get("nupl"),
+        "realized_price": (d.get("onchain") or {}).get("realizedPrice"),
+        "dvol": (d.get("derivs") or {}).get("dvol"),
+        "put_call": (d.get("derivs") or {}).get("putCall"),
+        "fng": (d.get("fng") or {}).get("value"),
+        "etf_daily_usd": etf.get("daily_net_inflow_usd"),
+        "etf_pos_days_7": etf.get("positive_days_last7"),
+        "etf_sostenido": etf.get("sostenido"),
+        "nf_balance": (d.get("newsflow") or {}).get("balance"),
+        "regime": (d.get("regime") or {}).get("regime"),
+        "bearish_layers": (d.get("regime") or {}).get("bearish_layers"),
+        "tesis": (d.get("tesis") or {}).get("status"),
+        "degraded": d.get("degraded"),
+    }
+    try:
+        with open(HISTORY_PATH, "a", encoding="utf-8") as f:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    except Exception as e:
+        logger.warning(f"No se pudo escribir history.jsonl: {e}")
+
+
 def collect() -> None:
     logger.info("=" * 60)
     logger.info("Iniciando informe matutino BTC")
 
     now_art = datetime.now(ART)
-    cycle = load_cycle_data()
+    cycle, cycle_age_min = load_cycle_data()
+    cycle_stale = cycle_age_min is not None and cycle_age_min > CYCLE_MAX_AGE_MIN
+
+    # La etiqueta de fuente para todo lo que viene de btc_cycle: si el dato
+    # está viejo, se muestra viejo — nunca "ok". El dato igual se publica
+    # (transparencia: se ve el valor Y su edad), pero cuenta como faltante
+    # para el flag de INFORME DEGRADADO.
+    def cycle_label(has_value: bool) -> str:
+        if not has_value:
+            return "sin dato"
+        if cycle_stale:
+            return f"desactualizado (btc_cycle no corre hace {cycle_age_min/60:.1f}h)"
+        return "ok (via btc_cycle)"
+
     fred_key = os.environ.get("FRED_API_KEY")
 
     d = {"generated_at": datetime.now(timezone.utc).isoformat(), "date_art": now_art.strftime("%Y-%m-%d"),
+         "cycle_age_min": round(cycle_age_min, 1) if cycle_age_min is not None else None,
          "sources": {}}
 
     def safe(key, fn):
@@ -526,19 +632,19 @@ def collect() -> None:
 
     d["price"] = market.get("price")
     d["chg24h"] = market.get("chg24h")
-    d["sources"]["price"] = "ok (via btc_cycle)" if market.get("price") is not None else "sin dato"
+    d["sources"]["price"] = cycle_label(market.get("price") is not None)
 
     d["funding"] = {"fundingPct": futures.get("fundingPct"), "oiBtc": futures.get("oiBtc")}
-    d["sources"]["funding"] = "ok (via btc_cycle)" if futures.get("fundingPct") is not None else "sin dato"
+    d["sources"]["funding"] = cycle_label(futures.get("fundingPct") is not None)
 
     d["onchain"] = {"mvrvZ": onchain_c.get("z"), "nupl": onchain_c.get("nupl"),
                      "realizedPrice": onchain_c.get("realizedPrice"),
                      "manual": onchain_c.get("manualDate") is not None}
-    d["sources"]["onchain"] = "ok (via btc_cycle)" if onchain_c.get("nupl") is not None else "sin dato"
+    d["sources"]["onchain"] = cycle_label(onchain_c.get("nupl") is not None)
 
     d["derivs"] = {"dvol": derivs_c.get("dvol"), "putCall": derivs_c.get("putCall"),
                     "fundingPct": futures.get("fundingPct")}
-    d["sources"]["derivs"] = "ok (via btc_cycle)" if derivs_c.get("dvol") is not None else "sin dato"
+    d["sources"]["derivs"] = cycle_label(derivs_c.get("dvol") is not None)
 
     # --- Nuevo, pedido acá ---
     safe("long_short", get_long_short_ratio)
@@ -547,12 +653,21 @@ def collect() -> None:
     safe("fng", get_fear_greed_2d)
     safe("etf_flows", lambda: get_etf_flows(os.environ.get("SOSOVALUE_API_KEY")))
 
-    # Fallback si por algún motivo btc_cycle no tiene us10y/dxy frescos.
-    if macro_c.get("us10y") is None or macro_c.get("dxyProxy") is None:
-        safe("macro_fallback", lambda: get_fred_basic(fred_key))
-        fb = d.pop("macro_fallback", None) or {}
-        d["macro"] = {"us10y": macro_c.get("us10y") or fb.get("us10y"),
-                       "dxyProxy": macro_c.get("dxyProxy") or fb.get("dxyProxy")}
+    # Fallback si por algún motivo btc_cycle no tiene us10y/dxy frescos (o
+    # los tiene viejos). La entrada de sources es SIEMPRE "macro" — antes el
+    # camino de fallback registraba "macro_fallback" y dejaba "macro" sin
+    # entrada, así que el footer de fuentes mostraba una clave interna cruda
+    # y el conteo de degradación contaba una fuente fantasma.
+    if cycle_stale or macro_c.get("us10y") is None or macro_c.get("dxyProxy") is None:
+        try:
+            fb = get_fred_basic(fred_key) or {}
+        except Exception as e:
+            logger.warning(f"macro fallback falló: {e}")
+            fb = {}
+        d["macro"] = {"us10y": fb.get("us10y") if cycle_stale else (macro_c.get("us10y") or fb.get("us10y")),
+                       "dxyProxy": fb.get("dxyProxy") if cycle_stale else (macro_c.get("dxyProxy") or fb.get("dxyProxy"))}
+        has_any = d["macro"]["us10y"] is not None or d["macro"]["dxyProxy"] is not None
+        d["sources"]["macro"] = "ok (directo de FRED)" if has_any else "sin dato"
     else:
         d["macro"] = {"us10y": macro_c.get("us10y"), "dxyProxy": macro_c.get("dxyProxy")}
         d["sources"]["macro"] = "ok (via btc_cycle)"
@@ -571,16 +686,33 @@ def collect() -> None:
         d["cot"] = None
         d["sources"]["cot"] = "no aplica hoy (sólo lunes)"
 
-    d["regime"] = classify_regime(d)
-    d["tesis"] = classify_tesis(d, d["regime"])
+    if cycle_stale:
+        # Con precio/on-chain/derivados viejos no se clasifica nada: un
+        # régimen calculado sobre datos de hace horas es una afirmación
+        # inventada con cara de análisis. Los valores igual se publican
+        # (con su etiqueta de edad), pero el veredicto se abstiene.
+        age_h = cycle_age_min / 60
+        d["regime"] = {"regime": "INDETERMINADO",
+                        "note": f"los datos base tienen {age_h:.1f}h de antigüedad (btc_cycle no está corriendo) — no se clasifica régimen con datos viejos.",
+                        "bearish_layers": 0, "known_layers": 0,
+                        "newsflow_balance": (d.get("newsflow") or {}).get("balance"),
+                        "newsflow_tipped_regime": False}
+        d["tesis"] = {"status": "SIN DATO",
+                       "note": f"sin precio fresco ({age_h:.1f}h de rezago) no se evalúa la tesis.",
+                       "newsflow_note": (d.get("newsflow") or {}).get("thesis_note")}
+    else:
+        d["regime"] = classify_regime(d)
+        d["tesis"] = classify_tesis(d, d["regime"])
 
-    failed = sum(1 for v in d["sources"].values() if isinstance(v, str) and v.startswith("error"))
-    missing = sum(1 for v in d["sources"].values() if v == "sin dato")
-    d["degraded"] = (failed + missing) >= 3
-    d["missing_sources"] = [k for k, v in d["sources"].items()
-                             if v == "sin dato" or (isinstance(v, str) and v.startswith("error"))]
+    def source_bad(v):
+        return v == "sin dato" or (isinstance(v, str) and (v.startswith("error") or v.startswith("desactualizado")))
+
+    failed_or_missing = sum(1 for v in d["sources"].values() if source_bad(v))
+    d["degraded"] = failed_or_missing >= 3
+    d["missing_sources"] = [k for k, v in d["sources"].items() if source_bad(v)]
 
     save_json_atomic(OUTPUT_PATH, d)
+    append_history(d)
     logger.info(f"Output guardado en {OUTPUT_PATH}. Régimen: {d['regime']['regime']}. "
                 f"Degradado: {d['degraded']}. Fuentes: {d['sources']}")
 
