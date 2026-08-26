@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ballenas · Book en vivo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#0A0F1A; --panel:#111827; --panel2:#0E1622; --line:#1E2A3D;
+  --txt:#E8ECF3; --dim:#8A97AB; --faint:#5A6578;
+  --bull:#3FD0A6; --bear:#F26D6D; --amber:#F0A93B; --blue:#5B8DEF;
+  --mono:'IBM Plex Mono',ui-monospace,monospace; --disp:'Space Grotesk',sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--ink);color:var(--txt);font-family:var(--mono);font-size:13px;line-height:1.5;padding-bottom:60px}
+.wrap{max-width:1180px;margin:0 auto;padding:0 18px}
+header{border-bottom:1px solid var(--line);background:var(--panel2);position:sticky;top:0;z-index:9}
+.hbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 0}
+.logo{font-family:var(--disp);font-weight:700;font-size:17px;letter-spacing:.5px}
+.logo span{color:var(--amber)}
+.navlink{text-decoration:none;font-size:11px;color:var(--dim);border:1px solid var(--line);border-radius:6px;padding:6px 10px;transition:color .15s}
+.navlink:hover{color:var(--txt)}
+.btn{background:var(--amber);color:#141414;border:none;font-family:var(--mono);font-weight:600;
+  font-size:12px;padding:8px 14px;border-radius:6px;cursor:pointer;margin-left:auto}
+.btn:disabled{opacity:.5;cursor:wait}
+
+.intro{margin:18px 0;padding:12px 14px;background:var(--panel);border:1px solid var(--line);
+  border-radius:10px;font-size:11.5px;color:var(--dim);line-height:1.6}
+.intro b{color:var(--txt)}
+
+.markets{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:18px}
+@media(max-width:820px){.markets{grid-template-columns:1fr}}
+
+.market-col h2{font-family:var(--disp);font-size:14px;font-weight:700;letter-spacing:.5px;
+  text-transform:uppercase;color:var(--dim);margin-bottom:4px;display:flex;align-items:center;gap:8px}
+.market-price{font-size:12px;color:var(--faint);margin-bottom:10px}
+.market-status{font-size:10px;padding:2px 7px;border-radius:10px;background:var(--panel2)}
+.market-status.synced{color:var(--bull)}
+.market-status.down{color:var(--bear)}
+
+.side-block{margin-bottom:14px}
+.side-title{font-size:10.5px;text-transform:uppercase;letter-spacing:.4px;color:var(--faint);
+  margin-bottom:6px;padding-bottom:4px;border-bottom:1px dashed var(--line)}
+
+.wall{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:8px;margin-bottom:5px;
+  background:var(--panel);border:1px solid var(--line);font-size:12px}
+.wall.bid{border-left:3px solid var(--bull)}
+.wall.ask{border-left:3px solid var(--bear)}
+.wall-price{font-weight:600;min-width:78px}
+.wall-usd{font-weight:600;color:var(--txt);min-width:70px}
+.wall-dist{color:var(--dim);font-size:11px;min-width:56px}
+.wall-age{margin-left:auto;color:var(--faint);font-size:10.5px;white-space:nowrap}
+.wall.gone{opacity:.45}
+.wall.gone .wall-age{color:var(--bear)}
+
+.empty{color:var(--faint);font-style:italic;font-size:11.5px;padding:10px 0}
+.empty-state{margin-top:40px;text-align:center;color:var(--dim);font-size:12px}
+
+.sources-footer{margin-top:26px;padding-top:14px;border-top:1px solid var(--line);
+  font-size:10.5px;color:var(--faint);line-height:1.7}
+</style>
+</head>
+<body>
+
+<header><div class="wrap hbar">
+  <div class="logo">BALLENAS<span>·</span>BOOK EN VIVO</div>
+  <a href="/" class="navlink">← Mapa de liquidaciones</a>
+  <a href="/cycle/" class="navlink">Ciclo BTC</a>
+  <a href="/informe/" class="navlink">Informe Diario</a>
+  <button class="btn" id="refresh">↻ Actualizar</button>
+</div></header>
+
+<div class="wrap">
+  <div class="intro">
+    Órdenes límite reales detectadas en el book de Binance (umbral <b>≥$2M en spot, ≥$4M en futuros</b> —
+    futuros tiene más liquidez de fondo en todo el book, así que el mismo número ahí significa algo distinto),
+    que además sobrevivieron al menos <b>90 segundos</b> y quedaron a más de <b>0,4% del precio</b> — filtra
+    el churn normal de market-making cerca del touch, que puede superar el umbral y desaparecer en segundos.
+    El book se reconstruye completo vía WebSocket (no un snapshot: esos sólo cubren ±0,2-0,4% del precio, muy
+    poco para ver algo interesante). Spot y futuros se muestran <b>por separado</b> — son libros de órdenes
+    distintos, con dinámicas distintas. "Se fue" no distingue todavía si la orden se ejecutó o se canceló.
+    Los umbrales son provisorios: se calibraron con minutos de datos, no con las horas/días que hacen falta
+    para saber cuánto dura de verdad una pared — se van a ajustar cuando haya historia real acumulada.
+  </div>
+
+  <div class="markets" id="markets">
+    <div class="empty-state">cargando el book…</div>
+  </div>
+
+  <div class="sources-footer" id="footer"></div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const fmtUsd=n=>n==null?'—':'$'+(n/1e6).toFixed(2)+'M';
+const fmtPrice=n=>n==null?'—':n.toLocaleString('en-US',{maximumFractionDigits:0});
+
+function ageLabel(iso, nowMs){
+  const s=(nowMs - Date.parse(iso))/1000;
+  if(s<60) return Math.round(s)+'s';
+  if(s<3600) return Math.round(s/60)+'m';
+  if(s<86400) return (s/3600).toFixed(1)+'h';
+  return (s/86400).toFixed(1)+'d';
+}
+
+function wallRow(w, midPrice, nowMs){
+  const dist = midPrice ? ((w.price/midPrice-1)*100) : null;
+  const gone = w.status==='gone';
+  const ageIso = gone ? w.gone_at : w.first_seen;
+  const ageTxt = gone ? 'se fue hace '+ageLabel(w.gone_at, nowMs) : 'vive hace '+ageLabel(w.first_seen, nowMs);
+  return `
+    <div class="wall ${w.side} ${gone?'gone':''}">
+      <span class="wall-price">$${fmtPrice(w.price)}</span>
+      <span class="wall-usd">${fmtUsd(w.usd)}</span>
+      <span class="wall-dist">${dist!=null?(dist>=0?'+':'')+dist.toFixed(2)+'%':''}</span>
+      <span class="wall-age">${ageTxt}</span>
+    </div>
+  `;
+}
+
+function renderMarket(name, label, m, nowMs){
+  if(!m){
+    return `<div class="market-col"><h2>${label}</h2><div class="empty">sin dato</div></div>`;
+  }
+  const walls = m.walls || [];
+  const active = walls.filter(w=>w.status==='active').sort((a,b)=>b.usd-a.usd);
+  const gone = walls.filter(w=>w.status==='gone').sort((a,b)=>Date.parse(b.gone_at)-Date.parse(a.gone_at)).slice(0,5);
+
+  const bids = active.filter(w=>w.side==='bid');
+  const asks = active.filter(w=>w.side==='ask');
+
+  return `
+    <div class="market-col">
+      <h2>${label} <span class="market-status ${m.synced?'synced':'down'}">${m.synced?'● en vivo':'○ desconectado'}</span></h2>
+      <div class="market-price">precio: $${fmtPrice(m.mid_price)} ${m.resyncs?`· ${m.resyncs} resync(s)`:''}</div>
+
+      <div class="side-block">
+        <div class="side-title">🟢 Soporte (bids) — ${bids.length}</div>
+        ${bids.length ? bids.map(w=>wallRow(w, m.mid_price, nowMs)).join('') : '<div class="empty">ninguna confirmada todavía</div>'}
+      </div>
+
+      <div class="side-block">
+        <div class="side-title">🔴 Resistencia (asks) — ${asks.length}</div>
+        ${asks.length ? asks.map(w=>wallRow(w, m.mid_price, nowMs)).join('') : '<div class="empty">ninguna confirmada todavía</div>'}
+      </div>
+
+      ${gone.length ? `
+        <div class="side-block">
+          <div class="side-title">se fueron recientemente</div>
+          ${gone.map(w=>wallRow(w, m.mid_price, nowMs)).join('')}
+        </div>
+      ` : ''}
+    </div>
+  `;
+}
+
+function render(d){
+  const el = $('markets');
+  if(!d){ el.innerHTML='<div class="empty-state">No se pudo cargar el book. Probá "Actualizar".</div>'; return; }
+  const nowMs = Date.now();
+  const mkts = d.markets || {};
+  el.innerHTML = renderMarket('spot', 'Spot', mkts.spot, nowMs) + renderMarket('futures', 'Futuros', mkts.futures, nowMs);
+  const thStr = Object.entries(d.threshold_usd||{}).map(([m,v])=>`${m} $${(v/1e6).toFixed(1)}M`).join(' / ');
+  $('footer').innerHTML = `Umbral: ${thStr} · confirmación: ${d.confirm_seconds}s · `+
+    `actualizado ${new Date(d.updated_at).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}`;
+}
+
+async function load(){
+  $('refresh').disabled=true;
+  try{
+    const r=await fetch('whale_state.json');
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    render(await r.json());
+  }catch(e){
+    $('markets').innerHTML=`<div class="empty-state">No se pudo cargar whale_state.json (${e.message}).</div>`;
+  }
+  $('refresh').disabled=false;
+}
+$('refresh').onclick=load;
+load();
+setInterval(load, 15000);
+</script>
+</body>
+</html>

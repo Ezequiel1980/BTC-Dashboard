@@ -27,12 +27,14 @@ WEB_ROOT="${WEB_ROOT:-/var/www/liq-terminal}"
 COLLECTOR_DIR="${COLLECTOR_DIR:-/home/${VM_USER}/liq-collector}"
 CYCLE_DATA_DIR="${CYCLE_DATA_DIR:-/home/${VM_USER}/btc-cycle-collector}"
 INFORME_DATA_DIR="${INFORME_DATA_DIR:-/home/${VM_USER}/informe-collector}"
+WHALE_DATA_DIR="${WHALE_DATA_DIR:-/home/${VM_USER}/whale-collector}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(dirname "${SCRIPT_DIR}")"
 WEB_DIR="${REPO_DIR}/web"
 CYCLE_DIR="${REPO_DIR}/btc_cycle"
 INFORME_DIR="${REPO_DIR}/informe"
+WHALE_DIR="${REPO_DIR}/whales"
 
 SKIP_NGINX=0
 FORCE_NGINX=0
@@ -88,6 +90,10 @@ scp -q "${CYCLE_DIR}/index.html" "${VM_USER}@${VM_HOST}:${WEB_ROOT}/cycle/index.
 $SSH "mkdir -p '${WEB_ROOT}/informe'"
 scp -q "${INFORME_DIR}/index.html" "${VM_USER}@${VM_HOST}:${WEB_ROOT}/informe/index.html"
 
+# Ballenas: mismo patrón, en /whales.
+$SSH "mkdir -p '${WEB_ROOT}/whales'"
+scp -q "${WHALE_DIR}/index.html" "${VM_USER}@${VM_HOST}:${WEB_ROOT}/whales/index.html"
+
 # --- 3. nginx -----------------------------------------------------------------
 if [ "${SKIP_NGINX}" -eq 1 ]; then
     echo ""
@@ -104,6 +110,7 @@ else
             -e "s|__COLLECTOR_DIR__|${COLLECTOR_DIR}|g" \
             -e "s|__CYCLE_DATA_DIR__|${CYCLE_DATA_DIR}|g" \
             -e "s|__INFORME_DATA_DIR__|${INFORME_DATA_DIR}|g" \
+            -e "s|__WHALE_DATA_DIR__|${WHALE_DATA_DIR}|g" \
             "${SCRIPT_DIR}/nginx-liq-terminal.conf" \
             | $SSH "cat > /tmp/liq-terminal.conf"
 
@@ -119,6 +126,48 @@ else
     fi
 fi
 
+# --- 3a. whale-listener: daemon systemd (mismo patrón que liq-listener) ------
+if [ "${SKIP_NGINX}" -eq 0 ]; then
+    echo ""
+    echo "[3a/5] whale-listener..."
+    $SSH "mkdir -p '${WHALE_DATA_DIR}'"
+    scp -q "${REPO_DIR}/whale_book.py" "${REPO_DIR}/whale_listener.py" \
+        "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/"
+
+    WHALE_UNIT_EXISTS=$($SSH "test -f ~/.config/systemd/user/whale-listener.service && echo yes || echo no")
+    $SSH "mkdir -p ~/.config/systemd/user && cat > ~/.config/systemd/user/whale-listener.service" <<EOF
+[Unit]
+Description=Whale order book listener (Binance Spot + Futuros)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=${COLLECTOR_DIR}
+Environment=WHALE_DATA_DIR=${WHALE_DATA_DIR}
+ExecStart=${COLLECTOR_DIR}/venv/bin/python3 ${COLLECTOR_DIR}/whale_listener.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target
+EOF
+    $SSH "systemctl --user daemon-reload && systemctl --user enable whale-listener.service"
+
+    if [ "${WHALE_UNIT_EXISTS}" = "no" ]; then
+        # Primera instalación: arrancar ahora.
+        $SSH "systemctl --user restart whale-listener.service"
+        echo "      instalado y arrancado"
+    else
+        # Ya existía: el código puede haber cambiado (whale_book.py/whale_listener.py
+        # se subieron arriba), pero un restart automático en cada deploy tira
+        # el estado en memoria del book (hay que resincronizar desde cero, y las
+        # ballenas confirmadas hasta ahora se pierden). Igual que liq-listener,
+        # el reinicio queda a criterio manual:
+        echo "      ya estaba instalado (no reiniciado — correr a mano si cambió el código:"
+        echo "      ssh ${VM_USER}@${VM_HOST} 'systemctl --user restart whale-listener.service')"
+    fi
+fi
+
 # --- 3b. logrotate y supervivencia a reboots ----------------------------------
 if [ "${SKIP_NGINX}" -eq 0 ]; then
     echo ""
@@ -128,6 +177,7 @@ if [ "${SKIP_NGINX}" -eq 0 ]; then
         -e "s|__VM_USER__|${VM_USER}|g" \
         -e "s|__CYCLE_DATA_DIR__|${CYCLE_DATA_DIR}|g" \
         -e "s|__INFORME_DATA_DIR__|${INFORME_DATA_DIR}|g" \
+        -e "s|__WHALE_DATA_DIR__|${WHALE_DATA_DIR}|g" \
         "${SCRIPT_DIR}/logrotate-liq.conf" \
         | $SSH "cat > /tmp/liq-collector.logrotate"
 
@@ -165,6 +215,8 @@ $SSH "
     chmod o+r '${CYCLE_DATA_DIR}/data.json' 2>/dev/null || true
     chmod o+x '${INFORME_DATA_DIR}' 2>/dev/null || true
     chmod o+r '${INFORME_DATA_DIR}/data.json' 2>/dev/null || true
+    chmod o+x '${WHALE_DATA_DIR}' 2>/dev/null || true
+    chmod o+r '${WHALE_DATA_DIR}/whale_state.json' 2>/dev/null || true
 "
 echo "      OK"
 
@@ -187,6 +239,14 @@ INFORME_HTML_CODE=$($SSH "curl -s -o /dev/null -w '%{http_code}' http://localhos
 echo "      GET /informe/             -> ${INFORME_HTML_CODE}"
 INFORME_DATA_CODE=$($SSH "curl -s -o /dev/null -w '%{http_code}' http://localhost/informe/data.json")
 echo "      GET /informe/data.json    -> ${INFORME_DATA_CODE} $([ "${INFORME_DATA_CODE}" = "404" ] && echo '(normal hasta la primera corrida del cron diario)')"
+
+WHALE_HTML_CODE=$($SSH "curl -s -o /dev/null -w '%{http_code}' http://localhost/whales/")
+echo "      GET /whales/              -> ${WHALE_HTML_CODE}"
+WHALE_DATA_CODE=$($SSH "curl -s -o /dev/null -w '%{http_code}' http://localhost/whales/whale_state.json")
+echo "      GET /whales/whale_state.json -> ${WHALE_DATA_CODE} $([ "${WHALE_DATA_CODE}" = "404" ] && echo '(normal si whale_listener.py todavía no escribió)')"
+
+WHALE_LISTENER=$($SSH "systemctl --user is-active whale-listener.service 2>/dev/null || echo inactive")
+echo "      whale-listener            -> ${WHALE_LISTENER}"
 
 if [ "${API_CODE}" = "200" ]; then
     TS=$($SSH "python3 -c \"
