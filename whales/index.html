@@ -137,11 +137,14 @@ function renderMarket(name, label, m, nowMs){
     return `<div class="market-col"><h2>${label}</h2><div class="empty">sin dato</div></div>`;
   }
   const walls = m.walls || [];
-  const active = walls.filter(w=>w.status==='active').sort((a,b)=>b.usd-a.usd);
+  const active = walls.filter(w=>w.status==='active');
   const gone = walls.filter(w=>w.status==='gone').sort((a,b)=>Date.parse(b.gone_at)-Date.parse(a.gone_at)).slice(0,5);
 
-  const bids = active.filter(w=>w.side==='bid');
-  const asks = active.filter(w=>w.side==='ask');
+  // Orden correlativo de precio, no de tamaño — igual que un book real: bids
+  // de mayor a menor (el más cercano al precio primero), asks de menor a
+  // mayor (mismo criterio, del lado contrario).
+  const bids = active.filter(w=>w.side==='bid').sort((a,b)=>b.price-a.price);
+  const asks = active.filter(w=>w.side==='ask').sort((a,b)=>a.price-b.price);
   const maxBid = bids.length ? Math.max(...bids.map(w=>w.usd)) : 0;
   const maxAsk = asks.length ? Math.max(...asks.map(w=>w.usd)) : 0;
   const maxGone = gone.length ? Math.max(...gone.map(w=>w.usd)) : 0;
