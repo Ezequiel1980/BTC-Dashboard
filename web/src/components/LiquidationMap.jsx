@@ -271,6 +271,12 @@ function Header({
           >
             Informe Diario →
           </a>
+          <a
+            href="/whales/"
+            className="inline-block rounded border border-[#272b38] px-2.5 py-1 text-xs font-medium text-gray-500 transition-colors hover:text-gray-300"
+          >
+            Ballenas →
+          </a>
         </div>
       </div>
     </div>
