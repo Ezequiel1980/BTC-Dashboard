@@ -44,16 +44,23 @@ header{border-bottom:1px solid var(--line);background:var(--panel2);position:sti
 .side-title{font-size:10.5px;text-transform:uppercase;letter-spacing:.4px;color:var(--faint);
   margin-bottom:6px;padding-bottom:4px;border-bottom:1px dashed var(--line)}
 
-.wall{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:8px;margin-bottom:5px;
-  background:var(--panel);border:1px solid var(--line);font-size:12px}
+.wall{position:relative;display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:8px;
+  margin-bottom:5px;background:var(--panel);border:1px solid var(--line);font-size:12px;overflow:hidden}
 .wall.bid{border-left:3px solid var(--bull)}
 .wall.ask{border-left:3px solid var(--bear)}
+.wall-bar{position:absolute;left:0;top:0;bottom:0;z-index:0;transition:width .4s ease}
+.wall.bid .wall-bar{background:linear-gradient(90deg,rgba(63,208,166,.28),rgba(63,208,166,.06))}
+.wall.ask .wall-bar{background:linear-gradient(90deg,rgba(242,109,109,.28),rgba(242,109,109,.06))}
+.wall>*:not(.wall-bar){position:relative;z-index:1}
 .wall-price{font-weight:600;min-width:78px}
 .wall-usd{font-weight:600;color:var(--txt);min-width:70px}
 .wall-dist{color:var(--dim);font-size:11px;min-width:56px}
 .wall-age{margin-left:auto;color:var(--faint);font-size:10.5px;white-space:nowrap}
+.wall-exch{font-size:9.5px;color:var(--faint);border:1px solid var(--line);border-radius:4px;
+  padding:1px 5px;text-transform:uppercase;letter-spacing:.3px}
 .wall.gone{opacity:.45}
 .wall.gone .wall-age{color:var(--bear)}
+.wall.gone .wall-bar{background:none!important}
 
 .empty{color:var(--faint);font-style:italic;font-size:11.5px;padding:10px 0}
 .empty-state{margin-top:40px;text-align:center;color:var(--dim);font-size:12px}
@@ -105,13 +112,18 @@ function ageLabel(iso, nowMs){
   return (s/86400).toFixed(1)+'d';
 }
 
-function wallRow(w, midPrice, nowMs){
+function wallRow(w, midPrice, nowMs, maxUsd){
   const dist = midPrice ? ((w.price/midPrice-1)*100) : null;
   const gone = w.status==='gone';
-  const ageIso = gone ? w.gone_at : w.first_seen;
   const ageTxt = gone ? 'se fue hace '+ageLabel(w.gone_at, nowMs) : 'vive hace '+ageLabel(w.first_seen, nowMs);
+  // Barra proporcional al mayor tamaño DENTRO de esta misma lista (soporte o
+  // resistencia por separado) — mostrar la magnitud relativa es lo que
+  // pedía imitar de Coinglass, un número solo no se lee de un vistazo.
+  const pct = maxUsd>0 ? Math.max(4, Math.min(100, (w.usd/maxUsd)*100)) : 0;
   return `
     <div class="wall ${w.side} ${gone?'gone':''}">
+      <div class="wall-bar" style="width:${pct}%"></div>
+      ${w.exchange ? `<span class="wall-exch">${w.exchange}</span>` : ''}
       <span class="wall-price">$${fmtPrice(w.price)}</span>
       <span class="wall-usd">${fmtUsd(w.usd)}</span>
       <span class="wall-dist">${dist!=null?(dist>=0?'+':'')+dist.toFixed(2)+'%':''}</span>
@@ -130,6 +142,9 @@ function renderMarket(name, label, m, nowMs){
 
   const bids = active.filter(w=>w.side==='bid');
   const asks = active.filter(w=>w.side==='ask');
+  const maxBid = bids.length ? Math.max(...bids.map(w=>w.usd)) : 0;
+  const maxAsk = asks.length ? Math.max(...asks.map(w=>w.usd)) : 0;
+  const maxGone = gone.length ? Math.max(...gone.map(w=>w.usd)) : 0;
 
   return `
     <div class="market-col">
@@ -138,18 +153,18 @@ function renderMarket(name, label, m, nowMs){
 
       <div class="side-block">
         <div class="side-title">🟢 Soporte (bids) — ${bids.length}</div>
-        ${bids.length ? bids.map(w=>wallRow(w, m.mid_price, nowMs)).join('') : '<div class="empty">ninguna confirmada todavía</div>'}
+        ${bids.length ? bids.map(w=>wallRow(w, m.mid_price, nowMs, maxBid)).join('') : '<div class="empty">ninguna confirmada todavía</div>'}
       </div>
 
       <div class="side-block">
         <div class="side-title">🔴 Resistencia (asks) — ${asks.length}</div>
-        ${asks.length ? asks.map(w=>wallRow(w, m.mid_price, nowMs)).join('') : '<div class="empty">ninguna confirmada todavía</div>'}
+        ${asks.length ? asks.map(w=>wallRow(w, m.mid_price, nowMs, maxAsk)).join('') : '<div class="empty">ninguna confirmada todavía</div>'}
       </div>
 
       ${gone.length ? `
         <div class="side-block">
           <div class="side-title">se fueron recientemente</div>
-          ${gone.map(w=>wallRow(w, m.mid_price, nowMs)).join('')}
+          ${gone.map(w=>wallRow(w, m.mid_price, nowMs, maxGone)).join('')}
         </div>
       ` : ''}
     </div>
