@@ -57,6 +57,8 @@ header{border-bottom:1px solid var(--line);background:var(--panel2);position:sti
 .news-tag.down{background:rgba(242,109,109,.15);color:var(--bear)}
 .news-figure{font-weight:600;color:var(--txt)}
 .news-source{color:var(--faint);font-size:10.5px}
+.news-link{color:var(--txt);text-decoration:none;border-bottom:1px dotted var(--faint)}
+.news-link:hover{color:var(--blue);border-bottom-color:var(--blue)}
 
 .regime-badge{display:inline-block;font-family:var(--disp);font-weight:700;font-size:14px;
   padding:6px 14px;border-radius:8px;letter-spacing:.5px}
@@ -282,7 +284,7 @@ function render(d){
             <div class="news-item">
               <span class="news-tag ${tagClass[it.tag]||''}">${it.tag}</span>
               <span class="news-figure">${it.figure}:</span>
-              <span class="news-headline">${it.headline_es||it.headline}</span>
+              ${it.link ? `<a class="news-headline news-link" href="${it.link}" target="_blank" rel="noopener noreferrer">${it.headline_es||it.headline}</a>` : `<span class="news-headline">${it.headline_es||it.headline}</span>`}
               <span class="news-source">(${it.source})</span>
             </div>
           `).join('')}
