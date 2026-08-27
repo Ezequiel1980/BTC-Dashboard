@@ -140,11 +140,14 @@ function renderMarket(name, label, m, nowMs){
   const active = walls.filter(w=>w.status==='active');
   const gone = walls.filter(w=>w.status==='gone').sort((a,b)=>Date.parse(b.gone_at)-Date.parse(a.gone_at)).slice(0,5);
 
-  // Orden correlativo de precio, no de tamaño — igual que un book real: bids
-  // de mayor a menor (el más cercano al precio primero), asks de menor a
-  // mayor (mismo criterio, del lado contrario).
+  // Orden de book real: resistencia ARRIBA (de mayor a menor precio, el ask
+  // más cercano al precio queda al FINAL de ese bloque) y soporte ABAJO (de
+  // mayor a menor, el bid más cercano queda al PRINCIPIO de ese bloque) —
+  // así el precio actual cae justo en la costura entre los dos bloques, sin
+  // el salto que había antes (el bid y el ask más cercanos quedaban cada
+  // uno arriba de su propio bloque, lejos en la pantalla uno del otro).
   const bids = active.filter(w=>w.side==='bid').sort((a,b)=>b.price-a.price);
-  const asks = active.filter(w=>w.side==='ask').sort((a,b)=>a.price-b.price);
+  const asks = active.filter(w=>w.side==='ask').sort((a,b)=>b.price-a.price);
   const maxBid = bids.length ? Math.max(...bids.map(w=>w.usd)) : 0;
   const maxAsk = asks.length ? Math.max(...asks.map(w=>w.usd)) : 0;
   const maxGone = gone.length ? Math.max(...gone.map(w=>w.usd)) : 0;
@@ -155,13 +158,13 @@ function renderMarket(name, label, m, nowMs){
       <div class="market-price">precio: $${fmtPrice(m.mid_price)} ${m.resyncs?`· ${m.resyncs} resync(s)`:''}</div>
 
       <div class="side-block">
-        <div class="side-title">🟢 Soporte (bids) — ${bids.length}</div>
-        ${bids.length ? bids.map(w=>wallRow(w, m.mid_price, nowMs, maxBid)).join('') : '<div class="empty">ninguna confirmada todavía</div>'}
+        <div class="side-title">🔴 Resistencia (asks) — ${asks.length}</div>
+        ${asks.length ? asks.map(w=>wallRow(w, m.mid_price, nowMs, maxAsk)).join('') : '<div class="empty">ninguna confirmada todavía</div>'}
       </div>
 
       <div class="side-block">
-        <div class="side-title">🔴 Resistencia (asks) — ${asks.length}</div>
-        ${asks.length ? asks.map(w=>wallRow(w, m.mid_price, nowMs, maxAsk)).join('') : '<div class="empty">ninguna confirmada todavía</div>'}
+        <div class="side-title">🟢 Soporte (bids) — ${bids.length}</div>
+        ${bids.length ? bids.map(w=>wallRow(w, m.mid_price, nowMs, maxBid)).join('') : '<div class="empty">ninguna confirmada todavía</div>'}
       </div>
 
       ${gone.length ? `
