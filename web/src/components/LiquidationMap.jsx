@@ -128,7 +128,12 @@ export function LiquidationMap() {
 
       <RecentLiquidations live={live.liquidations} fromCollector={data.liquidations_executed} />
 
-      <StrategyPanel scorecard={data.metadata.scorecard} cascade={data.metadata.cascade} />
+      <StrategyPanel
+        scorecard={data.metadata.scorecard}
+        cascade={data.metadata.cascade}
+        concentrationZones={data.metadata.concentration_zones}
+        currentPrice={live.price ?? data.price}
+      />
     </div>
   );
 }

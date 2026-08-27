@@ -21,14 +21,86 @@ const fmtUsd = (n) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
 
 const SETUP_LABEL = { A: 'A · Deriva al imán', B: 'B · Reversión post-barrido' };
 
-export default function StrategyPanel({ scorecard, cascade }) {
+export default function StrategyPanel({ scorecard, cascade, concentrationZones, currentPrice }) {
   const { data: paper, missing } = usePaperTrades();
 
   return (
-    <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
-      <ScorecardCard scorecard={scorecard} />
-      <PaperTradingCard paper={paper} missing={missing} />
-      <CascadeCard cascade={cascade} />
+    <>
+      <SqueezeAlertBanner zones={concentrationZones} currentPrice={currentPrice} />
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <ScorecardCard scorecard={scorecard} />
+        <PaperTradingCard paper={paper} missing={missing} />
+        <CascadeCard cascade={cascade} />
+      </div>
+    </>
+  );
+}
+
+/**
+ * Alerta de "dónde se amontonan niveles de distinto apalancamiento" — la
+ * pregunta que el usuario pidió explícitamente que el dashboard conteste
+ * sola, sin tener que pedirla cada vez. Distinta del simulador de cascada:
+ * esa pregunta "¿el impacto de un nivel alcanza al siguiente?" (con un
+ * coeficiente de la literatura, sin calibrar); esto sólo mide densidad
+ * geométrica de niveles, sin ningún modelo de impacto de por medio.
+ *
+ * Sólo se muestra una zona por lado si mezcla 2+ apalancamientos — una sola
+ * pila del mismo apalancamiento no es "concentración", es un pool más.
+ */
+function SqueezeAlertBanner({ zones, currentPrice }) {
+  const up = zones?.up?.[0];
+  const down = zones?.down?.[0];
+  const showUp = up && up.leverages.length >= 2;
+  const showDown = down && down.leverages.length >= 2;
+
+  if (!showUp && !showDown) return null;
+
+  return (
+    <div className="mt-4 space-y-2">
+      {showUp && (
+        <ZoneAlert
+          label="Posible short squeeze"
+          color="#26a69a"
+          zone={up}
+          currentPrice={currentPrice}
+        />
+      )}
+      {showDown && (
+        <ZoneAlert
+          label="Posible liquidación de longs"
+          color="#ef5350"
+          zone={down}
+          currentPrice={currentPrice}
+        />
+      )}
+      <p className="text-[10px] text-gray-600">
+        Zona con 2+ apalancamientos apilados a menos de {(0.015 * 100).toFixed(1)}% entre sí.
+        Son pools proyectados, no posiciones confirmadas — el scorecard de abajo mide si el
+        precio de verdad gravita hacia estos niveles.
+      </p>
+    </div>
+  );
+}
+
+function ZoneAlert({ label, color, zone, currentPrice }) {
+  const rangeTxt = `$${fmtUsd(zone.price_low)}–$${fmtUsd(zone.price_high)}`;
+  return (
+    <div
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded border px-3 py-2 text-xs"
+      style={{ borderColor: `${color}55`, backgroundColor: `${color}14` }}
+    >
+      <span className="font-semibold" style={{ color }}>
+        ⚠ {label}
+      </span>
+      <span className="font-mono text-gray-200">{rangeTxt}</span>
+      <span className="text-gray-500">
+        ({zone.distance_pct >= 0 ? '+' : ''}
+        {zone.distance_pct.toFixed(1)}%)
+      </span>
+      <span className="text-gray-400">
+        {fmtBtc(zone.total_volume)} BTC en {zone.leverages.length} apalancamientos
+        <span className="text-gray-600"> ({zone.leverages.join(', ')})</span>
+      </span>
     </div>
   );
 }

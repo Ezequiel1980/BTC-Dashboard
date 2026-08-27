@@ -104,6 +104,17 @@ CASCADE_IMPACT_K = 0.5      # coeficiente de la literatura, NO calibrado contra 
 CASCADE_ADV_DAYS = 7        # ventana para el volumen diario promedio
 CASCADE_MAX_DEPTH = 8       # tope de niveles por cadena, evita loops patológicos
 
+# --- Zonas de concentración (candidatas a squeeze) -------------------------
+# Pregunta distinta a la del simulador de cascada de arriba: no "¿el impacto
+# de UN nivel alcanza al siguiente?" (que necesita un modelo de impacto), sino
+# "¿cuántos niveles hay amontonados en este tramo, tal vez de apalancamientos
+# distintos?" — sin asumir nada sobre si uno empuja al otro. Encontrado a mano
+# (2026-08-26): niveles de distinto apalancamiento pueden apilarse muy cerca
+# entre sí (ej. $84.175 / $84.825 / $85.475, separados por ~0.8% cada uno) sin
+# que el simulador de cascada lo viera, porque a esa distancia su propio
+# criterio de impacto no los encadenaba.
+CONCENTRATION_MAX_GAP_PCT = 0.015  # separación máx. entre niveles consecutivos, como % del precio
+
 DATA_DIR = Path(os.path.expanduser(os.environ.get("LIQ_DATA_DIR", "~/liq-collector")))
 OUTPUT_PATH = DATA_DIR / "liq_levels.json"
 CACHE_PATH = DATA_DIR / "liq_cache.json"
@@ -1027,6 +1038,64 @@ def simulate_cascade(
         "reach_pct": round(reach, 4),
     }
 
+
+def detect_concentration_zones(
+    pools: Dict[str, List[Dict]],
+    current_price: float,
+    direction: str,
+    max_gap_pct: float = CONCENTRATION_MAX_GAP_PCT,
+) -> List[Dict]:
+    """
+    Agrupa niveles consecutivos (ordenados por precio, cruzando todos los
+    apalancamientos) en una misma zona cuando la distancia al siguiente es
+    menor a `max_gap_pct` del precio actual. Ver el comentario de
+    CONCENTRATION_MAX_GAP_PCT para la diferencia con simulate_cascade.
+
+    direction: 'up' (pools de shorts, arriba del precio — candidatas a short
+    squeeze) o 'down' (pools de longs, abajo — candidatas a liquidación en
+    cadena de longs).
+
+    Devuelve las zonas ordenadas por interés: primero las que mezclan más
+    apalancamientos distintos (señal más fuerte de que es una concentración
+    real y no una coincidencia de un solo apalancamiento con niveles
+    seguidos), después por volumen total dentro de la zona.
+    """
+    candidates = [
+        {"price": lvl["price"], "volume": lvl["volume"], "leverage": lev}
+        for lev, levels in pools.items() for lvl in levels
+        if (lvl["price"] > current_price) == (direction == "up")
+    ]
+    candidates.sort(key=lambda l: l["price"])
+
+    zones: List[List[Dict]] = []
+    current: List[Dict] = []
+    for lvl in candidates:
+        if current and abs(lvl["price"] - current[-1]["price"]) / current_price > max_gap_pct:
+            zones.append(current)
+            current = []
+        current.append(lvl)
+    if current:
+        zones.append(current)
+
+    out = []
+    for zone in zones:
+        prices = [l["price"] for l in zone]
+        leverages = sorted(set(l["leverage"] for l in zone))
+        lo, hi = min(prices), max(prices)
+        mid = (lo + hi) / 2
+        out.append({
+            "price_low": round(lo, 2),
+            "price_high": round(hi, 2),
+            "mid_price": round(mid, 2),
+            "distance_pct": round((mid / current_price - 1) * 100, 2),
+            "total_volume": round(sum(l["volume"] for l in zone), 2),
+            "leverages": leverages,
+            "n_levels": len(zone),
+        })
+
+    out.sort(key=lambda z: (-len(z["leverages"]), -z["total_volume"]))
+    return out
+
 # ============================================================================
 # HEATMAP TEMPORAL (precio × tiempo)
 # ============================================================================
@@ -1344,6 +1413,21 @@ def collect_and_compute():
                     f"alcance {cascade[d]['reach_pct']:.2%}"
                 )
 
+    # 7d. Zonas de concentración: dónde se amontonan niveles de distinto
+    #     apalancamiento, sin el modelo de impacto del simulador de cascada.
+    concentration_zones = {
+        "up": detect_concentration_zones(pools, current_price, "up")[:3],
+        "down": detect_concentration_zones(pools, current_price, "down")[:3],
+    }
+    for d, label in (("up", "shorts, hacia arriba"), ("down", "longs, hacia abajo")):
+        top = concentration_zones[d][:1]
+        if top and len(top[0]["leverages"]) >= 2:
+            z = top[0]
+            logger.info(
+                f"Zona de concentración ({label}): ${z['price_low']:,.0f}-${z['price_high']:,.0f} "
+                f"({z['distance_pct']:+.1f}%), {z['total_volume']:.0f} BTC en {len(z['leverages'])} apalancamientos"
+            )
+
     # 8. Heatmap temporal, reconstruido del histórico completo
     heatmap = build_heatmap(new_cohorts, klines_df, current_price, price_bucket, price_range)
 
@@ -1375,6 +1459,7 @@ def collect_and_compute():
             "atr_4h": round(atr, 2) if atr else None,
             "magnet": magnet,
             "cascade": cascade,
+            "concentration_zones": concentration_zones,
             "active_cohorts": len(state["cohorts"]),
             "cohorts_crossed_last_run": stats["crossed"],
             "scorecard": scorecard,
