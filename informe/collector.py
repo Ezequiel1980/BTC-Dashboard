@@ -2,14 +2,18 @@
 """
 informe/collector.py - Informe matutino BTC: macro + on-chain + derivados.
 
-Corre cada 3 horas (cron en horas UTC 11,14,17,20,23,2,5,8 — anclado a las
-08:00 America/Argentina/Buenos_Aires y sumando de a 3h desde ahí, sin DST así
-que el offset es fijo). Escribe informe/data.json, que informe/index.html
-renderiza como una página estilo chat — no manda nada por WhatsApp/Telegram,
-es autohospedado en la misma VM, mismo patrón que btc_cycle/.
+Corre cada 1 hora (cron `0 * * * *`, hasta 2026-08-28 corría cada 3h). Escribe
+informe/data.json, que informe/index.html renderiza como una página estilo
+chat — no manda nada por WhatsApp/Telegram, es autohospedado en la misma VM,
+mismo patrón que btc_cycle/.
+
+Dos fuentes de granularidad diaria se cachean para no triplicar su consumo
+de cuota al pasar de 8 a 24 corridas/día (ver ETF_CACHE_PATH y
+newsflow.TRANSLATION_CACHE_PATH): ETF flows (SoSoValue, un valor por día) y
+traducción de titulares (MyMemory, cuota gratuita anónima ya ajustada).
 
 COT sigue evaluándose sólo los lunes (semanal, no cambia intradía), así que
-corre hasta 8 veces ese día sin necesidad — no hace daño (CFTC/Socrata no
+corre hasta 24 veces ese día sin necesidad — no hace daño (CFTC/Socrata no
 tiene un límite de cuota agresivo como bitcoin-data.com) pero es sabido, no
 un descuido.
 
@@ -272,14 +276,47 @@ def get_fred_basic(fred_key: Optional[str]) -> Optional[dict]:
 
 
 # ============================================================================
-# 3. Fear & Greed (hoy + ayer)
+# 3. Fear & Greed (hoy + ayer + historial para el gráfico)
 # ============================================================================
 
+# Historial para el gráfico de sentimiento (pedido 2026-08-29, estilo
+# CoinMarketCap). A diferencia de SoSoValue, alternative.me no tiene cuota
+# agresiva conocida y devuelve todo el historial pedido en una sola
+# llamada — no hace falta el cache diario que sí necesita el ETF; se pide
+# fresco en cada corrida y se persiste tal cual, sin acumular entre
+# corridas.
+FNG_HISTORY_PATH = DATA_DIR / "fng_history.json"
+FNG_HISTORY_DAYS = 180  # mismo horizonte que el historial de ETF
+
+
+def _save_fng_history(rows: list) -> None:
+    # timestamp de alternative.me es epoch en segundos, como string.
+    history = [
+        {"date": datetime.fromtimestamp(int(row["timestamp"]), tz=timezone.utc).strftime("%Y-%m-%d"),
+         "value": int(row["value"])}
+        for row in reversed(rows)  # la API los da más nuevo primero; el gráfico quiere ascendente
+    ]
+    try:
+        FNG_HISTORY_PATH.write_text(json.dumps(history, ensure_ascii=False), encoding="utf-8")
+    except Exception as e:
+        logger.warning(f"No se pudo guardar fng_history.json: {e}")
+
+
+def load_fng_history() -> list:
+    try:
+        raw = json.loads(FNG_HISTORY_PATH.read_text(encoding="utf-8"))
+        return raw if isinstance(raw, list) else []
+    except Exception:
+        return []
+
+
 def get_fear_greed_2d() -> Optional[dict]:
-    j = get_json("https://api.alternative.me/fng/", {"limit": 2})
+    j = get_json("https://api.alternative.me/fng/", {"limit": FNG_HISTORY_DAYS})
     if not j or len(j.get("data", [])) < 2:
         return None
-    today, yesterday = j["data"][0], j["data"][1]
+    data = j["data"]
+    today, yesterday = data[0], data[1]
+    _save_fng_history(data)
     return {
         "value": int(today["value"]), "label": today["value_classification"],
         "value_yesterday": int(yesterday["value"]),
@@ -298,6 +335,49 @@ SOSOVALUE_URL = "https://api.sosovalue.xyz/openapi/v2/etf/historicalInflowChart"
 # "Sostenido" para la rama RISK-ON del spec: no un solo día positivo (podría
 # ser ruido de una sola creación grande), sino mayoría de la última semana.
 ETF_SOSTENIDO_DIAS_POSITIVOS_MIN = 5   # de los últimos 7
+
+# Historial diario para el gráfico de flujos (pedido 2026-08-29, estilo
+# trading-different/Farside). SoSoValue ya devuelve hasta 300 días en la
+# MISMA llamada que se hace igual para el resumen de "hoy" — no hace falta
+# pedir nada extra. Se persiste acumulando por fecha (no se pisa todo el
+# archivo con lo que venga en cada respuesta) para no perder días viejos si
+# alguna vez la ventana que devuelve la API se acorta; se cachea igual que
+# el resumen (ver get_etf_flows_cached), así que en la práctica esto escribe
+# como mucho una vez por día.
+ETF_HISTORY_PATH = DATA_DIR / "etf_history.json"
+ETF_HISTORY_MAX_DAYS = 180  # ~6 meses, mismo default que el gráfico de referencia
+
+
+def _update_etf_history(daily_rows: list) -> None:
+    try:
+        existing = json.loads(ETF_HISTORY_PATH.read_text(encoding="utf-8"))
+        if not isinstance(existing, dict):
+            existing = {}
+    except Exception:
+        existing = {}
+    for row in daily_rows:
+        existing[row["date"]] = row["totalNetInflow"]
+    # Recorte por antigüedad, no por cantidad de entradas: si un día falta
+    # (feriado, hipo de la API) no se corre la ventana de golpe.
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=ETF_HISTORY_MAX_DAYS)).strftime("%Y-%m-%d")
+    trimmed = {d: v for d, v in existing.items() if d >= cutoff}
+    try:
+        ETF_HISTORY_PATH.write_text(json.dumps(trimmed, ensure_ascii=False), encoding="utf-8")
+    except Exception as e:
+        logger.warning(f"No se pudo guardar etf_history.json: {e}")
+
+
+def load_etf_history() -> list:
+    """Lista [{date, net_inflow_usd}] ordenada ascendente por fecha, para el
+    gráfico. Vive aparte de etf_history.json en disco para que el resto de
+    collect() no tenga que saber del formato interno del archivo."""
+    try:
+        raw = json.loads(ETF_HISTORY_PATH.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict):
+            return []
+    except Exception:
+        return []
+    return [{"date": d, "net_inflow_usd": raw[d]} for d in sorted(raw.keys())]
 
 
 def get_etf_flows(key: Optional[str]) -> Optional[dict]:
@@ -320,6 +400,8 @@ def get_etf_flows(key: Optional[str]) -> Optional[dict]:
         if not data:
             return None
 
+        _update_etf_history(data)
+
         last7 = data[:7]
         positive_days = sum(1 for row in last7 if row["totalNetInflow"] > 0)
         weekly_net = sum(row["totalNetInflow"] for row in last7)
@@ -336,6 +418,49 @@ def get_etf_flows(key: Optional[str]) -> Optional[dict]:
     except Exception as e:
         logger.warning(f"SoSoValue falló: {e}")
         return None
+
+
+# El dato de SoSoValue es de granularidad DIARIA (un valor por día) y la key
+# tiene cuota limitada. Con el cron cada hora, pedirlo sin cachear repetiría
+# el mismo día hasta 24 veces.
+#
+# BUG REAL (detectado 2026-08-29, un día después de agregar este cache):
+# la primera versión cacheaba por "¿ya pedimos hoy?" (fecha ART del fetch),
+# no por la fecha del DATO. SoSoValue publica el valor del día en curso con
+# retraso durante la jornada — la corrida de la madrugada cacheaba el
+# número de AYER (todavía era lo último disponible) y esa entrada quedaba
+# marcada "ya pedido hoy", bloqueando las 23 corridas siguientes aunque el
+# dato de HOY ya estuviera disponible horas después. Resultado visible: el
+# informe mostró "7/7 ruedas positivas" con datos de hace un día, cuando el
+# dato real más reciente ya era negativo y rompía la racha.
+#
+# Fix: cachear por la fecha DEL DATO (`data["date"]`), no por cuándo se
+# pidió. Sólo se confía en el cache si su dato ya es de hoy; si no, se
+# reintenta (como mucho 24 llamadas ese día hasta que SoSoValue publique
+# el valor de hoy, después ninguna más).
+ETF_CACHE_PATH = DATA_DIR / "etf_cache.json"
+
+
+def get_etf_flows_cached(key: Optional[str]) -> Optional[dict]:
+    today = datetime.now(ART).strftime("%Y-%m-%d")
+    try:
+        cached = json.loads(ETF_CACHE_PATH.read_text(encoding="utf-8"))
+    except Exception:
+        cached = None
+    if cached and (cached.get("data") or {}).get("date") == today:
+        return cached["data"]
+
+    fresh = get_etf_flows(key)
+    if fresh is not None:
+        try:
+            ETF_CACHE_PATH.write_text(json.dumps({"data": fresh}, ensure_ascii=False), encoding="utf-8")
+        except Exception as e:
+            logger.warning(f"No se pudo guardar etf_cache.json: {e}")
+        return fresh
+
+    # Falló el fetch: mejor devolver el último dato conocido (con su fecha
+    # real, nunca falseada como "hoy") que "sin dato" por un hipo puntual.
+    return cached.get("data") if cached else None
 
 
 # ============================================================================
@@ -651,7 +776,13 @@ def collect() -> None:
     safe("spot_volume", get_spot_volume)
     safe("net_liquidity", lambda: get_net_liquidity(fred_key))
     safe("fng", get_fear_greed_2d)
-    safe("etf_flows", lambda: get_etf_flows(os.environ.get("SOSOVALUE_API_KEY")))
+    safe("etf_flows", lambda: get_etf_flows_cached(os.environ.get("SOSOVALUE_API_KEY")))
+
+    # Historiales para los gráficos del render — se cargan de disco siempre
+    # (no dependen de que la corrida de HOY haya tenido éxito): un hipo
+    # puntual en una fuente no debe vaciar meses de historial ya guardado.
+    d["etf_history"] = load_etf_history()
+    d["fng_history"] = load_fng_history()
 
     # Fallback si por algún motivo btc_cycle no tiene us10y/dxy frescos (o
     # los tiene viejos). La entrada de sources es SIEMPRE "macro" — antes el

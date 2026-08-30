@@ -8,14 +8,14 @@
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{
-  --ink:#0A0F1A; --panel:#111827; --panel2:#0E1622; --line:#1E2A3D;
+  --ink:#0A0F1A; --panel:#111827; --panel2:#0E1622; --panel3:#0B1220; --line:#1E2A3D; --line-soft:#16202F;
   --txt:#E8ECF3; --dim:#8A97AB; --faint:#5A6578;
   --bull:#3FD0A6; --bear:#F26D6D; --amber:#F0A93B; --blue:#5B8DEF;
   --mono:'IBM Plex Mono',ui-monospace,monospace; --disp:'Space Grotesk',sans-serif;
 }
 *{margin:0;padding:0;box-sizing:border-box}
 body{background:var(--ink);color:var(--txt);font-family:var(--mono);font-size:13px;line-height:1.55;padding-bottom:60px}
-.wrap{max-width:760px;margin:0 auto;padding:0 18px}
+.wrap{max-width:820px;margin:0 auto;padding:0 18px}
 header{border-bottom:1px solid var(--line);background:var(--panel2);position:sticky;top:0;z-index:9}
 .hbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 0}
 .logo{font-family:var(--disp);font-weight:700;font-size:17px;letter-spacing:.5px}
@@ -26,59 +26,70 @@ header{border-bottom:1px solid var(--line);background:var(--panel2);position:sti
   font-size:12px;padding:8px 14px;border-radius:6px;cursor:pointer;margin-left:auto}
 .btn:disabled{opacity:.5;cursor:wait}
 
-/* ── Chat feed ── */
-.feed{margin-top:28px;display:flex;flex-direction:column;gap:14px}
-.bubble{background:var(--panel);border:1px solid var(--line);border-radius:14px;border-top-left-radius:4px;
-  padding:18px 20px;max-width:100%}
-.bubble-meta{display:flex;align-items:center;gap:8px;margin-bottom:12px;font-size:11px;color:var(--faint)}
+/* ── Meta + feed de cards ── */
+.meta-bar{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--faint)}
 .bot-avatar{width:22px;height:22px;border-radius:50%;background:linear-gradient(135deg,var(--amber),var(--bear));
   display:flex;align-items:center;justify-content:center;font-size:12px;flex:none}
 
-.degraded-flag{display:inline-block;background:rgba(242,109,109,.15);color:var(--bear);
-  font-size:10.5px;font-weight:600;padding:4px 10px;border-radius:20px;margin-bottom:12px}
+.degraded-flag{display:inline-flex;align-items:center;width:fit-content;background:rgba(242,109,109,.12);color:var(--bear);
+  border:1px solid rgba(242,109,109,.35);font-size:11px;font-weight:600;padding:8px 14px;border-radius:10px}
 
-.section{margin-top:16px;padding-top:14px;border-top:1px dashed var(--line)}
-.section:first-of-type{margin-top:0;padding-top:0;border-top:none}
-.section-title{font-family:var(--disp);font-size:12.5px;font-weight:700;letter-spacing:.3px;
-  color:var(--dim);text-transform:uppercase;display:flex;align-items:center;gap:6px;margin-bottom:8px}
-.kv{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12.5px}
-.kv .k{color:var(--faint)}
-.kv .v{font-weight:600}
-.reading{margin-top:6px;font-size:11.5px;color:var(--dim)}
-.no-data{color:var(--faint);font-style:italic}
+.feed{margin-top:24px;display:flex;flex-direction:column;gap:18px}
+
+/* ── Cards: una por sección, separadas y con aire ── */
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px}
+.card-title{font-family:var(--disp);font-size:12.5px;font-weight:700;letter-spacing:.4px;
+  color:var(--dim);text-transform:uppercase;display:flex;align-items:center;gap:7px;margin-bottom:16px}
+
+/* ── Grid de KPIs: el número grande separado de su explicación ── */
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.kpi{background:var(--panel3);border:1px solid var(--line-soft);border-radius:10px;padding:13px 14px}
+.kpi-label{font-size:9.5px;color:var(--faint);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px}
+.kpi-value{font-family:var(--disp);font-size:19px;font-weight:700;color:var(--txt);line-height:1.15;white-space:nowrap}
+.kpi-value .unit{font-size:10.5px;color:var(--dim);font-weight:500;margin-left:3px}
+.kpi-delta{font-size:10.5px;margin-top:6px;font-weight:600}
+.kpi-delta.up{color:var(--bull)} .kpi-delta.down{color:var(--bear)} .kpi-delta.muted{color:var(--faint);font-weight:500}
+
+/* ── Explicación técnica: texto secundario, separado del dato ── */
+.explain{margin-top:16px;padding-top:14px;border-top:1px dashed var(--line);font-size:11.3px;color:var(--dim);line-height:1.65}
+.no-data{color:var(--faint);font-style:italic;font-size:12px}
 
 .up{color:var(--bull)} .down{color:var(--bear)} .neutral-c{color:var(--amber)}
 
-.news-list{display:flex;flex-direction:column;gap:8px}
-.news-item{font-size:11.5px;line-height:1.5}
-.news-tag{display:inline-block;font-size:9.5px;font-weight:700;padding:2px 7px;border-radius:4px;
-  background:var(--panel2);color:var(--dim);margin-right:6px;letter-spacing:.3px}
-.news-tag.up{background:rgba(63,208,166,.15);color:var(--bull)}
-.news-tag.down{background:rgba(242,109,109,.15);color:var(--bear)}
+/* ── Pills: badges con contraste claro y borde suave ── */
+.pill{display:inline-flex;align-items:center;font-weight:700;font-size:10.5px;letter-spacing:.3px;
+  padding:4px 11px;border-radius:999px;border:1px solid transparent;line-height:1.4}
+.pill.bull{background:rgba(63,208,166,.12);color:var(--bull);border-color:rgba(63,208,166,.35)}
+.pill.bear{background:rgba(242,109,109,.12);color:var(--bear);border-color:rgba(242,109,109,.35)}
+.pill.neutral{background:rgba(240,169,59,.12);color:var(--amber);border-color:rgba(240,169,59,.35)}
+.pill.info{background:rgba(91,141,239,.12);color:var(--blue);border-color:rgba(91,141,239,.35)}
+.pill.muted{background:rgba(138,151,171,.10);color:var(--dim);border-color:rgba(138,151,171,.25)}
+.pill.big{font-family:var(--disp);font-size:14px;padding:8px 18px}
+
+.news-list{display:flex;flex-direction:column;gap:11px}
+.news-item{font-size:11.5px;line-height:1.55;display:flex;flex-wrap:wrap;align-items:baseline;gap:7px}
 .news-figure{font-weight:600;color:var(--txt)}
 .news-source{color:var(--faint);font-size:10.5px}
 .news-link{color:var(--txt);text-decoration:none;border-bottom:1px dotted var(--faint)}
 .news-link:hover{color:var(--blue);border-bottom-color:var(--blue)}
 
-.regime-badge{display:inline-block;font-family:var(--disp);font-weight:700;font-size:14px;
-  padding:6px 14px;border-radius:8px;letter-spacing:.5px}
-.regime-badge.risk-off{background:rgba(242,109,109,.15);color:var(--bear)}
-.regime-badge.risk-on{background:rgba(63,208,166,.15);color:var(--bull)}
-.regime-badge.neutral{background:rgba(240,169,59,.15);color:var(--amber)}
-.regime-badge.indeterminado{background:rgba(91,141,239,.15);color:var(--blue)}
+.tesis-box{padding:15px 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel3)}
 
-.tesis-box{margin-top:10px;padding:12px 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel2)}
-.tesis-status{font-family:var(--disp);font-weight:700;font-size:12.5px;letter-spacing:.3px}
-.tesis-status.vigente{color:var(--bull)} .tesis-status.en-duda{color:var(--amber)}
-.tesis-status.senal-de-invalidacion{color:var(--bear)} .tesis-status.sin-dato{color:var(--faint)}
-
-.sources-footer{margin-top:26px;padding-top:14px;border-top:1px solid var(--line);
-  font-size:10.5px;color:var(--faint);line-height:1.7}
+.sources-footer{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 22px;
+  font-size:10.5px;color:var(--faint);line-height:1.8}
 .sources-footer b{color:var(--dim)}
 .missing-pill{display:inline-block;background:rgba(242,109,109,.12);color:var(--bear);
-  font-size:10px;padding:2px 8px;border-radius:20px;margin:2px 4px 2px 0}
+  font-size:10px;padding:2px 8px;border-radius:20px;margin:4px 4px 0 0}
 
 .empty-state{margin-top:40px;text-align:center;color:var(--dim);font-size:12px}
+
+.chart-box{margin-top:16px}
+.chart-title{font-size:10px;color:var(--faint);text-transform:uppercase;letter-spacing:.4px;margin-bottom:6px;
+  display:flex;justify-content:space-between}
+.chart-canvas{width:100%;height:130px;display:block}
+.chart-legend{display:flex;gap:14px;font-size:10px;color:var(--faint);margin-top:6px;flex-wrap:wrap}
+.chart-legend span{display:inline-flex;align-items:center;gap:4px}
+.chart-legend i{width:8px;height:8px;border-radius:2px;display:inline-block}
 </style>
 </head>
 <body>
@@ -123,6 +134,31 @@ function nuplPhase(n){
   return 'Euforia';
 }
 
+/* ── KPI tile: separa el número grande de su explicación (pedido de diseño
+ * 2026-08-29) — el detalle técnico va aparte, en .explain, no acá adentro. */
+function kpi(label, value, unit, delta, deltaClass){
+  return `<div class="kpi">
+    <div class="kpi-label">${label}</div>
+    <div class="kpi-value">${value}${unit?`<span class="unit">${unit}</span>`:''}</div>
+    ${delta!=null?`<div class="kpi-delta ${deltaClass||'muted'}">${delta}</div>`:''}
+  </div>`;
+}
+
+/* ── Mapeo de estado -> variante de pill, un solo lugar por si cambian las
+ * etiquetas que devuelve el backend. */
+function regimePill(regime){
+  return {'RISK-OFF':'bear','RISK-ON':'bull','NEUTRAL':'neutral','INDETERMINADO':'info'}[regime] || 'muted';
+}
+function tesisPill(status){
+  if(status==='VIGENTE') return 'bull';
+  if(status==='EN DUDA') return 'neutral';
+  if(status && status.toUpperCase().includes('INVALID')) return 'bear';
+  return 'muted';
+}
+function newsTagPill(tag){
+  return {DOVISH:'bull',HAWKISH:'bear','RISK-ON':'bull','RISK-OFF':'bear',NEUTRAL:'muted'}[tag] || 'muted';
+}
+
 function sourceLine(sources, missing){
   const names={price:'Binance',funding:'Binance Futuros',onchain:'bitcoin-data.com',derivs:'Deribit',
     long_short:'Binance Futuros',net_liquidity:'FRED',fng:'Alternative.me',etf_flows:'SoSoValue',
@@ -137,35 +173,127 @@ function sourceLine(sources, missing){
   return html;
 }
 
+/* ── Gráficos en canvas, sin librerías ────────────────────────────────────
+ * Mismo criterio del resto del archivo: nada de dependencias externas para
+ * un par de gráficos simples. Se dibujan después de inyectar el HTML
+ * (drawCharts, llamado al final de render) porque el canvas necesita
+ * existir en el DOM para leer su tamaño real. */
+function setupCanvas(canvas){
+  const dpr=window.devicePixelRatio||1;
+  const cssW=canvas.clientWidth, cssH=canvas.clientHeight;
+  canvas.width=Math.max(1,cssW*dpr); canvas.height=Math.max(1,cssH*dpr);
+  const ctx=canvas.getContext('2d');
+  ctx.scale(dpr,dpr);
+  ctx.clearRect(0,0,cssW,cssH);
+  return {ctx,cssW,cssH};
+}
+
+function drawEtfBarChart(canvas, data){
+  if(!canvas || !data || data.length<2) return;
+  const {ctx,cssW,cssH}=setupCanvas(canvas);
+  const padL=4, padR=4, padT=6, padB=14;
+  const w=cssW-padL-padR, h=cssH-padT-padB;
+  const zeroY=padT+h/2;
+  const maxAbs=Math.max(1,...data.map(r=>Math.abs(r.net_inflow_usd)));
+  const n=data.length, slot=w/n, barW=Math.max(1,slot*0.7);
+
+  ctx.strokeStyle='rgba(255,255,255,.14)';
+  ctx.lineWidth=1;
+  ctx.beginPath(); ctx.moveTo(padL,zeroY+.5); ctx.lineTo(padL+w,zeroY+.5); ctx.stroke();
+
+  data.forEach((row,i)=>{
+    const val=row.net_inflow_usd;
+    const x=padL+i*slot+(slot-barW)/2;
+    const bh=Math.max(0.6,(Math.abs(val)/maxAbs)*(h/2-2));
+    ctx.fillStyle = val>=0 ? 'rgba(63,208,166,.85)' : 'rgba(242,109,109,.85)';
+    ctx.fillRect(x, val>=0?zeroY-bh:zeroY, barW, bh);
+  });
+
+  ctx.fillStyle='rgba(138,151,171,.85)';
+  ctx.font='9px IBM Plex Mono, monospace';
+  ctx.textAlign='center';
+  const ticks=Math.min(6,n);
+  for(let t=0;t<ticks;t++){
+    const i=Math.round(t*(n-1)/(ticks-1||1));
+    const x=padL+i*slot+slot/2;
+    ctx.fillText(data[i].date.slice(5), x, cssH-2);
+  }
+}
+
+function drawFngLineChart(canvas, data){
+  if(!canvas || !data || data.length<2) return;
+  const {ctx,cssW,cssH}=setupCanvas(canvas);
+  const padL=4, padR=4, padT=4, padB=14;
+  const w=cssW-padL-padR, h=cssH-padT-padB;
+  const yFor=v=>padT+h-(v/100)*h;
+
+  // Bandas de zona, mismos umbrales que fg.label de alternative.me.
+  const zones=[[0,25,'rgba(242,109,109,.13)'],[25,45,'rgba(240,169,59,.10)'],
+    [45,55,'rgba(138,151,171,.08)'],[55,75,'rgba(63,208,166,.09)'],[75,100,'rgba(63,208,166,.17)']];
+  zones.forEach(([lo,hi,color])=>{ ctx.fillStyle=color; ctx.fillRect(padL,yFor(hi),w,yFor(lo)-yFor(hi)); });
+
+  const n=data.length;
+  ctx.beginPath();
+  data.forEach((row,i)=>{
+    const x=padL+i*(w/(n-1));
+    const y=yFor(row.value);
+    i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+  });
+  ctx.strokeStyle='#F0A93B';
+  ctx.lineWidth=1.5;
+  ctx.stroke();
+
+  const last=data[n-1];
+  const lastColor = last.value<20?'#F26D6D':last.value<40?'#F0A93B':last.value<60?'#8A97AB':'#3FD0A6';
+  ctx.fillStyle=lastColor;
+  ctx.beginPath();
+  ctx.arc(padL+(n-1)*(w/(n-1)), yFor(last.value), 2.6, 0, Math.PI*2);
+  ctx.fill();
+
+  ctx.fillStyle='rgba(138,151,171,.85)';
+  ctx.font='9px IBM Plex Mono, monospace';
+  ctx.textAlign='center';
+  const ticks=Math.min(6,n);
+  for(let t=0;t<ticks;t++){
+    const i=Math.round(t*(n-1)/(ticks-1||1));
+    const x=padL+i*(w/(n-1));
+    ctx.fillText(data[i].date.slice(5), x, cssH-2);
+  }
+}
+
+function drawCharts(d){
+  drawEtfBarChart($('etfChart'), d.etf_history);
+  drawFngLineChart($('fngChart'), d.fng_history);
+}
+
 function render(d){
   const feed=$('feed');
   if(!d){ feed.innerHTML='<div class="empty-state">No se pudo cargar el informe. Probá "Actualizar".</div>'; return; }
+  lastRendered=d;
 
   const r=d.regime||{}, t=d.tesis||{};
-  const regimeClass=slug(r.regime||'indeterminado');
-  const tesisClass=slug(t.status||'sin-dato');
 
   const parts=[];
 
+  parts.push(`<div class="meta-bar"><span class="bot-avatar">🌅</span> Informe del ${d.date_art} · generado ${new Date(d.generated_at).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'})}</div>`);
+
   if(d.degraded){
-    parts.push(`<span class="degraded-flag">⚠️ INFORME DEGRADADO — ${(d.missing_sources||[]).length} fuente(s) sin dato</span>`);
+    parts.push(`<div class="degraded-flag">⚠️ INFORME DEGRADADO — ${(d.missing_sources||[]).length} fuente(s) sin dato</div>`);
   }
 
+  // ── PRECIO ──────────────────────────────────────────────────────────────
   parts.push(`
-    <div class="section">
-      <div class="section-title">📊 Precio</div>
-      <div class="kv">
-        <span><span class="k">BTC</span> <span class="v">$${fmt(d.price)}</span></span>
-        <span class="${cls(d.chg24h)}">${pct(d.chg24h)} 24h</span>
-        <span><span class="k">OI</span> <span class="v">${fmt(d.funding?.oiBtc)} BTC</span></span>
-        <span><span class="k">Funding</span> <span class="v">${d.funding?.fundingPct!=null?d.funding.fundingPct.toFixed(4)+'%':'—'}</span></span>
-        <span><span class="k">L/S</span> <span class="v">${d.long_short?.ratio!=null?d.long_short.ratio.toFixed(2):'—'}</span></span>
+    <div class="card">
+      <div class="card-title">📊 Precio</div>
+      <div class="kpi-grid">
+        ${kpi('BTC / USD', '$'+fmt(d.price), null, pct(d.chg24h)+' 24h', cls(d.chg24h))}
+        ${kpi('Open Interest', fmt(d.funding?.oiBtc), 'BTC')}
+        ${kpi('Funding', d.funding?.fundingPct!=null?d.funding.fundingPct.toFixed(4)+'%':'—')}
+        ${kpi('L/S Ratio', d.long_short?.ratio!=null?d.long_short.ratio.toFixed(2):'—')}
+        ${kpi('Vol. spot 24h', fmt(d.spot_volume?.volume24h,0), 'BTC')}
+        ${kpi('Vol. spot 30d', fmt(d.spot_volume?.volume30d,0), 'BTC')}
       </div>
-      <div class="kv" style="margin-top:6px">
-        <span><span class="k">Volumen spot 24h (Coinbase)</span> <span class="v">${fmt(d.spot_volume?.volume24h,0)} BTC</span></span>
-        <span><span class="k">30d</span> <span class="v">${fmt(d.spot_volume?.volume30d,0)} BTC</span></span>
-      </div>
-      <div class="reading">
+      <div class="explain">
         ${d.chg24h!=null?`Variación de precio en 24h — ${Math.abs(d.chg24h)>5?'movimiento fuerte, prestar atención':Math.abs(d.chg24h)>2?'movimiento moderado':'rango tranquilo'}. `:''}
         Open Interest: contratos de futuros abiertos en Binance — mide apalancamiento total, no dirección por sí solo.
         Funding: lo que pagan los longs a los shorts cada 8h (o al revés si es negativo)${d.funding?.fundingPct!=null?(d.funding.fundingPct>0.05?' — longs pagando caro por estar apalancados, sesgo alcista con costo creciente':d.funding.fundingPct<0?' — shorts pagando: sesgo bajista, puede ser base de un short squeeze si se revierte':' — costo bajo, sin exceso de apalancamiento de un lado'):''}.
@@ -175,165 +303,181 @@ function render(d){
     </div>
   `);
 
+  // ── MACRO ───────────────────────────────────────────────────────────────
   const nl=d.net_liquidity;
   parts.push(`
-    <div class="section">
-      <div class="section-title">🏦 Macro</div>
-      ${nl ? `
-        <div class="kv">
-          <span><span class="k">Liquidez Neta Fed</span> <span class="v">$${fmt(nl.value_t,2)}T</span></span>
-          <span class="${nl.direction==='expandiendo'?'up':nl.direction==='contrayendo'?'down':''}">
-            ${nl.direction==='expandiendo'?'↑ expandiendo':nl.direction==='contrayendo'?'↓ contrayendo':'≈ estable'}
-            ${nl.prev_t!=null?' (semana pasada $'+fmt(nl.prev_t,2)+'T)':''}
-          </span>
-          ${!nl.sane?'<span class="down">⚠ fuera de rango esperado, revisar unidades</span>':''}
-        </div>
-        <div class="reading">Dinero disponible en el sistema financiero de EE.UU. (balance de la Fed − cuenta del Tesoro − reverse repo) — más liquidez, más combustible para activos de riesgo como BTC. Dato al ${nl.as_of} (WALCL/TGA semanal, RRP diario — el más viejo manda).</div>
-      `:'<span class="no-data">Liquidez Neta: sin dato (falló FRED)</span>'}
-      <div class="kv" style="margin-top:8px">
-        <span><span class="k">10Y</span> <span class="v">${d.macro?.us10y!=null?d.macro.us10y.toFixed(2)+'%':'—'}</span></span>
-        <span><span class="k">DXY (proxy Fed)</span> <span class="v">${d.macro?.dxyProxy!=null?d.macro.dxyProxy.toFixed(1):'—'}</span></span>
+    <div class="card">
+      <div class="card-title">🏦 Macro</div>
+      <div class="kpi-grid">
+        ${nl ? kpi('Liquidez Neta Fed', '$'+fmt(nl.value_t,2), 'T',
+            (nl.direction==='expandiendo'?'↑ expandiendo':nl.direction==='contrayendo'?'↓ contrayendo':'≈ estable')+(nl.prev_t!=null?' · antes $'+fmt(nl.prev_t,2)+'T':''),
+            nl.direction==='expandiendo'?'up':nl.direction==='contrayendo'?'down':'muted')
+          : kpi('Liquidez Neta Fed', '—', null, 'sin dato (falló FRED)', 'muted')}
+        ${kpi('UST 10Y', d.macro?.us10y!=null?d.macro.us10y.toFixed(2):'—', d.macro?.us10y!=null?'%':null)}
+        ${kpi('DXY (proxy Fed)', d.macro?.dxyProxy!=null?d.macro.dxyProxy.toFixed(1):'—')}
       </div>
-      <div class="reading">
+      ${nl && !nl.sane ? '<div class="explain" style="border-top:none;padding-top:0;margin-top:10px"><span class="pill bear">⚠ fuera de rango esperado</span> revisar unidades.</div>' : ''}
+      <div class="explain">
+        Liquidez Neta: dinero disponible en el sistema financiero de EE.UU. (balance de la Fed − cuenta del Tesoro − reverse repo) — más liquidez, más combustible para activos de riesgo como BTC.${nl?` Dato al ${nl.as_of} (WALCL/TGA semanal, RRP diario — el más viejo manda).`:''}
         10Y: tasa de referencia de EE.UU. a 10 años${d.macro?.us10y!=null?(d.macro.us10y<3.5?' — zona que suele favorecer la rotación hacia activos de riesgo':d.macro.us10y>4.5?' — zona que suele drenar liquidez de activos de riesgo':' — zona neutral'):''}.
         DXY: fortaleza del dólar contra una canasta de monedas — un dólar fuerte típicamente presiona a la baja a BTC, uno débil es viento a favor.
       </div>
     </div>
   `);
 
+  // ── CICLO ON-CHAIN ──────────────────────────────────────────────────────
   const oc=d.onchain||{};
   const rpDist=(d.price!=null && oc.realizedPrice)?((d.price/oc.realizedPrice-1)*100):null;
   parts.push(`
-    <div class="section">
-      <div class="section-title">⛓️ Ciclo on-chain</div>
-      <div class="kv">
-        <span><span class="k">MVRV-Z</span> <span class="v">${oc.mvrvZ!=null?oc.mvrvZ.toFixed(2):'—'}</span></span>
-        <span><span class="k">NUPL</span> <span class="v">${oc.nupl!=null?oc.nupl.toFixed(2):'—'}</span></span>
-        <span><span class="k">Realized Price</span> <span class="v">$${fmt(oc.realizedPrice)}</span></span>
-        ${oc.manual?'<span class="neutral-c">(valor manual)</span>':''}
+    <div class="card">
+      <div class="card-title">⛓️ Ciclo on-chain</div>
+      <div class="kpi-grid">
+        ${kpi('MVRV-Z', oc.mvrvZ!=null?oc.mvrvZ.toFixed(2):'—')}
+        ${kpi('NUPL', oc.nupl!=null?oc.nupl.toFixed(2):'—', null, oc.nupl!=null?nuplPhase(oc.nupl):null, 'muted')}
+        ${kpi('Realized Price', oc.realizedPrice?'$'+fmt(oc.realizedPrice):'—', null,
+            rpDist!=null?`${rpDist>=0?'+':''}${rpDist.toFixed(1)}% ${rpDist>=0?'sobre':'bajo'} piso`:(oc.manual?'valor manual':null),
+            cls(rpDist))}
       </div>
-      <div class="reading">
+      <div class="explain">
         MVRV-Z: compara el valor de mercado contra el "valor realizado" (lo que pagó cada holder en promedio, ajustado por dispersión) — mide qué tan caro o barato está el mercado en términos históricos${oc.mvrvZ!=null?(oc.mvrvZ<0?' — zona de suelo histórico':oc.mvrvZ>3.5?' — zona de techo terminal':' — zona media'):''}.
-        NUPL: ganancia o pérdida no realizada de todos los holders — mide la fase psicológica del mercado${oc.nupl!=null?` — fase actual: ${nuplPhase(oc.nupl)}`:''}.
-        Realized Price: precio promedio al que se movió por última vez cada bitcoin en circulación, funciona como piso psicológico de ciclo${rpDist!=null?` — hoy el precio está ${rpDist>=0?'+':''}${rpDist.toFixed(1)}% ${rpDist>=0?'sobre':'bajo'} ese piso`:''}.
+        NUPL: ganancia o pérdida no realizada de todos los holders — mide la fase psicológica del mercado.
+        Realized Price: precio promedio al que se movió por última vez cada bitcoin en circulación, funciona como piso psicológico de ciclo.
       </div>
     </div>
   `);
 
+  // ── DERIVADOS ───────────────────────────────────────────────────────────
   const dv=d.derivs||{};
   parts.push(`
-    <div class="section">
-      <div class="section-title">📈 Derivados</div>
-      <div class="kv">
-        <span><span class="k">DVOL</span> <span class="v">${dv.dvol!=null?dv.dvol.toFixed(1):'—'}</span></span>
-        <span><span class="k">Put/Call</span> <span class="v">${dv.putCall!=null?dv.putCall.toFixed(2):'—'}</span></span>
+    <div class="card">
+      <div class="card-title">📈 Derivados</div>
+      <div class="kpi-grid">
+        ${kpi('DVOL', dv.dvol!=null?dv.dvol.toFixed(1):'—', null, dv.dvol!=null?(dv.dvol<40?'complacencia':dv.dvol>90?'pánico':'zona media'):null, 'muted')}
+        ${kpi('Put/Call', dv.putCall!=null?dv.putCall.toFixed(2):'—', null, dv.putCall!=null?(dv.putCall<0.4?'complacencia':dv.putCall>1?'miedo extremo':'zona neutral'):null, 'muted')}
       </div>
-      <div class="reading">
-        DVOL: volatilidad implícita de opciones de BTC en Deribit (equivalente al VIX)${dv.dvol!=null?(dv.dvol<40?' — complacencia, el mercado no espera movimientos grandes':dv.dvol>90?' — pánico, el mercado paga caro por cobertura':' — zona media'):''}.
-        Put/Call: relación entre opciones put (protección/apuesta bajista) y calls (apuesta alcista) abiertas en Deribit${dv.putCall!=null?(dv.putCall<0.4?' — complacencia, pocas coberturas bajistas abiertas':dv.putCall>1?' — miedo extremo, puede coincidir con suelos':' — zona neutral'):''}.
+      <div class="explain">
+        DVOL: volatilidad implícita de opciones de BTC en Deribit (equivalente al VIX) — cuanto más alta, más movimiento espera el mercado.
+        Put/Call: relación entre opciones put (protección/apuesta bajista) y calls (apuesta alcista) abiertas en Deribit${dv.putCall!=null?(dv.putCall>1?' — puede coincidir con suelos':''):''}.
       </div>
     </div>
   `);
 
+  // ── FLUJOS Y SENTIMIENTO ────────────────────────────────────────────────
   const fg=d.fng||{};
   parts.push(`
-    <div class="section">
-      <div class="section-title">💰 Flujos y sentimiento</div>
-      ${d.etf_flows ? `
-        <div class="kv">
-          <span><span class="k">ETFs BTC spot, neto hoy</span>
-            <span class="v ${cls(d.etf_flows.daily_net_inflow_usd)}">${d.etf_flows.daily_net_inflow_usd>=0?'+':''}$${fmt(d.etf_flows.daily_net_inflow_usd/1e6,1)}M</span></span>
-          <span><span class="k">semana</span>
-            <span class="v ${cls(d.etf_flows.weekly_net_inflow_usd)}">${d.etf_flows.weekly_net_inflow_usd>=0?'+':''}$${fmt(d.etf_flows.weekly_net_inflow_usd/1e6,1)}M (${d.etf_flows.positive_days_last7}/7 ruedas positivas)</span></span>
-        </div>
-        <div class="reading">Flujo neto hacia (o desde) los ETFs spot de Bitcoin en EE.UU. — demanda institucional regulada, no apalancada. AUM total: $${fmt(d.etf_flows.total_net_assets_usd/1e9,2)}B · dato al ${d.etf_flows.date} (SoSoValue) ·
-          flujo ${d.etf_flows.sostenido?'<span class="up">sostenido</span> (mayoría de las últimas 7 ruedas en positivo)':'<span class="neutral-c">no sostenido</span> (no alcanza mayoría de ruedas positivas)'}</div>
-      ` : `
-        <div class="kv"><span class="no-data">ETFs: sin dato (falló SoSoValue)</span></div>
-      `}
-      <div class="kv" style="margin-top:6px">
-        <span><span class="k">F&amp;G</span> <span class="v">${fg.value!=null?fg.value:'—'}</span> ${fg.label?'('+fg.label+')':''}</span>
-        <span class="k">ayer: ${fg.value_yesterday!=null?fg.value_yesterday:'—'}</span>
+    <div class="card">
+      <div class="card-title">💰 Flujos y sentimiento</div>
+      <div class="kpi-grid">
+        ${d.etf_flows ? kpi('ETF spot BTC, hoy', (d.etf_flows.daily_net_inflow_usd>=0?'+':'')+'$'+fmt(d.etf_flows.daily_net_inflow_usd/1e6,1), 'M', null, cls(d.etf_flows.daily_net_inflow_usd))
+          : kpi('ETF spot BTC, hoy', '—', null, 'sin dato (falló SoSoValue)', 'muted')}
+        ${d.etf_flows ? kpi('ETF spot BTC, semana', (d.etf_flows.weekly_net_inflow_usd>=0?'+':'')+'$'+fmt(d.etf_flows.weekly_net_inflow_usd/1e6,1), 'M',
+            `${d.etf_flows.positive_days_last7}/7 ruedas positivas`, d.etf_flows.sostenido?'up':'muted') : ''}
+        ${d.etf_flows ? kpi('AUM total ETF', '$'+fmt(d.etf_flows.total_net_assets_usd/1e9,2), 'B', 'dato al '+d.etf_flows.date, 'muted') : ''}
+        ${kpi('F&amp;G hoy', fg.value!=null?fg.value:'—', null, fg.label||null, 'muted')}
+        ${kpi('F&amp;G ayer', fg.value_yesterday!=null?fg.value_yesterday:'—')}
       </div>
-      <div class="reading">Índice compuesto de sentimiento (volatilidad, momentum, redes sociales, encuestas, dominancia)${fg.value!=null?(fg.value<20?' — miedo extremo, zona que históricamente coincidió con suelos':fg.value>85?' — codicia extrema, zona que históricamente coincidió con techos':' — zona neutral'):''}.</div>
+      <div class="explain">
+        Flujo neto hacia (o desde) los ETFs spot de Bitcoin en EE.UU. — demanda institucional regulada, no apalancada.
+        ${d.etf_flows?`Flujo ${d.etf_flows.sostenido?'<span class="pill bull">sostenido</span>':'<span class="pill neutral">no sostenido</span>'} (mayoría/no de las últimas 7 ruedas en positivo).`:''}
+        F&amp;G: índice compuesto de sentimiento (volatilidad, momentum, redes sociales, encuestas, dominancia)${fg.value!=null?(fg.value<20?' — miedo extremo, zona que históricamente coincidió con suelos':fg.value>85?' — codicia extrema, zona que históricamente coincidió con techos':' — zona neutral'):''}.
+      </div>
+      ${(d.etf_history&&d.etf_history.length>1) ? `
+        <div class="chart-box">
+          <div class="chart-title"><span>Flujo diario ETF spot BTC</span><span>${d.etf_history[0].date} → ${d.etf_history[d.etf_history.length-1].date}</span></div>
+          <canvas class="chart-canvas" id="etfChart"></canvas>
+        </div>
+      ` : ''}
+      ${(d.fng_history&&d.fng_history.length>1) ? `
+        <div class="chart-box">
+          <div class="chart-title"><span>Índice Miedo &amp; Codicia</span><span>${d.fng_history[0].date} → ${d.fng_history[d.fng_history.length-1].date}</span></div>
+          <canvas class="chart-canvas" id="fngChart"></canvas>
+          <div class="chart-legend">
+            <span><i style="background:#F26D6D"></i>Miedo extremo</span>
+            <span><i style="background:#F0A93B"></i>Miedo</span>
+            <span><i style="background:#8A97AB"></i>Neutral</span>
+            <span><i style="background:#3FD0A6"></i>Codicia/extrema</span>
+          </div>
+        </div>
+      ` : ''}
     </div>
   `);
 
+  // ── COT (sólo lunes) ────────────────────────────────────────────────────
   if(d.cot){
     const c=d.cot;
     parts.push(`
-      <div class="section">
-        <div class="section-title">🏛️ COT CME (semanal, sólo lunes)</div>
-        <div class="kv">
-          <span><span class="k">Leveraged funds, neto</span> <span class="v">${fmt(c.net)} contratos</span></span>
-          ${c.change_weekly!=null?`<span class="${cls(c.change_weekly)}">${c.change_weekly>=0?'+':''}${fmt(c.change_weekly)} vs semana pasada</span>`:''}
+      <div class="card">
+        <div class="card-title">🏛️ COT CME (semanal, sólo lunes)</div>
+        <div class="kpi-grid">
+          ${kpi('Leveraged funds, neto', fmt(c.net), 'contratos', c.change_weekly!=null?(c.change_weekly>=0?'+':'')+fmt(c.change_weekly)+' vs sem. pasada':null, cls(c.change_weekly))}
         </div>
-        <div class="reading">Posición neta de los grandes especuladores apalancados (hedge funds) en futuros de Bitcoin del CME — termómetro de lo que hace el "dinero inteligente" institucional${c.net!=null?(c.net>0?' — netos comprados':' — netos vendidos'):''}${c.change_weekly!=null?(c.change_weekly>0?', aumentando exposición larga esta semana':c.change_weekly<0?', reduciendo exposición larga esta semana':''):''}. Dato al ${c.report_date} (reporte semanal del CFTC, siempre rezagado).</div>
+        <div class="explain">Posición neta de los grandes especuladores apalancados (hedge funds) en futuros de Bitcoin del CME — termómetro de lo que hace el "dinero inteligente" institucional${c.net!=null?(c.net>0?' — netos comprados':' — netos vendidos'):''}. Dato al ${c.report_date} (reporte semanal del CFTC, siempre rezagado).</div>
       </div>
     `);
   }
 
+  // ── NEWSFLOW ────────────────────────────────────────────────────────────
   const nf=d.newsflow;
   if(nf && nf.items && nf.items.length){
-    const tagClass={DOVISH:'up',HAWKISH:'down',['RISK-ON']:'up',['RISK-OFF']:'down',NEUTRAL:''};
     parts.push(`
-      <div class="section">
-        <div class="section-title">🗣️ Newsflow (24h)</div>
+      <div class="card">
+        <div class="card-title">🗣️ Newsflow (24h)</div>
         <div class="news-list">
           ${nf.items.map(it=>`
             <div class="news-item">
-              <span class="news-tag ${tagClass[it.tag]||''}">${it.tag}</span>
+              <span class="pill ${newsTagPill(it.tag)}">${it.tag}</span>
               <span class="news-figure">${it.figure}:</span>
               ${it.link ? `<a class="news-headline news-link" href="${it.link}" target="_blank" rel="noopener noreferrer">${it.headline_es||it.headline}</a>` : `<span class="news-headline">${it.headline_es||it.headline}</span>`}
               <span class="news-source">(${it.source})</span>
             </div>
           `).join('')}
         </div>
-        <div class="reading">
+        <div class="explain">
           Cobertura de prensa de las figuras con más peso en política monetaria/fiscal de EE.UU., clasificada por si el tono empuja a políticas más restrictivas (hawkish) o más laxas (dovish).
-          Balance: <b class="${tagClass[nf.balance]||''}">${nf.balance}</b>
-          ${nf.balance_single_figure?' <span class="neutral-c">(impulsado por una sola voz — leerlo como un evento, no como consenso)</span>':''}
-          ${nf.tension_ejecutivo_fed?' — <span class="down">⚠ tensión Ejecutivo-Fed: las voces del gobierno y de la Fed empujan en direcciones distintas hoy</span>':''}
+          Balance: <span class="pill ${newsTagPill(nf.balance)}">${nf.balance}</span>
+          ${nf.balance_single_figure?' <span class="pill neutral">impulsado por una sola voz</span>':''}
+          ${nf.tension_ejecutivo_fed?' <span class="pill bear">⚠ tensión Ejecutivo-Fed</span>':''}
         </div>
       </div>
     `);
   } else if(nf){
     parts.push(`
-      <div class="section">
-        <div class="section-title">🗣️ Newsflow (24h)</div>
-        <div class="no-data">Newsflow: sin declaraciones de impacto en 24h.</div>
+      <div class="card">
+        <div class="card-title">🗣️ Newsflow (24h)</div>
+        <div class="no-data">Sin declaraciones de impacto en 24h.</div>
       </div>
     `);
   }
 
+  // ── RÉGIMEN ─────────────────────────────────────────────────────────────
   parts.push(`
-    <div class="section">
-      <div class="section-title">⚖️ Régimen</div>
-      <span class="regime-badge ${regimeClass}">${r.regime||'—'}</span>
-      <div class="reading">Síntesis de las capas duras (macro, on-chain, derivados) más el newsflow del día — el newsflow nunca decide el régimen solo, sólo confirma o pone en duda lo que ya dicen los datos duros. ${r.note||''}</div>
+    <div class="card">
+      <div class="card-title">⚖️ Régimen</div>
+      <span class="pill big ${regimePill(r.regime)}">${r.regime||'—'}</span>
+      <div class="explain">Síntesis de las capas duras (macro, on-chain, derivados) más el newsflow del día — el newsflow nunca decide el régimen solo, sólo confirma o pone en duda lo que ya dicen los datos duros. ${r.note||''}</div>
     </div>
   `);
 
+  // ── TESIS ───────────────────────────────────────────────────────────────
   parts.push(`
-    <div class="section">
-      <div class="section-title">🎯 Tesis ($40k–$50k piso)</div>
+    <div class="card">
+      <div class="card-title">🎯 Tesis ($40k–$50k piso)</div>
       <div class="tesis-box">
-        <div class="tesis-status ${tesisClass}">${t.status||'—'}</div>
-        <div class="reading">${t.note||''}</div>
-        ${t.newsflow_note?`<div class="reading" style="margin-top:6px;color:var(--amber)">🗣️ ${t.newsflow_note}</div>`:''}
+        <span class="pill big ${tesisPill(t.status)}">${t.status||'—'}</span>
+        <div class="explain" style="border-top:none;padding-top:10px;margin-top:10px">${t.note||''}</div>
+        ${t.newsflow_note?`<div class="explain" style="border-top:none;padding-top:0;margin-top:6px;color:var(--amber)">🗣️ ${t.newsflow_note}</div>`:''}
       </div>
     </div>
   `);
 
   parts.push(`<div class="sources-footer">${sourceLine(d.sources||{}, d.missing_sources)}</div>`);
 
-  feed.innerHTML = `
-    <div class="bubble">
-      <div class="bubble-meta"><span class="bot-avatar">🌅</span> Informe del ${d.date_art} · generado ${new Date(d.generated_at).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'})}</div>
-      ${parts.join('')}
-    </div>
-  `;
+  feed.innerHTML = parts.join('');
+  requestAnimationFrame(()=>drawCharts(d));
 }
+
+let lastRendered=null;
+window.addEventListener('resize', ()=>{ if(lastRendered) drawCharts(lastRendered); });
 
 async function load(){
   $('refresh').disabled=true;
@@ -342,7 +486,7 @@ async function load(){
     if(!r.ok) throw new Error('HTTP '+r.status);
     render(await r.json());
   }catch(e){
-    $('feed').innerHTML=`<div class="empty-state">No se pudo cargar data.json (${e.message}). El cron corre cada 3 horas (08:00, 11:00, 14:00… hora Argentina).</div>`;
+    $('feed').innerHTML=`<div class="empty-state">No se pudo cargar data.json (${e.message}). El cron corre cada hora.</div>`;
   }
   $('refresh').disabled=false;
 }

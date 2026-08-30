@@ -18,10 +18,13 @@ palabras — no hay inferencia de intención, no hay resumen que invente
 matices que el titular no tiene.
 """
 
+import json
 import logging
+import os
 import re
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
+from pathlib import Path
 from typing import Optional
 from urllib.parse import quote
 from xml.etree import ElementTree
@@ -115,6 +118,54 @@ def _normalize_for_dedup(headline: str) -> str:
 
 
 MYMEMORY_URL = "https://api.mymemory.translated.net/get"
+
+# Cache de traducciones en disco. Al pasar el cron de cada 3h a cada 1h
+# (2026-08-28) los mismos titulares reaparecen en 3x más corridas dentro de
+# su ventana de 24h — sin cache eso triplica el consumo de la cuota
+# gratuita anónima de MyMemory, que ya estaba al límite con 8 corridas/día
+# (ver comentario en translate_headline). Clave: titular normalizado
+# (mismo criterio que el dedup), así "Fed cuts rates" y "Fed Cuts Rates"
+# comparten entrada.
+TRANSLATION_CACHE_PATH = Path(
+    os.path.expanduser(os.environ.get("INFORME_DATA_DIR", "~/informe-collector"))
+) / "translation_cache.json"
+TRANSLATION_CACHE_MAX_AGE_DAYS = 3  # de sobra para la ventana de 24h de newsflow
+
+
+def _load_translation_cache() -> dict:
+    try:
+        raw = json.loads(TRANSLATION_CACHE_PATH.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+    cutoff = datetime.now(timezone.utc) - timedelta(days=TRANSLATION_CACHE_MAX_AGE_DAYS)
+    pruned = {}
+    for key, entry in raw.items():
+        try:
+            if datetime.fromisoformat(entry["ts"]) >= cutoff:
+                pruned[key] = entry
+        except Exception:
+            continue
+    return pruned
+
+
+def _save_translation_cache(cache: dict) -> None:
+    try:
+        TRANSLATION_CACHE_PATH.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
+    except Exception as e:
+        logger.warning(f"No se pudo guardar translation_cache.json: {e}")
+
+
+def translate_headline_cached(text: str, cache: dict) -> str:
+    """Envoltorio de translate_headline() con cache en disco por titular
+    normalizado. `cache` se muta in-place (agrega la entrada nueva) para que
+    el caller la persista una sola vez al final, no en cada titular."""
+    key = _normalize_for_dedup(text)
+    entry = cache.get(key)
+    if entry is not None:
+        return entry["es"]
+    translated = translate_headline(text)
+    cache[key] = {"es": translated, "ts": datetime.now(timezone.utc).isoformat()}
+    return translated
 
 
 def translate_headline(text: str) -> str:
@@ -262,9 +313,13 @@ def get_newsflow(hours: int = 24, max_items: int = 5) -> dict:
 
     # Traducción sólo de los finalistas (máx `max_items`, no los ~200
     # candidatos que se bajan) — no tiene sentido gastar llamadas al
-    # traductor en titulares que ni se van a mostrar.
+    # traductor en titulares que ni se van a mostrar. Cacheada en disco: el
+    # mismo titular reaparece en varias corridas dentro de su ventana de
+    # 24h (más aún corriendo cada hora), y no tiene sentido re-traducirlo.
+    translation_cache = _load_translation_cache()
     for it in top:
-        it["headline_es"] = translate_headline(it["headline"])
+        it["headline_es"] = translate_headline_cached(it["headline"], translation_cache)
+    _save_translation_cache(translation_cache)
 
     # Tensión Ejecutivo-Fed (regla de procesamiento #6): Trump/Bessent
     # empujando en una dirección y Warsh/Fed en la contraria, entre los items

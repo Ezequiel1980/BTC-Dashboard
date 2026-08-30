@@ -14,9 +14,9 @@ const LEVERAGES = ['x3', 'x5', 'x10', 'x25'];
 
 const LEV_COLOR = {
   x3: '#5b8def',
-  x5: '#26a69a',
-  x10: '#e8b339',
-  x25: '#ef5350',
+  x5: '#00e676',
+  x10: '#ffb300',
+  x25: '#ff5252',
 };
 
 const fmtUsd = (n) =>
@@ -86,7 +86,7 @@ export function LiquidationMap() {
   }
 
   return (
-    <div className="rounded-lg border border-[#272b38] bg-[#171a23] p-4">
+    <div className="rounded-lg border border-line bg-surface-2 p-4">
       <Header
         data={data}
         live={live}
@@ -139,7 +139,7 @@ export function LiquidationMap() {
 }
 
 const STATUS_STYLE = {
-  live: { dot: 'bg-[#26a69a]', text: 'text-gray-500', label: 'en vivo' },
+  live: { dot: 'bg-bull', text: 'text-gray-500', label: 'en vivo' },
   connecting: { dot: 'bg-amber-400', text: 'text-amber-400', label: 'conectando…' },
   reconnecting: { dot: 'bg-red-400', text: 'text-red-400', label: 'reconectando…' },
 };
@@ -179,8 +179,8 @@ function StaleWarning({ timestamp }) {
 
 const SIDE_OPTIONS = [
   { id: 'both', label: 'Ambos', color: null },
-  { id: 'long', label: 'Longs', color: '#ef5350' },
-  { id: 'short', label: 'Shorts', color: '#26a69a' },
+  { id: 'long', label: 'Longs', color: '#ff5252' },
+  { id: 'short', label: 'Shorts', color: '#00e676' },
 ];
 
 function Header({
@@ -194,7 +194,7 @@ function Header({
   const status = STATUS_STYLE[live.status] ?? STATUS_STYLE.connecting;
   const price = live.price ?? data.price;
   const tickColor =
-    live.tick > 0 ? 'text-[#26a69a]' : live.tick < 0 ? 'text-[#ef5350]' : 'text-gray-100';
+    live.tick > 0 ? 'text-bull' : live.tick < 0 ? 'text-bear' : 'text-gray-100';
 
   return (
     <div className="flex flex-wrap items-start justify-between gap-4">
@@ -219,8 +219,8 @@ function Header({
               onClick={() => onSelectLeverage(lev)}
               className={`rounded border px-2.5 py-1 text-xs font-medium transition-colors ${
                 selectedLeverage === lev
-                  ? 'border-transparent bg-[#2a2f3e] text-gray-100'
-                  : 'border-[#272b38] text-gray-500 hover:text-gray-300'
+                  ? 'border-transparent bg-surface-3 text-gray-100'
+                  : 'border-line text-gray-500 hover:text-gray-300'
               }`}
               style={
                 selectedLeverage === lev && lev !== 'all'
@@ -232,7 +232,7 @@ function Header({
             </button>
           ))}
 
-          <span className="mx-1 h-4 w-px bg-[#272b38]" />
+          <span className="mx-1 h-4 w-px bg-line" />
 
           {SIDE_OPTIONS.map((opt) => (
             <button
@@ -240,8 +240,8 @@ function Header({
               onClick={() => onSelectSide(opt.id)}
               className={`rounded border px-2.5 py-1 text-xs font-medium transition-colors ${
                 sideFilter === opt.id
-                  ? 'border-transparent bg-[#2a2f3e] text-gray-100'
-                  : 'border-[#272b38] text-gray-500 hover:text-gray-300'
+                  ? 'border-transparent bg-surface-3 text-gray-100'
+                  : 'border-line text-gray-500 hover:text-gray-300'
               }`}
               style={
                 sideFilter === opt.id && opt.color ? { color: opt.color } : undefined
@@ -266,19 +266,19 @@ function Header({
         <div className="mt-2 flex justify-end gap-2">
           <a
             href="/cycle/"
-            className="inline-block rounded border border-[#272b38] px-2.5 py-1 text-xs font-medium text-gray-500 transition-colors hover:text-gray-300"
+            className="inline-block rounded border border-line px-2.5 py-1 text-xs font-medium text-gray-500 transition-colors hover:text-gray-300"
           >
             BTC Cycle Terminal →
           </a>
           <a
             href="/informe/"
-            className="inline-block rounded border border-[#272b38] px-2.5 py-1 text-xs font-medium text-gray-500 transition-colors hover:text-gray-300"
+            className="inline-block rounded border border-line px-2.5 py-1 text-xs font-medium text-gray-500 transition-colors hover:text-gray-300"
           >
             Informe Diario →
           </a>
           <a
             href="/whales/"
-            className="inline-block rounded border border-[#272b38] px-2.5 py-1 text-xs font-medium text-gray-500 transition-colors hover:text-gray-300"
+            className="inline-block rounded border border-line px-2.5 py-1 text-xs font-medium text-gray-500 transition-colors hover:text-gray-300"
           >
             Ballenas →
           </a>
@@ -324,17 +324,17 @@ function StatStrip({ data, pools, price }) {
     {
       label: 'Shorts arriba',
       value: `${fmtBtc(stats.above)} BTC`,
-      color: '#26a69a',
+      color: '#00e676',
     },
     {
       label: 'Longs abajo',
       value: `${fmtBtc(stats.below)} BTC`,
-      color: '#ef5350',
+      color: '#ff5252',
     },
     {
       label: 'Presión',
       value: `${stats.skew > 0 ? '+' : ''}${stats.skew.toFixed(0)}%`,
-      color: stats.skew > 0 ? '#26a69a' : '#ef5350',
+      color: stats.skew > 0 ? '#00e676' : '#ff5252',
       hint: stats.skew > 0 ? 'hacia arriba' : 'hacia abajo',
     },
     {
@@ -346,7 +346,7 @@ function StatStrip({ data, pools, price }) {
       value: meta.magnet
         ? `${meta.magnet.score > 0 ? '+' : ''}${(meta.magnet.score * 100).toFixed(0)}%`
         : '—',
-      color: (meta.magnet?.score ?? 0) >= 0 ? '#26a69a' : '#ef5350',
+      color: (meta.magnet?.score ?? 0) >= 0 ? '#00e676' : '#ff5252',
       hint: meta.magnet
         ? (meta.magnet.score > 0 ? 'liquidez cercana tira arriba' : 'liquidez cercana tira abajo')
         : null,
@@ -354,7 +354,7 @@ function StatStrip({ data, pools, price }) {
     {
       label: 'Nivel más cercano',
       value: stats.nearest ? `$${fmtUsd(stats.nearest.price)}` : '—',
-      color: stats.nearest?.side === 'long' ? '#ef5350' : '#26a69a',
+      color: stats.nearest?.side === 'long' ? '#ff5252' : '#00e676',
       hint: stats.nearest
         ? `${stats.nearest.lev} · ${(
             (Math.abs(stats.nearest.price - price) / price) *
@@ -365,7 +365,7 @@ function StatStrip({ data, pools, price }) {
     {
       label: 'Longs',
       value: `${(meta.long_share * 100).toFixed(0)}%`,
-      color: meta.long_share >= 0.5 ? '#26a69a' : '#ef5350',
+      color: meta.long_share >= 0.5 ? '#00e676' : '#ff5252',
       // "real" = dato de posicionamiento de Binance; "funding" = estimado,
       // sólo aparece si ese endpoint falló en la corrida del collector.
       hint: meta.long_share_source === 'position_ratio' ? 'dato real' : 'estimado (funding)',
@@ -378,9 +378,9 @@ function StatStrip({ data, pools, price }) {
   ];
 
   return (
-    <div className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded border border-[#272b38] bg-[#272b38] sm:grid-cols-3 lg:grid-cols-7">
+    <div className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded border border-line bg-line sm:grid-cols-3 lg:grid-cols-7">
       {cells.map((c) => (
-        <div key={c.label} className="bg-[#12141c] px-3 py-2">
+        <div key={c.label} className="bg-surface px-3 py-2">
           <div className="text-[10px] uppercase tracking-wider text-gray-600">
             {c.label}
           </div>
@@ -421,7 +421,7 @@ function SideProfile({ pools, currentPrice }) {
   const totalBelow = rows.reduce((s, r) => s + r.below, 0);
 
   return (
-    <div className="rounded border border-[#272b38] bg-[#12141c] p-3">
+    <div className="rounded border border-line bg-surface p-3">
       <h2 className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
         Liquidez por lado
       </h2>
@@ -444,7 +444,7 @@ function SideProfile({ pools, currentPrice }) {
             <div className="mt-1 flex gap-px">
               <div className="flex h-2 flex-1 justify-end">
                 <div
-                  className="rounded-l-sm bg-[#ef5350]"
+                  className="rounded-l-sm bg-bear"
                   style={{ width: `${(below / max) * 100}%` }}
                   title={`${fmtBtc(below)} BTC de longs abajo`}
                 />
@@ -452,7 +452,7 @@ function SideProfile({ pools, currentPrice }) {
               <div className="w-px bg-gray-600" />
               <div className="flex h-2 flex-1">
                 <div
-                  className="rounded-r-sm bg-[#26a69a]"
+                  className="rounded-r-sm bg-bull"
                   style={{ width: `${(above / max) * 100}%` }}
                   title={`${fmtBtc(above)} BTC de shorts arriba`}
                 />
@@ -462,15 +462,15 @@ function SideProfile({ pools, currentPrice }) {
         ))}
       </div>
 
-      <div className="mt-4 space-y-1 border-t border-[#272b38] pt-3 text-xs">
+      <div className="mt-4 space-y-1 border-t border-line pt-3 text-xs">
         <div className="flex justify-between">
-          <span className="text-[#26a69a]">Shorts arriba</span>
+          <span className="text-bull">Shorts arriba</span>
           <span className="font-mono tabular-nums text-gray-300">
             {fmtBtc(totalAbove)} BTC
           </span>
         </div>
         <div className="flex justify-between">
-          <span className="text-[#ef5350]">Longs abajo</span>
+          <span className="text-bear">Longs abajo</span>
           <span className="font-mono tabular-nums text-gray-300">
             {fmtBtc(totalBelow)} BTC
           </span>
@@ -491,7 +491,7 @@ function SideProfile({ pools, currentPrice }) {
 function LeverageStats({ leverage, pool, currentPrice }) {
   if (!pool || pool.length === 0) {
     return (
-      <div className="rounded border border-[#272b38] bg-[#12141c] p-3">
+      <div className="rounded border border-line bg-surface p-3">
         <div className="text-sm font-semibold text-gray-600">{leverage}</div>
         <div className="mt-1 text-xs text-gray-700">sin niveles</div>
       </div>
@@ -506,7 +506,7 @@ function LeverageStats({ leverage, pool, currentPrice }) {
 
   return (
     <div
-      className="rounded border bg-[#12141c] p-3"
+      className="rounded border bg-surface p-3"
       style={{ borderColor: `${LEV_COLOR[leverage]}44` }}
     >
       <div className="flex items-baseline justify-between">
@@ -529,7 +529,7 @@ function LeverageStats({ leverage, pool, currentPrice }) {
           <span className="text-gray-600">Distancia</span>
           <span
             className="font-mono tabular-nums"
-            style={{ color: nearest.side === 'long' ? '#ef5350' : '#26a69a' }}
+            style={{ color: nearest.side === 'long' ? '#ff5252' : '#00e676' }}
           >
             {nearest.side === 'long' ? '−' : '+'}
             {distance}%
@@ -579,7 +579,7 @@ function RecentLiquidations({ live = [], fromCollector = [] }) {
   }, [live, fromCollector]);
 
   return (
-    <div className="mt-4 rounded border border-[#272b38] bg-[#12141c] p-3">
+    <div className="mt-4 rounded border border-line bg-surface p-3">
       <h2 className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
         Liquidaciones ejecutadas
       </h2>
@@ -592,7 +592,7 @@ function RecentLiquidations({ live = [], fromCollector = [] }) {
         <div className="mt-2 space-y-1">
           {rows.map((liq, i) => (
             <div key={i} className="flex justify-between font-mono text-xs tabular-nums">
-              <span style={{ color: liq.side === 'long' ? '#ef5350' : '#26a69a' }}>
+              <span style={{ color: liq.side === 'long' ? '#ff5252' : '#00e676' }}>
                 {liq.side === 'long' ? 'LONG' : 'SHORT'} {fmtQty(liq.quantity)} BTC
                 {' @ $'}
                 {fmtUsd(liq.price)}

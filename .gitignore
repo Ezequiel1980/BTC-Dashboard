@@ -31,3 +31,6 @@ Thumbs.db
 # Config local del harness de Claude Code, no del proyecto
 .claude/settings.json
 _macro_test_cache/btc_daily.json
+
+# Estado interno de Claude Code (locks de tareas, no es del proyecto)
+.claude/

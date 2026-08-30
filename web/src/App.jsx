@@ -1,11 +1,14 @@
+import AppShell from './components/shell/AppShell.jsx';
 import LiquidationMap from './components/LiquidationMap.jsx';
+import { useMarketSync } from './hooks/useMarketSync.js';
 
 export default function App() {
+  // Un solo punto de entrada de datos de mercado para toda la app.
+  useMarketSync();
+
   return (
-    <div className="min-h-full bg-[#0f1117] p-4">
-      <div className="mx-auto max-w-[1700px]">
-        <LiquidationMap />
-      </div>
-    </div>
+    <AppShell title="Mapa de liquidaciones" activeHref="/">
+      <LiquidationMap />
+    </AppShell>
   );
 }
