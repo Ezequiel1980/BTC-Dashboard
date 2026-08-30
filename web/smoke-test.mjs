@@ -1,0 +1,150 @@
+/**
+ * Smoke test de montaje real, para todas las páginas de la app.
+ *
+ * Existe por una lección concreta (2026-08-30): `npm run build` en verde y
+ * un `curl` devolviendo 200 NO prueban que la app arranque. Un `const` usado
+ * antes de su declaración (TDZ) dentro del store compilaba perfecto, servía
+ * un 200, y dejaba la pantalla en blanco. Este test lo habría agarrado.
+ *
+ * Cómo funciona: bundlea cada entry a IIFE con la API de Vite (el bundle de
+ * producción es ESM con chunks compartidos, y jsdom no soporta
+ * <script type="module">), lo ejecuta en jsdom con la red y el canvas
+ * stubeados, y falla si #root queda vacío o si React entra en loop.
+ *
+ * Uso: node smoke-test.mjs
+ */
+import { existsSync, readFileSync } from 'node:fs';
+import { JSDOM, VirtualConsole } from 'jsdom';
+import { build } from 'vite';
+import react from '@vitejs/plugin-react';
+
+/** [entry del source, etiqueta]. Agregar acá cada página nueva. */
+const PAGES = [
+  ['src/main.jsx', 'Mapa de liquidaciones'],
+  ['src/main-whales.jsx', 'Ballenas'],
+];
+
+/** Respuestas de red simuladas, con datos reales del proyecto si existen. */
+const FIXTURES = {
+  'whale_state.json': 'dev-data/whale_state.json',
+  'liq-levels.json': 'dev-data/liq-levels.json',
+  'paper-trades.json': 'dev-data/paper-trades.json',
+};
+
+function fixtureFor(url) {
+  for (const [needle, file] of Object.entries(FIXTURES)) {
+    if (String(url).includes(needle) && existsSync(file)) return readFileSync(file, 'utf8');
+  }
+  return null;
+}
+
+/**
+ * El CSS no se evalúa en el test (no verificamos estilos, y Tailwind necesita
+ * su propio plugin). Se resuelve a un módulo virtual vacío con un plugin en
+ * vez de un alias: un alias con ruta absoluta de Windows se concatena mal
+ * (queda "./index/C:/Users/...") y el build no encuentra el archivo.
+ */
+function stubCss() {
+  const VIRTUAL = '\0smoke-empty-css';
+  return {
+    name: 'smoke-stub-css',
+    enforce: 'pre',
+    resolveId: (id) => (id.endsWith('.css') ? VIRTUAL : null),
+    load: (id) => (id === VIRTUAL ? 'export default {};' : null),
+  };
+}
+
+async function bundleToIife(entry) {
+  const result = await build({
+    configFile: false,
+    logLevel: 'silent',
+    plugins: [stubCss(), react()],
+    // React lee process.env.NODE_ENV; en jsdom no existe `process`.
+    // Se fija en development a propósito: así React sí emite los warnings de
+    // "Maximum update depth exceeded" que este test busca detectar.
+    define: { 'process.env.NODE_ENV': '"development"' },
+    build: {
+      write: false,
+      minify: false,
+      lib: { entry, formats: ['iife'], name: 'SmokeApp', fileName: () => 'smoke.js' },
+    },
+  });
+  const output = Array.isArray(result) ? result[0].output : result.output;
+  return output.find((o) => o.type === 'chunk').code;
+}
+
+async function testPage(entry, label) {
+  let code;
+  try {
+    code = await bundleToIife(entry);
+  } catch (e) {
+    console.log(`FALLA ${label.padEnd(24)} no bundlea: ${e.message.slice(0, 160)}`);
+    return false;
+  }
+
+  const errors = [];
+  const vc = new VirtualConsole();
+  vc.on('jsdomError', (e) => errors.push(`jsdomError: ${e.message}`));
+  vc.on('error', (...a) => errors.push(`console.error: ${a.join(' ')}`));
+
+  const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
+    runScripts: 'outside-only',
+    pretendToBeVisual: true,
+    virtualConsole: vc,
+    url: 'http://localhost/',
+  });
+  const { window } = dom;
+
+  // Nada de esto existe en jsdom: se stubea para medir lo que importa (que
+  // el árbol monte), no la red ni el motor gráfico.
+  window.WebSocket = class {
+    constructor() {
+      this.readyState = 1;
+      setTimeout(() => this.onopen?.({}), 0);
+    }
+    send() {}
+    close() {}
+  };
+  window.HTMLCanvasElement.prototype.getContext = () => ({
+    canvas: { width: 800, height: 400 },
+    scale() {}, clearRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {},
+    fill() {}, fillRect() {}, arc() {}, fillText() {}, measureText: () => ({ width: 10 }),
+    save() {}, restore() {}, translate() {}, setTransform() {}, closePath() {},
+    createLinearGradient: () => ({ addColorStop() {} }), rect() {}, clip() {},
+  });
+  window.matchMedia = () => ({
+    matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
+  });
+  window.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+  window.fetch = (url) => {
+    const body = fixtureFor(url);
+    return body
+      ? Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(JSON.parse(body)) })
+      : Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
+  };
+
+  try {
+    window.eval(code);
+  } catch (e) {
+    errors.push(`throw al ejecutar: ${e.message}`);
+  }
+
+  // React monta async y los fetch resuelven en microtasks posteriores.
+  await new Promise((r) => setTimeout(r, 1200));
+
+  const rootHtml = window.document.getElementById('root')?.innerHTML ?? '';
+  const loop = errors.filter((e) => /Maximum update depth|Too many re-renders|infinite/i.test(e));
+  dom.window.close(); // sin esto quedan timers vivos y node no termina
+
+  const ok = rootHtml.length >= 200 && loop.length === 0;
+  console.log(`${ok ? 'OK   ' : 'FALLA'} ${label.padEnd(24)} root=${String(rootHtml.length).padStart(6)} chars`);
+  if (errors.length) errors.slice(0, 5).forEach((e) => console.log(`       ↳ ${e.slice(0, 200)}`));
+  return ok;
+}
+
+let failed = false;
+for (const [entry, label] of PAGES) {
+  if (!(await testPage(entry, label))) failed = true;
+}
+console.log(failed ? '\nHAY FALLAS' : '\nTodas las páginas montan');
+process.exit(failed ? 1 : 0);

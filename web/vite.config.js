@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 /**
  * En producción nginx sirve /api/liq-levels.json haciendo alias al archivo que
@@ -38,6 +39,7 @@ function devApi() {
     configureServer(server) {
       serveDevDataFile(server, '/api/liq-levels.json', 'liq-levels.json', 'Generalo con: python collector.py');
       serveDevDataFile(server, '/api/paper-trades.json', 'paper-trades.json', 'Generalo con: python signal_tracker.py');
+      serveDevDataFile(server, '/whales/whale_state.json', 'whale_state.json', 'Copialo de la VM: scp openclaw-vm2:/home/ubuntu/liq-collector/whale_state.json web/dev-data/');
     },
   };
 }
@@ -53,6 +55,23 @@ export default defineConfig(() => {
     },
     build: {
       outDir: 'dist',
+      /**
+       * Multi-page: cada sección conserva su propia URL (nginx la sirve como
+       * archivo estático, igual que antes) pero comparte design system,
+       * componentes y chunks con el resto. Se eligió esto en vez de un router
+       * SPA para no tener que cambiar la config de nginx ni romper links ya
+       * existentes; el sidebar navega con <a> normales.
+       *
+       * Cada entry nuevo va acá y su HTML vive en web/<sección>/index.html,
+       * para que el build lo emita en dist/<sección>/index.html y se pueda
+       * deployar sobre la carpeta que ya existe en la VM.
+       */
+      rollupOptions: {
+        input: {
+          main: fileURLToPath(new URL('./index.html', import.meta.url)),
+          whales: fileURLToPath(new URL('./whales/index.html', import.meta.url)),
+        },
+      },
     },
   };
 });

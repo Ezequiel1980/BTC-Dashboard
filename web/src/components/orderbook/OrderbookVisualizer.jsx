@@ -36,9 +36,18 @@ export default function OrderbookVisualizer({ market, label, nowMs = Date.now() 
   const [query, setQuery] = useState('');
   const [clusterPct, setClusterPct] = useState(0);
 
-  const { asks, bids, maxCum } = useMemo(() => {
-    const walls = (market?.walls ?? []).filter((w) => w.status === 'active');
+  const { asks, bids, maxCum, gone, maxGone } = useMemo(() => {
+    const all = market?.walls ?? [];
+    const walls = all.filter((w) => w.status === 'active');
     const mid = market?.mid_price;
+
+    // Las que ya no están: útiles para leer si un nivel se defendió o se
+    // retiró. Se muestran aparte y colapsadas — son contexto, no el dato.
+    const goneRows = all
+      .filter((w) => w.status === 'gone')
+      .sort((a, b) => Date.parse(b.gone_at) - Date.parse(a.gone_at))
+      .slice(0, 6)
+      .map((w) => ({ ...w, cum: w.usd }));
 
     let rows = walls.filter((w) => w.usd >= minUsd);
     if (query.trim()) {
@@ -59,7 +68,13 @@ export default function OrderbookVisualizer({ market, label, nowMs = Date.now() 
     run = 0;
     for (let i = 0; i < b.length; i++) { run += b[i].usd; b[i] = { ...b[i], cum: run }; }
 
-    return { asks: a, bids: b, maxCum: Math.max(maxAsk, run, 1) };
+    return {
+      asks: a,
+      bids: b,
+      maxCum: Math.max(maxAsk, run, 1),
+      gone: goneRows,
+      maxGone: Math.max(1, ...goneRows.map((w) => w.usd)),
+    };
   }, [market, minUsd, query, clusterPct]);
 
   if (!market) {
@@ -118,6 +133,19 @@ export default function OrderbookVisualizer({ market, label, nowMs = Date.now() 
           <div className="h-px flex-1 bg-line" />
         </div>
         <SideBlock title={`Soporte (bids) — ${bids.length}`} rows={bids} maxCum={maxCum} mid={market.mid_price} nowMs={nowMs} />
+
+        {gone.length > 0 && (
+          <details className="mt-3 border-t border-line-soft pt-2">
+            <summary className="cursor-pointer list-none text-[9.5px] uppercase tracking-wider text-faint hover:text-dim">
+              ▸ se fueron recientemente ({gone.length})
+            </summary>
+            <div className="mt-1.5 opacity-60">
+              {gone.map((w) => (
+                <WallRow key={`gone-${w.side}-${w.price}`} wall={w} maxCum={maxGone} mid={market.mid_price} nowMs={nowMs} gone />
+              ))}
+            </div>
+          </details>
+        )}
       </div>
     </div>
   );
@@ -136,7 +164,7 @@ function SideBlock({ title, rows, maxCum, mid, nowMs }) {
   );
 }
 
-function WallRow({ wall, maxCum, mid, nowMs }) {
+function WallRow({ wall, maxCum, mid, nowMs, gone = false }) {
   const isBid = wall.side === 'bid';
   const dist = mid ? (wall.price / mid - 1) * 100 : null;
   const depthPct = Math.min(100, (wall.cum / maxCum) * 100);
@@ -162,8 +190,8 @@ function WallRow({ wall, maxCum, mid, nowMs }) {
       <span className="tabular relative z-10 ml-auto text-[10px] text-faint" title="volumen acumulado hasta este nivel">
         Σ {fmtM(wall.cum)}
       </span>
-      <span className="relative z-10 hidden text-[10px] text-faint lg:inline">
-        {ageLabel(wall.first_seen, nowMs)}
+      <span className={`relative z-10 hidden text-[10px] lg:inline ${gone ? 'text-bear' : 'text-faint'}`}>
+        {gone ? `se fue hace ${ageLabel(wall.gone_at, nowMs)}` : ageLabel(wall.first_seen, nowMs)}
       </span>
     </div>
   );

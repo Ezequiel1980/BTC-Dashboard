@@ -33,15 +33,9 @@ export default function GlobalHeader({ title }) {
         {/* Estado de mercado: siempre visible, en cualquier página. */}
         <div className="ml-auto flex items-center gap-4 overflow-x-auto">
           <LivePrice />
-          <Stat label="24h" render={(s) => <Chg value={s.chg24h} />} />
-          <Stat
-            label="Vol 24h"
-            render={(s) => <span className="tabular text-dim">${fmtUsd(s.volume24h ? s.volume24h / 1e9 : null, 1)}B</span>}
-          />
-          <Stat
-            label="Dom"
-            render={(s) => <span className="tabular text-dim">{s.dominance != null ? s.dominance.toFixed(1) + '%' : '—'}</span>}
-          />
+          <Chg24h />
+          <Volume24h />
+          <Dominance />
           <ConnectionDot />
         </div>
       </div>
@@ -66,31 +60,69 @@ function LivePrice() {
   );
 }
 
-function Stat({ label, render }) {
-  const value = useMarketStore(render);
+/**
+ * Contenedor de estadística. Recibe el valor YA resuelto, nunca un selector.
+ *
+ * Antes esto tomaba un `render` y lo usaba como selector de zustand. Era un
+ * bug fatal: el selector devolvía un elemento JSX nuevo en cada llamada, y
+ * zustand compara con Object.is — nunca daba igual, así que re-renderizaba
+ * en loop infinito y la app quedaba en pantalla en blanco.
+ *
+ * Regla: un selector devuelve SIEMPRE un primitivo (o algo estable). El JSX
+ * se arma afuera, con el valor ya seleccionado.
+ */
+function Stat({ label, children }) {
   return (
     <div className="hidden items-baseline gap-1.5 sm:flex">
       <span className="text-[9.5px] uppercase tracking-wider text-faint">{label}</span>
-      <span className="text-xs font-semibold">{value}</span>
+      <span className="text-xs font-semibold">{children}</span>
     </div>
   );
 }
 
-function Chg({ value }) {
-  if (value == null) return <span className="text-dim">—</span>;
+function Chg24h() {
+  const value = useMarketStore((s) => s.chg24h); // primitivo: comparación estable
   return (
-    <span className={`tabular ${value > 0 ? 'text-bull' : value < 0 ? 'text-bear' : 'text-dim'}`}>
-      {value >= 0 ? '+' : ''}
-      {value.toFixed(2)}%
-    </span>
+    <Stat label="24h">
+      {value == null ? (
+        <span className="text-dim">—</span>
+      ) : (
+        <span className={`tabular ${value > 0 ? 'text-bull' : value < 0 ? 'text-bear' : 'text-dim'}`}>
+          {value >= 0 ? '+' : ''}
+          {value.toFixed(2)}%
+        </span>
+      )}
+    </Stat>
+  );
+}
+
+function Volume24h() {
+  const volume = useMarketStore((s) => s.volume24h);
+  return (
+    <Stat label="Vol 24h">
+      <span className="tabular text-dim">${fmtUsd(volume != null ? volume / 1e9 : null, 1)}B</span>
+    </Stat>
+  );
+}
+
+function Dominance() {
+  const dominance = useMarketStore((s) => s.dominance);
+  return (
+    <Stat label="Dom">
+      <span className="tabular text-dim">{dominance != null ? `${dominance.toFixed(1)}%` : '—'}</span>
+    </Stat>
   );
 }
 
 function ConnectionDot() {
   const status = useMarketStore((s) => s.connection);
+  // Las claves son las que emite createMarketSocket ('live'/'reconnecting'),
+  // no un vocabulario inventado acá: si no coinciden, el punto queda gris
+  // para siempre aunque el socket esté funcionando.
   const map = {
-    open: ['bg-bull', 'en vivo'],
+    live: ['bg-bull', 'en vivo'],
     connecting: ['bg-warn animate-pulse', 'conectando'],
+    reconnecting: ['bg-warn animate-pulse', 'reconectando'],
     closed: ['bg-faint', 'desconectado'],
     error: ['bg-bear', 'error'],
   };

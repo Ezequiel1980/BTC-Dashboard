@@ -1,5 +1,37 @@
 import { create } from 'zustand';
 
+/* ── Persistencia en localStorage ────────────────────────────────────────────
+ * Van ARRIBA del create() a propósito. El store se inicializa al importar el
+ * módulo y llama a estas funciones en ese momento; si se declararan abajo
+ * como `const fn = () => …` quedarían en zona muerta temporal (TDZ) y la app
+ * entera moría con "readBool is not a function" — un fallo que el build no
+ * detecta porque sintácticamente es válido. Ya pasó (2026-08-30).
+ *
+ * localStorage puede tirar excepción (modo privado, cookies bloqueadas) o
+ * devolver basura de una versión vieja del esquema: ante cualquier duda se
+ * usa el default, nunca se rompe el arranque. */
+function readJson(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw == null ? fallback : JSON.parse(raw);
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJson(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* sin persistencia, la sesión igual funciona */
+  }
+}
+
+function readBool(key, fallback) {
+  const v = readJson(key, fallback);
+  return typeof v === 'boolean' ? v : fallback;
+}
+
 /**
  * Estado global del mercado.
  *
@@ -42,7 +74,7 @@ export const useMarketStore = create((set, get) => ({
   toggleSidebar: () =>
     set((s) => {
       const next = !s.sidebarCollapsed;
-      writeBool('ui.sidebarCollapsed', next);
+      writeJson('ui.sidebarCollapsed', next);
       return { sidebarCollapsed: next };
     }),
 
@@ -63,27 +95,3 @@ export const useMarketStore = create((set, get) => ({
     set({ timeframe });
   },
 }));
-
-/* localStorage puede tirar excepción (modo privado, cookies bloqueadas) o
- * devolver basura de una versión vieja del esquema. Nunca debe romper el
- * arranque de la app: ante cualquier duda, se usa el default. */
-function readJson(key, fallback) {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw == null ? fallback : JSON.parse(raw);
-  } catch {
-    return fallback;
-  }
-}
-function writeJson(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    /* sin persistencia, la sesión igual funciona */
-  }
-}
-const readBool = (key, fallback) => {
-  const v = readJson(key, fallback);
-  return typeof v === 'boolean' ? v : fallback;
-};
-const writeBool = writeJson;
