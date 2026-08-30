@@ -22,6 +22,7 @@ import react from '@vitejs/plugin-react';
 const PAGES = [
   ['src/main.jsx', 'Mapa de liquidaciones'],
   ['src/main-whales.jsx', 'Ballenas'],
+  ['src/main-informe.jsx', 'Informe diario'],
 ];
 
 /** Respuestas de red simuladas, con datos reales del proyecto si existen. */
@@ -29,6 +30,7 @@ const FIXTURES = {
   'whale_state.json': 'dev-data/whale_state.json',
   'liq-levels.json': 'dev-data/liq-levels.json',
   'paper-trades.json': 'dev-data/paper-trades.json',
+  'data.json': 'dev-data/informe-data.json',
 };
 
 function fixtureFor(url) {
