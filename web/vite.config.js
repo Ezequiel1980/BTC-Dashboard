@@ -41,6 +41,7 @@ function devApi() {
       serveDevDataFile(server, '/api/paper-trades.json', 'paper-trades.json', 'Generalo con: python signal_tracker.py');
       serveDevDataFile(server, '/whales/whale_state.json', 'whale_state.json', 'Copialo de la VM: scp openclaw-vm2:/home/ubuntu/liq-collector/whale_state.json web/dev-data/');
       serveDevDataFile(server, '/informe/data.json', 'informe-data.json', 'Copialo de la VM: curl http://172.29.28.8/informe/data.json -o web/dev-data/informe-data.json');
+      serveDevDataFile(server, '/cycle/data.json', 'cycle-data.json', 'Copialo de la VM: curl http://172.29.28.8/cycle/data.json -o web/dev-data/cycle-data.json');
     },
   };
 }
@@ -72,6 +73,7 @@ export default defineConfig(() => {
           main: fileURLToPath(new URL('./index.html', import.meta.url)),
           whales: fileURLToPath(new URL('./whales/index.html', import.meta.url)),
           informe: fileURLToPath(new URL('./informe/index.html', import.meta.url)),
+          cycle: fileURLToPath(new URL('./cycle/index.html', import.meta.url)),
         },
       },
     },

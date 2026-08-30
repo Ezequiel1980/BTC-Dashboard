@@ -18,26 +18,35 @@ import { JSDOM, VirtualConsole } from 'jsdom';
 import { build } from 'vite';
 import react from '@vitejs/plugin-react';
 
-/** [entry del source, etiqueta]. Agregar acá cada página nueva. */
+/**
+ * Páginas a probar. Los fixtures son POR PÁGINA y no globales a propósito:
+ * /informe/ y /cycle/ piden las dos el mismo path relativo ('data.json'), así
+ * que un mapa global le serviría a Cycle los datos del Informe y el test
+ * pasaría probando algo que no es.
+ */
 const PAGES = [
-  ['src/main.jsx', 'Mapa de liquidaciones'],
-  ['src/main-whales.jsx', 'Ballenas'],
-  ['src/main-informe.jsx', 'Informe diario'],
+  { entry: 'src/main.jsx', label: 'Mapa de liquidaciones', fixtures: {
+      'liq-levels.json': 'dev-data/liq-levels.json',
+      'paper-trades.json': 'dev-data/paper-trades.json',
+    } },
+  { entry: 'src/main-whales.jsx', label: 'Ballenas', fixtures: {
+      'whale_state.json': 'dev-data/whale_state.json',
+    } },
+  { entry: 'src/main-informe.jsx', label: 'Informe diario', fixtures: {
+      'data.json': 'dev-data/informe-data.json',
+    } },
+  { entry: 'src/main-cycle.jsx', label: 'BTC Cycle', fixtures: {
+      'data.json': 'dev-data/cycle-data.json',
+    } },
 ];
 
-/** Respuestas de red simuladas, con datos reales del proyecto si existen. */
-const FIXTURES = {
-  'whale_state.json': 'dev-data/whale_state.json',
-  'liq-levels.json': 'dev-data/liq-levels.json',
-  'paper-trades.json': 'dev-data/paper-trades.json',
-  'data.json': 'dev-data/informe-data.json',
-};
-
-function fixtureFor(url) {
-  for (const [needle, file] of Object.entries(FIXTURES)) {
-    if (String(url).includes(needle) && existsSync(file)) return readFileSync(file, 'utf8');
-  }
-  return null;
+function makeFixtureLookup(fixtures) {
+  return (url) => {
+    for (const [needle, file] of Object.entries(fixtures)) {
+      if (String(url).includes(needle) && existsSync(file)) return readFileSync(file, 'utf8');
+    }
+    return null;
+  };
 }
 
 /**
@@ -75,7 +84,8 @@ async function bundleToIife(entry) {
   return output.find((o) => o.type === 'chunk').code;
 }
 
-async function testPage(entry, label) {
+async function testPage({ entry, label, fixtures }) {
+  const fixtureFor = makeFixtureLookup(fixtures ?? {});
   let code;
   try {
     code = await bundleToIife(entry);
@@ -145,8 +155,8 @@ async function testPage(entry, label) {
 }
 
 let failed = false;
-for (const [entry, label] of PAGES) {
-  if (!(await testPage(entry, label))) failed = true;
+for (const page of PAGES) {
+  if (!(await testPage(page))) failed = true;
 }
 console.log(failed ? '\nHAY FALLAS' : '\nTodas las páginas montan');
 process.exit(failed ? 1 : 0);
