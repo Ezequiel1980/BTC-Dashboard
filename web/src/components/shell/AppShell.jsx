@@ -1,5 +1,6 @@
 import GlobalHeader from './GlobalHeader.jsx';
 import Sidebar from './Sidebar.jsx';
+import { useAlertsFeed } from '../../hooks/useAlertsFeed.js';
 
 /**
  * Layout de la aplicación: sidebar + header persistente + contenido fluido.
@@ -10,6 +11,9 @@ import Sidebar from './Sidebar.jsx';
  * aplica sólo a los bloques de texto, no al layout entero.
  */
 export default function AppShell({ title, activeHref, children }) {
+  // Acá y no en cada página: las alertas valen en las cuatro secciones.
+  useAlertsFeed();
+
   return (
     <div className="flex min-h-screen bg-base">
       <Sidebar activeHref={activeHref} />

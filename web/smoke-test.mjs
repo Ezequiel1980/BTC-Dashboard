@@ -26,23 +26,41 @@ import react from '@vitejs/plugin-react';
  */
 const PAGES = [
   { entry: 'src/main.jsx', label: 'Mapa de liquidaciones', fixtures: {
-      'liq-levels.json': 'dev-data/liq-levels.json',
+      '/api/liq-levels.json': 'dev-data/liq-levels.json',
+      '/informe/data.json': 'dev-data/informe-data.json',
+      '/cycle/data.json': 'dev-data/cycle-data.json',
       'paper-trades.json': 'dev-data/paper-trades.json',
+      'liq-levels.json': 'dev-data/liq-levels.json',
     } },
   { entry: 'src/main-whales.jsx', label: 'Ballenas', fixtures: {
+      '/api/liq-levels.json': 'dev-data/liq-levels.json',
+      '/informe/data.json': 'dev-data/informe-data.json',
+      '/cycle/data.json': 'dev-data/cycle-data.json',
       'whale_state.json': 'dev-data/whale_state.json',
     } },
   { entry: 'src/main-informe.jsx', label: 'Informe diario', fixtures: {
+      '/api/liq-levels.json': 'dev-data/liq-levels.json',
+      '/informe/data.json': 'dev-data/informe-data.json',
+      '/cycle/data.json': 'dev-data/cycle-data.json',
       'data.json': 'dev-data/informe-data.json',
     } },
   { entry: 'src/main-cycle.jsx', label: 'BTC Cycle', fixtures: {
+      '/api/liq-levels.json': 'dev-data/liq-levels.json',
+      '/informe/data.json': 'dev-data/informe-data.json',
+      '/cycle/data.json': 'dev-data/cycle-data.json',
       'data.json': 'dev-data/cycle-data.json',
     } },
 ];
 
+/**
+ * Ordena por needle más largo primero: '/informe/data.json' tiene que ganarle
+ * a 'data.json', si no el feed de alertas (que pide rutas absolutas) recibe
+ * el fixture de la página relativa y se prueba algo que no es.
+ */
 function makeFixtureLookup(fixtures) {
+  const entries = Object.entries(fixtures).sort((a, b) => b[0].length - a[0].length);
   return (url) => {
-    for (const [needle, file] of Object.entries(fixtures)) {
+    for (const [needle, file] of entries) {
       if (String(url).includes(needle) && existsSync(file)) return readFileSync(file, 'utf8');
     }
     return null;
@@ -148,8 +166,15 @@ async function testPage({ entry, label, fixtures }) {
   const loop = errors.filter((e) => /Maximum update depth|Too many re-renders|infinite/i.test(e));
   dom.window.close(); // sin esto quedan timers vivos y node no termina
 
+  // Las alertas viven en el header, que monta AppShell: si no aparecen en
+  // ninguna página, el feed se rompió sin que nada más lo note.
+  const hasAlerts = /Señales activas/.test(rootHtml);
+
   const ok = rootHtml.length >= 200 && loop.length === 0;
-  console.log(`${ok ? 'OK   ' : 'FALLA'} ${label.padEnd(24)} root=${String(rootHtml.length).padStart(6)} chars`);
+  console.log(
+    `${ok ? 'OK   ' : 'FALLA'} ${label.padEnd(24)} root=${String(rootHtml.length).padStart(6)} chars` +
+      `  alertas=${hasAlerts ? 'sí' : 'no'}`
+  );
   if (errors.length) errors.slice(0, 5).forEach((e) => console.log(`       ↳ ${e.slice(0, 200)}`));
   return ok;
 }
