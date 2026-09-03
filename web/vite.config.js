@@ -42,6 +42,10 @@ function devApi() {
       serveDevDataFile(server, '/whales/whale_state.json', 'whale_state.json', 'Copialo de la VM: scp openclaw-vm2:/home/ubuntu/liq-collector/whale_state.json web/dev-data/');
       serveDevDataFile(server, '/informe/data.json', 'informe-data.json', 'Copialo de la VM: curl http://172.29.28.8/informe/data.json -o web/dev-data/informe-data.json');
       serveDevDataFile(server, '/cycle/data.json', 'cycle-data.json', 'Copialo de la VM: curl http://172.29.28.8/cycle/data.json -o web/dev-data/cycle-data.json');
+      // El servicio de Hyperliquid corre en su propio contenedor; en producción
+      // nginx proxea /api/hl/* a 127.0.0.1:8088. Acá se sirve un snapshot.
+      serveDevDataFile(server, '/api/hl/forward-returns', 'hl-forward-returns.json', 'Copialo de la VM: curl http://127.0.0.1:8088/api/forward-returns');
+      serveDevDataFile(server, '/api/hl/health', 'hl-health.json', 'Copialo de la VM: curl http://127.0.0.1:8088/api/health');
     },
   };
 }
@@ -74,6 +78,7 @@ export default defineConfig(() => {
           whales: fileURLToPath(new URL('./whales/index.html', import.meta.url)),
           informe: fileURLToPath(new URL('./informe/index.html', import.meta.url)),
           cycle: fileURLToPath(new URL('./cycle/index.html', import.meta.url)),
+          quant: fileURLToPath(new URL('./quant/index.html', import.meta.url)),
         },
       },
     },

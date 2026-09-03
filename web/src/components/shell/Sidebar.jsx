@@ -1,4 +1,5 @@
 import { useMarketStore } from '../../store/marketStore.js';
+import Icon from '../ui/Icon.jsx';
 
 /**
  * Navegación lateral colapsable.
@@ -16,7 +17,7 @@ const MODULES = [
   {
     id: 'liquidity',
     label: 'Liquidity & Orderbook',
-    icon: '🌊',
+    icon: 'liquidity',
     items: [
       { label: 'Mapa de liquidaciones', href: '/' },
       { label: 'Ballenas · Book', href: '/whales/' },
@@ -25,20 +26,30 @@ const MODULES = [
   {
     id: 'cycle',
     label: 'On-Chain & Cycle',
-    icon: '⛓️',
+    icon: 'onchain',
     items: [{ label: 'BTC Cycle Terminal', href: '/cycle/' }],
   },
   {
     id: 'derivatives',
     label: 'Derivatives & Sentiment',
-    icon: '📈',
+    icon: 'derivatives',
     items: [{ label: 'Derivados y sentimiento', href: '/informe/#derivados' }],
   },
   {
     id: 'macro',
     label: 'Macro & ETF Flows',
-    icon: '🏦',
+    icon: 'macro',
     items: [{ label: 'Informe diario', href: '/informe/' }],
+  },
+  {
+    // Quinto módulo, agregado al integrar el servicio de Hyperliquid. Va
+    // aparte de los otros cuatro a propósito: los de arriba MUESTRAN el
+    // mercado; este MIDE si nuestras propias señales sirven. Mezclarlo con
+    // "Derivatives" lo haría parecer un dato más de mercado.
+    id: 'quant',
+    label: 'Quant & Validación',
+    icon: 'gamma',
+    items: [{ label: 'Retorno forward', href: '/quant/' }],
   },
 ];
 
@@ -52,7 +63,7 @@ export default function Sidebar({ activeHref = '/' }) {
       }`}
     >
       <div className="flex h-[49px] items-center gap-2 border-b border-line px-4">
-        <span className="text-base">📡</span>
+        <Icon name="broadcast" className="h-4 w-4 shrink-0 text-warn" />
         {!collapsed && (
           <span className="font-display text-[13px] font-bold tracking-wide">
             LIQ<span className="text-warn">·</span>TERMINAL
@@ -80,7 +91,7 @@ export default function Sidebar({ activeHref = '/' }) {
                       : 'border-l-2 border-transparent text-dim hover:bg-surface-2 hover:text-txt'
                   }`}
                 >
-                  <span className="shrink-0 text-sm">{mod.icon}</span>
+                  <Icon name={mod.icon} className="h-4 w-4 shrink-0" />
                   {!collapsed && <span className="truncate">{item.label}</span>}
                 </a>
               );

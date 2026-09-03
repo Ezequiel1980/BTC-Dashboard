@@ -1,0 +1,26 @@
+{
+  "ok": true,
+  "last_run": {
+    "ts": "2026-09-04 16:00:00",
+    "ok": 1,
+    "assets": 177,
+    "candles": 64,
+    "duration_s": 31.5,
+    "error": null
+  },
+  "snapshots": {
+    "n": 5310,
+    "coins": 177,
+    "cycles": 30,
+    "first_ts": "2026-09-03 10:00:00",
+    "last_ts": "2026-09-04 16:00:00"
+  },
+  "config": {
+    "poll_minutes": 60,
+    "candle_volume_floor_usd": 1000000.0,
+    "min_samples_for_score": 24,
+    "full_confidence_samples": 120,
+    "alert_threshold": 0.6,
+    "volume_anomaly_ratio": 3.0
+  }
+}

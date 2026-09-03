@@ -50,6 +50,16 @@ const PAGES = [
       '/cycle/data.json': 'dev-data/cycle-data.json',
       'data.json': 'dev-data/cycle-data.json',
     } },
+  // El fixture de quant va POBLADO, no vacío: el estado vacío es el camino
+  // trivial y no ejercita el render de la tabla ni los tres estados de celda,
+  // que es justo donde se puede romper.
+  { entry: 'src/main-quant.jsx', label: 'Quant · Forward', fixtures: {
+      '/api/liq-levels.json': 'dev-data/liq-levels.json',
+      '/informe/data.json': 'dev-data/informe-data.json',
+      '/cycle/data.json': 'dev-data/cycle-data.json',
+      '/api/hl/forward-returns': 'dev-data/hl-forward-returns.json',
+      '/api/hl/health': 'dev-data/hl-health.json',
+    } },
 ];
 
 /**
