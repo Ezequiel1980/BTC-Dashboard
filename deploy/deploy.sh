@@ -170,8 +170,9 @@ fi
 # mano (5 * * * *, ver crontab -l); acá sólo se mantiene el código al día.
 if [ "${SKIP_NGINX}" -eq 0 ]; then
     echo ""
-    echo "[3b/5] healthcheck..."
+    echo "[3b/5] healthcheck + contexto del bot..."
     scp -q "${REPO_DIR}/healthcheck.py" "${VM_USER}@${VM_HOST}:~/healthcheck.py"
+    scp -q "${REPO_DIR}/dashboard_context.py" "${VM_USER}@${VM_HOST}:~/dashboard_context.py"
     echo "      OK"
 fi
 
