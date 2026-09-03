@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hyperliquid Monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root{
+    --base:#0b0e14; --surface:#131822; --surface2:#0f141d; --surface3:#1a2130;
+    --line:#1f293d; --line-soft:#172032;
+    --txt:#e8ecf3; --dim:#8a97ab; --faint:#5a6578;
+    --bull:#00e676; --bear:#ff5252; --warn:#ffb300; --info:#5b8def;
+    --mono:'IBM Plex Mono',ui-monospace,monospace;
+    --disp:'Space Grotesk',ui-sans-serif,system-ui,sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--base);color:var(--txt);font-family:var(--mono);font-size:13px}
+  header{position:sticky;top:0;z-index:10;background:rgba(19,24,34,.96);backdrop-filter:blur(6px);
+         border-bottom:1px solid var(--line);padding:11px 18px;display:flex;flex-wrap:wrap;
+         align-items:center;gap:14px}
+  h1{font-family:var(--disp);font-size:15px;font-weight:700;margin:0;letter-spacing:.02em}
+  h1 span{color:var(--warn)}
+  .meta{font-size:10.5px;color:var(--faint);display:flex;gap:14px;flex-wrap:wrap;margin-left:auto;align-items:center}
+  .wrap{padding:18px;max-width:1500px;margin:0 auto}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:11px;margin-bottom:16px}
+  .card>h2{font-family:var(--disp);font-size:12px;font-weight:700;text-transform:uppercase;
+           letter-spacing:.05em;color:var(--dim);margin:0;padding:12px 16px;
+           border-bottom:1px solid var(--line-soft);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .card>.body{padding:14px 16px}
+  .banner{padding:10px 16px;border-radius:9px;font-size:11.5px;line-height:1.55;margin-bottom:16px;
+          border:1px solid rgba(255,179,0,.3);background:rgba(255,179,0,.07);color:var(--warn)}
+  table{width:100%;border-collapse:collapse;font-size:11.5px}
+  th{text-align:right;font-weight:600;color:var(--faint);font-size:9.5px;text-transform:uppercase;
+     letter-spacing:.06em;padding:0 9px 8px;white-space:nowrap;cursor:default}
+  th:first-child,td:first-child{text-align:left}
+  td{text-align:right;padding:7px 9px;border-top:1px solid var(--line-soft);
+     font-variant-numeric:tabular-nums;white-space:nowrap}
+  tbody tr{cursor:pointer}
+  tbody tr:hover{background:var(--surface3)}
+  tbody tr.sel{background:rgba(91,141,239,.13)}
+  .coin{font-weight:600}
+  .bull{color:var(--bull)} .bear{color:var(--bear)} .warnc{color:var(--warn)} .dim{color:var(--dim)}
+  .faint{color:var(--faint)} .infoc{color:var(--info)}
+  .pill{display:inline-block;padding:2px 7px;border-radius:99px;font-size:9.5px;font-weight:700;
+        border:1px solid;letter-spacing:.03em}
+  .p-alert{color:var(--warn);border-color:rgba(255,179,0,.45);background:rgba(255,179,0,.12)}
+  .p-vol{color:var(--info);border-color:rgba(91,141,239,.45);background:rgba(91,141,239,.12)}
+  .p-none{color:var(--faint);border-color:var(--line)}
+  .bar{position:relative;height:15px;width:112px;background:var(--surface3);border-radius:3px;
+       overflow:hidden;display:inline-block;vertical-align:middle}
+  .bar i{position:absolute;top:0;bottom:0;display:block}
+  .bar u{position:absolute;top:0;bottom:0;left:50%;width:1px;background:var(--faint);opacity:.7}
+  .controls{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin-left:auto}
+  select,button{font-family:var(--mono);font-size:11px;color:var(--dim);background:var(--surface2);
+         border:1px solid var(--line);border-radius:7px;padding:5px 9px;cursor:pointer}
+  select:hover,button:hover{color:var(--txt);border-color:var(--faint)}
+  .chart-box{height:290px;position:relative}
+  .empty{padding:26px 4px;text-align:center;color:var(--faint);font-size:12px;line-height:1.6}
+  footer{padding:0 18px 40px;max-width:1500px;margin:0 auto;color:var(--faint);font-size:10.5px;line-height:1.65}
+  code{background:var(--surface3);padding:1px 5px;border-radius:4px;font-size:10px}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:10px;color:var(--faint);margin-top:9px}
+  .legend b{font-weight:600}
+  /* Los estados no-numéricos tienen que ser IMPOSIBLES de confundir con un
+     retorno de 0.00%: van en itálica, sin alinear a la derecha como número,
+     y con color propio. */
+  .st{font-style:italic;font-size:10.5px}
+  .st-pending{color:var(--faint)}
+  .st-missing{color:var(--warn)}
+  .tally{display:flex;gap:16px;flex-wrap:wrap;font-size:10.5px;color:var(--faint);
+         margin-bottom:11px;padding-bottom:10px;border-bottom:1px solid var(--line-soft)}
+  .tally b{color:var(--dim);font-weight:600}
+  @media(max-width:720px){ .hide-sm{display:none} }
+</style>
+</head>
+<body>
+<header>
+  <h1>HYPERLIQUID<span>·</span>MONITOR</h1>
+  <div class="meta" id="meta"><span>cargando…</span></div>
+</header>
+
+<div class="wrap">
+  <div class="banner">
+    <b>Paso 1 de 2: recolección.</b> El <i>divergence score</i> es un proxy sin calibrar — nadie midió
+    todavía si predice algo. Sirve para juntar la serie histórica y, con ella, medir después si tiene
+    edge contra la tasa base. No tomar decisiones sólo con este número.
+  </div>
+
+  <div class="card">
+    <h2>
+      Activos por |divergence score|
+      <div class="controls">
+        <select id="fVol">
+          <option value="0">todo volumen</option>
+          <option value="1000000" selected>≥ $1M/día</option>
+          <option value="10000000">≥ $10M/día</option>
+          <option value="100000000">≥ $100M/día</option>
+        </select>
+        <select id="fScored">
+          <option value="0">incluir sin historia</option>
+          <option value="1">sólo con score</option>
+        </select>
+        <button id="reload">Actualizar</button>
+      </div>
+    </h2>
+    <div class="body">
+      <div id="tableBox"><div class="empty">cargando…</div></div>
+      <div class="legend">
+        <span><b class="warnc">■</b> |score| ≥ 0.6 — alerta</span>
+        <span><b class="infoc">■</b> volumen 1h ≥ 3× su promedio horario de 24h</span>
+        <span><b>score &gt; 0</b>: funding alto para su norma → longs amontonados</span>
+        <span><b>score &lt; 0</b>: funding bajo/negativo → shorts amontonados</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>
+      Histórico — <span id="selCoin" class="infoc">—</span>
+      <div class="controls">
+        <select id="fHours">
+          <option value="24">24 h</option>
+          <option value="168" selected>7 días</option>
+          <option value="720">30 días</option>
+        </select>
+      </div>
+    </h2>
+    <div class="body">
+      <div class="chart-box"><canvas id="chart"></canvas></div>
+      <div class="legend"><span>Las bandas en ±0.6 son el umbral de alerta. Los tramos sin línea son horas sin historia suficiente para puntuar.</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>
+      Retorno forward — ¿el score predijo algo?
+      <div class="controls">
+        <select id="frCoin"><option value="">todos los activos</option></select>
+        <button id="frReload">Actualizar</button>
+      </div>
+    </h2>
+    <div class="body">
+      <div id="frTally" class="tally"></div>
+      <div id="frBox"><div class="empty">cargando…</div></div>
+      <div class="legend">
+        <span><b class="dim">pending</b> — el horizonte todavía no transcurrió; se resuelve solo</span>
+        <span><b class="warnc">missing</b> — el horizonte ya pasó y no hay dato (colector caído); no se resuelve nunca</span>
+        <span>Un <b>0.00%</b> es un retorno real, no un dato faltante</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer id="foot"></footer>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const fmtUsd = (n) => n == null ? '—'
+  : Math.abs(n) >= 1e9 ? '$' + (n/1e9).toFixed(2) + 'B'
+  : Math.abs(n) >= 1e6 ? '$' + (n/1e6).toFixed(1) + 'M'
+  : Math.abs(n) >= 1e3 ? '$' + (n/1e3).toFixed(0) + 'K'
+  : '$' + n.toFixed(0);
+// El funding nativo de Hyperliquid es POR HORA. Anualizar (x24x365) lo hace
+// comparable con cualquier otra tasa y es como se lee normalmente.
+const fmtFundingAnn = (h) => h == null ? '—' : (h * 24 * 365 * 100).toFixed(1) + '%';
+const cls = (v) => v == null ? 'faint' : v > 0 ? 'bull' : v < 0 ? 'bear' : 'dim';
+
+let selected = null;
+let chart = null;
+
+async function getJSON(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+
+function scoreBar(score) {
+  if (score == null) return '<span class="faint">—</span>';
+  const pct = Math.min(Math.abs(score), 1) * 50;
+  const color = score > 0 ? 'var(--bear)' : 'var(--bull)';
+  // Barra divergente desde el centro: a la derecha longs amontonados (lectura
+  // bajista, rojo), a la izquierda shorts amontonados (alcista, verde).
+  const style = score > 0
+    ? `left:50%;width:${pct}%;background:${color}`
+    : `right:50%;width:${pct}%;background:${color}`;
+  return `<span class="bar"><i style="${style}"></i><u></u></span>`;
+}
+
+function renderTable(data) {
+  const box = $('tableBox');
+  if (!data.assets || !data.assets.length) {
+    box.innerHTML = `<div class="empty">Sin activos para este filtro.<br>
+      ${data.ts ? '' : 'Todavía no corrió ningún ciclo — probá <code>POST /api/collect</code>.'}</div>`;
+    return;
+  }
+  const rows = data.assets.map(a => {
+    const score = a.divergence_score;
+    const pills = [];
+    if (a.alert) pills.push('<span class="pill p-alert">ALERTA</span>');
+    if (a.vol_anomaly) pills.push('<span class="pill p-vol">VOL ' + (a.vol_ratio ? a.vol_ratio.toFixed(1) + '×' : '') + '</span>');
+    if (a.confidence === 'sin_historia') pills.push('<span class="pill p-none">sin historia</span>');
+    else if (a.confidence === 'provisional') pills.push('<span class="pill p-none">provisional</span>');
+    const sp = a.venue_spread;
+    return `<tr data-coin="${a.coin}" class="${selected === a.coin ? 'sel' : ''}">
+      <td class="coin">${a.coin}</td>
+      <td class="${cls(score)}">${score == null ? '—' : score.toFixed(3)}</td>
+      <td>${scoreBar(score)}</td>
+      <td class="${cls(a.funding_z)}">${a.funding_z == null ? '—' : a.funding_z.toFixed(2)}</td>
+      <td class="${cls(a.oi_z)}">${a.oi_z == null ? '—' : a.oi_z.toFixed(2)}</td>
+      <td class="${cls(a.funding_hourly)}">${fmtFundingAnn(a.funding_hourly)}</td>
+      <td class="hide-sm dim">${fmtUsd(a.open_interest_usd)}</td>
+      <td class="hide-sm dim">${fmtUsd(a.day_ntl_vlm)}</td>
+      <td class="hide-sm ${sp ? cls(sp.spread_hourly) : 'faint'}">${sp ? fmtFundingAnn(sp.spread_hourly) : '—'}</td>
+      <td>${pills.join(' ') || ''}</td>
+    </tr>`;
+  }).join('');
+
+  box.innerHTML = `<table>
+    <thead><tr>
+      <th>Activo</th><th>Score</th><th></th>
+      <th title="Desvíos estándar del funding vs su media de 7d">z&nbsp;fund</th>
+      <th title="Desvíos estándar del open interest vs su media de 7d">z&nbsp;OI</th>
+      <th title="Funding anualizado (la tasa nativa es por hora)">Funding&nbsp;a.</th>
+      <th class="hide-sm">OI</th><th class="hide-sm">Vol&nbsp;24h</th>
+      <th class="hide-sm" title="Funding de Hyperliquid menos el promedio de Binance/Bybit, anualizado">vs&nbsp;CEX</th>
+      <th></th>
+    </tr></thead><tbody>${rows}</tbody></table>`;
+
+  box.querySelectorAll('tr[data-coin]').forEach(tr => {
+    tr.addEventListener('click', () => selectCoin(tr.dataset.coin));
+  });
+
+  if (!selected && data.assets.length) selectCoin(data.assets[0].coin, false);
+}
+
+async function selectCoin(coin, reRender = true) {
+  selected = coin;
+  $('selCoin').textContent = coin;
+  if (reRender) {
+    document.querySelectorAll('tr[data-coin]').forEach(tr =>
+      tr.classList.toggle('sel', tr.dataset.coin === coin));
+  }
+  try {
+    const d = await getJSON(`/api/series/${coin}?hours=${$('fHours').value}`);
+    drawChart(d);
+  } catch {
+    drawChart({ points: [] });
+  }
+}
+
+function drawChart(d) {
+  const pts = d.points || [];
+  // ts llega como 'YYYY-MM-DD HH:MM:SS' UTC (formato nativo de SQLite, ver
+  // TS_FORMAT en collector.py). Se recorta a 'MM-DD HH:MM' para el eje.
+  const labels = pts.map(p => p.ts.slice(5, 16));
+  // null (no 0) donde no hay score: Chart.js corta la línea ahí, que es
+  // exactamente lo que queremos mostrar — un 0 dibujaría "sin divergencia".
+  const scores = pts.map(p => p.divergence_score);
+  const band = (v) => pts.map(() => v);
+
+  if (chart) chart.destroy();
+  chart = new Chart($('chart'), {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        { label: 'divergence score', data: scores, borderColor: '#5b8def',
+          backgroundColor: 'rgba(91,141,239,.12)', borderWidth: 2, pointRadius: 0,
+          tension: .25, fill: true, spanGaps: false },
+        { label: '+0.6', data: band(0.6), borderColor: 'rgba(255,179,0,.5)',
+          borderWidth: 1, borderDash: [5,4], pointRadius: 0, fill: false },
+        { label: '-0.6', data: band(-0.6), borderColor: 'rgba(255,179,0,.5)',
+          borderWidth: 1, borderDash: [5,4], pointRadius: 0, fill: false },
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      scales: {
+        y: { min: -1, max: 1, grid: { color: '#172032' },
+             ticks: { color: '#5a6578', font: { size: 10 } } },
+        x: { grid: { display: false },
+             ticks: { color: '#5a6578', font: { size: 9 }, maxTicksLimit: 12, maxRotation: 0 } }
+      },
+      plugins: {
+        legend: { labels: { color: '#8a97ab', boxWidth: 10, font: { size: 10 }, filter: i => !i.text.includes('0.6') } },
+        tooltip: { backgroundColor: '#131822', borderColor: '#1f293d', borderWidth: 1,
+                   titleColor: '#e8ecf3', bodyColor: '#8a97ab', titleFont: { size: 11 }, bodyFont: { size: 11 } }
+      }
+    }
+  });
+}
+
+// ── Retorno forward ──────────────────────────────────────────────────────────
+// Cada celda llega con un `state` explícito del backend. NO se colapsa
+// pending y missing en "—": significan cosas distintas (uno se resuelve solo,
+// el otro no llega nunca) y mostrarlos igual haría esperar un dato muerto.
+function retCell(c) {
+  if (!c) return '<td class="st st-missing">?</td>';
+  if (c.state === 'ok') {
+    const v = c.pct;
+    const color = v > 0 ? 'bull' : v < 0 ? 'bear' : 'dim';
+    const t = c.at ? ` title="medido en ${c.at} UTC"` : '';
+    return `<td class="${color}"${t}>${v >= 0 ? '+' : ''}${v.toFixed(2)}%</td>`;
+  }
+  if (c.state === 'pending') {
+    return `<td class="st st-pending" title="${c.reason || ''}">pending</td>`;
+  }
+  return `<td class="st st-missing" title="${c.reason || ''}">missing</td>`;
+}
+
+function renderForward(d) {
+  const box = $('frBox');
+  const tally = $('frTally');
+
+  if (!d.rows || !d.rows.length) {
+    tally.innerHTML = '';
+    box.innerHTML = `<div class="empty">
+      Todavía no hay snapshots con score evaluable.<br>
+      El score necesita <b>${d.min_samples} ciclos</b> de historia (≈${d.min_samples} h) antes de emitirse,
+      y después cada horizonte necesita su propio tiempo para resolverse.<br>
+      Esto se va a poblar solo.</div>`;
+    return;
+  }
+
+  tally.innerHTML = d.horizons.map(h => {
+    const t = d.tally['h' + h];
+    return `<span>+${h}h: <b>${t.ok}</b> ok · <b>${t.pending}</b> pending · <b>${t.missing}</b> missing</span>`;
+  }).join('') + `<span style="margin-left:auto">tolerancia ±${d.tolerance_min} min</span>`;
+
+  const rows = d.rows.map(r => `<tr>
+    <td class="coin">${r.coin}</td>
+    <td class="faint" style="text-align:left">${r.ts}</td>
+    <td class="${cls(r.score)}">${r.score == null ? '—' : r.score.toFixed(3)}</td>
+    ${d.horizons.map(h => retCell(r.returns['h' + h])).join('')}
+  </tr>`).join('');
+
+  box.innerHTML = `<table>
+    <thead><tr>
+      <th>Activo</th><th style="text-align:left">Timestamp (UTC)</th><th>Score</th>
+      ${d.horizons.map(h => `<th>Retorno +${h}h</th>`).join('')}
+    </tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+async function loadForward() {
+  try {
+    const coin = $('frCoin').value;
+    const d = await getJSON('/api/forward-returns?limit=200' + (coin ? '&coin=' + encodeURIComponent(coin) : ''));
+    renderForward(d);
+  } catch (e) {
+    $('frBox').innerHTML = `<div class="empty bear">error al cargar retornos: ${e.message}</div>`;
+  }
+}
+
+async function load() {
+  try {
+    const [snap, health] = await Promise.all([
+      getJSON(`/api/snapshots?limit=200&min_volume_usd=${$('fVol').value}&only_scored=${$('fScored').value === '1'}`),
+      getJSON('/api/health'),
+    ]);
+    renderTable(snap);
+
+    // El selector de activo se llena con lo que hay, preservando la elección
+    // actual para que un refresco automático no la pise.
+    const sel = $('frCoin');
+    const prev = sel.value;
+    sel.innerHTML = '<option value="">todos los activos</option>' +
+      (snap.assets || []).map(a => `<option value="${a.coin}">${a.coin}</option>`).join('');
+    sel.value = prev;
+
+    loadForward();
+
+    const s = health.snapshots || {};
+    const lr = health.last_run;
+    const cycles = s.cycles || 0;
+    // 168 ciclos horarios = los 7 días que necesita el score. Mostrar el
+    // progreso evita la lectura de "está roto" cuando en realidad está
+    // juntando historia.
+    const pct = Math.min(100, Math.round(cycles / 168 * 100));
+    $('meta').innerHTML = `
+      <span>último ciclo: <b class="dim">${snap.ts ? snap.ts.slice(0,16) + ' UTC' : '—'}</b></span>
+      <span>activos: <b class="dim">${snap.count}</b></span>
+      <span>historia: <b class="dim">${cycles} ciclos (${pct}% de los 7d)</b></span>
+      <span>${lr && lr.ok ? '<b class="bull">●</b> ok' : lr ? '<b class="bear">●</b> última corrida falló' : '<b class="faint">●</b> sin corridas'}</span>`;
+
+    $('foot').innerHTML = `
+      Datos: API pública de Hyperliquid (<code>/info</code>). Funding nativo por hora, mostrado anualizado.
+      El score compara funding y open interest contra su propia media de 7 días — necesita
+      ${health.config.min_samples_for_score} ciclos para emitirse y ${health.config.full_confidence_samples}
+      para dejar de estar marcado como provisional. Anomalía de volumen: hora cerrada ≥
+      ${health.config.volume_anomaly_ratio}× el promedio horario de las últimas 24h.
+      Ver <code>README.md</code> para las limitaciones del proxy.`;
+  } catch (e) {
+    $('meta').innerHTML = `<span class="bear">error al cargar: ${e.message}</span>`;
+  }
+}
+
+$('reload').addEventListener('click', load);
+$('fVol').addEventListener('change', load);
+$('fScored').addEventListener('change', load);
+$('fHours').addEventListener('change', () => selected && selectCoin(selected));
+$('frCoin').addEventListener('change', loadForward);
+$('frReload').addEventListener('click', loadForward);
+load();
+setInterval(load, 5 * 60 * 1000);
+</script>
+</body>
+</html>

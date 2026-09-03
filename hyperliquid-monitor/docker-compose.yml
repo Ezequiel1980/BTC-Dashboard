@@ -1,0 +1,64 @@
+# Stack propio, independiente del de OpenClaw.
+#
+# NO se toca /home/ubuntu/openclaw/docker-compose.yml: este archivo levanta su
+# propio proyecto de Compose (nombre `hyperliquid-monitor`), con su red y su
+# volumen. `docker compose down` acá no puede tocar los bots.
+#
+# Puertos: los que ya usa la VM son 22, 53, 80, 3978, 18789 y 18790 (verificado
+# con `ss -tlnp` el 2026-09-03). 8088 está libre.
+#
+# El bind es a 127.0.0.1 A PROPÓSITO: así el dashboard NO queda expuesto en la
+# LAN ni en internet, ni siquiera si la VM llegara a tener IP pública. El
+# acceso remoto se hace por Tailscale (ver README), que llega a loopback desde
+# el propio host.
+
+name: hyperliquid-monitor
+
+services:
+  hyperliquid-monitor:
+    build: .
+    image: hyperliquid-monitor:local
+    container_name: hyperliquid-monitor
+    restart: unless-stopped
+    init: true
+
+    ports:
+      - "127.0.0.1:${HLM_PORT:-8088}:8088"
+
+    volumes:
+      # SQLite en un volumen nombrado: sobrevive a `down`, a rebuilds y a
+      # actualizaciones de la imagen. Es la serie histórica para el backtest —
+      # perderla es perder semanas de recolección.
+      - hlm-data:/data
+
+    environment:
+      HLM_DB_PATH: /data/hyperliquid.db
+      HLM_POLL_MINUTES: ${HLM_POLL_MINUTES:-60}
+      HLM_CANDLE_VOLUME_FLOOR_USD: ${HLM_CANDLE_VOLUME_FLOOR_USD:-1000000}
+      HLM_CANDLE_DELAY_S: ${HLM_CANDLE_DELAY_S:-0.15}
+      HLM_RUN_ON_START: ${HLM_RUN_ON_START:-1}
+      TZ: ${TZ:-UTC}
+
+    # Sólo hace peticiones HTTPS salientes y sirve HTTP. No necesita nada más.
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8088/api/health"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      # El primer ciclo trae ~64 velas con pausa entre cada una: arranca
+      # lento a propósito y no hay que marcarlo caído por eso.
+      start_period: 90s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  hlm-data:
