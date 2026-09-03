@@ -190,16 +190,39 @@ def mid_price(book) -> float:
     return (best_bid + best_ask) / 2
 
 
+# Último momento en que cada mercado estuvo sincronizado. Lo consume
+# healthcheck.py: con esta red, los books se desincronizan y recuperan cada
+# pocos minutos (medido: el stream @depth de futuros sólo conecta ~3 de cada
+# 6 intentos), así que preguntar "¿está sincronizado AHORA?" da un falso
+# positivo cada vez que la muestra cae en un parpadeo. La pregunta útil es
+# "¿hace cuánto que no logra sincronizar?", que sí distingue un parpadeo
+# normal de un book trabado — que es la falla real (el book congelado que
+# estuvo 44h sirviendo precio viejo).
+_last_synced_at: dict = {}
+
+# Arranque del daemon. Sin esto no se puede distinguir "este mercado nunca
+# sincronizó porque el proceso arrancó hace 20 segundos" (normal) de "nunca
+# sincronizó en dos horas" (roto) — en ambos casos `last_synced_at` es null.
+_started_at = datetime.now(timezone.utc).isoformat()
+
+
 def save_state(whale_trackers: dict, book_trackers: dict):
     now = datetime.now(timezone.utc).isoformat()
+
+    for name, bt in book_trackers.items():
+        if bt.book.synced:
+            _last_synced_at[name] = now
+
     payload = {
         "updated_at": now,
+        "started_at": _started_at,
         "threshold_usd": WHALE_THRESHOLD_USD,
         "confirm_seconds": CONFIRM_S,
         "markets": {
             name: {
                 "mid_price": mid_price(book_trackers[name].book) if book_trackers[name].book.synced else None,
                 "synced": book_trackers[name].book.synced,
+                "last_synced_at": _last_synced_at.get(name),
                 "resyncs": book_trackers[name].resyncs,
                 "walls": list(t.walls.values()),
             }

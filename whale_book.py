@@ -37,9 +37,28 @@ from collections import deque
 from typing import Callable, Optional
 
 import requests
+import websocket
 from websocket import WebSocketApp
 
 logger = logging.getLogger(__name__)
+
+# Sin esto, un intento de reconexión que se cuelga en el handshake TCP (visto
+# en producción durante inestabilidad de red: reconectando en 8s... y después
+# silencio total, sin error ni cierre, durante minutos) bloquea el thread
+# para siempre — `ping_interval`/`ping_timeout` sólo vigilan la conexión YA
+# abierta, no el intento de abrirla. Este timeout es global (afecta connect Y
+# recv de todos los sockets que abra `websocket-client` en este proceso).
+#
+# Que aplique también a recv es deseable acá: los streams son @depth@100ms,
+# o sea ~10 mensajes por segundo. 20 segundos de silencio son 200 mensajes
+# perdidos — esa conexión está muerta aunque el socket siga abierto, y
+# detectarlo rápido es mejor que esperar al ciclo de ping (180s).
+websocket.setdefaulttimeout(20)
+
+# Cuánto tiene que durar una conexión para considerarla "sana" y resetear el
+# backoff. Más que el ciclo de ping (180s) sería demasiado exigente; menos de
+# un minuto contaría como sana una conexión que en realidad viene rebotando.
+STABLE_CONNECTION_S = 120
 
 REST_URLS = {
     "spot": "https://api.binance.com/api/v3/depth",
@@ -86,14 +105,23 @@ class LocalOrderBook:
             else:
                 side[p] = q
 
-    def try_sync(self, buffered_events: list) -> bool:
+    def try_sync(self, buffered_events: list) -> str:
         """
         Descarta del buffer lo anterior al snapshot y aplica el resto.
-        Devuelve True si el book quedó sincronizado. Procedimiento distinto
-        por mercado porque el criterio del PRIMER evento válido difiere
-        (documentado así por Binance, no es un detalle que se pueda unificar):
-        spot pide u >= lastUpdateId+1, futuros pide u >= lastUpdateId (sin el
-        +1) porque futuros además valida con `pu` evento a evento.
+        Procedimiento distinto por mercado porque el criterio del PRIMER
+        evento válido difiere (documentado así por Binance, no es un detalle
+        que se pueda unificar): spot pide u >= lastUpdateId+1, futuros pide
+        u >= lastUpdateId (sin el +1) porque futuros además valida con `pu`
+        evento a evento.
+
+        Devuelve un string, no bool, porque el llamador necesita distinguir
+        DOS fallas muy distintas y antes no podía: "needs_more_buffer" (el
+        snapshot sigue sirviendo, sólo falta que lleguen más eventos por
+        WebSocket) de "needs_snapshot" (el snapshot quedó desalineado, hace
+        falta pedir uno nuevo por REST). Tratarlas igual —lo que hacía el
+        bool— significaba pedir un snapshot nuevo en el primer caso también,
+        que es innecesario: si eso se reintenta sin espera en cada corte de
+        WebSocket, termina en 429 Too Many Requests (visto en pruebas).
         """
         first_valid = None
         for i, ev in enumerate(buffered_events):
@@ -107,20 +135,20 @@ class LocalOrderBook:
             # significa que el snapshot llegó demasiado viejo — hay un hueco
             # que no se puede rellenar. Hay que pedir un snapshot nuevo.
             if ev["U"] > bound:
-                return False
+                return "needs_snapshot"
 
         if first_valid is None:
-            return False  # el buffer entero es viejo, o no llegó nada útil todavía
+            return "needs_more_buffer"  # el buffer entero es viejo, o no llegó nada útil todavía
 
         for ev in buffered_events[first_valid:]:
             if self.market == "futures" and self._prev_u is not None and ev["pu"] != self._prev_u:
-                return False  # hueco real en la secuencia: no hay forma de reparar esto
+                return "needs_snapshot"  # hueco real en la secuencia: no hay forma de reparar esto
             self._apply_levels(self.bids, ev["b"])
             self._apply_levels(self.asks, ev["a"])
             self._prev_u = ev["u"]
 
         self.synced = True
-        return True
+        return "ok"
 
     def apply_live(self, ev: dict) -> bool:
         """Un evento nuevo, con el book ya sincronizado. False = se rompió la continuidad."""
@@ -193,6 +221,16 @@ class BookTracker:
     `on_update(book)` después de cada evento aplicado con éxito.
     """
 
+    # Tope de reintentos de resync ANTES de tirar la conexión entera y volver
+    # a conectar de cero. Visto en producción: durante inestabilidad de red
+    # sostenida, "needs_snapshot" puede repetirse indefinidamente dentro de
+    # la MISMA conexión (el buffer sigue creciendo sin límite mientras tanto,
+    # y cada intento pide un snapshot REST nuevo) — más de un minuto seguido
+    # martillando /depth sin converger nunca. Después de este tope, mejor
+    # asumir que esta conexión particular está en mal estado y arrancar de
+    # cero (buffer limpio, snapshot limpio) que seguir insistiendo.
+    MAX_RESYNC_ATTEMPTS = 15
+
     def __init__(self, market: str, symbol: str, on_update: Optional[Callable] = None):
         self.book = LocalOrderBook(market, symbol)
         self.market = market
@@ -204,6 +242,8 @@ class BookTracker:
         self._ws: Optional[WebSocketApp] = None
         self.resyncs = 0
         self.events_applied = 0
+        self._stopped = False
+        self._resync_attempts = 0
 
     def _on_message(self, ws, message):
         raw = json.loads(message)
@@ -232,36 +272,89 @@ class BookTracker:
                 self.on_update(self.book)
 
     def _resync(self):
-        """Pide snapshot y re-drena el buffer. Corre en su propio thread para
-        no bloquear el callback de mensajes del WebSocket mientras espera la
-        respuesta HTTP."""
-        try:
-            self.book.fetch_snapshot()
-        except Exception as e:
-            logger.error(f"[{self.market}] snapshot falló: {e}, reintento en 2s")
-            time.sleep(2)
-            with self._lock:
-                self._buffering = True
-            return self._resync()
+        """
+        Pide snapshot (sólo cuando hace falta — ver `try_sync`) y re-drena
+        el buffer. Corre en su propio thread para no bloquear el callback de
+        mensajes del WebSocket mientras espera la respuesta HTTP.
+        """
+        if self.book.last_update_id is None:
+            try:
+                self.book.fetch_snapshot()
+            except Exception as e:
+                logger.error(f"[{self.market}] snapshot falló: {e}, reintento en 2s")
+                time.sleep(2)
+                with self._lock:
+                    self._buffering = True
+                return self._resync()
 
         with self._lock:
             buffered = list(self._buffer)
-            if self.book.try_sync(buffered):
+            result = self.book.try_sync(buffered)
+
+            if result == "ok":
                 self._buffer.clear()
                 self._buffering = False
+                self._resync_attempts = 0
                 logger.info(f"[{self.market}] sincronizado ({len(self.book.bids)} bids, "
                             f"{len(self.book.asks)} asks, lastUpdateId={self.book.last_update_id})")
-            else:
-                # El buffer que teníamos ya quedó viejo esperando la respuesta
-                # HTTP — normal si el snapshot tardó. Se reintenta desde cero.
-                logger.info(f"[{self.market}] buffer insuficiente para sincronizar, reintentando")
-                threading.Thread(target=self._resync, daemon=True).start()
+                return
+
+            if result == "needs_snapshot":
+                logger.info(f"[{self.market}] snapshot desalineado, se pide uno nuevo")
+                self.book.last_update_id = None
+            # "needs_more_buffer": el snapshot sigue sirviendo, no hace falta
+            # pedir otro — sólo esperar a que lleguen más eventos.
+
+        self._resync_attempts += 1
+        if self._resync_attempts >= self.MAX_RESYNC_ATTEMPTS:
+            # Visto en producción: "needs_snapshot" repitiéndose sin converger
+            # nunca dentro de la MISMA conexión, más de un minuto seguido
+            # martillando /depth. Tirar la conexión entera (dispara on_close
+            # -> reconexión con backoff, buffer limpio) en vez de seguir
+            # insistiendo con la misma conexión en mal estado.
+            logger.warning(f"[{self.market}] {self._resync_attempts} intentos de resync sin éxito, "
+                            f"se fuerza una reconexión completa")
+            if self._ws:
+                self._ws.close()
+            return
+
+        # Medio segundo de espera siempre, sea cual sea el motivo: sin esto,
+        # un book que tarda en juntar buffer reintentaba en loop cerrado
+        # (visto en pruebas: cientos de intentos por segundo).
+        time.sleep(0.5)
+        threading.Thread(target=self._resync, daemon=True).start()
 
     def start(self):
+        """
+        `WebSocketApp.run_forever()` sin `reconnect=` corre UNA sesión y
+        vuelve al cerrarse — no reintenta solo. Antes esto se lanzaba una
+        sola vez en un thread y listo: cualquier corte de red (visto en
+        producción: "Connection reset by peer") dejaba el book congelado
+        para siempre, con el proceso vivo y `synced=True` sirviendo el
+        último precio bueno como si fuera en vivo — el peor tipo de falla,
+        silenciosa. El loop de abajo reconecta con backoff hasta `stop()`.
+        """
         url = WS_URLS[self.market].format(symbol=self.symbol.lower())
 
         def on_open(ws):
             logger.info(f"[{self.market}] WebSocket conectado, iniciando sync")
+            with self._lock:
+                self._buffer.clear()
+                self._buffering = True
+                # OJO acá: es self.book._prev_u, no self._prev_u — `_prev_u`
+                # vive en LocalOrderBook (lo leen try_sync/apply_live), no en
+                # BookTracker. Escribir self._prev_u por error dejaba el valor
+                # viejo pegado en self.book._prev_u entre reconexiones: en
+                # futuros (que valida continuidad con `pu` evento a evento,
+                # spot no) el primer evento de CADA resync comparaba contra un
+                # `pu` de la sesión anterior, nunca calzaba, y el resync
+                # fallaba con "needs_snapshot" para siempre — la causa real
+                # del loop infinito visto en producción, no sólo falta de
+                # tope de reintentos.
+                self.book._prev_u = None
+                self.book.synced = False
+                self.book.last_update_id = None  # el snapshot de antes del corte ya no sirve
+                self._resync_attempts = 0
             threading.Thread(target=self._resync, daemon=True).start()
 
         def on_error(ws, error):
@@ -269,12 +362,37 @@ class BookTracker:
 
         def on_close(ws, code, msg):
             logger.warning(f"[{self.market}] WebSocket cerrado ({code}): {msg}")
+            # Marcar no-sincronizado ACÁ, no sólo al reconectar: mientras no
+            # hay conexión, servir el book congelado como si fuera vivo es
+            # peor que mostrar "no sincronizado" un rato.
+            self.book.synced = False
 
-        self._ws = WebSocketApp(url, on_open=on_open, on_message=self._on_message,
-                                 on_error=on_error, on_close=on_close)
-        threading.Thread(target=lambda: self._ws.run_forever(ping_interval=180, ping_timeout=10),
-                          daemon=True).start()
+        def _run():
+            backoff = 2
+            while not self._stopped:
+                started = time.time()
+                self._ws = WebSocketApp(url, on_open=on_open, on_message=self._on_message,
+                                         on_error=on_error, on_close=on_close)
+                self._ws.run_forever(ping_interval=180, ping_timeout=10)
+                if self._stopped:
+                    break
+
+                # El backoff tiene que VOLVER a 2s cuando una conexión duró lo
+                # suficiente como para considerarla sana. Sin esto crece hasta
+                # el tope y se queda ahí para siempre: después de una racha
+                # mala, un corte aislado de la semana que viene esperaría 30s
+                # aunque la conexión anterior hubiera durado horas. El backoff
+                # debe castigar fallas ENCADENADAS, no acumular historia.
+                if time.time() - started >= STABLE_CONNECTION_S:
+                    backoff = 2
+
+                logger.warning(f"[{self.market}] WebSocket terminó, reconectando en {backoff}s")
+                time.sleep(backoff)
+                backoff = min(backoff * 2, 30)
+
+        threading.Thread(target=_run, daemon=True).start()
 
     def stop(self):
+        self._stopped = True
         if self._ws:
             self._ws.close()
