@@ -32,9 +32,6 @@ WHALE_DATA_DIR="${WHALE_DATA_DIR:-/home/${VM_USER}/whale-collector}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(dirname "${SCRIPT_DIR}")"
 WEB_DIR="${REPO_DIR}/web"
-CYCLE_DIR="${REPO_DIR}/btc_cycle"
-INFORME_DIR="${REPO_DIR}/informe"
-WHALE_DIR="${REPO_DIR}/whales"
 
 SKIP_NGINX=0
 FORCE_NGINX=0
@@ -81,18 +78,17 @@ else
     scp -rq dist/. "${VM_USER}@${VM_HOST}:${WEB_ROOT}/"
 fi
 
-# BTC Cycle Terminal: página estática de un solo archivo, sin build. Se copia
-# directo dentro del web root del dashboard principal, en /cycle.
-$SSH "mkdir -p '${WEB_ROOT}/cycle'"
-scp -q "${CYCLE_DIR}/index.html" "${VM_USER}@${VM_HOST}:${WEB_ROOT}/cycle/index.html"
-
-# Informe Diario: mismo patrón, en /informe.
-$SSH "mkdir -p '${WEB_ROOT}/informe'"
-scp -q "${INFORME_DIR}/index.html" "${VM_USER}@${VM_HOST}:${WEB_ROOT}/informe/index.html"
-
-# Ballenas: mismo patrón, en /whales.
-$SSH "mkdir -p '${WEB_ROOT}/whales'"
-scp -q "${WHALE_DIR}/index.html" "${VM_USER}@${VM_HOST}:${WEB_ROOT}/whales/index.html"
+# Cycle/Informe/Ballenas ya son entries del build de Vite (ver
+# web/vite.config.js) y quedan servidos por el rsync/scp de arriba, dentro de
+# dist/cycle, dist/informe, dist/whales. ANTES de la migración al design
+# system unificado eran páginas estáticas de un solo archivo en
+# btc_cycle/index.html, informe/index.html y whales/index.html (raíz del
+# repo), y este script las copiaba encima a mano. Ese paso quedó sin borrar
+# después de la migración: en cada deploy pisaba el build nuevo con esos
+# archivos viejos, revirtiendo las tres páginas al diseño anterior sin
+# ningún error visible (mismo status 200, mismo tamaño de sobra para no
+# notarse). Si hace falta consultar esas versiones viejas, siguen en el
+# repo — pero no se deployan más.
 
 # --- 3. nginx -----------------------------------------------------------------
 if [ "${SKIP_NGINX}" -eq 1 ]; then
@@ -168,10 +164,21 @@ EOF
     fi
 fi
 
-# --- 3b. logrotate y supervivencia a reboots ----------------------------------
+# --- 3b. healthcheck: compara precio entre los 4 collectors + estado de los
+# dos daemons, avisa por Telegram (reusa el bot/chat_id de OpenClaw en esta
+# misma VM) sólo cuando algo cambia de estado. El cron ya está instalado a
+# mano (5 * * * *, ver crontab -l); acá sólo se mantiene el código al día.
 if [ "${SKIP_NGINX}" -eq 0 ]; then
     echo ""
-    echo "[3b/5] logrotate y arranque automático..."
+    echo "[3b/5] healthcheck..."
+    scp -q "${REPO_DIR}/healthcheck.py" "${VM_USER}@${VM_HOST}:~/healthcheck.py"
+    echo "      OK"
+fi
+
+# --- 3c. logrotate y supervivencia a reboots ----------------------------------
+if [ "${SKIP_NGINX}" -eq 0 ]; then
+    echo ""
+    echo "[3c/5] logrotate y arranque automático..."
 
     sed -e "s|__COLLECTOR_DIR__|${COLLECTOR_DIR}|g" \
         -e "s|__VM_USER__|${VM_USER}|g" \

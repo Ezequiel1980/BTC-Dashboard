@@ -6,6 +6,14 @@
 *.sh    text eol=lf
 *.conf  text eol=lf
 
+# Estos también se interpretan dentro de la VM Linux: el Dockerfile lo lee el
+# builder (un CRLF en una línea RUN se cuela en el comando) y los compose los
+# parsea Docker. Sin estas reglas, `* text=auto` de abajo se los da a git para
+# que los convierta a CRLF en un checkout de Windows.
+Dockerfile      text eol=lf
+*.yml           text eol=lf
+*.yaml          text eol=lf
+
 # El resto, normalización estándar de git (no importa su final de línea:
 # nunca corren como script en el servidor, sólo los procesa Vite/Node)
 *       text=auto
