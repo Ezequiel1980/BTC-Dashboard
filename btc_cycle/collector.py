@@ -25,6 +25,7 @@ en Vercel). Salida: BTC_CYCLE_DATA_DIR/data.json
 
 import json
 import logging
+import math
 import os
 import time
 from datetime import datetime, timedelta, timezone
@@ -139,10 +140,40 @@ def get_binance() -> dict:
     cs = closes[-win:]
     smas = [sma(closes, 200, i) for i in range(len(closes) - win, len(closes))]
 
+    # Volumen 24h en USDT del par spot BTCUSDT de Binance. En su propio
+    # try/except y no en el `safe()` de afuera a propósito: si este endpoint
+    # falla, se pierde SÓLO el volumen — no el precio, Mayer, SMA200 ni RSI,
+    # que es lo que pasaría si tirara la excepción hacia arriba y matara todo
+    # el bloque `market`. Es un dato de contexto, no una de las capas duras.
+    vol24h_usd = None
+    try:
+        t = get_json("https://api.binance.com/api/v3/ticker/24hr", {"symbol": "BTCUSDT"})
+        vol24h_usd = float(t["quoteVolume"])
+    except Exception as e:
+        logger.warning(f"Volumen 24h no disponible: {e}")
+
     return {
         "price": price, "chg24h": chg24h, "mayer": mayer, "sma200": s200,
         "wmaDist": wma_dist, "wma200": w200, "rsi": rsi,
+        "vol24hUsd": vol24h_usd,
         "spark": {"cs": cs.tolist(), "smas": smas},
+    }
+
+
+def get_dominance() -> dict:
+    """
+    Dominancia de BTC sobre la capitalización total del mercado cripto.
+
+    Único dato del proyecto que sale de CoinGecko — no lo publica ninguna de
+    las fuentes que ya usamos (Binance es sólo BTC, CoinMetrics es on-chain de
+    BTC). Va en su propio `safe()`: si CoinGecko falla o rate-limitea, el
+    resto del ciclo se publica igual y el header muestra "—" en ese campo.
+    """
+    j = get_json("https://api.coingecko.com/api/v3/global")
+    data = j["data"]
+    return {
+        "btcPct": float(data["market_cap_percentage"]["btc"]),
+        "totalMcapUsd": float(data["total_market_cap"]["usd"]),
     }
 
 
@@ -329,6 +360,154 @@ def get_deribit() -> dict:
 
 
 # ============================================================================
+# DERIBIT: GAMMA EXPOSURE (GEX)
+# ============================================================================
+#
+# No hay ninguna fuente gratuita que publique GEX de BTC directamente (a
+# diferencia de SPX, donde CBOE + años de backtesting de SqueezeMetrics
+# dejaron una convención más o menos aceptada). Lo que hay es la cadena de
+# opciones cruda de Deribit — de ahí lo calculamos nosotros con Black-Scholes,
+# igual que hacen la mayoría de las calculadoras públicas de GEX para SPX.
+#
+# Dos cosas para tener muy presentes al leer el resultado:
+#
+# 1. El gamma es aproximado (Black-Scholes con r=0, usando el mark_iv que
+#    publica Deribit por instrumento), no el gamma "real" que calcularía un
+#    pricer institucional con la superficie de vol completa. Para el objetivo
+#    de ver dónde se concentra la exposición por strike alcanza.
+#
+# 2. La convención de signo (calls = gamma positivo del dealer, puts =
+#    negativo) es la que popularizó SqueezeMetrics para SPX asumiendo que los
+#    market makers son la contraparte natural del flujo minorista. En BTC esa
+#    composición de flujo NO está validada — buena parte del open interest en
+#    Deribit es institucional (basis trades, estructurados), no minorista
+#    comprando calls. Se usa la misma convención por ser la más citada, pero
+#    a diferencia del resto de las señales de este archivo, ACÁ no hay ningún
+#    test histórico detrás — es la categoría de "sin calibrar" más honesta
+#    que tiene el proyecto. Tratar como mapa de posicionamiento, no como
+#    señal con edge medido.
+
+_DERIBIT_MONTHS = {
+    "JAN": 1, "FEB": 2, "MAR": 3, "APR": 4, "MAY": 5, "JUN": 6,
+    "JUL": 7, "AUG": 8, "SEP": 9, "OCT": 10, "NOV": 11, "DEC": 12,
+}
+
+
+def parse_deribit_option_name(name: str):
+    """
+    'BTC-27SEP26-90000-C' -> (vencimiento UTC, strike, 'C'|'P').
+
+    Deribit liquida las opciones a las 08:00 UTC del día de vencimiento (dato
+    de su documentación, no inventado). None si el nombre no tiene esta forma
+    (contratos combo u otros instrumentos que puede traer el mismo endpoint).
+    """
+    parts = name.split("-")
+    if len(parts) != 4:
+        return None
+    _, date_str, strike_str, opt_type = parts
+    if opt_type not in ("C", "P") or len(date_str) not in (6, 7):
+        return None
+    try:
+        day = int(date_str[:2])
+        month = _DERIBIT_MONTHS[date_str[2:-2].upper()]
+        year = 2000 + int(date_str[-2:])
+        strike = float(strike_str)
+    except (KeyError, ValueError):
+        return None
+    expiry = datetime(year, month, day, 8, 0, 0, tzinfo=timezone.utc)
+    return expiry, strike, opt_type
+
+
+def bs_gamma(spot: float, strike: float, years_to_expiry: float, iv: float) -> float:
+    """Gamma de Black-Scholes, tasa libre de riesgo ~0 (misma simplificación
+    que usan la mayoría de las calculadoras públicas de GEX — a estos plazos
+    y con el nivel de IV de cripto, la tasa no mueve la aguja)."""
+    d1 = (
+        math.log(spot / strike) + 0.5 * iv * iv * years_to_expiry
+    ) / (iv * math.sqrt(years_to_expiry))
+    return math.exp(-0.5 * d1 * d1) / (math.sqrt(2 * math.pi) * spot * iv * math.sqrt(years_to_expiry))
+
+
+def get_gex(spot_price: Optional[float]) -> dict:
+    if not spot_price:
+        raise RuntimeError("Sin precio spot para calcular gamma")
+
+    book = get_json(
+        "https://www.deribit.com/api/v2/public/get_book_summary_by_currency",
+        {"currency": "BTC", "kind": "option"},
+    )
+    now = utc_now()
+    by_strike: dict = {}
+    call_gex = put_gex = 0.0
+    used = 0
+
+    for o in book.get("result") or []:
+        oi = o.get("open_interest") or 0.0
+        iv_pct = o.get("mark_iv")
+        if not oi or not iv_pct:
+            continue
+        parsed = parse_deribit_option_name(o.get("instrument_name", ""))
+        if parsed is None:
+            continue
+        expiry, strike, opt_type = parsed
+        years = (expiry - now).total_seconds() / (365 * 86400)
+        iv = iv_pct / 100.0
+        if years <= 0 or iv <= 0:
+            continue
+
+        gamma = bs_gamma(spot_price, strike, years, iv)
+        # $ de gamma por 1% de movimiento del subyacente, convención estándar
+        # (S² * 0.01) para poder sumar strikes y vencimientos distintos.
+        dollar_gamma = gamma * spot_price * spot_price * 0.01 * oi
+
+        bucket = by_strike.setdefault(strike, {"call_gex": 0.0, "put_gex": 0.0})
+        if opt_type == "C":
+            bucket["call_gex"] += dollar_gamma
+            call_gex += dollar_gamma
+        else:
+            bucket["put_gex"] += dollar_gamma
+            put_gex += dollar_gamma
+        used += 1
+
+    profile = sorted(
+        (
+            {"strike": k, "call_gex": v["call_gex"], "put_gex": v["put_gex"],
+             "net_gex": v["call_gex"] - v["put_gex"]}
+            for k, v in by_strike.items()
+        ),
+        key=lambda r: r["strike"],
+    )
+
+    # Gamma flip: strike donde la exposición NETA ACUMULADA (ordenando de
+    # menor a mayor strike) cambia de signo. Es una lectura aproximada de
+    # "por debajo de este nivel el posicionamiento se vuelve netamente
+    # negativo" bajo la convención de signo de arriba — no un nivel mágico.
+    flip_price = None
+    cum = 0.0
+    prev_strike = prev_cum = None
+    for row in profile:
+        cum += row["net_gex"]
+        if prev_cum is not None and (prev_cum < 0) != (cum < 0):
+            span = cum - prev_cum
+            flip_price = prev_strike + (row["strike"] - prev_strike) * (-prev_cum / span) if span else row["strike"]
+        prev_strike, prev_cum = row["strike"], cum
+
+    return {
+        "net_gex_usd": call_gex - put_gex,
+        "call_gex_usd": call_gex,
+        "put_gex_usd": put_gex,
+        "flip_price": round(flip_price, 2) if flip_price is not None else None,
+        "spot_used": spot_price,
+        "n_instruments": used,
+        "profile": [
+            {"strike": r["strike"], "call_gex": round(r["call_gex"], 2),
+             "put_gex": round(r["put_gex"], 2), "net_gex": round(r["net_gex"], 2)}
+            for r in profile
+        ],
+    }
+
+
+# ============================================================================
 # FEAR & GREED, FRED (macro)
 # ============================================================================
 
@@ -376,10 +555,18 @@ def save_json_atomic(path: Path, data: dict) -> None:
     os.replace(tmp, path)
 
 
+def load_prev_output() -> dict:
+    try:
+        return json.loads(OUTPUT_PATH.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
 def collect() -> None:
     logger.info("=" * 60)
     logger.info("Iniciando ciclo de recolección (BTC Cycle Terminal)")
 
+    prev = load_prev_output()
     out = {"updatedAt": utc_now().isoformat(), "sources": {}}
 
     safe(out, "market", get_binance)
@@ -421,8 +608,20 @@ def collect() -> None:
             out["sources"]["onchain"] = f"parcial: MVRV/Z-Score/NUPL/Realized Price son manuales ({out['onchain']['manualDate']})"
 
     safe(out, "derivs", get_deribit)
+    safe(out, "gex", lambda: get_gex((out.get("market") or {}).get("price")))
+    safe(out, "dominance", get_dominance)
     safe(out, "fng", get_fear_greed)
     safe(out, "macro", lambda: get_fred(os.environ.get("FRED_API_KEY")))
+
+    # FRED devuelve 502 Bad Gateway de forma intermitente (visto dos veces en
+    # una tarde). Sin fallback, esa corrida entera pierde us10y/ffr/dxyProxy
+    # y la tarjeta Macro se muestra vacía por 30 min — ruidoso para un dato
+    # que en la práctica cambia una vez por día, no cada media hora. Se sirve
+    # el último valor bueno en vez de nada, con la fuente marcada como stale.
+    if out["sources"].get("macro") != "ok" and prev.get("macro"):
+        out["macro"] = prev["macro"]
+        out["sources"]["macro"] = f"stale (dato de {prev.get('updatedAt', '?')}): {out['sources']['macro']}"
+        logger.info("Macro: FRED falló, sirviendo último valor bueno")
 
     save_json_atomic(OUTPUT_PATH, out)
     logger.info(f"Output guardado en {OUTPUT_PATH}. Fuentes: {out['sources']}")
