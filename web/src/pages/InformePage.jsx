@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import AppShell, { Card } from '../components/shell/AppShell.jsx';
 import KpiCard, { KpiGrid } from '../components/ui/KpiCard.jsx';
 import Badge, { StatusBadge, toneForStatus } from '../components/ui/Badge.jsx';
+import Icon from '../components/ui/Icon.jsx';
 import BarSeriesChart from '../components/charts/BarSeriesChart.jsx';
 import ZoneLineChart from '../components/charts/ZoneLineChart.jsx';
 import { useMarketSync } from '../hooks/useMarketSync.js';
@@ -65,26 +66,30 @@ export default function InformePage() {
             {new Date(d.generated_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}
           </span>
           {d.degraded && (
-            <Badge tone="bear">⚠ DEGRADADO — {(d.missing_sources ?? []).length} fuente(s) sin dato</Badge>
+            <Badge tone="bear" className="gap-1">
+              <Icon name="warning" className="h-3 w-3" /> DEGRADADO — {(d.missing_sources ?? []).length} fuente(s) sin dato
+            </Badge>
           )}
         </div>
 
         {/* ── Veredicto arriba: es lo que se busca primero ── */}
         <div className="grid gap-4 lg:grid-cols-2">
-          <Card title="⚖️ Régimen">
+          <Card icon="regime" title="Régimen">
             <StatusBadge status={d.regime?.regime} size="lg" />
             <p className="mt-3 text-[11.3px] leading-relaxed text-dim">{d.regime?.note}</p>
           </Card>
-          <Card title="🎯 Tesis ($40k–$50k piso)">
+          <Card icon="gamma" title="Tesis ($40k–$50k piso)">
             <StatusBadge status={d.tesis?.status} size="lg" />
             <p className="mt-3 text-[11.3px] leading-relaxed text-dim">{d.tesis?.note}</p>
             {d.tesis?.newsflow_note && (
-              <p className="mt-2 text-[11.3px] leading-relaxed text-warn">🗣️ {d.tesis.newsflow_note}</p>
+              <p className="mt-2 flex items-start gap-1.5 text-[11.3px] leading-relaxed text-warn">
+                <Icon name="megaphone" className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {d.tesis.newsflow_note}
+              </p>
             )}
           </Card>
         </div>
 
-        <Card title="📊 Precio y derivados">
+        <Card icon="price" title="Precio y derivados">
           <KpiGrid>
             <KpiCard label="BTC / USD" value={`$${fmt(d.price)}`} delta={d.chg24h} info={GLOSARIO.price}
               status={chgReading(d.chg24h)} statusTone="muted" />
@@ -101,12 +106,12 @@ export default function InformePage() {
           </KpiGrid>
         </Card>
 
-        <Card title="🏦 Macro">
+        <Card icon="macro" title="Macro">
           <KpiGrid>
             <KpiCard label="Liquidez Neta Fed" value={nl ? `$${fmt(nl.value_t, 2)}` : '—'} unit={nl ? 'T' : null}
               empty={!nl} info={GLOSARIO.netLiq}
               delta={nl ? (nl.direction === 'expandiendo' ? '↑ expandiendo' : nl.direction === 'contrayendo' ? '↓ contrayendo' : '≈ estable') : 'sin dato'}
-              status={nl && !nl.sane ? '⚠ revisar unidades' : null} statusTone="bear" />
+              status={nl && !nl.sane ? 'revisar unidades' : null} statusTone="bear" />
             <KpiCard label="UST 10Y" value={d.macro?.us10y?.toFixed(2) ?? '—'} unit={d.macro?.us10y != null ? '%' : null}
               delta={us10yReading(d.macro?.us10y)} info={GLOSARIO.us10y} />
             <KpiCard label="DXY (proxy Fed)" value={d.macro?.dxyProxy?.toFixed(1) ?? '—'} info={GLOSARIO.dxy} />
@@ -118,7 +123,7 @@ export default function InformePage() {
           )}
         </Card>
 
-        <Card title="⛓️ Ciclo on-chain">
+        <Card icon="onchain" title="Ciclo on-chain">
           <KpiGrid>
             <KpiCard label="MVRV-Z" value={oc.mvrvZ?.toFixed(2) ?? '—'} delta={mvrvReading(oc.mvrvZ)} info={GLOSARIO.mvrv} />
             <KpiCard label="NUPL" value={oc.nupl?.toFixed(2) ?? '—'} delta={nuplPhase(oc.nupl)} info={GLOSARIO.nupl} />
@@ -129,7 +134,7 @@ export default function InformePage() {
           </KpiGrid>
         </Card>
 
-        <Card title="💰 Flujos y sentimiento">
+        <Card icon="flows" title="Flujos y sentimiento">
           <KpiGrid>
             <KpiCard label="ETF spot, hoy" empty={!etf} info={GLOSARIO.etfDaily}
               value={etf ? `${etf.daily_net_inflow_usd >= 0 ? '+' : ''}$${fmt(etf.daily_net_inflow_usd / 1e6, 1)}` : '—'}
@@ -170,7 +175,7 @@ export default function InformePage() {
         </Card>
 
         {d.cot && (
-          <Card title="🏛️ COT CME (semanal, sólo lunes)">
+          <Card icon="macro" title="COT CME (semanal, sólo lunes)">
             <KpiGrid>
               <KpiCard label="Leveraged funds, neto" value={fmt(d.cot.net)} unit="contratos" info={GLOSARIO.cot}
                 delta={d.cot.change_weekly} deltaSuffix="" status={d.cot.net > 0 ? 'netos comprados' : 'netos vendidos'}
@@ -182,12 +187,17 @@ export default function InformePage() {
 
         {nf?.items?.length > 0 && (
           <Card
-            title="🗣️ Newsflow (24h)"
+            icon="megaphone"
+            title="Newsflow (24h)"
             actions={
               <>
                 <Badge tone={toneForStatus(nf.balance)}>{nf.balance}</Badge>
                 {nf.balance_single_figure && <Badge tone="warn">una sola voz</Badge>}
-                {nf.tension_ejecutivo_fed && <Badge tone="bear">⚠ tensión Ejecutivo-Fed</Badge>}
+                {nf.tension_ejecutivo_fed && (
+                  <Badge tone="bear" className="gap-1">
+                    <Icon name="warning" className="h-3 w-3" /> tensión Ejecutivo-Fed
+                  </Badge>
+                )}
               </>
             }
           >
@@ -215,8 +225,9 @@ export default function InformePage() {
         <Card title="Fuentes">
           <div className="flex flex-wrap gap-x-3 gap-y-1 text-[10.5px] text-faint">
             {Object.entries(d.sources ?? {}).map(([k, v]) => (
-              <span key={k}>
-                {SOURCE_NAMES[k] ?? k} <span className={sourceOk(v) ? 'text-bull' : 'text-bear'}>{sourceOk(v) ? '✓' : '✗'}</span>
+              <span key={k} className="inline-flex items-center gap-1">
+                {SOURCE_NAMES[k] ?? k}
+                <Icon name={sourceOk(v) ? 'check' : 'x'} className={`h-3 w-3 ${sourceOk(v) ? 'text-bull' : 'text-bear'}`} />
               </span>
             ))}
           </div>

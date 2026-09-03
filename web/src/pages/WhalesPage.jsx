@@ -32,6 +32,14 @@ export default function WhalesPage() {
   const sumActive = (m) =>
     (m?.walls ?? []).filter((w) => w.status === 'active').reduce((s, w) => s + w.usd, 0);
 
+  // Sin book sincronizado no hay CERO paredes: no hay DATO. Mostrar "0" y
+  // "$0.0M" mientras el WebSocket está caído se lee como "no hay ninguna
+  // pared en el book", que es una afirmación sobre el mercado que no podemos
+  // hacer. El book de futuros se desincroniza seguido desde esta red (el
+  // stream @depth de fstream a veces conecta y no entrega nada), así que
+  // este estado no es raro: es habitual.
+  const noData = (m) => !m || !m.synced;
+
   return (
     <AppShell title="Ballenas · Book en vivo" activeHref="/whales/">
       {loading && !data ? (
@@ -69,13 +77,15 @@ export default function WhalesPage() {
               <KpiCard
                 label="Paredes spot"
                 value={countActive(markets.spot)}
-                delta={`${fmtM(sumActive(markets.spot))} en total`}
+                empty={noData(markets.spot)}
+                delta={noData(markets.spot) ? 'book desconectado' : `${fmtM(sumActive(markets.spot))} en total`}
                 info="Órdenes límite activas que superaron el umbral y sobrevivieron la ventana de confirmación."
               />
               <KpiCard
                 label="Paredes futuros"
                 value={countActive(markets.futures)}
-                delta={`${fmtM(sumActive(markets.futures))} en total`}
+                empty={noData(markets.futures)}
+                delta={noData(markets.futures) ? 'book desconectado' : `${fmtM(sumActive(markets.futures))} en total`}
                 info="Libro distinto al de spot, con dinámica propia: no se suman entre sí."
               />
               <KpiCard

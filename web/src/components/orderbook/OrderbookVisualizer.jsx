@@ -126,6 +126,15 @@ export default function OrderbookVisualizer({ market, label, nowMs = Date.now() 
       </div>
 
       <div className="p-3">
+        {/* Sin sincronizar, lo que se ve abajo es la última foto buena, no el
+            book de ahora — y las distancias al precio ni siquiera se pueden
+            calcular porque mid_price viene null. Decirlo explícitamente:
+            paredes sin aviso se leen como vigentes. */}
+        {!market.synced && (
+          <p className="mb-2 rounded-md border border-warn/30 bg-warn-soft px-2.5 py-1.5 text-[10.5px] leading-snug text-warn">
+            Book desconectado — esto es la última foto sincronizada, no el estado actual. Reintentando solo.
+          </p>
+        )}
         <SideBlock title={`Resistencia (asks) — ${asks.length}`} rows={asks} maxCum={maxCum} mid={market.mid_price} nowMs={nowMs} />
         <div className="my-2 flex items-center gap-2 px-1">
           <div className="h-px flex-1 bg-line" />

@@ -1,4 +1,5 @@
 import { usePaperTrades } from '../hooks/usePaperTrades.js';
+import Icon from './ui/Icon.jsx';
 
 /**
  * StrategyPanel — visibilidad de las dos capas que miden si el mapa tiene
@@ -32,6 +33,7 @@ export default function StrategyPanel({ scorecard, cascade, concentrationZones, 
         <PaperTradingCard paper={paper} missing={missing} />
         <CascadeCard cascade={cascade} />
       </div>
+      <TradeDetailCard paper={paper} />
     </>
   );
 }
@@ -89,8 +91,8 @@ function ZoneAlert({ label, color, zone, currentPrice }) {
       className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded border px-3 py-2 text-xs"
       style={{ borderColor: `${color}55`, backgroundColor: `${color}14` }}
     >
-      <span className="font-semibold" style={{ color }}>
-        ⚠ {label}
+      <span className="inline-flex items-center gap-1 font-semibold" style={{ color }}>
+        <Icon name="warning" className="h-3.5 w-3.5" /> {label}
       </span>
       <span className="font-mono text-gray-200">{rangeTxt}</span>
       <span className="text-gray-500">
@@ -325,6 +327,153 @@ function PaperTradingCard({ paper, missing }) {
           ))}
         </div>
       )}
+
+      <p className="mt-3 text-[10px] text-gray-600">
+        Detalle de precios y motivo de cada trade, más abajo.
+      </p>
+    </div>
+  );
+}
+
+const fmtPctSigned = (x) => (x == null ? '—' : `${x >= 0 ? '+' : ''}${(x * 100).toFixed(0)}%`);
+
+/**
+ * Ratio riesgo/beneficio a partir de precios crudos — no viene calculado en
+ * el JSON, sólo entry/stop/target(s). Setup A tiene un target único; Setup B
+ * sale en dos partes (T1 cierra la mitad, T2 el resto), así que se muestran
+ * los dos ratios en vez de promediarlos, que ocultaría cuál de las dos
+ * salidas sostiene la mayor parte de la expectativa.
+ */
+function riskRewardText(t) {
+  const risk = Math.abs(t.entry_price - t.stop);
+  if (!risk) return null;
+  if (t.target != null) {
+    return `1:${(Math.abs(t.target - t.entry_price) / risk).toFixed(1)}`;
+  }
+  const parts = [];
+  if (t.t1 != null) parts.push(`T1 1:${(Math.abs(t.t1 - t.entry_price) / risk).toFixed(1)}`);
+  if (t.t2 != null) parts.push(`T2 1:${(Math.abs(t.t2 - t.entry_price) / risk).toFixed(1)}`);
+  return parts.length ? parts.join(' · ') : null;
+}
+
+/**
+ * Por qué se abrió el trade — traduce el `context` crudo que guarda
+ * signal_tracker.py (pensado para depurar la estrategia, no para leerse) a
+ * una frase. Sin esto, un trade abierto es un número sin motivo visible.
+ */
+function explainTrade(t) {
+  const c = t.context || {};
+  if (t.setup === 'A') {
+    const dirWord = t.direction === 'long' ? 'alcista' : 'bajista';
+    return (
+      `Desbalance ${dirWord} (I ${fmtPctSigned(c.I)}) confirmado por el imán de liquidez ` +
+      `(${fmtPctSigned(c.magnet_score)}) → apunta al pool en $${fmtUsd(c.pool_price)}.`
+    );
+  }
+  if (t.setup === 'B') {
+    const lev = c.leverage != null ? `x${c.leverage} ` : '';
+    return (
+      `Barrido del nivel ${lev}en $${fmtUsd(c.liq_price)} (mecha a $${fmtUsd(c.sweep_extreme)}) ` +
+      `con cierre de vuelta del lado original → apuesta a reversión post-liquidación.`
+    );
+  }
+  return null;
+}
+
+/**
+ * Ancho completo a propósito: la lista compacta de PaperTradingCard ya dice
+ * si ganó o perdió en R, pero no cabe explicar el motivo al lado sin quedar
+ * amontonado (ver captura del usuario, quedó "desprolijo" apretado en la
+ * columna de un tercio). Acá cada trade tiene todo el ancho de la página
+ * para sus precios y su frase de motivo.
+ */
+function TradeDetailCard({ paper }) {
+  if (!paper) return null;
+
+  const open = Object.values(paper.open || {}).map((t) => ({ ...t, _open: true }));
+  const closed = [...(paper.recent_closed || [])].reverse();
+  const trades = [...open, ...closed];
+  if (trades.length === 0) return null;
+
+  return (
+    <div className="mt-4 rounded border border-[#272b38] bg-[#12141c] p-3">
+      <div className="flex items-baseline justify-between">
+        <h2 className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+          Trades explicados
+        </h2>
+        <span className="text-[10px] text-gray-600">precios, R:R y motivo de cada señal</span>
+      </div>
+      <div className="mt-2 divide-y divide-[#1c1f29]">
+        {trades.map((t, i) => (
+          <TradeDetailRow key={i} t={t} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Precios crudos de la operación — lo que el resumen en R oculta. Setup A usa
+ * un target único; Setup B usa t1/t2 (salida parcial) y no siempre llegó a
+ * fijar t1_hit, así que se muestra igual sin asumir que se tocó.
+ */
+function TradeDetailRow({ t }) {
+  const color = t.direction === 'long' ? '#26a69a' : '#ef5350';
+  const rr = riskRewardText(t);
+  const why = explainTrade(t);
+
+  return (
+    <div className="py-2 first:pt-0 last:pb-0">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <span className="font-mono text-xs" style={{ color }}>
+          {SETUP_LABEL[t.setup]} · {t.direction} · {t._open ? 'abierto' : t.exit_reason}
+        </span>
+        {!t._open && (
+          <span
+            className="font-mono text-xs tabular-nums"
+            style={{ color: t.r_multiple >= 0 ? '#26a69a' : '#ef5350' }}
+          >
+            {fmtR(t.r_multiple)}
+          </span>
+        )}
+      </div>
+
+      <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-0.5 font-mono text-[11px] text-gray-500">
+        <span>
+          entrada <span className="text-gray-300">${fmtUsd(t.entry_price)}</span>
+        </span>
+        <span>
+          stop <span className="text-gray-300">${fmtUsd(t.stop)}</span>
+        </span>
+        {t.target != null && (
+          <span>
+            target <span className="text-gray-300">${fmtUsd(t.target)}</span>
+          </span>
+        )}
+        {t.t1 != null && (
+          <span>
+            t1 <span className="text-gray-300">${fmtUsd(t.t1)}</span>
+            {t.t1_hit ? ' ✓' : ''}
+          </span>
+        )}
+        {t.t2 != null && (
+          <span>
+            t2 <span className="text-gray-300">${fmtUsd(t.t2)}</span>
+          </span>
+        )}
+        {t.exit_price != null && (
+          <span>
+            exit <span className="text-gray-300">${fmtUsd(t.exit_price)}</span>
+          </span>
+        )}
+        {rr && (
+          <span>
+            R:R <span className="text-gray-300">{rr}</span>
+          </span>
+        )}
+      </div>
+
+      {why && <div className="mt-1 text-[11px] italic leading-snug text-gray-500">{why}</div>}
     </div>
   );
 }

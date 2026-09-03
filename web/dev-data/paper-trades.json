@@ -1,12 +1,59 @@
 {
-  "timestamp": "2026-08-22T16:19:02Z",
+  "timestamp": "2026-08-31T22:45:03Z",
   "stats": {
-    "n": 0,
-    "win_rate": null,
-    "expectancy_r": null,
-    "max_drawdown_r": null,
-    "open_positions": []
+    "n": 6,
+    "win_rate": 0.3333,
+    "expectancy_r": -0.048,
+    "cumulative_r": -0.2879,
+    "max_drawdown_r": 3.0,
+    "open_positions": ["A"],
+    "by_setup": { "A": { "n": 5, "win_rate": 0.2 }, "B": { "n": 1, "win_rate": 1.0 } }
   },
-  "open": {},
-  "recent_closed": []
+  "open": {
+    "A": {
+      "setup": "A",
+      "direction": "short",
+      "entry_price": 78543.0,
+      "entry_at": "2026-08-31T16:00:04Z",
+      "stop": 79237.04,
+      "target": 75663.81,
+      "time_stop_at": "2026-09-02T16:00:04Z",
+      "size_weight": 1.0,
+      "context": { "I": -0.4374, "magnet_score": -0.2654, "pool_price": 75437.5 }
+    }
+  },
+  "recent_closed": [
+    {
+      "setup": "A",
+      "direction": "short",
+      "entry_price": 80208.9,
+      "entry_at": "2026-08-28T02:15:04Z",
+      "stop": 81203.58,
+      "target": 77331.3,
+      "time_stop_at": "2026-08-30T02:15:04Z",
+      "size_weight": 1.0,
+      "context": { "I": -0.5171, "magnet_score": -0.002, "pool_price": 77100.0 },
+      "exit_price": 77331.3,
+      "exit_at": "2026-08-28T16:30:03Z",
+      "exit_reason": "target",
+      "r_multiple": 2.893
+    },
+    {
+      "setup": "B",
+      "direction": "long",
+      "entry_price": 77500.0,
+      "entry_at": "2026-08-28T16:30:03Z",
+      "stop": 76581.72,
+      "t1": 80273.6,
+      "t2": 82875.0,
+      "t1_hit": false,
+      "time_stop_at": "2026-08-30T16:30:03Z",
+      "size_weight": 0.5,
+      "context": { "liq_price": 77343.53, "sweep_extreme": 76853.1, "leverage": 25 },
+      "exit_price": 79004.4,
+      "exit_at": "2026-08-30T16:30:03Z",
+      "exit_reason": "time_stop",
+      "r_multiple": 1.6383
+    }
+  ]
 }

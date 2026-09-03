@@ -3,6 +3,8 @@ import AppShell, { Card } from '../components/shell/AppShell.jsx';
 import KpiCard, { KpiGrid } from '../components/ui/KpiCard.jsx';
 import Badge from '../components/ui/Badge.jsx';
 import SignalChecklist from '../components/cycle/SignalChecklist.jsx';
+import GexProfile from '../components/cycle/GexProfile.jsx';
+import Icon from '../components/ui/Icon.jsx';
 import { useMarketSync } from '../hooks/useMarketSync.js';
 import {
   REGIMES, floorSignals, topSignals, classifyRegime, toSignalInput, loadPrevRegime, savePrevRegime,
@@ -22,6 +24,20 @@ const GLOSARIO = {
   oi: 'Open Interest de Binance como porcentaje de la capitalización de mercado. Por encima de 1,2% indica apalancamiento excesivo.',
   funding: 'Lo que pagan los longs a los shorts cada 8 horas. Negativo puede ser base de un short squeeze.',
   wma: 'Distancia a la media móvil ponderada de 200 semanas, un piso histórico que BTC casi nunca perforó.',
+  gex:
+    'Gamma Exposure estimada desde la cadena de opciones de Deribit (Black-Scholes con la IV que publica cada instrumento, no hay fuente que dé el GEX de BTC ya calculado). Positivo = bajo la convención de signo (calls suman, puts restan) los market makers estarían netos largos gamma y tienden a comprar caídas / vender subas, amortiguando el movimiento. Negativo = lo contrario, tienden a acelerarlo. OJO: esa convención de signo viene de años de backtesting en SPX (SqueezeMetrics) y en BTC NO está validada — buena parte del open interest de Deribit es institucional (basis trades), no flujo minorista comprando calls como en el caso que originó la convención. Tratar como mapa de posicionamiento, no como señal con edge medido.',
+  gexFlip:
+    'Strike donde la exposición neta acumulada (de menor a mayor precio) cambia de signo, bajo la misma convención de arriba. Compara el PRECIO ACTUAL contra este nivel, no contra el neto de toda la cadena: por debajo del flip, el posicionamiento local sería neto corto gamma (los dealers cubrirían a favor del movimiento, amplificándolo); por encima, neto largo (cubrirían en contra, amortiguándolo). Puede no coincidir con el badge de "GEX neto" de al lado — ese suma TODA la cadena, incluyendo strikes lejanos que pesan en el total pero no interactúan con el precio de hoy. No es un nivel con memoria de precio como un soporte real.',
+};
+
+const fmtCompactUsd = (n) => {
+  if (n == null) return '—';
+  const abs = Math.abs(n);
+  const sign = n < 0 ? '-' : '';
+  if (abs >= 1e9) return `${sign}$${(abs / 1e9).toFixed(2)}B`;
+  if (abs >= 1e6) return `${sign}$${(abs / 1e6).toFixed(1)}M`;
+  if (abs >= 1e3) return `${sign}$${(abs / 1e3).toFixed(0)}K`;
+  return `${sign}$${abs.toFixed(0)}`;
 };
 
 export default function CyclePage() {
@@ -100,7 +116,7 @@ export default function CyclePage() {
         </span>
 
         {/* ── Régimen: el veredicto arriba ── */}
-        <Card title="⚖️ Régimen de ciclo">
+        <Card icon="regime" title="Régimen de ciclo">
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {Object.entries(REGIMES).map(([key, label]) => {
               const active = regime?.reg === key;
@@ -127,7 +143,11 @@ export default function CyclePage() {
 
           <div className="mt-3 flex flex-wrap items-center gap-2">
             {!regime?.reg && <Badge tone="info">INDETERMINADO</Badge>}
-            {regime?.reg && prev?.reg && prev.reg !== regime.reg && <Badge tone="warn">⚠ cambió desde {prev.reg}</Badge>}
+            {regime?.reg && prev?.reg && prev.reg !== regime.reg && (
+              <Badge tone="warn" className="gap-1">
+                <Icon name="warning" className="h-3 w-3" /> cambió desde {prev.reg}
+              </Badge>
+            )}
             <Badge tone="muted">tendencia: {{ up: 'alcista', down: 'bajista' }[regime?.trend] ?? 'sin definir'}</Badge>
           </div>
 
@@ -143,15 +163,15 @@ export default function CyclePage() {
 
         {/* ── Checklists auto-evaluados ── */}
         <div className="grid gap-4 lg:grid-cols-2">
-          <Card title="▼ Señales de suelo macro">
+          <Card icon="chevronDown" title="Señales de suelo macro">
             <SignalChecklist title="Suelo" signals={floor} tone="bull" />
           </Card>
-          <Card title="▲ Señales de techo parabólico">
+          <Card icon="chevronUp" title="Señales de techo parabólico">
             <SignalChecklist title="Techo" signals={top} tone="bear" />
           </Card>
         </div>
 
-        <Card title="📊 Precio y tendencia">
+        <Card icon="price" title="Precio y tendencia">
           <KpiGrid>
             <KpiCard label="BTC / USD" value={`$${fmt(m.price)}`} delta={m.chg24h} />
             <KpiCard label="Mayer Multiple" value={m.mayer?.toFixed(3) ?? '—'} info={GLOSARIO.mayer}
@@ -164,7 +184,7 @@ export default function CyclePage() {
           </KpiGrid>
         </Card>
 
-        <Card title="⛓️ On-chain">
+        <Card icon="onchain" title="On-chain">
           <KpiGrid>
             <KpiCard label="MVRV Z-Score" value={oc.z?.toFixed(3) ?? '—'} info={GLOSARIO.mvrv} />
             <KpiCard label="MVRV" value={oc.mvrv?.toFixed(3) ?? '—'} />
@@ -178,7 +198,7 @@ export default function CyclePage() {
           </KpiGrid>
         </Card>
 
-        <Card title="📈 Derivados y sentimiento">
+        <Card icon="derivatives" title="Derivados y sentimiento">
           <KpiGrid>
             <KpiCard label="Funding" value={f.fundingPct != null ? `${f.fundingPct.toFixed(4)}%` : '—'} info={GLOSARIO.funding} />
             <KpiCard label="Open Interest" value={fmt(f.oiBtc)} unit="BTC"
@@ -191,7 +211,52 @@ export default function CyclePage() {
           </KpiGrid>
         </Card>
 
-        <Card title="🏦 Macro">
+        <Card icon="gamma" title="Gamma Exposure (Deribit, estimado)">
+          {d.gex ? (
+            <>
+              <KpiGrid>
+                <KpiCard
+                  label="GEX neto (por 1% mov.)"
+                  value={fmtCompactUsd(d.gex.net_gex_usd)}
+                  info={GLOSARIO.gex}
+                  status={d.gex.net_gex_usd >= 0 ? 'chain completo: largos' : 'chain completo: cortos'}
+                  statusTone={d.gex.net_gex_usd >= 0 ? 'bull' : 'bear'}
+                />
+                <KpiCard label="Gamma de calls" value={fmtCompactUsd(d.gex.call_gex_usd)} />
+                <KpiCard label="Gamma de puts" value={fmtCompactUsd(d.gex.put_gex_usd)} />
+                <KpiCard
+                  label="Flip de gamma"
+                  value={d.gex.flip_price ? `$${fmt(d.gex.flip_price)}` : '—'}
+                  info={GLOSARIO.gexFlip}
+                  delta={
+                    d.gex.flip_price && m.price
+                      ? `precio ${pct((m.price / d.gex.flip_price - 1) * 100)} del flip`
+                      : null
+                  }
+                  status={
+                    d.gex.flip_price && m.price
+                      ? m.price < d.gex.flip_price
+                        ? 'hoy: MM cortos gamma'
+                        : 'hoy: MM largos gamma'
+                      : null
+                  }
+                  statusTone={
+                    d.gex.flip_price && m.price ? (m.price < d.gex.flip_price ? 'bear' : 'bull') : undefined
+                  }
+                />
+              </KpiGrid>
+              <GexProfile profile={d.gex.profile} spot={m.price} />
+              <p className="mt-2 text-[10px] text-faint">
+                {d.gex.n_instruments} instrumentos con open interest. Convención de signo tomada de SPX,
+                sin validar para BTC — ver (?) de arriba.
+              </p>
+            </>
+          ) : (
+            <p className="text-xs text-faint">Sin datos de opciones todavía.</p>
+          )}
+        </Card>
+
+        <Card icon="macro" title="Macro">
           <KpiGrid>
             <KpiCard label="UST 10Y" value={d.macro?.us10y != null ? `${d.macro.us10y.toFixed(2)}%` : '—'} />
             <KpiCard label="Fed Funds Rate" value={d.macro?.ffr != null ? `${d.macro.ffr.toFixed(2)}%` : '—'} />
@@ -202,8 +267,9 @@ export default function CyclePage() {
         <Card title="Fuentes">
           <div className="flex flex-wrap gap-x-3 gap-y-1 text-[10.5px] text-faint">
             {Object.entries(d.sources ?? {}).map(([k, v]) => (
-              <span key={k}>
-                {k} <span className={v === 'ok' ? 'text-bull' : 'text-bear'}>{v === 'ok' ? '✓' : '✗'}</span>
+              <span key={k} className="inline-flex items-center gap-1">
+                {k}
+                <Icon name={v === 'ok' ? 'check' : 'x'} className={`h-3 w-3 ${v === 'ok' ? 'text-bull' : 'text-bear'}`} />
               </span>
             ))}
           </div>
