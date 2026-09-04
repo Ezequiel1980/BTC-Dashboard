@@ -27,6 +27,8 @@ no la detección de una falla.
 import json
 import logging
 import os
+import urllib.error
+import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
@@ -42,6 +44,14 @@ CYCLE_DATA_PATH = HOME / "btc-cycle-collector" / "data.json"
 INFORME_DATA_PATH = HOME / "informe-collector" / "data.json"
 WHALE_STATE_PATH = HOME / "whale-collector" / "whale_state.json"
 
+# Este no tiene un JSON en disco como los de arriba: hyperliquid-paper-trader
+# lo calcula al vuelo contra su SQLite, igual que hace hyperliquid-monitor con
+# el retorno forward. Se pide por HTTP a su puerto de loopback (no por nginx,
+# para no depender de que esté arriba) con timeout corto: si el servicio está
+# caído, el resumen del dashboard no tiene por qué colgarse esperándolo.
+PAPER_TRADER_SUMMARY_URL = "http://127.0.0.1:8089/api/summary"
+HTTP_TIMEOUT_S = 3
+
 MARKER_START = "<!-- DASHBOARD_CONTEXT:START (autogenerado, no editar a mano — lo pisa dashboard_context.py) -->"
 MARKER_END = "<!-- DASHBOARD_CONTEXT:END -->"
 
@@ -54,6 +64,14 @@ def read_json_safe(path: Path) -> Optional[dict]:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except Exception:
+        return None
+
+
+def read_http_json_safe(url: str, timeout: float = HTTP_TIMEOUT_S) -> Optional[dict]:
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except (urllib.error.URLError, TimeoutError, ValueError, OSError):
         return None
 
 
@@ -143,6 +161,21 @@ def build_summary() -> str:
         for name, m in (whale.get("markets") or {}).items():
             if not m.get("synced"):
                 lines.append(f"Ballenas {name}: book desconectado ahora mismo, sin dato de paredes")
+
+    paper = read_http_json_safe(PAPER_TRADER_SUMMARY_URL)
+    if paper is None:
+        lines.append("Paper trading (Hyperliquid): servicio no disponible ahora mismo")
+    elif paper.get("n_open", 0) == 0 and paper.get("n_closed", 0) == 0:
+        lines.append("Paper trading (Hyperliquid): sin posiciones simuladas todavía (recién arrancó)")
+    else:
+        pnl = paper.get("total_pnl_usd")
+        win = paper.get("win_rate_pct")
+        pnl_txt = f"{'+' if (pnl or 0) >= 0 else ''}${pnl:.2f}" if pnl is not None else "—"
+        win_txt = f"{win:.0f}%" if win is not None else "sin cerradas todavía"
+        lines.append(
+            f"Paper trading (Hyperliquid, SIMULADO, sin dinero real): {paper.get('n_open', 0)} abiertas, "
+            f"{paper.get('n_closed', 0)} cerradas, PnL simulado {pnl_txt}, win rate {win_txt}"
+        )
 
     lines.append("")
     lines.append(

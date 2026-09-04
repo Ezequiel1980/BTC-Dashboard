@@ -46,6 +46,10 @@ function devApi() {
       // nginx proxea /api/hl/* a 127.0.0.1:8088. Acá se sirve un snapshot.
       serveDevDataFile(server, '/api/hl/forward-returns', 'hl-forward-returns.json', 'Copialo de la VM: curl http://127.0.0.1:8088/api/forward-returns');
       serveDevDataFile(server, '/api/hl/health', 'hl-health.json', 'Copialo de la VM: curl http://127.0.0.1:8088/api/health');
+      // Simulador de paper trading (hyperliquid-paper-trader), mismo patrón,
+      // proxeado en producción como /api/hlpaper/* a 127.0.0.1:8089.
+      serveDevDataFile(server, '/api/hlpaper/summary', 'hlpaper-summary.json', 'Copialo de la VM: curl http://127.0.0.1:8089/api/summary');
+      serveDevDataFile(server, '/api/hlpaper/positions', 'hlpaper-positions.json', 'Copialo de la VM: curl http://127.0.0.1:8089/api/positions');
     },
   };
 }

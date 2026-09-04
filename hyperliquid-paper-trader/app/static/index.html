@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hyperliquid Paper Trader</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root{
+    --base:#0b0e14; --surface:#131822; --surface2:#0f141d; --surface3:#1a2130;
+    --line:#1f293d; --line-soft:#172032;
+    --txt:#e8ecf3; --dim:#8a97ab; --faint:#5a6578;
+    --bull:#00e676; --bear:#ff5252; --warn:#ffb300; --info:#5b8def;
+    --mono:'IBM Plex Mono',ui-monospace,monospace;
+    --disp:'Space Grotesk',ui-sans-serif,system-ui,sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--base);color:var(--txt);font-family:var(--mono);font-size:13px}
+  header{position:sticky;top:0;z-index:10;background:rgba(19,24,34,.96);backdrop-filter:blur(6px);
+         border-bottom:1px solid var(--line);padding:11px 18px;display:flex;flex-wrap:wrap;
+         align-items:center;gap:14px}
+  h1{font-family:var(--disp);font-size:15px;font-weight:700;margin:0;letter-spacing:.02em}
+  h1 span{color:var(--warn)}
+  .meta{font-size:10.5px;color:var(--faint);display:flex;gap:14px;flex-wrap:wrap;margin-left:auto;align-items:center}
+  .wrap{padding:18px;max-width:1500px;margin:0 auto}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:11px;margin-bottom:16px}
+  .card>h2{font-family:var(--disp);font-size:12px;font-weight:700;text-transform:uppercase;
+           letter-spacing:.05em;color:var(--dim);margin:0;padding:12px 16px;
+           border-bottom:1px solid var(--line-soft);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .card>.body{padding:14px 16px}
+  .banner{padding:10px 16px;border-radius:9px;font-size:11.5px;line-height:1.55;margin-bottom:16px;
+          border:1px solid rgba(255,179,0,.3);background:rgba(255,179,0,.07);color:var(--warn)}
+  table{width:100%;border-collapse:collapse;font-size:11.5px}
+  th{text-align:right;font-weight:600;color:var(--faint);font-size:9.5px;text-transform:uppercase;
+     letter-spacing:.06em;padding:0 9px 8px;white-space:nowrap;cursor:default}
+  th:first-child,td:first-child{text-align:left}
+  td{text-align:right;padding:7px 9px;border-top:1px solid var(--line-soft);
+     font-variant-numeric:tabular-nums;white-space:nowrap}
+  .coin{font-weight:600}
+  .bull{color:var(--bull)} .bear{color:var(--bear)} .warnc{color:var(--warn)} .dim{color:var(--dim)}
+  .faint{color:var(--faint)} .infoc{color:var(--info)}
+  .pill{display:inline-block;padding:2px 7px;border-radius:99px;font-size:9.5px;font-weight:700;
+        border:1px solid;letter-spacing:.03em}
+  .p-open{color:var(--info);border-color:rgba(91,141,239,.45);background:rgba(91,141,239,.12)}
+  .p-closed{color:var(--faint);border-color:var(--line)}
+  .p-expired{color:var(--warn);border-color:rgba(255,179,0,.45);background:rgba(255,179,0,.12)}
+  .kpis{display:flex;gap:22px;flex-wrap:wrap}
+  .kpi{min-width:120px}
+  .kpi b{display:block;font-family:var(--disp);font-size:19px;font-weight:700}
+  .kpi span{font-size:9.5px;color:var(--faint);text-transform:uppercase;letter-spacing:.05em}
+  .controls{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin-left:auto}
+  select,button{font-family:var(--mono);font-size:11px;color:var(--dim);background:var(--surface2);
+         border:1px solid var(--line);border-radius:7px;padding:5px 9px;cursor:pointer}
+  select:hover,button:hover{color:var(--txt);border-color:var(--faint)}
+  .chart-box{height:230px;position:relative}
+  .empty{padding:26px 4px;text-align:center;color:var(--faint);font-size:12px;line-height:1.6}
+  footer{padding:0 18px 40px;max-width:1500px;margin:0 auto;color:var(--faint);font-size:10.5px;line-height:1.65}
+  code{background:var(--surface3);padding:1px 5px;border-radius:4px;font-size:10px}
+</style>
+</head>
+<body>
+<header>
+  <h1>HYPERLIQUID<span>·</span>PAPER TRADER</h1>
+  <div class="meta" id="meta"><span>cargando…</span></div>
+</header>
+
+<div class="wrap">
+  <div class="banner">
+    <b>Simulación de papel. Sin dinero real.</b> Este servicio no tiene ninguna clave de Hyperliquid ni
+    puede firmar órdenes — sólo registra qué hubiera pasado si se operara la señal de
+    <code>hyperliquid-monitor</code> con una regla fija (ver README). Sirve para juntar evidencia de si
+    esa señal tiene algún valor, no para operar de verdad.
+  </div>
+
+  <div class="card">
+    <h2>Resumen</h2>
+    <div class="body">
+      <div class="kpis" id="kpis"><div class="empty">cargando…</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Curva de equity simulada (posiciones cerradas)</h2>
+    <div class="body">
+      <div class="chart-box"><canvas id="chart"></canvas></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>
+      Posiciones
+      <div class="controls">
+        <select id="fStatus">
+          <option value="">todas</option>
+          <option value="open">abiertas</option>
+          <option value="closed">cerradas</option>
+          <option value="expired_missing_price">expiradas (sin dato)</option>
+        </select>
+        <button id="run">Correr ciclo ahora</button>
+        <button id="reload">Actualizar</button>
+      </div>
+    </h2>
+    <div class="body">
+      <div id="posBox"><div class="empty">cargando…</div></div>
+    </div>
+  </div>
+</div>
+
+<footer id="foot"></footer>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const cls = (v) => v == null ? 'faint' : v > 0 ? 'bull' : v < 0 ? 'bear' : 'dim';
+const fmtUsd = (n) => n == null ? '—' : `${n >= 0 ? '+' : ''}$${n.toFixed(2)}`;
+const fmtPct = (n) => n == null ? '—' : `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`;
+
+async function getJSON(url, opts) {
+  const r = await fetch(url, opts);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+
+function statusPill(s) {
+  if (s === 'open') return '<span class="pill p-open">abierta</span>';
+  if (s === 'expired_missing_price') return '<span class="pill p-expired">sin dato</span>';
+  return '<span class="pill p-closed">cerrada</span>';
+}
+
+function renderKpis(s) {
+  const box = $('kpis');
+  box.innerHTML = `
+    <div class="kpi"><b>${s.n_open}</b><span>abiertas</span></div>
+    <div class="kpi"><b>${s.n_closed}</b><span>cerradas</span></div>
+    <div class="kpi"><b class="${cls(s.total_pnl_usd)}">${fmtUsd(s.total_pnl_usd)}</b><span>pnl total</span></div>
+    <div class="kpi"><b class="${cls(s.avg_pnl_pct)}">${s.avg_pnl_pct == null ? '—' : fmtPct(s.avg_pnl_pct)}</b><span>pnl promedio</span></div>
+    <div class="kpi"><b class="dim">${s.win_rate_pct == null ? '—' : s.win_rate_pct.toFixed(0) + '%'}</b><span>win rate</span></div>
+    <div class="kpi"><b class="warnc">${s.n_expired_missing_price}</b><span>sin dato (colector caído)</span></div>`;
+}
+
+let chart = null;
+function renderChart(positions) {
+  // Curva de equity: sólo posiciones 'closed', ordenadas por cuándo se
+  // cerraron. 'expired_missing_price' no tiene un pnl real que acumular.
+  const closed = positions
+    .filter(p => p.status === 'closed' && p.exit_ts)
+    .sort((a, b) => a.exit_ts.localeCompare(b.exit_ts));
+
+  let running = 0;
+  const labels = closed.map(p => p.exit_ts.slice(5, 16));
+  const data = closed.map(p => (running += p.pnl_usd));
+
+  if (chart) chart.destroy();
+  if (!closed.length) return;
+  chart = new Chart($('chart'), {
+    type: 'line',
+    data: { labels, datasets: [{
+      label: 'PnL acumulado (USD simulados)', data,
+      borderColor: '#5b8def', backgroundColor: 'rgba(91,141,239,.12)',
+      borderWidth: 2, pointRadius: 0, tension: .2, fill: true,
+    }] },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      scales: {
+        y: { grid: { color: '#172032' }, ticks: { color: '#5a6578', font: { size: 10 } } },
+        x: { grid: { display: false }, ticks: { color: '#5a6578', font: { size: 9 }, maxTicksLimit: 12, maxRotation: 0 } }
+      },
+      plugins: {
+        legend: { labels: { color: '#8a97ab', boxWidth: 10, font: { size: 10 } } },
+        tooltip: { backgroundColor: '#131822', borderColor: '#1f293d', borderWidth: 1,
+                   titleColor: '#e8ecf3', bodyColor: '#8a97ab', titleFont: { size: 11 }, bodyFont: { size: 11 } }
+      }
+    }
+  });
+}
+
+function renderPositions(positions) {
+  const box = $('posBox');
+  if (!positions.length) {
+    box.innerHTML = `<div class="empty">Sin posiciones todavía — se abren solas cuando algún activo
+      cruza el umbral de |score| ≥ 0.6 con historia suficiente. Puede tardar un rato.</div>`;
+    return;
+  }
+  const rows = positions.map(p => `<tr>
+    <td class="coin">${p.coin}</td>
+    <td class="${p.direction === 'long' ? 'bull' : 'bear'}">${p.direction}</td>
+    <td class="faint" style="text-align:left">${p.entry_ts}</td>
+    <td>${p.entry_price.toFixed(4)}</td>
+    <td class="${cls(p.entry_score)}">${p.entry_score.toFixed(3)}</td>
+    <td class="faint">${p.entry_confidence}</td>
+    <td>${statusPill(p.status)}</td>
+    <td class="faint" style="text-align:left">${p.exit_ts || '—'}</td>
+    <td>${p.exit_price != null ? p.exit_price.toFixed(4) : '—'}</td>
+    <td class="${cls(p.pnl_usd)}">${p.pnl_usd != null ? fmtUsd(p.pnl_usd) : '—'}</td>
+    <td class="${cls(p.pnl_pct)}">${p.pnl_pct != null ? fmtPct(p.pnl_pct) : '—'}</td>
+  </tr>`).join('');
+
+  box.innerHTML = `<table>
+    <thead><tr>
+      <th>Activo</th><th>Lado</th><th style="text-align:left">Entrada (UTC)</th><th>Precio entrada</th>
+      <th>Score</th><th>Confianza</th><th>Estado</th><th style="text-align:left">Salida (UTC)</th>
+      <th>Precio salida</th><th>PnL</th><th>PnL %</th>
+    </tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+async function load() {
+  try {
+    const status = $('fStatus').value;
+    const qs = status ? `?status=${status}&limit=500` : '?limit=500';
+    const [pos, summary, health] = await Promise.all([
+      getJSON(`/api/positions${qs}`),
+      getJSON('/api/summary'),
+      getJSON('/api/health'),
+    ]);
+    renderKpis(summary);
+    renderPositions(pos.positions || []);
+    renderChart(pos.positions || []);
+
+    const lr = health.last_run;
+    $('meta').innerHTML = `
+      <span>último ciclo: <b class="dim">${lr ? lr.ts.slice(0,16) + ' UTC' : '—'}</b></span>
+      <span>notional por posición: <b class="dim">$${health.config.notional_usd}</b></span>
+      <span>horizonte de salida: <b class="dim">+${health.config.exit_horizon_h}h</b></span>
+      <span>${lr && lr.ok ? '<b class="bull">●</b> ok' : lr ? '<b class="bear">●</b> última corrida falló' : '<b class="faint">●</b> sin corridas'}</span>`;
+
+    $('foot').innerHTML = `
+      Estrategia v1, deliberadamente simple y sin calibrar: entra CONTRARIO al
+      <i>divergence score</i> de <code>hyperliquid-monitor</code> cuando |score| ≥
+      ${health.config.alert_threshold} con al menos ${health.config.min_samples} ciclos de historia
+      (score alto → posición corta; score bajo/negativo → posición larga), y sale exactamente a las
+      +${health.config.exit_horizon_h}h — el mismo horizonte que ya mide la tabla de retorno forward,
+      para que ambas queden comparables. Ver <code>README.md</code> del servicio para las limitaciones
+      y qué falta para pasar a ejecución real (que no está implementada acá).`;
+  } catch (e) {
+    $('meta').innerHTML = `<span class="bear">error al cargar: ${e.message}</span>`;
+  }
+}
+
+$('reload').addEventListener('click', load);
+$('fStatus').addEventListener('change', load);
+$('run').addEventListener('click', async () => {
+  $('run').disabled = true;
+  try { await getJSON('/api/run', { method: 'POST' }); await load(); }
+  catch (e) { alert('el ciclo falló: ' + e.message); }
+  finally { $('run').disabled = false; }
+});
+load();
+setInterval(load, 5 * 60 * 1000);
+</script>
+</body>
+</html>

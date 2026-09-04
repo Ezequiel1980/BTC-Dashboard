@@ -1,0 +1,63 @@
+# Stack propio, independiente del de hyperliquid-monitor Y del de OpenClaw.
+#
+# `network_mode: host` en vez de una red de Docker normal, y no es cosmético:
+# hyperliquid-monitor publica su puerto como 127.0.0.1:8088 EN EL HOST a
+# propósito, para no exponerlo en la LAN (ver su README). Un contenedor en
+# red bridge llegaría a él por la IP del gateway de Docker, no por 127.0.0.1,
+# y ese bind específico rechaza esa conexión. La alternativa hubiera sido
+# agregar una red de Docker compartida entre los dos proyectos de Compose,
+# pero eso significa tocar el compose de hyperliquid-monitor — exactamente lo
+# que este proyecto evita (ver su propio README, "Enfoque"). Con
+# network_mode: host, 127.0.0.1 acá adentro es el mismo 127.0.0.1 del host,
+# sin cambiar un solo byte de la config del colector.
+#
+# Esto no afloja la seguridad de ESTE servicio: no expone nada — bindea su
+# propio puerto a 127.0.0.1 desde el CMD de la imagen (ver Dockerfile), y no
+# tiene ninguna clave ni acceso a fondos reales.
+
+name: hyperliquid-paper-trader
+
+services:
+  hyperliquid-paper-trader:
+    build: .
+    image: hyperliquid-paper-trader:local
+    container_name: hyperliquid-paper-trader
+    restart: unless-stopped
+    init: true
+    network_mode: host
+
+    volumes:
+      # SQLite en un volumen nombrado: sobrevive a `down`, a rebuilds y a
+      # actualizaciones de la imagen. Es el historial de la simulación.
+      - hlpt-data:/data
+
+    environment:
+      HLPT_DB_PATH: /data/paper_trades.db
+      HLPT_HLM_URL: ${HLPT_HLM_URL:-http://127.0.0.1:8088}
+      HLPT_NOTIONAL_USD: ${HLPT_NOTIONAL_USD:-100}
+      HLPT_POLL_MINUTES: ${HLPT_POLL_MINUTES:-60}
+      HLPT_RUN_ON_START: ${HLPT_RUN_ON_START:-1}
+      TZ: ${TZ:-UTC}
+
+    # Sólo hace peticiones HTTP salientes (a hyperliquid-monitor, en
+    # loopback) y sirve HTTP. No necesita nada más.
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8089/api/health"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  hlpt-data:

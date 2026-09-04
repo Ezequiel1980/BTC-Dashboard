@@ -9,6 +9,8 @@ const POLL_MS = 5 * 60 * 1000;
 
 /** nginx proxea /api/hl/* al servicio de Hyperliquid en 127.0.0.1:8088. */
 const API = '/api/hl';
+/** nginx proxea /api/hlpaper/* al simulador en 127.0.0.1:8089. */
+const PAPER_API = '/api/hlpaper';
 
 const GLOSARIO = {
   score:
@@ -19,6 +21,8 @@ const GLOSARIO = {
     'Una celda sin número no siempre significa lo mismo. "pending" = el horizonte todavía no transcurrió, se resuelve solo con el tiempo. "missing" = el horizonte ya pasó pero no hay snapshot (el colector estuvo caído esa hora), no se resuelve nunca. Ninguno de los dos es 0: un 0 sería un retorno real.',
   historia:
     'El score necesita 24 ciclos horarios de historia antes de emitirse, y cada horizonte necesita su propio tiempo para resolverse. La tabla se llena sola: primero aparecen filas, después las columnas de izquierda a derecha.',
+  paper:
+    'Simulación de trades sin dinero real ni claves de ningún tipo: entra contrario al score cuando |score| ≥ 0.6 y sale a las +4h, el mismo horizonte que la tabla de arriba. Sirve para juntar evidencia de si la señal tiene algún valor antes de arriesgar plata real — no es, ni pretende ser, una cuenta operando.',
 };
 
 const fmtPct = (v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
@@ -30,6 +34,8 @@ export default function QuantPage() {
   const [err, setErr] = useState(null);
   const [loading, setLoading] = useState(true);
   const [coin, setCoin] = useState('');
+  const [paper, setPaper] = useState(null);
+  const [paperPositions, setPaperPositions] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -48,6 +54,20 @@ export default function QuantPage() {
       setErr(e.message);
     } finally {
       setLoading(false);
+    }
+
+    // El simulador de paper trading es un servicio aparte: si está caído no
+    // tiene que tirar abajo la tabla de retorno forward, que sí cargó arriba.
+    try {
+      const [summary, positions] = await Promise.all([
+        fetch(`${PAPER_API}/summary`).then((r) => (r.ok ? r.json() : null)),
+        fetch(`${PAPER_API}/positions?limit=50`).then((r) => (r.ok ? r.json() : null)),
+      ]);
+      setPaper(summary);
+      setPaperPositions(positions?.positions ?? []);
+    } catch {
+      setPaper(null);
+      setPaperPositions(null);
     }
   }, [coin]);
 
@@ -203,6 +223,93 @@ export default function QuantPage() {
               </span>
               <span className="ml-auto">tolerancia ±{data.tolerance_min} min</span>
             </div>
+          </>
+        )}
+      </Card>
+
+      <Card
+        icon="price"
+        title="Paper trading"
+        actions={<Badge tone="warn">simulado · sin dinero real</Badge>}
+      >
+        {!paper ? (
+          <p className="p-4 text-center text-xs text-dim">
+            No se pudo consultar el simulador. Corre en un contenedor aparte —{' '}
+            <code className="rounded bg-surface-3 px-1.5 py-0.5">docker ps | grep hyperliquid-paper-trader</code>
+          </p>
+        ) : paper.n_open === 0 && paper.n_closed === 0 ? (
+          <div className="py-8 text-center">
+            <p className="text-[12.5px] font-semibold text-dim">Todavía no se abrió ninguna posición simulada</p>
+            <p className="mx-auto mt-2 max-w-[62ch] text-[11.3px] leading-relaxed text-faint">
+              Se abre sola apenas algún activo cruza |score| ≥ 0.6 con historia suficiente. Puede tardar
+              un rato — no hay nada que arreglar.
+            </p>
+          </div>
+        ) : (
+          <>
+            <KpiGrid>
+              <KpiCard label="Abiertas" value={paper.n_open} info={GLOSARIO.paper} />
+              <KpiCard label="Cerradas" value={paper.n_closed} info={GLOSARIO.paper} />
+              <KpiCard
+                label="PnL total simulado"
+                value={paper.total_pnl_usd == null ? '—' : `${paper.total_pnl_usd >= 0 ? '+' : ''}$${paper.total_pnl_usd.toFixed(2)}`}
+                empty={paper.n_closed === 0}
+              />
+              <KpiCard
+                label="Win rate"
+                value={paper.win_rate_pct == null ? '—' : `${paper.win_rate_pct.toFixed(0)}%`}
+                empty={paper.win_rate_pct == null}
+                delta={paper.avg_pnl_pct == null ? null : paper.avg_pnl_pct}
+                deltaSuffix=" pnl prom."
+              />
+              <KpiCard
+                label="Sin dato (colector caído)"
+                value={paper.n_expired_missing_price}
+                empty={paper.n_expired_missing_price === 0}
+              />
+            </KpiGrid>
+
+            {paperPositions?.length > 0 && (
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full text-[11.5px]">
+                  <thead>
+                    <tr className="text-[9.5px] uppercase tracking-wider text-faint">
+                      <th className="px-2 pb-2 text-left font-semibold">Activo</th>
+                      <th className="px-2 pb-2 text-left font-semibold">Lado</th>
+                      <th className="px-2 pb-2 text-left font-semibold">Entrada (UTC)</th>
+                      <th className="px-2 pb-2 text-left font-semibold">Estado</th>
+                      <th className="px-2 pb-2 text-right font-semibold">PnL</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {paperPositions.slice(0, 12).map((p) => (
+                      <tr key={p.id} className="border-t border-line-soft hover:bg-surface-3">
+                        <td className="px-2 py-1.5 font-semibold text-txt">{p.coin}</td>
+                        <td className={`px-2 py-1.5 ${p.direction === 'long' ? 'text-bull' : 'text-bear'}`}>
+                          {p.direction}
+                        </td>
+                        <td className="tabular px-2 py-1.5 text-faint">{p.entry_ts}</td>
+                        <td className="px-2 py-1.5">
+                          <Badge
+                            tone={p.status === 'open' ? 'info' : p.status === 'expired_missing_price' ? 'warn' : 'muted'}
+                            size="sm"
+                          >
+                            {p.status === 'open' ? 'abierta' : p.status === 'expired_missing_price' ? 'sin dato' : 'cerrada'}
+                          </Badge>
+                        </td>
+                        <td
+                          className={`tabular px-2 py-1.5 text-right font-semibold ${
+                            p.pnl_usd > 0 ? 'text-bull' : p.pnl_usd < 0 ? 'text-bear' : 'text-faint'
+                          }`}
+                        >
+                          {p.pnl_usd == null ? '—' : `${p.pnl_usd >= 0 ? '+' : ''}$${p.pnl_usd.toFixed(2)}`}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </>
         )}
       </Card>

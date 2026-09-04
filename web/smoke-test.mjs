@@ -59,6 +59,8 @@ const PAGES = [
       '/cycle/data.json': 'dev-data/cycle-data.json',
       '/api/hl/forward-returns': 'dev-data/hl-forward-returns.json',
       '/api/hl/health': 'dev-data/hl-health.json',
+      '/api/hlpaper/summary': 'dev-data/hlpaper-summary.json',
+      '/api/hlpaper/positions': 'dev-data/hlpaper-positions.json',
     } },
 ];
 
