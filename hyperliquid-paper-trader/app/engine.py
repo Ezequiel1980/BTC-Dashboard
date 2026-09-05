@@ -90,12 +90,26 @@ async def run_cycle(db: Database) -> dict:
                 if direction is None:
                     continue
                 price = a.get("mark_px") or a.get("mid_px") or a.get("oracle_px")
-                if not price:
+                snapshot_ts = a.get("ts")
+                if not price or not snapshot_ts:
                     continue
+                # entry_ts es el timestamp del SNAPSHOT de hyperliquid-monitor
+                # (a["ts"]), NUNCA el reloj local de este servicio. Los dos
+                # corren su propio scheduler horario, cada uno anclado a
+                # cuándo arrancó su contenedor — sus "en punto" quedan
+                # desfasados entre sí por un corrimiento arbitrario (se vio en
+                # producción: hasta 26 min). Si entry_ts fuera _now_ts(), el
+                # target de salida (entry_ts + 4h) casi nunca cae a menos de
+                # los ±10min de un snapshot real de hyperliquid-monitor —
+                # que sí publica siempre en su propio "en punto" consistente
+                # — y CADA posición terminaría en expired_missing_price sin
+                # que el colector haya fallado ni una vez. Anclar entry_ts al
+                # mismo reloj que van a usar todas las lecturas futuras es lo
+                # que garantiza que +4h caiga cerca de otro snapshot real.
                 db.open_position(
                     coin=coin,
                     direction=direction,
-                    entry_ts=_now_ts(),
+                    entry_ts=snapshot_ts,
                     entry_price=price,
                     entry_score=a["divergence_score"],
                     entry_n_samples=a.get("n_samples") or 0,

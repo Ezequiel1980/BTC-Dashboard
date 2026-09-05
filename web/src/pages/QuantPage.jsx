@@ -69,7 +69,7 @@ export default function QuantPage() {
     try {
       const [summary, positions] = await Promise.all([
         fetch(`${PAPER_API}/summary`).then((r) => (r.ok ? r.json() : null)),
-        fetch(`${PAPER_API}/positions?limit=50`).then((r) => (r.ok ? r.json() : null)),
+        fetch(`${PAPER_API}/positions?limit=300`).then((r) => (r.ok ? r.json() : null)),
       ]);
       setPaper(summary);
       setPaperPositions(positions?.positions ?? []);
@@ -284,22 +284,29 @@ export default function QuantPage() {
             </KpiGrid>
 
             {paperPositions?.length > 0 && (
-              <div className="mt-3 overflow-x-auto">
+              <>
+                <p className="mt-3 text-[10px] text-faint">
+                  Mostrando {paperPositions.length} de{' '}
+                  {paper.n_open + paper.n_closed + paper.n_expired_missing_price} — más reciente primero,
+                  con scroll.
+                </p>
+                <div className="mt-1.5 max-h-[420px] overflow-y-auto overflow-x-auto rounded-lg border border-line-soft">
                 <table className="w-full text-[11.5px]">
-                  <thead>
+                  <thead className="sticky top-0 z-10 bg-surface-2">
                     <tr className="text-[9.5px] uppercase tracking-wider text-faint">
-                      <th className="px-2 pb-2 text-left font-semibold">Activo</th>
-                      <th className="px-2 pb-2 text-left font-semibold">Lado</th>
-                      <th className="px-2 pb-2 text-left font-semibold">Entrada (UTC)</th>
-                      <th className="px-2 pb-2 text-right font-semibold">Precio entrada</th>
-                      <th className="px-2 pb-2 text-right font-semibold">Score</th>
-                      <th className="px-2 pb-2 text-left font-semibold">Estado</th>
-                      <th className="px-2 pb-2 text-right font-semibold">Precio salida / actual</th>
-                      <th className="px-2 pb-2 text-right font-semibold">PnL</th>
+                      <th className="px-2 pb-2 pt-2 text-left font-semibold">Activo</th>
+                      <th className="px-2 pb-2 pt-2 text-left font-semibold">Lado</th>
+                      <th className="px-2 pb-2 pt-2 text-left font-semibold">Entrada (UTC)</th>
+                      <th className="px-2 pb-2 pt-2 text-right font-semibold">Precio entrada</th>
+                      <th className="px-2 pb-2 pt-2 text-right font-semibold">Score</th>
+                      <th className="px-2 pb-2 pt-2 text-left font-semibold">Estado</th>
+                      <th className="px-2 pb-2 pt-2 text-right font-semibold">Precio salida / actual</th>
+                      <th className="px-2 pb-2 pt-2 text-right font-semibold">PnL</th>
+                      <th className="px-2 pb-2 pt-2 text-right font-semibold">PnL %</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {paperPositions.slice(0, 12).map((p) => (
+                    {paperPositions.map((p) => (
                       <tr key={p.id} className="border-t border-line-soft hover:bg-surface-3">
                         <td className="px-2 py-1.5 font-semibold text-txt">{p.coin}</td>
                         <td className={`px-2 py-1.5 ${p.direction === 'long' ? 'text-bull' : 'text-bear'}`}>
@@ -331,7 +338,8 @@ export default function QuantPage() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+                </div>
+              </>
             )}
           </>
         )}
@@ -363,28 +371,23 @@ export default function QuantPage() {
  * una cerrada que ya es definitivo.
  */
 function PnlCell({ position: p }) {
-  if (p.status === 'open') {
-    const v = p.unrealized_pnl_usd;
-    return (
-      <td
-        className={`tabular px-2 py-1.5 text-right font-semibold ${
-          v > 0 ? 'text-bull' : v < 0 ? 'text-bear' : 'text-faint'
-        }`}
-        title="No realizado: valuado al precio actual, cambia hasta que la posición cierre a las +4h"
-      >
-        {v == null ? '—' : `~${v >= 0 ? '+' : ''}$${v.toFixed(2)}`}
-      </td>
-    );
-  }
-  const v = p.pnl_usd;
+  const isOpen = p.status === 'open';
+  const usd = isOpen ? p.unrealized_pnl_usd : p.pnl_usd;
+  const pct = isOpen ? p.unrealized_pnl_pct : p.pnl_pct;
+  const prefix = isOpen ? '~' : '';
+  const title = isOpen
+    ? 'No realizado: valuado al precio actual, cambia hasta que la posición cierre a las +4h'
+    : undefined;
+  const tone = (v) => (v > 0 ? 'text-bull' : v < 0 ? 'text-bear' : 'text-faint');
   return (
-    <td
-      className={`tabular px-2 py-1.5 text-right font-semibold ${
-        v > 0 ? 'text-bull' : v < 0 ? 'text-bear' : 'text-faint'
-      }`}
-    >
-      {v == null ? '—' : `${v >= 0 ? '+' : ''}$${v.toFixed(2)}`}
-    </td>
+    <>
+      <td className={`tabular px-2 py-1.5 text-right font-semibold ${tone(usd)}`} title={title}>
+        {usd == null ? '—' : `${prefix}${usd >= 0 ? '+' : ''}$${usd.toFixed(2)}`}
+      </td>
+      <td className={`tabular px-2 py-1.5 text-right font-semibold ${tone(pct)}`} title={title}>
+        {pct == null ? '—' : `${prefix}${fmtPct(pct)}`}
+      </td>
+    </>
   );
 }
 

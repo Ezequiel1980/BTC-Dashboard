@@ -84,6 +84,26 @@ todavía no hay resultados que mirar.
   servicio no las resuelve, sólo mide qué tan bien o mal funcionan en la
   práctica.
 
+### Bug real ya pisado: `entry_ts` tiene que ser el del snapshot, no el reloj local
+
+Primera versión de `engine.py` guardaba `entry_ts` con el reloj local del
+propio servicio (`datetime.now()`) al abrir una posición. Resultado en
+producción: **el 100% de las posiciones resueltas terminaron
+`expired_missing_price`, cero cerraron con un precio real**, sin que
+`hyperliquid-monitor` hubiera fallado ni una vez.
+
+Causa: cada servicio corre su propio scheduler horario, anclado a cuándo
+arrancó su contenedor — sus "en punto" quedan desfasados entre sí por un
+corrimiento arbitrario (medido en producción: 26 minutos). El target de
+salida (`entry_ts + 4h`) casi nunca cae dentro de los ±10 min de un snapshot
+real de `hyperliquid-monitor`, que sí publica siempre en SU propio "en punto"
+consistente. La solución: `entry_ts` toma el timestamp que ya viene en la
+respuesta de `/api/snapshots` (`a["ts"]`), nunca el reloj de este proceso —
+así queda anclado al mismo reloj que van a usar todas las lecturas futuras.
+
+Toda la historia recolectada antes de este fix se borró: con esa causa, *cada
+fila* estaba corrompida de la misma manera, no había nada que rescatar.
+
 ---
 
 ## Reutilización explícita (no reinventar)
