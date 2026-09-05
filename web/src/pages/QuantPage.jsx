@@ -26,6 +26,14 @@ const GLOSARIO = {
 };
 
 const fmtPct = (v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
+/** Precisión adaptada al orden de magnitud: BTC no necesita 6 decimales y un
+ * altcoin de $0.014 los necesita para no verse como "$0.00". */
+const fmtPrice = (v) => {
+  if (v == null) return '—';
+  if (v >= 100) return `$${v.toFixed(2)}`;
+  if (v >= 1) return `$${v.toFixed(3)}`;
+  return `$${v.toFixed(6)}`;
+};
 
 export default function QuantPage() {
   useMarketSync();
@@ -277,7 +285,10 @@ export default function QuantPage() {
                       <th className="px-2 pb-2 text-left font-semibold">Activo</th>
                       <th className="px-2 pb-2 text-left font-semibold">Lado</th>
                       <th className="px-2 pb-2 text-left font-semibold">Entrada (UTC)</th>
+                      <th className="px-2 pb-2 text-right font-semibold">Precio entrada</th>
+                      <th className="px-2 pb-2 text-right font-semibold">Score</th>
                       <th className="px-2 pb-2 text-left font-semibold">Estado</th>
+                      <th className="px-2 pb-2 text-right font-semibold">Precio salida</th>
                       <th className="px-2 pb-2 text-right font-semibold">PnL</th>
                     </tr>
                   </thead>
@@ -289,6 +300,15 @@ export default function QuantPage() {
                           {p.direction}
                         </td>
                         <td className="tabular px-2 py-1.5 text-faint">{p.entry_ts}</td>
+                        <td className="tabular px-2 py-1.5 text-right text-dim">{fmtPrice(p.entry_price)}</td>
+                        <td
+                          className={`tabular px-2 py-1.5 text-right ${
+                            p.entry_score > 0 ? 'text-bear' : p.entry_score < 0 ? 'text-bull' : 'text-dim'
+                          }`}
+                          title="Positivo = longs amontonados (bajista, se abrió corto). Negativo = shorts amontonados (alcista, se abrió largo)."
+                        >
+                          {p.entry_score.toFixed(3)}
+                        </td>
                         <td className="px-2 py-1.5">
                           <Badge
                             tone={p.status === 'open' ? 'info' : p.status === 'expired_missing_price' ? 'warn' : 'muted'}
@@ -297,6 +317,7 @@ export default function QuantPage() {
                             {p.status === 'open' ? 'abierta' : p.status === 'expired_missing_price' ? 'sin dato' : 'cerrada'}
                           </Badge>
                         </td>
+                        <td className="tabular px-2 py-1.5 text-right text-dim">{fmtPrice(p.exit_price)}</td>
                         <td
                           className={`tabular px-2 py-1.5 text-right font-semibold ${
                             p.pnl_usd > 0 ? 'text-bull' : p.pnl_usd < 0 ? 'text-bear' : 'text-faint'
