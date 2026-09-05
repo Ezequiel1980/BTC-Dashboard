@@ -4,5 +4,6 @@
   "n_expired_missing_price": 1,
   "total_pnl_usd": 42.15,
   "avg_pnl_pct": 3.1,
-  "win_rate_pct": 60.0
+  "win_rate_pct": 60.0,
+  "open_unrealized_pnl_usd": -0.65
 }

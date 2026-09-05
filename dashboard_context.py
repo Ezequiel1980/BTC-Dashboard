@@ -170,11 +170,15 @@ def build_summary() -> str:
     else:
         pnl = paper.get("total_pnl_usd")
         win = paper.get("win_rate_pct")
-        pnl_txt = f"{'+' if (pnl or 0) >= 0 else ''}${pnl:.2f}" if pnl is not None else "—"
+        unreal = paper.get("open_unrealized_pnl_usd")
+        # El signo va ANTES del "$" ("-$5.00", no "$-5.00"), por eso no alcanza
+        # con anteponer '+' cuando el número ya trae su propio '-'.
+        pnl_txt = f"{'-' if pnl < 0 else '+'}${abs(pnl):.2f}" if pnl is not None else "—"
         win_txt = f"{win:.0f}%" if win is not None else "sin cerradas todavía"
+        unreal_txt = f", no realizado ahora mismo {'-' if unreal < 0 else '+'}${abs(unreal):.2f}" if unreal is not None else ""
         lines.append(
             f"Paper trading (Hyperliquid, SIMULADO, sin dinero real): {paper.get('n_open', 0)} abiertas, "
-            f"{paper.get('n_closed', 0)} cerradas, PnL simulado {pnl_txt}, win rate {win_txt}"
+            f"{paper.get('n_closed', 0)} cerradas, PnL realizado {pnl_txt}{unreal_txt}, win rate {win_txt}"
         )
 
     lines.append("")

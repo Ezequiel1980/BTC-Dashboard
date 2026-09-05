@@ -134,8 +134,9 @@ function renderKpis(s) {
   box.innerHTML = `
     <div class="kpi"><b>${s.n_open}</b><span>abiertas</span></div>
     <div class="kpi"><b>${s.n_closed}</b><span>cerradas</span></div>
-    <div class="kpi"><b class="${cls(s.total_pnl_usd)}">${fmtUsd(s.total_pnl_usd)}</b><span>pnl total</span></div>
-    <div class="kpi"><b class="${cls(s.avg_pnl_pct)}">${s.avg_pnl_pct == null ? '—' : fmtPct(s.avg_pnl_pct)}</b><span>pnl promedio</span></div>
+    <div class="kpi"><b class="${cls(s.open_unrealized_pnl_usd)}">${s.open_unrealized_pnl_usd == null ? '—' : '~' + fmtUsd(s.open_unrealized_pnl_usd)}</b><span>pnl no realizado</span></div>
+    <div class="kpi"><b class="${cls(s.total_pnl_usd)}">${fmtUsd(s.total_pnl_usd)}</b><span>pnl realizado</span></div>
+    <div class="kpi"><b class="${cls(s.avg_pnl_pct)}">${s.avg_pnl_pct == null ? '—' : fmtPct(s.avg_pnl_pct)}</b><span>pnl promedio (cerradas)</span></div>
     <div class="kpi"><b class="dim">${s.win_rate_pct == null ? '—' : s.win_rate_pct.toFixed(0) + '%'}</b><span>win rate</span></div>
     <div class="kpi"><b class="warnc">${s.n_expired_missing_price}</b><span>sin dato (colector caído)</span></div>`;
 }
@@ -183,7 +184,16 @@ function renderPositions(positions) {
       cruza el umbral de |score| ≥ 0.6 con historia suficiente. Puede tardar un rato.</div>`;
     return;
   }
-  const rows = positions.map(p => `<tr>
+  // Abierta: PnL NO realizado (con "~", valuado ahora, cambia hasta el
+  // cierre). Cerrada/expirada: PnL REALIZADO, ya definitivo (o "—" si nunca
+  // hubo resultado). Nunca se mezclan en la misma columna sin distinguirlos.
+  const rows = positions.map(p => {
+    const isOpen = p.status === 'open';
+    const pnlUsd = isOpen ? p.unrealized_pnl_usd : p.pnl_usd;
+    const pnlPct = isOpen ? p.unrealized_pnl_pct : p.pnl_pct;
+    const prefix = isOpen && pnlUsd != null ? '~' : '';
+    const title = isOpen ? 'title="no realizado: valuado al precio actual, cambia hasta el cierre a las +4h"' : '';
+    return `<tr>
     <td class="coin">${p.coin}</td>
     <td class="${p.direction === 'long' ? 'bull' : 'bear'}">${p.direction}</td>
     <td class="faint" style="text-align:left">${p.entry_ts}</td>
@@ -192,16 +202,17 @@ function renderPositions(positions) {
     <td class="faint">${p.entry_confidence}</td>
     <td>${statusPill(p.status)}</td>
     <td class="faint" style="text-align:left">${p.exit_ts || '—'}</td>
-    <td>${p.exit_price != null ? p.exit_price.toFixed(4) : '—'}</td>
-    <td class="${cls(p.pnl_usd)}">${p.pnl_usd != null ? fmtUsd(p.pnl_usd) : '—'}</td>
-    <td class="${cls(p.pnl_pct)}">${p.pnl_pct != null ? fmtPct(p.pnl_pct) : '—'}</td>
-  </tr>`).join('');
+    <td>${p.exit_price != null ? p.exit_price.toFixed(4) : (isOpen && p.mark_px != null ? p.mark_px.toFixed(4) : '—')}</td>
+    <td class="${cls(pnlUsd)}" ${title}>${pnlUsd != null ? prefix + fmtUsd(pnlUsd) : '—'}</td>
+    <td class="${cls(pnlPct)}" ${title}>${pnlPct != null ? prefix + fmtPct(pnlPct) : '—'}</td>
+  </tr>`;
+  }).join('');
 
   box.innerHTML = `<table>
     <thead><tr>
       <th>Activo</th><th>Lado</th><th style="text-align:left">Entrada (UTC)</th><th>Precio entrada</th>
       <th>Score</th><th>Confianza</th><th>Estado</th><th style="text-align:left">Salida (UTC)</th>
-      <th>Precio salida</th><th>PnL</th><th>PnL %</th>
+      <th>Precio salida / actual</th><th>PnL</th><th>PnL %</th>
     </tr></thead><tbody>${rows}</tbody></table>`;
 }
 

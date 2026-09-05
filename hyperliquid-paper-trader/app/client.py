@@ -36,3 +36,19 @@ class HlmClient:
             return []
         r.raise_for_status()
         return r.json().get("points", [])
+
+    async def latest_prices(self, client: httpx.AsyncClient) -> dict[str, float]:
+        """
+        Precio más reciente de TODOS los activos del último ciclo, sin filtrar
+        por score — a diferencia de scored_snapshots(), acá interesa el precio
+        de cualquier activo que tengamos abierto, tenga o no score todavía.
+        """
+        r = await client.get(f"{self.base_url}/api/snapshots", params={"limit": 500}, timeout=self.timeout)
+        r.raise_for_status()
+        out: dict[str, float] = {}
+        for a in r.json().get("assets", []):
+            coin = a.get("coin")
+            price = a.get("mark_px") or a.get("mid_px") or a.get("oracle_px")
+            if coin and price:
+                out[coin] = price
+        return out

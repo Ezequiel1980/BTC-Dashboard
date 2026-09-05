@@ -9,6 +9,7 @@ hyperliquid-monitor.
 import sys
 from datetime import datetime, timedelta, timezone
 
+from app.live_pnl import open_unrealized_total
 from app.pricing import nearest_price, parse_ts
 from app.strategy import (
     ALERT_THRESHOLD,
@@ -103,6 +104,29 @@ check("puntos sin mark_px se ignoran",
 check("lista vacía -> None", nearest_price([], target=T0, tolerance_min=10) is None)
 
 check("parse_ts es simétrico con el formato nativo", parse_ts(T0.strftime(TS)) == T0)
+
+# ── open_unrealized_total ─────────────────────────────────────────────────────
+print("\nopen_unrealized_total")
+
+check("sin posiciones abiertas -> None (no 0: no es lo mismo 'sin dato' que 'empatado')",
+      open_unrealized_total([{"status": "closed", "unrealized_pnl_usd": None}]) is None)
+
+check("suma sólo las abiertas, ignora cerradas y expiradas",
+      open_unrealized_total([
+          {"status": "open", "unrealized_pnl_usd": 5.0},
+          {"status": "open", "unrealized_pnl_usd": -2.0},
+          {"status": "closed", "unrealized_pnl_usd": None},
+          {"status": "expired_missing_price", "unrealized_pnl_usd": None},
+      ]) == 3.0)
+
+check("una abierta sin precio (None) no rompe la suma, cuenta como 0",
+      open_unrealized_total([
+          {"status": "open", "unrealized_pnl_usd": 5.0},
+          {"status": "open", "unrealized_pnl_usd": None},
+      ]) == 5.0)
+
+check("abiertas que suman exactamente 0 siguen siendo 0.0, no None",
+      open_unrealized_total([{"status": "open", "unrealized_pnl_usd": 0.0}]) == 0.0)
 
 print()
 if fails:

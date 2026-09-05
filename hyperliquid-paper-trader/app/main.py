@@ -21,6 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from .config import settings
 from .db import Database
 from .engine import run_cycle
+from .live_pnl import enrich_open_positions, open_unrealized_total
 from .strategy import ALERT_THRESHOLD, EXIT_HORIZON_H, MIN_SAMPLES
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
@@ -88,18 +89,34 @@ def health():
 
 
 @app.get("/api/positions")
-def positions(
+async def positions(
     status: str | None = Query(None, description="open | closed | expired_missing_price"),
     limit: int = Query(200, ge=1, le=1000),
 ):
-    return {"positions": db.recent_positions(status=status, limit=limit)}
+    """
+    Las posiciones 'open' vienen valuadas al precio ACTUAL (`mark_px`,
+    `unrealized_pnl_usd`, `unrealized_pnl_pct`) — no persistido, calculado en
+    esta misma consulta contra hyperliquid-monitor. Ver live_pnl.py para por
+    qué no se guarda: es un número que cambia en cada request, distinto del
+    `pnl_usd`/`pnl_pct` REALIZADO que sí queda fijo una vez que la posición
+    cierra.
+    """
+    rows = db.recent_positions(status=status, limit=limit)
+    rows = await enrich_open_positions(settings.hlm_base_url, settings.http_timeout_s, rows)
+    return {"positions": rows}
 
 
 @app.get("/api/summary")
-def summary():
+async def summary():
     """Agregado para el dashboard y para el resumen que lee el bot de
-    Telegram. Ver Database.summary() para qué entra y qué no en el PnL."""
-    return db.summary()
+    Telegram. Ver Database.summary() para qué entra y qué no en el PnL
+    REALIZADO; `open_unrealized_pnl_usd` es aparte, valuado al momento."""
+    s = db.summary()
+    open_positions = await enrich_open_positions(
+        settings.hlm_base_url, settings.http_timeout_s, db.open_positions()
+    )
+    s["open_unrealized_pnl_usd"] = open_unrealized_total(open_positions)
+    return s
 
 
 @app.get("/api/runs")

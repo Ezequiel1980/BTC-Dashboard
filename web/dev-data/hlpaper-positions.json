@@ -15,7 +15,10 @@
       "pnl_usd": null,
       "pnl_pct": null,
       "status": "open",
-      "close_reason": null
+      "close_reason": null,
+      "mark_px": 81680.0,
+      "unrealized_pnl_pct": -0.22,
+      "unrealized_pnl_usd": -0.22
     },
     {
       "id": 8,

@@ -259,7 +259,13 @@ export default function QuantPage() {
               <KpiCard label="Abiertas" value={paper.n_open} info={GLOSARIO.paper} />
               <KpiCard label="Cerradas" value={paper.n_closed} info={GLOSARIO.paper} />
               <KpiCard
-                label="PnL total simulado"
+                label="PnL no realizado (abiertas)"
+                value={paper.open_unrealized_pnl_usd == null ? '—' : `${paper.open_unrealized_pnl_usd >= 0 ? '+' : ''}$${paper.open_unrealized_pnl_usd.toFixed(2)}`}
+                empty={paper.n_open === 0}
+                info="Valuado al precio actual de cada activo. Cambia en cada consulta — no es un resultado final hasta que la posición cierre a las +4h."
+              />
+              <KpiCard
+                label="PnL realizado (cerradas)"
                 value={paper.total_pnl_usd == null ? '—' : `${paper.total_pnl_usd >= 0 ? '+' : ''}$${paper.total_pnl_usd.toFixed(2)}`}
                 empty={paper.n_closed === 0}
               />
@@ -288,7 +294,7 @@ export default function QuantPage() {
                       <th className="px-2 pb-2 text-right font-semibold">Precio entrada</th>
                       <th className="px-2 pb-2 text-right font-semibold">Score</th>
                       <th className="px-2 pb-2 text-left font-semibold">Estado</th>
-                      <th className="px-2 pb-2 text-right font-semibold">Precio salida</th>
+                      <th className="px-2 pb-2 text-right font-semibold">Precio salida / actual</th>
                       <th className="px-2 pb-2 text-right font-semibold">PnL</th>
                     </tr>
                   </thead>
@@ -317,14 +323,10 @@ export default function QuantPage() {
                             {p.status === 'open' ? 'abierta' : p.status === 'expired_missing_price' ? 'sin dato' : 'cerrada'}
                           </Badge>
                         </td>
-                        <td className="tabular px-2 py-1.5 text-right text-dim">{fmtPrice(p.exit_price)}</td>
-                        <td
-                          className={`tabular px-2 py-1.5 text-right font-semibold ${
-                            p.pnl_usd > 0 ? 'text-bull' : p.pnl_usd < 0 ? 'text-bear' : 'text-faint'
-                          }`}
-                        >
-                          {p.pnl_usd == null ? '—' : `${p.pnl_usd >= 0 ? '+' : ''}$${p.pnl_usd.toFixed(2)}`}
+                        <td className="tabular px-2 py-1.5 text-right text-dim">
+                          {fmtPrice(p.status === 'open' ? p.mark_px : p.exit_price)}
                         </td>
+                        <PnlCell position={p} />
                       </tr>
                     ))}
                   </tbody>
@@ -351,6 +353,38 @@ export default function QuantPage() {
         </p>
       </Card>
     </div>
+  );
+}
+
+/**
+ * PnL de una posición: REALIZADO (cerrada) si ya terminó, NO REALIZADO
+ * (abierta) si sigue corriendo — la tilde "~" en las abiertas es la única
+ * marca visual de que ese número todavía puede cambiar, a diferencia del de
+ * una cerrada que ya es definitivo.
+ */
+function PnlCell({ position: p }) {
+  if (p.status === 'open') {
+    const v = p.unrealized_pnl_usd;
+    return (
+      <td
+        className={`tabular px-2 py-1.5 text-right font-semibold ${
+          v > 0 ? 'text-bull' : v < 0 ? 'text-bear' : 'text-faint'
+        }`}
+        title="No realizado: valuado al precio actual, cambia hasta que la posición cierre a las +4h"
+      >
+        {v == null ? '—' : `~${v >= 0 ? '+' : ''}$${v.toFixed(2)}`}
+      </td>
+    );
+  }
+  const v = p.pnl_usd;
+  return (
+    <td
+      className={`tabular px-2 py-1.5 text-right font-semibold ${
+        v > 0 ? 'text-bull' : v < 0 ? 'text-bear' : 'text-faint'
+      }`}
+    >
+      {v == null ? '—' : `${v >= 0 ? '+' : ''}$${v.toFixed(2)}`}
+    </td>
   );
 }
 
