@@ -13,6 +13,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
@@ -45,16 +46,30 @@ async def _job() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Anclado al reloj y con 5 minutos de DESFASE respecto del colector, que
+    # corre en el minuto :00 y tarda ~35s en completar su ciclo. Sin el
+    # desfase los dos arrancarían juntos y este servicio leería el snapshot de
+    # la hora ANTERIOR: las posiciones se abrirían fechadas una hora atrás, con
+    # parte de su horizonte de 4h ya transcurrido.
+    #
+    # (Ver el comentario equivalente en hyperliquid-monitor: usar un intervalo
+    # desde el arranque hacía que cada reinicio corriera la cadencia, lo que
+    # dejó posiciones huérfanas en producción el 2026-09-08.)
+    trigger = (
+        CronTrigger(minute=5) if settings.poll_minutes == 60
+        else IntervalTrigger(minutes=settings.poll_minutes)
+    )
+
     scheduler.add_job(
         _job,
-        IntervalTrigger(minutes=settings.poll_minutes),
+        trigger,
         id="paper_trader_poll",
         max_instances=1,
         coalesce=True,
         misfire_grace_time=600,
     )
     scheduler.start()
-    logger.info("scheduler arrancado, cada %d min", settings.poll_minutes)
+    logger.info("scheduler arrancado (%s), cada %d min", type(trigger).__name__, settings.poll_minutes)
 
     if settings.run_on_start:
         scheduler.add_job(_job, id="paper_trader_boot", max_instances=1)

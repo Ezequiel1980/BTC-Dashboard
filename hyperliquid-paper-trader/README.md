@@ -201,6 +201,27 @@ así queda anclado al mismo reloj que van a usar todas las lecturas futuras.
 Toda la historia recolectada antes de este fix se borró: con esa causa, *cada
 fila* estaba corrompida de la misma manera, no había nada que rescatar.
 
+### El mismo problema, por otra puerta: la cadencia se movía en cada reinicio
+
+Arreglado lo anterior, en producción volvieron a aparecer posiciones "sin
+dato" (2026-09-08). Causa: los dos servicios usaban
+`IntervalTrigger(minutes=60)`, que corre **cada hora desde que arrancó el
+contenedor**, no en una hora fija del reloj. Un deploy del colector movió su
+cadencia de `:14` a `:00`, y las 4 posiciones que estaban abiertas con el
+horario viejo buscaron su salida a +4h en un minuto donde ya no había
+snapshot: quedaron `expired_missing_price` sin que nada hubiera fallado.
+
+Los dos servicios pasaron a `CronTrigger`: el colector en el minuto **:00**,
+el paper trader en el **:05**. El desfase de 5 minutos no es cosmético —
+el colector tarda ~35 s en completar su ciclo, y si ambos arrancaran juntos
+este servicio leería el snapshot de la hora anterior y abriría posiciones
+fechadas una hora atrás, con parte de su horizonte ya transcurrido.
+
+Ahora la cadencia sobrevive cualquier reinicio. La lección general: **para dos
+servicios que tienen que coordinarse por timestamp, el reloj de pared es el
+único punto de referencia estable; "cada N minutos desde el arranque" no lo
+es.**
+
 ---
 
 ## Reutilización explícita (no reinventar)

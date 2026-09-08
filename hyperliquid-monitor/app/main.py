@@ -13,6 +13,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, JSONResponse
@@ -50,9 +51,31 @@ async def _job() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Anclado al RELOJ, no al arranque del contenedor.
+    #
+    # Con IntervalTrigger(minutes=60) el ciclo corre "cada hora desde que
+    # arrancó", así que cada reinicio corre la cadencia a un minuto distinto.
+    # Eso rompió posiciones del paper trader en producción (2026-09-08): un
+    # deploy movió el horario de :14 a :00, y las posiciones abiertas con el
+    # horario viejo buscaron su salida a +4h en un minuto donde ya no había
+    # snapshot — quedaron como "sin dato" sin que nada hubiera fallado.
+    #
+    # Con CronTrigger la cadencia es siempre la misma hora redonda, sobreviva
+    # los reinicios que sobreviva, y la tolerancia de ±10 min de quien consuma
+    # estos datos alcanza de sobra.
+    if settings.poll_minutes == 60:
+        trigger = CronTrigger(minute=0)
+    elif 60 % settings.poll_minutes == 0:
+        # Divisores de 60 (5, 10, 15, 20, 30) también se pueden anclar.
+        trigger = CronTrigger(minute=f"*/{settings.poll_minutes}")
+    else:
+        # Cualquier otro valor no cae en una grilla horaria; se acepta el
+        # comportamiento viejo antes que fallar al arrancar.
+        trigger = IntervalTrigger(minutes=settings.poll_minutes)
+
     scheduler.add_job(
         _job,
-        IntervalTrigger(minutes=settings.poll_minutes),
+        trigger,
         id="hyperliquid_poll",
         max_instances=1,
         # Si el contenedor estuvo pausado, no encolar todas las corridas
@@ -61,7 +84,7 @@ async def lifespan(app: FastAPI):
         misfire_grace_time=600,
     )
     scheduler.start()
-    logger.info("scheduler arrancado, cada %d min", settings.poll_minutes)
+    logger.info("scheduler arrancado (%s), cada %d min", type(trigger).__name__, settings.poll_minutes)
 
     if settings.run_on_start:
         scheduler.add_job(_job, id="hyperliquid_boot", max_instances=1)
