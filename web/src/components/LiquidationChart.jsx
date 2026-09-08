@@ -115,6 +115,9 @@ export default function LiquidationChart({
   const markersRef = useRef(null);
   const lastBarRef = useRef(null);
   const flashedRef = useRef(0);
+  const candlesRef = useRef(null);
+  const heatmapRef = useRef(null);
+  const framedRef = useRef(false);
 
   const [timeframe, setTimeframe] = useState('4h');
   const [candleError, setCandleError] = useState(null);
@@ -176,21 +179,60 @@ export default function LiquidationChart({
     };
   }, []);
 
+  // --- Encuadre inicial: cubrir el heatmap completo, no un número fijo ------
+  // El heatmap ya NO tiene un largo fijo (antes eran siempre 30 columnas =
+  // 5 días): ahora arranca en el pool vivo más viejo y puede ser de días o de
+  // semanas según cuánto tarden en liquidarse. Encuadrar a "las últimas 70
+  // velas" quedaba bien para 30 columnas de 4h, pero recortaba la mitad del
+  // heatmap apenas éste creciera más — o sobraba de más en 15m.
+  function frameToHeatmap() {
+    const candles = candlesRef.current;
+    const hm = heatmapRef.current;
+    if (!candles?.length || !chartRef.current) return;
+
+    let fromIdx;
+    if (hm?.times?.length) {
+      // Índice de la vela cargada más cercana al comienzo real del heatmap.
+      const oldestHeatmapSec = new Date(hm.times[0]).getTime() / 1000;
+      const i = candles.findIndex((c) => c.time >= oldestHeatmapSec);
+      fromIdx = i === -1 ? 0 : i;
+    } else {
+      // El heatmap todavía no llegó (primera carga): se aproxima con 30 días
+      // a este timeframe, se corrige solo apenas heatmap esté disponible.
+      const perDay = 86400 / TF_SECONDS[timeframe];
+      fromIdx = candles.length - 30 * perDay;
+    }
+
+    chartRef.current.timeScale().setVisibleLogicalRange({
+      from: Math.max(0, fromIdx - 4), // un margen chico a la izquierda del pool más viejo
+      to: candles.length + 6,
+    });
+    framedRef.current = true;
+  }
+
+  // Re-encuadra cuando llega/actualiza el heatmap, SÓLO si todavía no se
+  // encuadró con datos reales: los refrescos de heatmap son cada 15 min y no
+  // tienen que pisarle el zoom/pan a alguien que ya está mirando el gráfico.
+  useEffect(() => {
+    heatmapRef.current = heatmap;
+    if (!framedRef.current) frameToHeatmap();
+  }, [heatmap]);
+
   // --- Velas: se recargan al cambiar el timeframe ---------------------------
   useEffect(() => {
     let cancelled = false;
+    framedRef.current = false;
 
-    fetchKlines('BTCUSDT', timeframe, 500)
+    // Sin tercer argumento: cubre la misma profundidad calendario (250 días)
+    // en cualquier timeframe, paginando Binance si hace falta. Ver binance.js.
+    fetchKlines('BTCUSDT', timeframe)
       .then((candles) => {
         if (cancelled || !seriesRef.current) return;
         seriesRef.current.setData(candles);
         lastBarRef.current = candles[candles.length - 1] ?? null;
+        candlesRef.current = candles;
         setCandleError(null);
-        // Encuadra las últimas ~70 velas, que es donde vive el heatmap
-        chartRef.current?.timeScale().setVisibleLogicalRange({
-          from: Math.max(0, candles.length - 70),
-          to: candles.length + 6,
-        });
+        frameToHeatmap();
       })
       .catch((err) => {
         if (!cancelled) setCandleError(err.message);

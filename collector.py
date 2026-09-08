@@ -35,7 +35,27 @@ SAFETY_MARGIN = 0.005      # 50 bps: fees + maintenance margin aproximado
 DECAY_HALF_LIFE_DAYS = 7   # Media vida del volumen acumulado
 OI_PERCENTILE = 70         # Sólo períodos con apertura de OI en el top 30%
 PERIOD = "4h"              # Timeframe de OI y klines
-HISTORY_LIMIT = 180        # 180 velas de 4h = 30 días (máximo que da Binance)
+# Antes había UNA sola constante (HISTORY_LIMIT) compartida por los tres
+# fetches de abajo, con el comentario "180 = máximo que da Binance" — falso,
+# nadie lo había probado, y además los tres endpoints ni siquiera comparten
+# el mismo máximo real. Separados y verificados en vivo el 2026-09-08:
+#
+#   /fapi/v1/klines                        -> 1500 funciona, 2000 tira -1130
+#   /futures/data/openInterestHist         -> 1500 tira -1130; 500 sí, pero
+#   /futures/data/topLongShortPositionRatio-> nunca devuelve más de ~186 filas
+#                                              (~30 días) pidas lo que pidas —
+#                                              es la retención real del
+#                                              endpoint, no el parámetro.
+#
+# Pedirle a los dos de OI/ratio más de lo que aceptan no da más historia, sólo
+# rompe el request (400) y tira abajo esos dos datos del ciclo entero.
+KLINES_HISTORY_LIMIT = 1500   # ≈ 250 días. Con esto las cohortes vivas dejan
+                              # de perderse del heatmap sólo por ser más
+                              # viejas que 30 días — ver build_heatmap().
+OI_RATIO_HISTORY_LIMIT = 500  # Techo real de Binance para estos dos endpoints
+                              # (la data de verdad se corta antes, en ~30 días,
+                              # pero pedir 500 nunca falla y trae todo lo que
+                              # exista).
 
 # Reparto del OI nuevo entre niveles de apalancamiento.
 # El retail se concentra en apalancamiento alto; x3 es minoritario.
@@ -49,7 +69,11 @@ MAX_SKEW = 0.25            # long_share ∈ [0.25, 0.75]
 MIN_DECAY_WEIGHT = 0.01    # Debajo de esto la cohorte se descarta
 
 # Heatmap precio × tiempo
-HEATMAP_CANDLES = 30       # Últimas 30 velas de 4h (= 5 días)
+# El recorte temporal del heatmap YA NO es un número fijo de columnas: es
+# dinámico, arranca en la cohorte viva más vieja (ver build_heatmap). Esta
+# constante es sólo el fallback para el caso borde de que ninguna cohorte
+# contribuya nada (no debería pasar en producción, cubre el borde igual).
+HEATMAP_MIN_CANDLES = 30   # Últimas 30 velas de 4h (= 5 días) si no hay pools
 HEATMAP_ROWS = 50          # Filas de precio
 
 # --- Buckets adaptativos por volatilidad --------------------------------
@@ -176,7 +200,7 @@ def fetch_with_retry(url: str, params: dict = None, max_retries: int = 3) -> Opt
 # FETCH DE DATOS BINANCE
 # ============================================================================
 
-def fetch_open_interest_history(limit: int = HISTORY_LIMIT) -> Optional[pd.DataFrame]:
+def fetch_open_interest_history(limit: int = OI_RATIO_HISTORY_LIMIT) -> Optional[pd.DataFrame]:
     """
     Histórico de Open Interest en velas de 4h (máx 30 días en Binance).
 
@@ -199,7 +223,7 @@ def fetch_open_interest_history(limit: int = HISTORY_LIMIT) -> Optional[pd.DataF
     return df[["timestamp", "open_interest", "open_interest_value"]].sort_values("timestamp")
 
 
-def fetch_klines(limit: int = HISTORY_LIMIT) -> Optional[pd.DataFrame]:
+def fetch_klines(limit: int = KLINES_HISTORY_LIMIT) -> Optional[pd.DataFrame]:
     """
     Klines de 4h: necesarias para el precio de entrada y para saber si el
     precio ya cruzó (y por lo tanto liquidó) un nivel.
@@ -257,7 +281,7 @@ def fetch_funding_rate() -> float:
     return float(np.mean(rates))
 
 
-def fetch_long_short_history(limit: int = HISTORY_LIMIT) -> Optional[pd.DataFrame]:
+def fetch_long_short_history(limit: int = OI_RATIO_HISTORY_LIMIT) -> Optional[pd.DataFrame]:
     """
     Serie histórica de la fracción de posiciones long entre traders "top"
     (por tamaño de posición, no por cantidad de cuentas) — dato REAL de
@@ -1108,9 +1132,9 @@ def build_heatmap(
     price_range: float,
 ) -> Optional[Dict]:
     """
-    Reconstruye cómo se veía el mapa de pools en cada una de las últimas
-    HEATMAP_CANDLES velas: eje X = tiempo, eje Y = precio, color = volumen
-    de liquidación acumulado y todavía vivo en ese momento.
+    Reconstruye cómo se veía el mapa de pools desde la cohorte viva más
+    vieja hasta ahora: eje X = tiempo, eje Y = precio, color = volumen de
+    liquidación acumulado y todavía vivo en ese momento.
 
     price_bucket/price_range son los mismos adaptativos que aggregate_pools;
     la ventana vertical del heatmap usa HEATMAP_RANGE_RATIO de price_range
@@ -1125,14 +1149,24 @@ def build_heatmap(
       - i <= j                       (ya existía)
       - el precio no la cruzó entre i y j  (todavía no fue liquidada)
       - decay evaluado a la fecha de la vela j
+
+    ANTES esto se recortaba a una cantidad fija de columnas recientes
+    (HEATMAP_CANDLES), así que un pool que seguía sin liquidarse desaparecía
+    del mapa igual, sólo por ser más viejo que la ventana — se leía como si
+    el pool "se hubiera ido" cuando en realidad seguía ahí. El
+    recorte real ahora es dinámico: arranca en la cohorte viva más antigua que
+    de verdad aporta algo, nunca antes. Así se ve TODO pool no liquidado,
+    sin importar su edad, y sin arrastrar meses de columnas vacías de antes
+    de que existiera ninguna cohorte.
     """
     if klines_df is None or klines_df.empty or not cohorts:
         return None
 
-    # Se recorre el histórico COMPLETO y recién al final se recortan las
-    # últimas HEATMAP_CANDLES columnas. Si se recortara antes, las cohortes
-    # abiertas previo a la ventana no aportarían nada y el borde izquierdo
-    # del mapa aparecería vacío, como si no hubiera pools preexistentes.
+    # Se recorre el histórico COMPLETO (hasta KLINES_HISTORY_LIMIT velas) y recién al
+    # final se recorta al tramo donde hay algo que mostrar. Si se recortara
+    # antes, las cohortes abiertas previo a la ventana no aportarían nada y el
+    # borde izquierdo del mapa aparecería vacío, como si no hubiera pools
+    # preexistentes.
     kf = klines_df.reset_index(drop=True)
     n = len(kf)
     lows = kf["low"].to_numpy()
@@ -1163,6 +1197,11 @@ def build_heatmap(
         for L in LEVERAGE_LEVELS
     }
 
+    # Columna más vieja que de verdad aporta volumen a alguna celda. Arranca
+    # en `n` (fuera de rango): si ninguna cohorte aporta nada, el min()
+    # de abajo la deja así y el fallback más adelante evita un rango vacío.
+    earliest_i = n
+
     for c in cohorts:
         row = row_of(c["liq_price"])
         if row is None:
@@ -1170,7 +1209,7 @@ def build_heatmap(
         opened_ts = pd.Timestamp(parse_iso(c["opened_at"]))
         i = idx_of_time.get(opened_ts)
         if i is None:
-            continue  # cohorte anterior a la ventana del heatmap
+            continue  # cohorte anterior a KLINES_HISTORY_LIMIT — no hay vela para ubicarla
 
         is_long = c["side"] == "long"
         liq = c["liq_price"]
@@ -1180,15 +1219,24 @@ def build_heatmap(
         # Recorre hacia adelante con mínimo/máximo corrido hasta que el
         # precio cruce el nivel; desde ahí la cohorte ya no aporta nada.
         run_low, run_high = np.inf, -np.inf
+        contributed = False
         for j in range(i, n):
             run_low = min(run_low, lows[j])
             run_high = max(run_high, highs[j])
             if (is_long and run_low <= liq) or (not is_long and run_high >= liq):
                 break
             grid[j] += c["volume"] * decay_weight(opened_at, times[j].to_pydatetime())
+            contributed = True
+        if contributed:
+            earliest_i = min(earliest_i, i)
 
-    # Recorta a la ventana visible
-    start = max(0, n - HEATMAP_CANDLES)
+    # Recorta al tramo donde hay pools de verdad, nunca a una cantidad fija de
+    # columnas: un pool viejo sin liquidar tiene que seguir viéndose sin
+    # importar cuántos días pasaron desde que se abrió. Si por algún motivo no
+    # contribuyó ninguna cohorte (caso borde, ya cubierto arriba por el early
+    # return si `cohorts` viene vacío), se cae a una ventana mínima reciente
+    # en vez de devolver un heatmap vacío de `n` columnas.
+    start = earliest_i if earliest_i < n else max(0, n - HEATMAP_MIN_CANDLES)
     k = kf.iloc[start:]
     z_by_lev = {
         lev: {
