@@ -18,10 +18,12 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from . import backtest as bt
 from .config import settings
 from .db import Database
 from .engine import run_cycle
 from .live_pnl import enrich_open_positions, open_unrealized_total
+from .significance import permutation_test
 from .strategy import ALERT_THRESHOLD, EXIT_HORIZON_H, MIN_SAMPLES
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
@@ -84,6 +86,8 @@ def health():
             "min_samples": MIN_SAMPLES,
             "exit_horizon_h": EXIT_HORIZON_H,
             "hlm_base_url": settings.hlm_base_url,
+            "min_volume_usd": settings.min_volume_usd,
+            "min_funding_dev_ann_pct": settings.min_funding_dev_ann_pct,
         },
     }
 
@@ -117,6 +121,80 @@ async def summary():
     )
     s["open_unrealized_pnl_usd"] = open_unrealized_total(open_positions)
     return s
+
+
+@app.get("/api/significance")
+def significance():
+    """
+    ¿El PnL de las posiciones cerradas se explica por el score, o por la deriva
+    del mercado? Ver significance.py — un promedio de retornos solo no puede
+    distinguir esos dos casos.
+
+    Los trades cerrados se agrupan por ciclo de entrada, que es la unidad de
+    independencia real: en un mismo ciclo entran varios activos a la vez y sus
+    retornos están correlacionados.
+    """
+    rows = db.closed_for_analysis()
+    by_cycle: dict[str, list[dict]] = {}
+    for r in rows:
+        by_cycle.setdefault(r["entry_ts"], []).append(r)
+
+    def run(field: str) -> dict:
+        # El PnL guardado YA tiene la dirección aplicada. El test necesita el
+        # retorno CRUDO del activo, porque su permutación reasigna los scores
+        # (y con ellos las direcciones) dentro del ciclo. Pasarle el PnL ya
+        # direccionado dejaría el test degenerado: al permutar no cambiaría
+        # nada y el p-valor daría 1.00 siempre, con pinta de resultado válido.
+        cycles = []
+        for c in by_cycle.values():
+            obs = []
+            for x in c:
+                v, s = x[field], x["entry_score"]
+                if v is None or s is None:
+                    continue
+                obs.append({"score": s, "ret": -v if s > 0 else v})
+            if obs:
+                cycles.append(obs)
+        return permutation_test(cycles, threshold=0.0)
+
+    return {
+        "raw": run("pnl_pct"),
+        "market_relative": run("market_relative_pnl_pct"),
+        "note": (
+            "Con las posiciones YA cerradas sólo se puede permutar entre las que "
+            "entraron, no contra el universo completo de cada ciclo — el test "
+            "fuerte de selección es el de /api/backtest, que sí tiene el universo."
+        ),
+    }
+
+
+@app.post("/api/backtest")
+async def api_backtest(
+    thresholds: str = Query("0.5,0.6,0.7,0.8", description="Umbrales de |score|, separados por coma"),
+    volumes: str = Query("0,1000000,10000000,50000000", description="Pisos de volumen USD/día"),
+    horizons: str = Query("1,4,24", description="Horizontes de salida en horas"),
+    n_permutations: int = Query(500, ge=100, le=5000),
+):
+    """
+    Barrido sobre la historia ya recolectada.
+
+    **No elige parámetros**: devuelve un reporte con la corrección por testeo
+    múltiple incluida. Ver el docstring de backtest.py para por qué tomar el
+    mejor de la tabla sería ajustar a ruido.
+    """
+    try:
+        ths = [float(x) for x in thresholds.split(",") if x.strip()]
+        vols = [float(x) for x in volumes.split(",") if x.strip()]
+        hrs = [int(x) for x in horizons.split(",") if x.strip()]
+    except ValueError as e:
+        raise HTTPException(400, f"parámetros inválidos: {e}") from e
+
+    try:
+        series = await bt.load_history()
+        by_horizon = {h: bt.precompute(series, h) for h in hrs}
+        return bt.sweep(by_horizon, ths, vols, n_permutations=n_permutations)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"el backtest falló: {e}") from e
 
 
 @app.get("/api/runs")

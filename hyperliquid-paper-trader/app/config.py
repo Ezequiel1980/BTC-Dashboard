@@ -38,6 +38,25 @@ class Settings:
     # una fase aparte con su propio dimensionamiento. Ver README.
     notional_usd: float = _f("HLPT_NOTIONAL_USD", 100.0)
 
+    # ── Filtros de entrada (v2) ──────────────────────────────────────────────
+    # Los dos valores de abajo NO salieron de buscar qué maximiza el PnL: cada
+    # uno ataca una patología estructural medida en los datos. Ver README,
+    # "Filtros: mecanismo, no ajuste".
+
+    # En un libro fino el funding no está arbitrado y su z-score mide ruido, no
+    # posicionamiento. Medido sobre 4.5 días reales: el 79% de las entradas de
+    # la v1 venían de activos bajo este piso, y su retorno era indistinguible
+    # del azar (t = -0.67 y -0.47 en los buckets <$1M y $1-10M).
+    min_volume_usd: float = _f("HLPT_MIN_VOLUME_USD", 10_000_000)
+
+    # Guard contra el denominador ~0 del z-score (limitación #4 del README de
+    # hyperliquid-monitor). El piso de volumen NO alcanza para esto: XRP tiene
+    # 0.05% de desvío anualizado en su funding, DOGE 0.57%, ETH 0.60% — los más
+    # líquidos son los peores. Con un desvío así, cualquier movimiento trivial
+    # da z-score enorme. Este filtro exige que el funding esté ECONÓMICAMENTE
+    # caro, no sólo estadísticamente raro.
+    min_funding_dev_ann_pct: float = _f("HLPT_MIN_FUNDING_DEV_ANN", 10.0)
+
     poll_minutes: int = _i("HLPT_POLL_MINUTES", 60)
     # Correr apenas arranca el contenedor: sin esto un reinicio deja el
     # dashboard vacío hasta 60 minutos.

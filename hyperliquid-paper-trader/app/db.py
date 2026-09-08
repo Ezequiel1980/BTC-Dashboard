@@ -34,6 +34,18 @@ CREATE TABLE IF NOT EXISTS positions (
     status            TEXT    NOT NULL DEFAULT 'open',  -- open | closed | expired_missing_price
     close_reason      TEXT,
 
+    -- Contexto de la entrada: para poder analizar después si el filtro estuvo
+    -- bien puesto, sin tener que reconstruirlo desde la serie del colector.
+    entry_volume_usd       REAL,
+    entry_funding_dev_ann  REAL,
+
+    -- Retorno relativo al mercado (ver market_relative.py). Va en columnas
+    -- APARTE y no pisando pnl_pct: el crudo es lo que habría pasado en la
+    -- cuenta, el relativo es lo que dice si la señal aportó algo. Colapsarlos
+    -- perdería una de las dos preguntas.
+    market_ret_pct          REAL,
+    market_relative_pnl_pct REAL,
+
     UNIQUE(coin, entry_ts)
 );
 
@@ -73,6 +85,25 @@ class Database:
     def _init(self) -> None:
         with self.connect() as conn:
             conn.executescript(SCHEMA)
+            self._migrate(conn)
+
+    @staticmethod
+    def _migrate(conn) -> None:
+        """
+        Agrega columnas nuevas a una base que ya existía. `CREATE TABLE IF NOT
+        EXISTS` no toca una tabla ya creada, así que sin esto un contenedor que
+        se actualiza sobre un volumen viejo arranca sin las columnas y falla al
+        primer INSERT.
+        """
+        have = {r["name"] for r in conn.execute("PRAGMA table_info(positions)")}
+        for col, decl in (
+            ("entry_volume_usd", "REAL"),
+            ("entry_funding_dev_ann", "REAL"),
+            ("market_ret_pct", "REAL"),
+            ("market_relative_pnl_pct", "REAL"),
+        ):
+            if col not in have:
+                conn.execute(f"ALTER TABLE positions ADD COLUMN {col} {decl}")
 
     # ── Escritura ────────────────────────────────────────────────────────────
 
@@ -87,15 +118,19 @@ class Database:
         entry_n_samples: int,
         entry_confidence: str,
         notional_usd: float,
+        entry_volume_usd: float | None = None,
+        entry_funding_dev_ann: float | None = None,
     ) -> None:
         with self.connect() as conn:
             conn.execute(
                 "INSERT INTO positions (coin, direction, entry_ts, entry_price, entry_score, "
-                "entry_n_samples, entry_confidence, notional_usd, status) "
-                "VALUES (?,?,?,?,?,?,?,?, 'open')",
+                "entry_n_samples, entry_confidence, notional_usd, entry_volume_usd, "
+                "entry_funding_dev_ann, status) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?, 'open')",
                 (
                     coin, direction, entry_ts, entry_price, entry_score,
                     entry_n_samples, entry_confidence, notional_usd,
+                    entry_volume_usd, entry_funding_dev_ann,
                 ),
             )
 
@@ -109,12 +144,16 @@ class Database:
         pnl_pct: float | None,
         status: str,
         close_reason: str | None,
+        market_ret_pct: float | None = None,
+        market_relative_pnl_pct: float | None = None,
     ) -> None:
         with self.connect() as conn:
             conn.execute(
                 "UPDATE positions SET exit_ts=?, exit_price=?, pnl_usd=?, pnl_pct=?, "
-                "status=?, close_reason=? WHERE id=?",
-                (exit_ts, exit_price, pnl_usd, pnl_pct, status, close_reason, position_id),
+                "status=?, close_reason=?, market_ret_pct=?, market_relative_pnl_pct=? "
+                "WHERE id=?",
+                (exit_ts, exit_price, pnl_usd, pnl_pct, status, close_reason,
+                 market_ret_pct, market_relative_pnl_pct, position_id),
             )
 
     def record_run(self, ts: str, ok: bool, opened: int, closed: int, error: str | None) -> None:
@@ -162,6 +201,7 @@ class Database:
                 "SELECT COUNT(*) AS n_closed, "
                 "       COALESCE(SUM(pnl_usd), 0) AS total_pnl_usd, "
                 "       AVG(pnl_pct) AS avg_pnl_pct, "
+                "       AVG(market_relative_pnl_pct) AS avg_market_relative_pnl_pct, "
                 "       SUM(CASE WHEN pnl_pct > 0 THEN 1 ELSE 0 END) AS n_wins "
                 "FROM positions WHERE status='closed'"
             ).fetchone()
@@ -176,8 +216,21 @@ class Database:
             "n_expired_missing_price": n_expired,
             "total_pnl_usd": row["total_pnl_usd"],
             "avg_pnl_pct": row["avg_pnl_pct"] if n_closed else None,
+            # Lo que dice si la señal aportó algo, ya descontado el movimiento
+            # del mercado. Ver market_relative.py.
+            "avg_market_relative_pnl_pct": row["avg_market_relative_pnl_pct"] if n_closed else None,
             "win_rate_pct": (100.0 * row["n_wins"] / n_closed) if n_closed else None,
         }
+
+    def closed_for_analysis(self) -> list[dict]:
+        """Posiciones cerradas con resultado real, para el test de significancia."""
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT coin, entry_ts, entry_score, pnl_pct, market_relative_pnl_pct "
+                "FROM positions WHERE status='closed' AND pnl_pct IS NOT NULL "
+                "ORDER BY entry_ts"
+            ).fetchall()
+        return [dict(r) for r in rows]
 
     def recent_runs(self, limit: int = 24) -> list[dict]:
         with self.connect() as conn:

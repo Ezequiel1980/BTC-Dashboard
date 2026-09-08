@@ -84,6 +84,103 @@ todavía no hay resultados que mirar.
   servicio no las resuelve, sólo mide qué tan bien o mal funcionan en la
   práctica.
 
+---
+
+## v2: filtros y medición honesta
+
+### Los dos problemas que tenía la v1
+
+Midiendo sobre 109 ciclos reales (~4.5 días, 1225 entradas):
+
+**1. El 79% de los trades eran ruido de activos ilíquidos.** Entraban desde
+monedas de $24k/día hasta BTC, con scores igual de extremos (0.7-0.9) en todos.
+Retorno a +4h por bucket, contra la tasa base:
+
+| bucket vol/día | trades | estrategia | always-long | t |
+|---|---|---|---|---|
+| <$1M | 509 | −0.065% | +0.191% | −0.67 |
+| $1-10M | 420 | −0.068% | +0.125% | −0.47 |
+| $10-100M | 208 | −0.511% | +0.631% | −1.74 |
+| >$100M | 37 | +0.888% | −0.788% | +1.62 |
+
+**2. Y el resultado estaba confundido con la dirección del mercado.** La columna
+`always-long` es casi el espejo exacto de la estrategia: el 82% de las entradas
+en activos líquidos fueron short y el mercado bajó en esa ventana. El "+0.888%"
+del bucket grande era *"estuvimos short y el mercado cayó"*, no evidencia de que
+el score eligiera nada.
+
+Además, con mediana de **14 entradas por ciclo**, esos 1225 "trades" eran
+muchísimas menos observaciones independientes de lo que sugiere el número.
+
+### Filtros: mecanismo, no ajuste
+
+Ninguno de los dos umbrales se eligió mirando qué maximiza el PnL — eso sería
+ajustar a ruido. Cada uno ataca una patología estructural:
+
+| Filtro | Por qué | Efecto medido |
+|---|---|---|
+| **Volumen ≥ $10M/día** | En un libro fino el funding no está arbitrado: su z-score mide ruido, no posicionamiento | 135 → 30 activos; entradas por ciclo de mediana 14 → 3 (máx 30 → 7) |
+| **Desviación de funding ≥ 10% anualizado** | Guard contra el denominador ~0 del z-score | Recorta sólo un 5% más, pero ataca justo lo que el volumen no ve |
+
+El segundo hace falta porque **el piso de volumen NO alcanza**: XRP tiene 0.05%
+de desvío anualizado en su funding, DOGE 0.57%, ETH 0.60% — los más líquidos son
+los peores. Con un denominador así, cualquier movimiento trivial da z-score
+enorme (limitación #4 del README de `hyperliquid-monitor`). El filtro exige que
+el funding esté *económicamente* caro, no sólo estadísticamente raro.
+
+El clustering se arregla solo con el piso de volumen, así que **no** se agregó un
+tope de entradas por ciclo: sería una perilla de más sin efecto real.
+
+### Medición: retorno relativo al mercado + test de permutación
+
+- **`market_relative.py`** — retorno de la posición menos la **mediana
+  transversal** del universo líquido en la misma ventana. Aísla el movimiento
+  propio del activo del drift general. Va en columnas aparte, sin pisar el PnL
+  crudo: el crudo es lo que habría pasado en la cuenta, el relativo es lo que
+  dice si la señal aportó algo. Son dos preguntas distintas.
+- **`significance.py`** — test de permutación que **baraja los scores entre los
+  activos DE CADA CICLO**. Eso preserva exactamente la deriva del mercado y la
+  correlación transversal, así que lo único a prueba es si el score eligió bien
+  qué activo y en qué dirección. Un shuffle global no controlaría el confound.
+  La unidad de independencia que reporta es el **ciclo, no el trade**.
+
+`test_significance.py` valida las tres propiedades del test: calibración (con
+ruido puro da ~5% de falsos positivos, medido), potencia (detecta una señal
+plantada) y **control del confound** (con todo short + deriva fuerte, el retorno
+observado sale muy positivo pero el test correctamente NO lo llama
+significativo). Sin esa tercera prueba no habría forma de saber que el test hace
+lo que dice.
+
+### Hallazgo del primer barrido — leer con cuidado
+
+Corriendo `/api/backtest` sobre la historia guardada (12 combinaciones de
+umbral × volumen × horizonte), **las 12 dieron retorno negativo**, y varias
+sobrevivieron la corrección de Bonferroni (p = 0.002 contra un umbral exigido de
+0.00417). Con el filtro de $10M el efecto se hace *más* fuerte, no más débil
+(−0.663% a 4h vs −0.230% sin filtrar), lo cual valida que el filtro concentra
+señal en vez de diluirla.
+
+Interpretación literal: en esta ventana, la lectura **contraria** al score fue
+sistemáticamente perdedora — los activos con funding anormalmente alto tendieron
+a seguir subiendo, no a revertir. Sería momentum, no reversión a la media.
+
+**Por qué NO se invirtió la estrategia:** son ~5 días y un solo régimen de
+mercado. Dar vuelta la hipótesis central porque el backtest de una semana lo
+sugiere es exactamente el error que este proyecto viene evitando; el filtro de
+volumen se cambió por mecanismo, no por resultado, y el mismo criterio aplica
+acá. Si el efecto persiste con más historia y a través de un cambio de régimen,
+ahí sí hay algo que discutir.
+
+### El barrido no elige parámetros
+
+`/api/backtest` devuelve un ranking, y la tentación es tomar el de arriba. La
+respuesta incluye siempre el umbral de Bonferroni y cuántos falsos positivos se
+esperarían por azar: probando 12 combinaciones al 5%, se esperan ~0.6
+"significativas" aunque no haya absolutamente nada. Es un **reporte para leer**,
+no un optimizador — que no dé nada significativo es un resultado válido.
+
+---
+
 ### Bug real ya pisado: `entry_ts` tiene que ser el del snapshot, no el reloj local
 
 Primera versión de `engine.py` guardaba `entry_ts` con el reloj local del
@@ -192,6 +289,8 @@ curl -X POST http://127.0.0.1:8089/api/run
 |---|---|---|
 | `HLPT_HLM_URL` | `http://127.0.0.1:8088` | Dónde está `hyperliquid-monitor` |
 | `HLPT_NOTIONAL_USD` | `100` | Tamaño simulado fijo por posición |
+| `HLPT_MIN_VOLUME_USD` | `10000000` | Piso de volumen 24h para entrar |
+| `HLPT_MIN_FUNDING_DEV_ANN` | `10` | Desviación mínima de funding, % anualizado |
 | `HLPT_POLL_MINUTES` | `60` | Frecuencia del ciclo |
 | `HLPT_RUN_ON_START` | `1` | Ciclo al arrancar |
 
@@ -219,7 +318,9 @@ front.
 | `GET /` | Dashboard |
 | `GET /api/health` | Última corrida, conteo de posiciones por estado, config vigente |
 | `GET /api/positions` | Posiciones, más recientes primero. Filtros: `status`, `limit` |
-| `GET /api/summary` | Agregado: abiertas, cerradas, PnL total, PnL promedio, win rate |
+| `GET /api/summary` | Agregado: abiertas, cerradas, PnL total y promedio, retorno vs mercado, win rate |
+| `GET /api/significance` | Test de permutación sobre las cerradas: ¿el resultado se explica por el score o por la deriva? |
+| `POST /api/backtest` | Barrido sobre la historia guardada. Filtros: `thresholds`, `volumes`, `horizons`, `n_permutations` |
 | `GET /api/runs` | Bitácora de corridas |
 | `POST /api/run` | Dispara un ciclo a mano |
 

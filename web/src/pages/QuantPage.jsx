@@ -23,6 +23,10 @@ const GLOSARIO = {
     'El score necesita 24 ciclos horarios de historia antes de emitirse, y cada horizonte necesita su propio tiempo para resolverse. La tabla se llena sola: primero aparecen filas, después las columnas de izquierda a derecha.',
   paper:
     'Simulación de trades sin dinero real ni claves de ningún tipo: entra contrario al score cuando |score| ≥ 0.6 y sale a las +4h, el mismo horizonte que la tabla de arriba. Sirve para juntar evidencia de si la señal tiene algún valor antes de arriesgar plata real — no es, ni pretende ser, una cuenta operando.',
+  relativo:
+    'El retorno de la posición menos la mediana de lo que hizo el mercado líquido en la misma ventana. El PnL crudo mezcla dos cosas: si elegimos bien y hacia dónde fue el mercado. Con pocos días de historia el segundo domina — en la v1, el 82% de las entradas fueron short y el mercado bajó, así que el PnL se veía bien sin que el score aportara nada. Esta columna descuenta eso.',
+  significancia:
+    'Test de permutación: se barajan los scores entre los activos DE CADA CICLO y se recalcula el resultado, miles de veces. Eso preserva exactamente la deriva del mercado y la correlación entre activos, así que lo único a prueba es si el score eligió bien qué activo y en qué dirección. El p-valor es la probabilidad de ver un resultado así de extremo si el score no sirviera para nada.',
 };
 
 const fmtPct = (v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
@@ -44,6 +48,7 @@ export default function QuantPage() {
   const [coin, setCoin] = useState('');
   const [paper, setPaper] = useState(null);
   const [paperPositions, setPaperPositions] = useState(null);
+  const [sig, setSig] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -67,15 +72,18 @@ export default function QuantPage() {
     // El simulador de paper trading es un servicio aparte: si está caído no
     // tiene que tirar abajo la tabla de retorno forward, que sí cargó arriba.
     try {
-      const [summary, positions] = await Promise.all([
+      const [summary, positions, significance] = await Promise.all([
         fetch(`${PAPER_API}/summary`).then((r) => (r.ok ? r.json() : null)),
         fetch(`${PAPER_API}/positions?limit=300`).then((r) => (r.ok ? r.json() : null)),
+        fetch(`${PAPER_API}/significance`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
       ]);
       setPaper(summary);
       setPaperPositions(positions?.positions ?? []);
+      setSig(significance);
     } catch {
       setPaper(null);
       setPaperPositions(null);
+      setSig(null);
     }
   }, [coin]);
 
@@ -270,6 +278,16 @@ export default function QuantPage() {
                 empty={paper.n_closed === 0}
               />
               <KpiCard
+                label="Retorno vs mercado"
+                value={
+                  paper.avg_market_relative_pnl_pct == null
+                    ? '—'
+                    : fmtPct(paper.avg_market_relative_pnl_pct)
+                }
+                empty={paper.avg_market_relative_pnl_pct == null}
+                info={GLOSARIO.relativo}
+              />
+              <KpiCard
                 label="Win rate"
                 value={paper.win_rate_pct == null ? '—' : `${paper.win_rate_pct.toFixed(0)}%`}
                 empty={paper.win_rate_pct == null}
@@ -345,6 +363,8 @@ export default function QuantPage() {
         )}
       </Card>
 
+      {sig && <SignificanceCard sig={sig} />}
+
       <Card icon="regime" title="Cómo leer esto">
         <p className="text-[11.3px] leading-relaxed text-dim">
           Esta tabla existe para responder una sola pregunta:{' '}
@@ -361,6 +381,59 @@ export default function QuantPage() {
         </p>
       </Card>
     </div>
+  );
+}
+
+/**
+ * ¿El resultado se explica por el score o por la deriva del mercado?
+ *
+ * Los tres veredictos se muestran distinto A PROPÓSITO, con el mismo criterio
+ * que los estados de la tabla de retorno forward: "sin muestra" (todavía no se
+ * puede afirmar nada) y "sin evidencia" (se midió y no hay señal) son
+ * afirmaciones distintas, y mostrarlas igual sería mentir por omisión.
+ */
+function SignificanceCard({ sig }) {
+  const TONE = { significativo: 'bull', sin_evidencia: 'warn', sin_muestra: 'muted' };
+  const LABEL = {
+    significativo: 'significativo',
+    sin_evidencia: 'sin evidencia',
+    sin_muestra: 'sin muestra suficiente',
+  };
+
+  const Block = ({ title, r }) => (
+    <div className="rounded-xl border border-line-soft bg-surface-2 p-3.5">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span className="text-[9.5px] uppercase tracking-wider text-faint">{title}</span>
+        <Badge tone={TONE[r.verdict] ?? 'muted'} size="sm">{LABEL[r.verdict] ?? r.verdict}</Badge>
+      </div>
+      <div className="flex items-baseline gap-3">
+        <span
+          className={`tabular font-display text-[19px] font-bold ${
+            r.observed_mean_pct > 0 ? 'text-bull' : r.observed_mean_pct < 0 ? 'text-bear' : 'text-dim'
+          }`}
+        >
+          {r.observed_mean_pct == null ? '—' : fmtPct(r.observed_mean_pct)}
+        </span>
+        <span className="tabular text-[11px] text-faint">
+          {r.p_value == null ? 'p —' : `p = ${r.p_value.toFixed(3)}`}
+        </span>
+      </div>
+      <p className="mt-1.5 text-[10.5px] leading-relaxed text-faint">{r.reason}</p>
+      <p className="mt-1 text-[10px] text-faint">
+        {r.n_trades} trades en <b className="text-dim">{r.n_cycles}</b> ciclos independientes
+        {r.n_cycles < r.min_cycles && ` (hacen falta ${r.min_cycles})`}
+      </p>
+    </div>
+  );
+
+  return (
+    <Card icon="gamma" title="¿El score sirve?" actions={<Badge tone="muted">test de permutación</Badge>}>
+      <div className="grid gap-2.5 sm:grid-cols-2">
+        <Block title="PnL crudo" r={sig.raw} />
+        <Block title="Descontando el mercado" r={sig.market_relative} />
+      </div>
+      <p className="mt-3 text-[10.5px] leading-relaxed text-faint">{sig.note}</p>
+    </Card>
   );
 }
 

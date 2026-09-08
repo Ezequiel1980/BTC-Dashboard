@@ -1,0 +1,31 @@
+{
+  "raw": {
+    "verdict": "sin_evidencia",
+    "reason": "indistinguible de asignar los scores al azar dentro de cada ciclo",
+    "observed_mean_pct": -0.34,
+    "p_value": 0.412,
+    "p_value_one_sided": 0.79,
+    "null_mean_pct": -0.28,
+    "null_sd_pct": 0.31,
+    "n_trades": 96,
+    "n_cycles": 34,
+    "min_cycles": 30,
+    "n_permutations": 2000,
+    "threshold": 0.0
+  },
+  "market_relative": {
+    "verdict": "sin_muestra",
+    "reason": "21 ciclos con señal, hacen falta al menos 30 para que el p-valor quiera decir algo",
+    "observed_mean_pct": -0.51,
+    "p_value": 0.233,
+    "p_value_one_sided": 0.88,
+    "null_mean_pct": -0.12,
+    "null_sd_pct": 0.4,
+    "n_trades": 58,
+    "n_cycles": 21,
+    "min_cycles": 30,
+    "n_permutations": 2000,
+    "threshold": 0.0
+  },
+  "note": "Con las posiciones YA cerradas sólo se puede permutar entre las que entraron, no contra el universo completo de cada ciclo — el test fuerte de selección es el de /api/backtest, que sí tiene el universo."
+}

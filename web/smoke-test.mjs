@@ -61,6 +61,10 @@ const PAGES = [
       '/api/hl/health': 'dev-data/hl-health.json',
       '/api/hlpaper/summary': 'dev-data/hlpaper-summary.json',
       '/api/hlpaper/positions': 'dev-data/hlpaper-positions.json',
+      // Los dos bloques del fixture traen veredictos DISTINTOS
+      // (sin_evidencia / sin_muestra) para que el render de ambos estados se
+      // ejercite, no sólo el camino feliz.
+      '/api/hlpaper/significance': 'dev-data/hlpaper-significance.json',
     } },
 ];
 

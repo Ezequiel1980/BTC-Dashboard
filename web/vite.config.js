@@ -50,6 +50,7 @@ function devApi() {
       // proxeado en producción como /api/hlpaper/* a 127.0.0.1:8089.
       serveDevDataFile(server, '/api/hlpaper/summary', 'hlpaper-summary.json', 'Copialo de la VM: curl http://127.0.0.1:8089/api/summary');
       serveDevDataFile(server, '/api/hlpaper/positions', 'hlpaper-positions.json', 'Copialo de la VM: curl http://127.0.0.1:8089/api/positions');
+      serveDevDataFile(server, '/api/hlpaper/significance', 'hlpaper-significance.json', 'Copialo de la VM: curl http://127.0.0.1:8089/api/significance');
     },
   };
 }

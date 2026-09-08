@@ -10,6 +10,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 
 from app.live_pnl import open_unrealized_total
+from app.market_relative import market_relative_pnl_pct
 from app.pricing import nearest_price, parse_ts
 from app.strategy import (
     ALERT_THRESHOLD,
@@ -17,7 +18,9 @@ from app.strategy import (
     MIN_SAMPLES,
     confidence_label,
     entry_direction,
+    funding_deviation_ann_pct,
     pnl_pct,
+    rejection_reason,
 )
 
 fails = []
@@ -127,6 +130,67 @@ check("una abierta sin precio (None) no rompe la suma, cuenta como 0",
 
 check("abiertas que suman exactamente 0 siguen siendo 0.0, no None",
       open_unrealized_total([{"status": "open", "unrealized_pnl_usd": 0.0}]) == 0.0)
+
+# ── Filtros de entrada v2 ─────────────────────────────────────────────────────
+print("\nfiltros de entrada (volumen y desviación económica)")
+
+MIN_VOL = 10_000_000
+MIN_DEV = 10.0
+
+check("un activo de $5M/día se rechaza por volumen",
+      "volumen" in (rejection_reason(5e6, 50.0, MIN_VOL, MIN_DEV) or ""))
+check("uno de $50M/día pasa", rejection_reason(50e6, 50.0, MIN_VOL, MIN_DEV) is None)
+check("justo en el piso de volumen pasa", rejection_reason(MIN_VOL, 50.0, MIN_VOL, MIN_DEV) is None)
+check("sin dato de volumen se rechaza (no se asume que pasa)",
+      rejection_reason(None, 50.0, MIN_VOL, MIN_DEV) is not None)
+
+# El caso XRP: líquido pero con el funding clavado, así que su z-score explota
+# por movimientos económicamente triviales. Es la patología que el volumen
+# solo NO detecta.
+check("XRP-like: mucho volumen pero desviación de 0.07% anual -> se rechaza",
+      "funding" in (rejection_reason(2e9, 0.07, MIN_VOL, MIN_DEV) or ""),
+      "(%s)" % rejection_reason(2e9, 0.07, MIN_VOL, MIN_DEV))
+check("justo en el piso de desviación pasa",
+      rejection_reason(50e6, MIN_DEV, MIN_VOL, MIN_DEV) is None)
+check("sin historia de funding se rechaza (no se asume que pasa)",
+      rejection_reason(50e6, None, MIN_VOL, MIN_DEV) is not None)
+
+# funding_deviation_ann_pct: la tasa nativa es POR HORA
+check("desviación anualizada: +1e-5/hora sobre media 0 -> 8.76% anual",
+      abs(funding_deviation_ann_pct(1e-5, [0.0, 0.0]) - 8.76) < 1e-9,
+      "(%.4f)" % funding_deviation_ann_pct(1e-5, [0.0, 0.0]))
+check("es valor absoluto: da igual el lado",
+      funding_deviation_ann_pct(-1e-5, [0.0, 0.0]) == funding_deviation_ann_pct(1e-5, [0.0, 0.0]))
+check("sin historia suficiente devuelve None, no 0",
+      funding_deviation_ann_pct(1e-5, []) is None)
+
+# ── entry_direction con umbral parametrizado (lo usa el barrido) ─────────────
+print("\numbral parametrizado")
+check("con umbral 0.9, un score de 0.7 NO entra",
+      entry_direction(0.7, 100, threshold=0.9) is None)
+check("con umbral 0.5, ese mismo score SÍ entra",
+      entry_direction(0.7, 100, threshold=0.5) == "short")
+check("el default sigue siendo el umbral de alerta",
+      entry_direction(ALERT_THRESHOLD, 100) == "short")
+
+# ── retorno relativo al mercado ──────────────────────────────────────────────
+print("\nretorno relativo al mercado")
+
+# Long que sube 5% mientras el mercado sube 5%: en crudo gana, pero no aportó
+# nada — todo el movimiento fue del mercado.
+check("long que sigue exactamente al mercado -> 0 relativo",
+      abs(market_relative_pnl_pct("long", 100, 105, 5.0)) < 1e-9,
+      "(%.4f)" % market_relative_pnl_pct("long", 100, 105, 5.0))
+check("pero en crudo sí ganaba 5%", abs(pnl_pct("long", 100, 105) - 5.0) < 1e-9)
+check("long que sube más que el mercado -> relativo positivo",
+      market_relative_pnl_pct("long", 100, 108, 5.0) > 0)
+# Short mientras todo cae: el crudo gana, pero si cayó MENOS que el mercado
+# la selección fue mala.
+check("short en activo que cae menos que el mercado -> relativo negativo",
+      market_relative_pnl_pct("short", 100, 97, -5.0) < 0,
+      "(%.4f)" % market_relative_pnl_pct("short", 100, 97, -5.0))
+check("sin dato de mercado devuelve None, no 0",
+      market_relative_pnl_pct("long", 100, 105, None) is None)
 
 print()
 if fails:

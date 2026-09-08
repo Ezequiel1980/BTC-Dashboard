@@ -50,6 +50,7 @@ WHALE_STATE_PATH = HOME / "whale-collector" / "whale_state.json"
 # para no depender de que esté arriba) con timeout corto: si el servicio está
 # caído, el resumen del dashboard no tiene por qué colgarse esperándolo.
 PAPER_TRADER_SUMMARY_URL = "http://127.0.0.1:8089/api/summary"
+PAPER_TRADER_SIGNIF_URL = "http://127.0.0.1:8089/api/significance"
 HTTP_TIMEOUT_S = 3
 
 MARKER_START = "<!-- DASHBOARD_CONTEXT:START (autogenerado, no editar a mano — lo pisa dashboard_context.py) -->"
@@ -180,6 +181,35 @@ def build_summary() -> str:
             f"Paper trading (Hyperliquid, SIMULADO, sin dinero real): {paper.get('n_open', 0)} abiertas, "
             f"{paper.get('n_closed', 0)} cerradas, PnL realizado {pnl_txt}{unreal_txt}, win rate {win_txt}"
         )
+
+        # El PnL crudo sin este contexto se lee como "la estrategia funciona",
+        # cuando con pocos días lo que domina es hacia dónde fue el mercado.
+        rel = paper.get("avg_market_relative_pnl_pct")
+        if rel is not None:
+            lines.append(
+                f"  Descontando el movimiento del mercado: {rel:+.2f}% promedio "
+                f"(esto es lo que dice si la señal aportó algo, el PnL crudo mezcla señal y deriva)"
+            )
+
+        sig = read_http_json_safe(PAPER_TRADER_SIGNIF_URL)
+        if sig:
+            r = sig.get("market_relative") or {}
+            v = r.get("verdict")
+            if v == "sin_muestra":
+                lines.append(
+                    f"  ¿La señal sirve? Todavía no se puede afirmar nada: "
+                    f"{r.get('n_cycles', 0)} ciclos independientes de los {r.get('min_cycles', 30)} necesarios."
+                )
+            elif v == "sin_evidencia":
+                lines.append(
+                    "  ¿La señal sirve? Medido contra la tasa base: SIN EVIDENCIA — "
+                    "indistinguible de asignar los scores al azar."
+                )
+            elif v == "significativo":
+                lines.append(
+                    f"  ¿La señal sirve? Resultado significativo (p={r.get('p_value'):.3f}) "
+                    f"sobre {r.get('n_cycles')} ciclos, ya descontada la deriva del mercado."
+                )
 
     lines.append("")
     lines.append(
