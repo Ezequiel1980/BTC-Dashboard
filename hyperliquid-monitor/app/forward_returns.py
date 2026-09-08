@@ -143,8 +143,15 @@ def forward_returns(
 
     # Query 1: las filas base, ya filtradas y ordenadas. El LIMIT acota todo
     # lo que viene después.
+    #
+    # `day_ntl_vlm` viaja en la respuesta para que el consumidor pueda filtrar
+    # por liquidez: en activos ilíquidos el z-score del funding mide ruido (su
+    # desvío de referencia es diminuto), así que un score extremo ahí no
+    # significa lo mismo que en BTC. Se devuelve el dato en vez de filtrar acá
+    # a propósito — este endpoint muestra lo que el colector recolectó, y
+    # esconder filas en silencio ocultaría justamente dónde está el ruido.
     sql = f"""
-        SELECT s.coin, s.ts, s.divergence_score, s.n_samples,
+        SELECT s.coin, s.ts, s.divergence_score, s.n_samples, s.day_ntl_vlm,
                COALESCE(s.mark_px, s.mid_px, s.oracle_px) AS base_px
           FROM snapshots s
          WHERE {' AND '.join(where)}
@@ -216,6 +223,7 @@ def forward_returns(
                 "ts": r["ts"],
                 "score": r["divergence_score"],
                 "n_samples": r["n_samples"],
+                "day_ntl_vlm": r["day_ntl_vlm"],
                 "base_px": base_px,
                 "returns": cell,
             }

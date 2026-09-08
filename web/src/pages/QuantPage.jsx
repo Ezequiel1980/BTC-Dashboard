@@ -32,6 +32,16 @@ const GLOSARIO = {
 const fmtPct = (v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
 /** Precisión adaptada al orden de magnitud: BTC no necesita 6 decimales y un
  * altcoin de $0.014 los necesita para no verse como "$0.00". */
+const fmtVol = (v) =>
+  v == null
+    ? '—'
+    : v >= 1e9
+      ? `$${(v / 1e9).toFixed(1)}B`
+      : v >= 1e6
+        ? `$${(v / 1e6).toFixed(0)}M`
+        : v >= 1e3
+          ? `$${(v / 1e3).toFixed(0)}K`
+          : `$${v.toFixed(0)}`;
 const fmtPrice = (v) => {
   if (v == null) return '—';
   if (v >= 100) return `$${v.toFixed(2)}`;
@@ -46,6 +56,10 @@ export default function QuantPage() {
   const [err, setErr] = useState(null);
   const [loading, setLoading] = useState(true);
   const [coin, setCoin] = useState('');
+  // El filtro de volumen se aplica en el navegador, no en el endpoint: así se
+  // puede ver de un vistazo cuántas filas quedan afuera ("mostrando X de Y")
+  // en vez de que la tabla esconda datos en silencio.
+  const [minVol, setMinVol] = useState(0);
   const [paper, setPaper] = useState(null);
   const [paperPositions, setPaperPositions] = useState(null);
   const [sig, setSig] = useState(null);
@@ -121,6 +135,7 @@ export default function QuantPage() {
   const needed = data?.min_samples ?? 24;
   const pct = Math.min(100, Math.round((cycles / 168) * 100));
   const coins = [...new Set((data?.rows ?? []).map((r) => r.coin))].sort();
+  const visibleRows = (data?.rows ?? []).filter((r) => (r.day_ntl_vlm ?? 0) >= minVol);
 
   return shell(
     <div className="space-y-4">
@@ -130,118 +145,6 @@ export default function QuantPage() {
         </span>
         <Badge tone="warn">paso 1 · sin calibrar</Badge>
       </div>
-
-      <Card icon="gamma" title="Estado de la recolección">
-        <KpiGrid>
-          <KpiCard
-            label="Ciclos de historia"
-            value={cycles}
-            info={GLOSARIO.historia}
-            delta={`${pct}% de los 7 días`}
-          />
-          <KpiCard
-            label="Snapshots evaluables"
-            value={data?.count ?? 0}
-            info={GLOSARIO.forward}
-            delta={data?.count ? null : `hacen falta ${needed} ciclos`}
-            empty={!data?.count}
-          />
-          {(data?.horizons ?? []).map((h) => {
-            const t = data.tally[`h${h}`] ?? { ok: 0, pending: 0, missing: 0 };
-            return (
-              <KpiCard
-                key={h}
-                label={`Horizonte +${h}h`}
-                value={t.ok}
-                unit="resueltos"
-                empty={!t.ok && !t.pending && !t.missing}
-                info={GLOSARIO.estados}
-                delta={`${t.pending} pending · ${t.missing} missing`}
-                status={t.missing > 0 ? `${t.missing} sin dato` : null}
-                statusTone="warn"
-              />
-            );
-          })}
-        </KpiGrid>
-      </Card>
-
-      <Card
-        icon="price"
-        title="Retorno forward por snapshot"
-        actions={
-          coins.length > 0 && (
-            <select
-              value={coin}
-              onChange={(e) => setCoin(e.target.value)}
-              className="rounded-md border border-line bg-surface-2 px-2 py-1 text-[11px] text-dim focus:border-info focus:outline-none"
-            >
-              <option value="">todos los activos</option>
-              {coins.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          )
-        }
-      >
-        {!data?.rows?.length ? (
-          <EmptyState needed={needed} cycles={cycles} />
-        ) : (
-          <>
-            <div className="overflow-x-auto">
-              <table className="w-full text-[11.5px]">
-                <thead>
-                  <tr className="text-[9.5px] uppercase tracking-wider text-faint">
-                    <th className="px-2 pb-2 text-left font-semibold">Activo</th>
-                    <th className="px-2 pb-2 text-left font-semibold">Timestamp (UTC)</th>
-                    <th className="px-2 pb-2 text-right font-semibold">Score</th>
-                    {data.horizons.map((h) => (
-                      <th key={h} className="px-2 pb-2 text-right font-semibold">
-                        Retorno +{h}h
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.rows.map((r, i) => (
-                    <tr key={`${r.coin}-${r.ts}-${i}`} className="border-t border-line-soft hover:bg-surface-3">
-                      <td className="tabular px-2 py-1.5 font-semibold text-txt">{r.coin}</td>
-                      <td className="tabular px-2 py-1.5 text-faint">{r.ts}</td>
-                      <td
-                        className={`tabular px-2 py-1.5 text-right font-semibold ${
-                          r.score > 0 ? 'text-bear' : r.score < 0 ? 'text-bull' : 'text-dim'
-                        }`}
-                        title="Positivo = longs amontonados (bajista). Negativo = shorts amontonados (alcista)."
-                      >
-                        {r.score == null ? '—' : r.score.toFixed(3)}
-                      </td>
-                      {data.horizons.map((h) => (
-                        <ReturnCell key={h} cell={r.returns[`h${h}`]} />
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-line-soft pt-3 text-[10px] text-faint">
-              <span>
-                <span className="italic text-faint">pending</span> — el horizonte no transcurrió; se
-                resuelve solo
-              </span>
-              <span>
-                <span className="italic text-warn">missing</span> — colector caído esa hora; no se
-                resuelve nunca
-              </span>
-              <span>
-                <b className="text-dim">0.00%</b> es un retorno real, no un dato faltante
-              </span>
-              <span className="ml-auto">tolerancia ±{data.tolerance_min} min</span>
-            </div>
-          </>
-        )}
-      </Card>
 
       <Card
         icon="price"
@@ -364,6 +267,152 @@ export default function QuantPage() {
       </Card>
 
       {sig && <SignificanceCard sig={sig} />}
+
+      <Card icon="gamma" title="Estado de la recolección">
+        <KpiGrid>
+          <KpiCard
+            label="Ciclos de historia"
+            value={cycles}
+            info={GLOSARIO.historia}
+            delta={`${pct}% de los 7 días`}
+          />
+          <KpiCard
+            label="Snapshots evaluables"
+            value={data?.count ?? 0}
+            info={GLOSARIO.forward}
+            delta={data?.count ? null : `hacen falta ${needed} ciclos`}
+            empty={!data?.count}
+          />
+          {(data?.horizons ?? []).map((h) => {
+            const t = data.tally[`h${h}`] ?? { ok: 0, pending: 0, missing: 0 };
+            return (
+              <KpiCard
+                key={h}
+                label={`Horizonte +${h}h`}
+                value={t.ok}
+                unit="resueltos"
+                empty={!t.ok && !t.pending && !t.missing}
+                info={GLOSARIO.estados}
+                delta={`${t.pending} pending · ${t.missing} missing`}
+                status={t.missing > 0 ? `${t.missing} sin dato` : null}
+                statusTone="warn"
+              />
+            );
+          })}
+        </KpiGrid>
+      </Card>
+
+      <Card
+        icon="price"
+        title="Retorno forward por snapshot"
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <select
+              value={minVol}
+              onChange={(e) => setMinVol(Number(e.target.value))}
+              className="rounded-md border border-line bg-surface-2 px-2 py-1 text-[11px] text-dim focus:border-info focus:outline-none"
+              title="En activos ilíquidos el z-score del funding mide ruido: su desvío de referencia es diminuto, así que un score extremo ahí no significa lo mismo que en BTC."
+            >
+              <option value={0}>todo volumen</option>
+              <option value={1000000}>≥ $1M/día</option>
+              <option value={10000000}>≥ $10M/día</option>
+              <option value={50000000}>≥ $50M/día</option>
+            </select>
+            {coins.length > 0 && (
+              <select
+                value={coin}
+                onChange={(e) => setCoin(e.target.value)}
+                className="rounded-md border border-line bg-surface-2 px-2 py-1 text-[11px] text-dim focus:border-info focus:outline-none"
+              >
+                <option value="">todos los activos</option>
+                {coins.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        }
+      >
+        {!data?.rows?.length ? (
+          <EmptyState needed={needed} cycles={cycles} />
+        ) : !visibleRows.length ? (
+          <p className="py-8 text-center text-[11.5px] text-faint">
+            Ningún snapshot supera ese piso de volumen. Los {data.rows.length} que hay son de activos
+            más chicos.
+          </p>
+        ) : (
+          <>
+            {minVol > 0 && (
+              <p className="mb-2 text-[10px] text-faint">
+                Mostrando {visibleRows.length} de {data.rows.length} — el resto son de activos por
+                debajo del piso de volumen.
+              </p>
+            )}
+            <div className="overflow-x-auto">
+              <table className="w-full text-[11.5px]">
+                <thead>
+                  <tr className="text-[9.5px] uppercase tracking-wider text-faint">
+                    <th className="px-2 pb-2 text-left font-semibold">Activo</th>
+                    <th className="px-2 pb-2 text-left font-semibold">Timestamp (UTC)</th>
+                    <th className="px-2 pb-2 text-right font-semibold">Vol 24h</th>
+                    <th className="px-2 pb-2 text-right font-semibold">Score</th>
+                    {data.horizons.map((h) => (
+                      <th key={h} className="px-2 pb-2 text-right font-semibold">
+                        Retorno +{h}h
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleRows.map((r, i) => (
+                    <tr key={`${r.coin}-${r.ts}-${i}`} className="border-t border-line-soft hover:bg-surface-3">
+                      <td className="tabular px-2 py-1.5 font-semibold text-txt">{r.coin}</td>
+                      <td className="tabular px-2 py-1.5 text-faint">{r.ts}</td>
+                      <td
+                        className={`tabular px-2 py-1.5 text-right ${
+                          (r.day_ntl_vlm ?? 0) < 10000000 ? 'text-faint' : 'text-dim'
+                        }`}
+                        title="Volumen notional de 24h. Por debajo de ~$10M el funding no está bien arbitrado y su z-score mide sobre todo ruido."
+                      >
+                        {fmtVol(r.day_ntl_vlm)}
+                      </td>
+                      <td
+                        className={`tabular px-2 py-1.5 text-right font-semibold ${
+                          r.score > 0 ? 'text-bear' : r.score < 0 ? 'text-bull' : 'text-dim'
+                        }`}
+                        title="Positivo = longs amontonados (bajista). Negativo = shorts amontonados (alcista)."
+                      >
+                        {r.score == null ? '—' : r.score.toFixed(3)}
+                      </td>
+                      {data.horizons.map((h) => (
+                        <ReturnCell key={h} cell={r.returns[`h${h}`]} />
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-line-soft pt-3 text-[10px] text-faint">
+              <span>
+                <span className="italic text-faint">pending</span> — el horizonte no transcurrió; se
+                resuelve solo
+              </span>
+              <span>
+                <span className="italic text-warn">missing</span> — colector caído esa hora; no se
+                resuelve nunca
+              </span>
+              <span>
+                <b className="text-dim">0.00%</b> es un retorno real, no un dato faltante
+              </span>
+              <span className="ml-auto">tolerancia ±{data.tolerance_min} min</span>
+            </div>
+          </>
+        )}
+      </Card>
+
 
       <Card icon="regime" title="Cómo leer esto">
         <p className="text-[11.3px] leading-relaxed text-dim">

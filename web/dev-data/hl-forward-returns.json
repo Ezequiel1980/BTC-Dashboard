@@ -1,13 +1,29 @@
 {
   "count": 5,
-  "horizons": [1, 4, 24],
+  "horizons": [
+    1,
+    4,
+    24
+  ],
   "tolerance_min": 10,
   "min_samples": 24,
   "now": "2026-09-04 16:00:00",
   "tally": {
-    "h1": { "ok": 5, "pending": 0, "missing": 0 },
-    "h4": { "ok": 3, "pending": 1, "missing": 1 },
-    "h24": { "ok": 2, "pending": 3, "missing": 0 }
+    "h1": {
+      "ok": 5,
+      "pending": 0,
+      "missing": 0
+    },
+    "h4": {
+      "ok": 3,
+      "pending": 1,
+      "missing": 1
+    },
+    "h24": {
+      "ok": 2,
+      "pending": 3,
+      "missing": 0
+    }
   },
   "rows": [
     {
@@ -17,10 +33,26 @@
       "n_samples": 40,
       "base_px": 80000.0,
       "returns": {
-        "h1": { "state": "ok", "reason": null, "pct": 0.4, "at": "2026-09-03 11:00:00" },
-        "h4": { "state": "missing", "reason": "sin snapshot ±10min (colector caído)", "pct": null, "at": null },
-        "h24": { "state": "ok", "reason": null, "pct": 9.6, "at": "2026-09-04 10:00:00" }
-      }
+        "h1": {
+          "state": "ok",
+          "reason": null,
+          "pct": 0.4,
+          "at": "2026-09-03 11:00:00"
+        },
+        "h4": {
+          "state": "missing",
+          "reason": "sin snapshot ±10min (colector caído)",
+          "pct": null,
+          "at": null
+        },
+        "h24": {
+          "state": "ok",
+          "reason": null,
+          "pct": 9.6,
+          "at": "2026-09-04 10:00:00"
+        }
+      },
+      "day_ntl_vlm": 2100000000.0
     },
     {
       "coin": "ETH",
@@ -29,10 +61,26 @@
       "n_samples": 40,
       "base_px": 3000.0,
       "returns": {
-        "h1": { "state": "ok", "reason": null, "pct": -0.85, "at": "2026-09-03 11:00:00" },
-        "h4": { "state": "ok", "reason": null, "pct": -2.11, "at": "2026-09-03 14:00:00" },
-        "h24": { "state": "ok", "reason": null, "pct": 1.4, "at": "2026-09-04 10:00:00" }
-      }
+        "h1": {
+          "state": "ok",
+          "reason": null,
+          "pct": -0.85,
+          "at": "2026-09-03 11:00:00"
+        },
+        "h4": {
+          "state": "ok",
+          "reason": null,
+          "pct": -2.11,
+          "at": "2026-09-03 14:00:00"
+        },
+        "h24": {
+          "state": "ok",
+          "reason": null,
+          "pct": 1.4,
+          "at": "2026-09-04 10:00:00"
+        }
+      },
+      "day_ntl_vlm": 4500000.0
     },
     {
       "coin": "SOL",
@@ -41,10 +89,26 @@
       "n_samples": 33,
       "base_px": 150.0,
       "returns": {
-        "h1": { "state": "ok", "reason": null, "pct": 0.0, "at": "2026-09-04 13:00:00" },
-        "h4": { "state": "ok", "reason": null, "pct": 1.6, "at": "2026-09-04 16:00:00" },
-        "h24": { "state": "pending", "reason": "el horizonte todavía no transcurrió", "pct": null, "at": null }
-      }
+        "h1": {
+          "state": "ok",
+          "reason": null,
+          "pct": 0.0,
+          "at": "2026-09-04 13:00:00"
+        },
+        "h4": {
+          "state": "ok",
+          "reason": null,
+          "pct": 1.6,
+          "at": "2026-09-04 16:00:00"
+        },
+        "h24": {
+          "state": "pending",
+          "reason": "el horizonte todavía no transcurrió",
+          "pct": null,
+          "at": null
+        }
+      },
+      "day_ntl_vlm": 180000000.0
     },
     {
       "coin": "HYPE",
@@ -53,10 +117,26 @@
       "n_samples": 28,
       "base_px": 41.2,
       "returns": {
-        "h1": { "state": "ok", "reason": null, "pct": -1.24, "at": "2026-09-04 15:00:00" },
-        "h4": { "state": "pending", "reason": "el horizonte todavía no transcurrió", "pct": null, "at": null },
-        "h24": { "state": "pending", "reason": "el horizonte todavía no transcurrió", "pct": null, "at": null }
-      }
+        "h1": {
+          "state": "ok",
+          "reason": null,
+          "pct": -1.24,
+          "at": "2026-09-04 15:00:00"
+        },
+        "h4": {
+          "state": "pending",
+          "reason": "el horizonte todavía no transcurrió",
+          "pct": null,
+          "at": null
+        },
+        "h24": {
+          "state": "pending",
+          "reason": "el horizonte todavía no transcurrió",
+          "pct": null,
+          "at": null
+        }
+      },
+      "day_ntl_vlm": 24498
     },
     {
       "coin": "ZEC",
@@ -65,10 +145,26 @@
       "n_samples": 26,
       "base_px": 512.7,
       "returns": {
-        "h1": { "state": "ok", "reason": null, "pct": 2.03, "at": "2026-09-04 16:00:00" },
-        "h4": { "state": "pending", "reason": "el horizonte todavía no transcurrió", "pct": null, "at": null },
-        "h24": { "state": "pending", "reason": "el horizonte todavía no transcurrió", "pct": null, "at": null }
-      }
+        "h1": {
+          "state": "ok",
+          "reason": null,
+          "pct": 2.03,
+          "at": "2026-09-04 16:00:00"
+        },
+        "h4": {
+          "state": "pending",
+          "reason": "el horizonte todavía no transcurrió",
+          "pct": null,
+          "at": null
+        },
+        "h24": {
+          "state": "pending",
+          "reason": "el horizonte todavía no transcurrió",
+          "pct": null,
+          "at": null
+        }
+      },
+      "day_ntl_vlm": 55000000.0
     }
   ]
 }
