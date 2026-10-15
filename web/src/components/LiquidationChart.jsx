@@ -170,7 +170,10 @@ export default function LiquidationChart({
         horzLines: { color: THEME.grid },
       },
       rightPriceScale: { borderColor: THEME.border },
-      timeScale: { borderColor: THEME.border, timeVisible: true, rightOffset: 6 },
+      // rightOffset generoso: ahí se dibuja la liquidez que todavía no fue
+      // barrida, proyectada más allá de la última vela. Con 6 velas de
+      // margen esa franja quedaba de unos pocos píxeles.
+      timeScale: { borderColor: THEME.border, timeVisible: true, rightOffset: 28 },
       crosshair: {
         mode: 0, // libre, como en TradingView
         vertLine: { color: THEME.text, width: 1, style: LineStyle.Dashed, labelBackgroundColor: THEME.grid },
@@ -275,7 +278,7 @@ export default function LiquidationChart({
 
     chartRef.current.timeScale().setVisibleLogicalRange({
       from: Math.max(0, fromIdx - 4), // un margen chico a la izquierda del pool más viejo
-      to: candles.length + 6,
+      to: candles.length + 28,
     });
     framedRef.current = true;
   }

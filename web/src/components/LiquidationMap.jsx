@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import LiquidationChart from './LiquidationChart.jsx';
+import { totalesVivos } from '../lib/denseHeatmap.js';
 import StrategyPanel from './StrategyPanel.jsx';
 import { useLiveMarket } from '../hooks/useLiveMarket.js';
 
@@ -27,6 +28,14 @@ const fmtBtc = (n) =>
 
 /** Cantidades de BTC: 3 decimales como máximo, sin ceros de relleno ni ruido
  *  de punto flotante (0.1 + 0.2 y esas cosas). */
+/** Volumen en formato corto para la barra: 12.300 -> 12,3K */
+const fmtCorto = (n) =>
+  n == null
+    ? ''
+    : Math.abs(n) >= 1000
+      ? `${(n / 1000).toFixed(1).replace('.', ',')}K`
+      : Math.round(n).toString();
+
 const fmtQty = (n) =>
   n.toLocaleString('en-US', { maximumFractionDigits: 3 });
 
@@ -93,6 +102,14 @@ export function LiquidationMap() {
     () => (sideFilter === 'both' ? ['long', 'short'] : [sideFilter]),
     [sideFilter]
   );
+
+  // Cuánta liquidez sigue sin barrer en cada nivel. Es el "¿qué falta?" que
+  // se lee de un vistazo, sin tener que interpretar el mapa.
+  const totales = useMemo(() => {
+    const tf = dense?.timeframes?.[timeframe];
+    if (!tf) return null;
+    return totalesVivos(tf, { sides, halfLifeDays: dense?.half_life_days ?? 0 });
+  }, [dense, timeframe, sides]);
 
   // El filtro del mapa manda también sobre los pools, en los niveles que
   // existen en los dos lados.
@@ -250,6 +267,7 @@ export function LiquidationMap() {
         generatedAt={dense?.generated_at}
         loading={denseLoading || chartLoading}
         onRefresh={() => setReloadToken((t) => t + 1)}
+        totales={totales}
         leverage={denseLeverage}
         onLeverage={setDenseLeverage}
         minIntensity={minIntensity}
@@ -858,6 +876,7 @@ function DenseControls({
   onOpacity,
   loading,
   onRefresh,
+  totales,
 }) {
   if (!available) return null;
 
@@ -881,6 +900,7 @@ function DenseControls({
 
         {levels.map((lev) => {
           const activo = leverage.includes(lev);
+          const vivo = totales?.porNivel?.[lev];
           return (
             <button
               key={lev}
@@ -897,9 +917,18 @@ function DenseControls({
                   ? 'border-transparent bg-surface-3 text-gray-100'
                   : 'border-line text-gray-600 hover:text-gray-400'
               }`}
-              title={activo ? `Quitar ${lev}` : `Agregar ${lev}`}
+              title={
+                vivo != null
+                  ? `${lev}: ${fmtQty(vivo)} BTC sin barrer${activo ? '' : ' (oculto)'}`
+                  : activo
+                    ? `Quitar ${lev}`
+                    : `Agregar ${lev}`
+              }
             >
               {lev}
+              {vivo != null && vivo > 0 && (
+                <span className="ml-1 text-[9px] text-faint">{fmtCorto(vivo)}</span>
+              )}
             </button>
           );
         })}

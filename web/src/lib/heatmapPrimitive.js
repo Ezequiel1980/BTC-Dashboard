@@ -154,10 +154,56 @@ class HeatmapPaneRenderer {
         }
       }
 
+      this._proyectarVivos(ctx, mediaSize, xs, data, bandH, series, gamma, floor);
       this._dibujarFrontera(ctx, mediaSize, xs, data);
 
       ctx.restore();
     });
+  }
+
+  /**
+   * Extiende hacia la derecha la liquidez que TODAVÍA no fue barrida.
+   *
+   * El mapa termina en la última vela, pero los niveles que siguen vivos no
+   * terminan ahí: siguen esperando al precio. Esa franja a la derecha del
+   * presente es, para operar, la parte más útil del mapa — es lo que falta
+   * barrer, no lo que ya pasó.
+   *
+   * Una fila está viva si tiene valor en la última columna: el constructor
+   * corta cada segmento en la vela donde el precio cruzó su nivel, así que
+   * llegar hasta el final ya significa no haber sido tocado.
+   *
+   * Se dibuja con rayas en vez de lleno para que no se confunda con el
+   * pasado: a la izquierda hay datos, a la derecha una proyección.
+   */
+  _proyectarVivos(ctx, mediaSize, xs, data, bandH, series, gamma, floor) {
+    const { prices, z, max, times } = data;
+    const ultima = times.length - 1;
+
+    const xFin = xs[ultima];
+    if (Number.isNaN(xFin) || xFin >= mediaSize.width) return;
+
+    const ancho = mediaSize.width - xFin;
+    if (ancho <= 2) return;
+
+    const drawH = bandH > 4 ? bandH - 1 : bandH + 1;
+
+    for (let r = 0; r < prices.length; r++) {
+      const v = z[r]?.[ultima];
+      if (!v || v <= floor) continue;
+
+      const yc = series.priceToCoordinate(prices[r]);
+      if (yc === null) continue;
+      const y = yc - bandH / 2;
+      if (y + bandH < 0 || y > mediaSize.height) continue;
+
+      const q = 1 + ((Math.pow(Math.min(1, v / max), gamma) * (LEVELS - 1)) | 0);
+      ctx.fillStyle = COLOR_LUT[q];
+      ctx.globalAlpha = (this._source._opacity ?? 1) * PROYECCION_ALPHA;
+      ctx.fillRect(xFin, y, ancho, drawH);
+    }
+
+    ctx.globalAlpha = this._source._opacity ?? 1;
   }
 
   /**
@@ -278,6 +324,10 @@ const COLOR_LUT = Array.from({ length: LEVELS + 1 }, (_, i) =>
 /** Margen fuera del panel que igual se dibuja, para que al arrastrar no se vea
  *  aparecer el borde del mapa. */
 const MARGIN_PX = 40;
+
+/** Cuánto se atenúa la franja proyectada respecto del mapa. Lo suficiente
+ *  para distinguirla sin que deje de leerse. */
+const PROYECCION_ALPHA = 0.55;
 
 class HeatmapPaneView {
   constructor(source) {

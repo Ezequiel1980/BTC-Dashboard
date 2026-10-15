@@ -236,3 +236,43 @@ export function denseProfile(tf, { leverage, sides, halfLifeDays }) {
 
   return out.length ? { levels: out, max, bucket: tf.bucket } : null;
 }
+
+
+/**
+ * Cuánta liquidez sigue VIVA en cada nivel de apalancamiento, hacia arriba y
+ * hacia abajo del precio.
+ *
+ * Es el resumen que contesta "¿qué falta barrer?" sin tener que leer el mapa:
+ * un número por nivel, separado por lado. Sólo cuenta segmentos que llegan
+ * hasta la última columna — lo que el precio ya cruzó se ejecutó y no espera
+ * a nadie.
+ */
+export function totalesVivos(tf, { sides = ['long', 'short'], halfLifeDays = 0 } = {}) {
+  if (!tf?.segments || !tf.times?.length) return null;
+
+  const nCols = tf.times.length;
+  const halfLifeSec = (halfLifeDays || 0) * 86400;
+  const tLast = Date.parse(tf.times[nCols - 1]) / 1000;
+
+  const out = {};
+  let total = 0;
+
+  for (const [lev, bySide] of Object.entries(tf.segments)) {
+    let suma = 0;
+    for (const side of sides) {
+      for (const [, c0, c1, v] of bySide[side] ?? []) {
+        if (c1 < nCols) continue;
+        let w = v;
+        if (halfLifeSec > 0) {
+          const t0 = Date.parse(tf.times[c0]) / 1000;
+          w = v * Math.pow(0.5, (tLast - t0) / halfLifeSec);
+        }
+        suma += w;
+      }
+    }
+    out[lev] = suma;
+    total += suma;
+  }
+
+  return { porNivel: out, total };
+}
