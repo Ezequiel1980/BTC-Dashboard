@@ -1,0 +1,141 @@
+{
+ "generado_at": "2026-10-15T23:16:31Z",
+ "entorno": "demo",
+ "frenado": false,
+ "motivo_freno": null,
+ "desde": null,
+ "topes": {
+  "diario_r": 3.0,
+  "semanal_r": 8.0,
+  "piso_micro_usd": 30.0,
+  "feed_seg": 300,
+  "errores": 3
+ },
+ "modos": {
+  "A": "LIVE",
+  "B": "LIVE"
+ },
+ "gating_activo": false,
+ "r_hoy": 0.0,
+ "r_semana": 0.0,
+ "capital_bot": 92383.712292,
+ "pausa": {
+  "pausado": false,
+  "motivos": [],
+  "capital_actual": 92383.71,
+  "maximo_capital": 92383.71,
+  "drawdown_pct": 0.0,
+  "topes": {
+   "diaria_pct": 2.0,
+   "semanal_pct": 5.0,
+   "drawdown_pct": 10.0
+  }
+ },
+ "abiertos": [],
+ "rechazos_24h": [
+  {
+   "motivo": "R:R por debajo del mínimo",
+   "n": 164
+  },
+  {
+   "motivo": "fuera de la ventana operativa",
+   "n": 148
+  },
+  {
+   "motivo": "tope de posiciones simultáneas",
+   "n": 29
+  },
+  {
+   "motivo": "tope de correlacionadas",
+   "n": 11
+  },
+  {
+   "motivo": "no se pudo dimensionar",
+   "n": 7
+  },
+  {
+   "motivo": "basis Binance-Bybit demasiado grande",
+   "n": 6
+  }
+ ],
+ "scorecard": {
+  "A": {
+   "nombre": "Setup A",
+   "n": 36,
+   "n_efectivo": 29,
+   "aciertos": 12,
+   "acierto": 0.3333,
+   "ic95_acierto": [
+    0.2021,
+    0.4967
+   ],
+   "tasa_base": 0.5,
+   "diferencia": -0.1667,
+   "p_valor": 0.136,
+   "por_lado": {
+    "short": 36
+   },
+   "expectativa_r": {
+    "n": 36,
+    "media": 0.026,
+    "ic95": [
+     -0.484,
+     0.536
+    ],
+    "significativo": false
+   },
+   "veredicto": "sin_evidencia",
+   "motivo": "n efectivo 29 < 100",
+   "por_regimen": {}
+  },
+  "B": {
+   "nombre": "Setup B",
+   "n": 8,
+   "n_efectivo": 6,
+   "aciertos": 3,
+   "acierto": 0.375,
+   "ic95_acierto": [
+    0.1368,
+    0.6943
+   ],
+   "tasa_base": 0.5,
+   "diferencia": -0.125,
+   "p_valor": 0.6875,
+   "por_lado": {
+    "long": 5,
+    "short": 3
+   },
+   "expectativa_r": {
+    "n": 8,
+    "media": 0.944,
+    "ic95": [
+     -1.438,
+     3.327
+    ],
+    "significativo": false
+   },
+   "veredicto": "sin_evidencia",
+   "motivo": "n efectivo 6 < 100",
+   "por_regimen": {}
+  }
+ },
+ "sesgo_direccional": null,
+ "ultima_corrida": {
+  "at": "2026-10-15T23:16:02Z",
+  "ejecutado": true,
+  "pausado": null,
+  "motivo": null,
+  "evaluadas": 7,
+  "validas": 0,
+  "colocadas": 0,
+  "feed": {
+   "edad_seg": 11.822562,
+   "conectado": true,
+   "entregando": [
+    "okx"
+   ],
+   "eventos_total": 1016,
+   "eventos_ultima_ventana": 94
+  }
+ }
+}

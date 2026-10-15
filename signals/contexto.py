@@ -47,7 +47,19 @@ def _leer(nombre: str) -> Optional[Dict]:
 
 # ── Régimen ────────────────────────────────────────────────────────────────
 
-def sesgo_btc_4h() -> Optional[str]:
+# El sesgo cuando no se pudo calcular. NO es None y no es "lateral": es su
+# propio valor, porque las tres cosas tienen consecuencias distintas.
+#
+# "lateral" significa "miré y no hay tendencia clara" y habilita los dos
+# lados. DESCONOCIDO significa "no pude mirar" y no habilita ninguno. Antes
+# los dos caían en el mismo camino —`None` llegaba a
+# `direcciones_permitidas` y volvía ["long", "short"]— así que una falla de
+# la API de Binance abría el bot en las dos direcciones en vez de cerrarlo.
+# Fail-open en el único filtro que decide la dirección de la operación.
+DESCONOCIDO = "desconocido"
+
+
+def sesgo_btc_4h() -> str:
     """
     Sesgo de BTC: precio contra la media de 50 velas de 4h.
 
@@ -55,6 +67,10 @@ def sesgo_btc_4h() -> Optional[str]:
     (estructura de máximos y mínimos, varias medias) tendría más parámetros
     que calibrar sin datos para calibrarlos, y el sesgo dejaría de ser
     verificable a ojo.
+
+    Devuelve `DESCONOCIDO` —nunca None— cuando no se pudo calcular. Quien
+    llama no puede confundir "sin tendencia" con "sin datos" por accidente:
+    tiene que nombrar el caso.
     """
     try:
         r = requests.get(f"{BINANCE_REST}/fapi/v1/klines",
@@ -63,28 +79,73 @@ def sesgo_btc_4h() -> Optional[str]:
         r.raise_for_status()
         cierres = [float(v[4]) for v in r.json()]
     except Exception as e:  # noqa: BLE001
-        logger.warning(f"sesgo de BTC: {e}")
-        return None
+        logger.error(f"no se pudo calcular el sesgo de BTC: {e}")
+        return DESCONOCIDO
 
     if not cierres:
-        return None
+        logger.error("las klines de BTC vinieron vacías")
+        return DESCONOCIDO
 
     precio, media = cierres[-1], sum(cierres) / len(cierres)
     if not media:
-        return None
+        logger.error("media de BTC en cero")
+        return DESCONOCIDO
 
     dist = 100 * (precio - media) / media
     return "alcista" if dist > 1 else "bajista" if dist < -1 else "lateral"
 
 
+# Dónde buscar el informe diario, en orden. La primera ruta es la que usa el
+# cron del informe en la VM; las otras son fallbacks para correr local.
+RUTAS_INFORME = (
+    "../informe-collector/data.json",
+    "../informe/data.json",
+    "informe_data.json",
+)
+
+
 def regimen_informe() -> Optional[str]:
-    """RISK-ON / RISK-OFF del informe diario, si corrió hoy."""
-    d = _leer("../informe-collector/data.json") or _leer("informe_data.json")
-    if not d:
+    """
+    RISK-ON / RISK-OFF del informe diario, si corrió hoy.
+
+    NO filtra nada: se guarda en el contexto de la señal para poder medir
+    después si filtrar por él habría mejorado algo. Por eso un None acá es
+    aceptable y no cierra el bot, a diferencia del sesgo de BTC.
+
+    Igual se loguea cuando no se encuentra: estuvo en None en las 251
+    decisiones registradas hasta hoy, y un campo que siempre viene vacío es
+    indistinguible de un campo que no se está leyendo bien.
+    """
+    for ruta in RUTAS_INFORME:
+        d = _leer(ruta)
+        if not d:
+            continue
+
+        crudo = d.get("regime") or d.get("regimen")
+        if isinstance(crudo, dict):
+            # El informe anida el valor bajo la MISMA clave que el bloque:
+            # {"regime": {"regime": "NEUTRAL", "note": "..."}}. Buscar sólo
+            # "label" devolvía None en las 251 decisiones registradas hasta
+            # hoy — cuarto caso en este proyecto de un `.get()` con el nombre
+            # equivocado que no se queja. Se prueban los nombres plausibles y
+            # se avisa si ninguno está, en vez de devolver None en silencio.
+            for clave in ("regime", "regimen", "label", "etiqueta"):
+                valor = crudo.get(clave)
+                if isinstance(valor, str) and valor:
+                    return valor
+            logger.warning(f"{ruta} tiene un bloque de régimen con claves "
+                           f"{sorted(crudo)} y ninguna es el valor")
+            return None
+
+        if isinstance(crudo, str) and crudo:
+            return crudo
+
+        logger.warning(f"{ruta} existe pero no tiene campo de régimen")
         return None
-    return (d.get("regime") or d.get("regimen") or {}).get("label") if isinstance(
-        d.get("regime") or d.get("regimen"), dict
-    ) else d.get("regime") or d.get("regimen")
+
+    logger.info("no se encontró el informe diario en ninguna de las rutas "
+                f"conocidas: {', '.join(RUTAS_INFORME)}")
+    return None
 
 
 def direcciones_permitidas(sesgo: Optional[str],
@@ -95,6 +156,11 @@ def direcciones_permitidas(sesgo: Optional[str],
     Con sesgo lateral se permiten los dos: no es indecisión del modelo, es que
     sin tendencia clara el nivel manda más que la dirección del fondo.
 
+    Con sesgo DESCONOCIDO no se permite ninguno. Es la diferencia entre "miré
+    y no hay tendencia" y "no pude mirar", y el bot no puede operar a ciegas
+    el único filtro que decide la dirección de la operación. Una lista vacía
+    hace que el motor rechace todas las señales con el motivo escrito.
+
     El régimen del informe NO veta por sí solo. Se guarda en el contexto de la
     señal para poder medir después si filtrar por él habría mejorado algo —
     antes de convertirlo en una regla que recorte la muestra.
@@ -103,7 +169,12 @@ def direcciones_permitidas(sesgo: Optional[str],
         return ["long"]
     if sesgo == "bajista":
         return ["short"]
-    return ["long", "short"]
+    if sesgo == "lateral":
+        return ["long", "short"]
+
+    # DESCONOCIDO, None, o cualquier valor que no reconocemos. El default es
+    # cerrado: un sesgo que no entendemos no habilita nada.
+    return []
 
 
 # ── Confluencias ───────────────────────────────────────────────────────────

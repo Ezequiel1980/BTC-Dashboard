@@ -225,6 +225,25 @@ def correr(saltear_horario: bool = False,
     sesgo = contexto.sesgo_btc_4h()
     permitidas = contexto.direcciones_permitidas(sesgo)
 
+    # Un régimen que no se pudo calcular cierra el bot y avisa. Va acá y no en
+    # execution/ porque el motor es el que lo detecta, y el aviso tiene que
+    # salir aunque el motor se corra solo (sin el ciclo de ejecución).
+    if not permitidas:
+        logger.error(f"régimen de BTC {sesgo}: NO se abren operaciones nuevas")
+        try:
+            from execution import avisos
+            avisos.alarma(
+                "Régimen de BTC desconocido",
+                "No se pudo calcular el sesgo de BTC en 4h, así que el bot "
+                "NO va a abrir operaciones nuevas en este ciclo.\n\n"
+                "Las posiciones abiertas siguen con su stop y su take "
+                "profit.\n\n"
+                "Se resuelve solo en cuanto las klines de Binance vuelvan a "
+                "responder — no hay que reanudar nada a mano.",
+            )
+        except Exception as e:  # noqa: BLE001 — el aviso nunca tumba el motor
+            logger.warning(f"no se pudo avisar del régimen desconocido: {e}")
+
     universo = symbols or _universo()
     posiciones = list(posiciones or [])
 
@@ -238,7 +257,12 @@ def correr(saltear_horario: bool = False,
                 # El régimen filtra antes que nada: si la dirección no está
                 # permitida, la señal ni se considera.
                 if s.side not in permitidas:
-                    s.rechazar(f"régimen: con BTC {sesgo} sólo se opera {', '.join(permitidas)}")
+                    if not permitidas:
+                        s.rechazar("régimen de BTC DESCONOCIDO: no se abren "
+                                   "operaciones nuevas hasta poder calcularlo")
+                    else:
+                        s.rechazar(f"régimen: con BTC {sesgo} sólo se opera "
+                                   f"{', '.join(permitidas)}")
 
                 d = s.to_dict()
                 decisiones.append(d)

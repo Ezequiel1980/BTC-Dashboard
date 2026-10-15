@@ -59,6 +59,22 @@ if [ ! -d node_modules ]; then
     echo "      node_modules no existe, instalando..."
     npm ci 2>/dev/null || npm install
 fi
+# El smoke test va ANTES del build y lo bloquea. Un test que no se corre
+# antes de deployar no protege nada — y este existe justamente porque
+# `npm run build` en verde no prueba que la app arranque (TDZ en el store,
+# 2026-08-30) ni que pida los JSON en la ruta correcta (/contexto/,
+# 2026-10-15).
+echo "      smoke test de montaje..."
+if node smoke-test.mjs; then
+    echo "      smoke test OK"
+else
+    echo ""
+    echo "      ✗ el smoke test falló — NO se deploya"
+    echo "        (si una página pidió una ruta no declarada, es un fetch"
+    echo "         relativo que en producción va a devolver el index.html)"
+    exit 1
+fi
+
 npm run build
 echo "      OK: $(du -sh dist | cut -f1) en dist/"
 
@@ -290,6 +306,45 @@ echo "[5/5] Verificando..."
 
 HTML_CODE=$($SSH "curl -s -o /dev/null -w '%{http_code}' http://localhost/")
 echo "      GET /                     -> ${HTML_CODE}"
+
+# Cada JSON que piden las páginas, verificado por CONTENT-TYPE y no por código.
+#
+# Un 200 no prueba nada: nginx contesta 200 con el index.html a cualquier ruta
+# sin location propia. Eso fue el bug de /contexto/ del 2026-10-15 —
+# /contexto/data.json devolvía HTML con 200 y el front moría con "Unexpected
+# token '<'". Lo que se verifica acá es que el content-type sea JSON.
+echo "      JSON de las páginas (content-type, no código):"
+JSON_FAIL=0
+for RUTA in /api/liq-levels.json /api/liq-heatmap-index.json /api/informe.json \
+            /api/ciclo.json /api/bot-status.json /whales/whale_state.json \
+            /api/paper-trades.json; do
+    TIPO=$($SSH "curl -s -o /dev/null -w '%{content_type}' http://localhost${RUTA}")
+    case "${TIPO}" in
+        application/json*)
+            printf '        %-32s %s\n' "${RUTA}" "OK ${TIPO}" ;;
+        *)
+            printf '        %-32s ✗ %s\n' "${RUTA}" "${TIPO:-sin respuesta}"
+            JSON_FAIL=1 ;;
+    esac
+done
+
+# Y que una ruta .json inexistente dé 404 JSON, no el index.html. Si esto
+# falla, el fallback del SPA se volvió a comer los .json y el próximo bug de
+# ruta relativa va a ser igual de difícil de encontrar.
+FALSO=$($SSH "curl -s -o /dev/null -w '%{http_code} %{content_type}' http://localhost/contexto/data.json")
+case "${FALSO}" in
+    404\ application/json*)
+        echo "        ruta .json inexistente         OK 404 JSON" ;;
+    *)
+        echo "        ruta .json inexistente         ✗ ${FALSO} (debería ser 404 JSON)"
+        JSON_FAIL=1 ;;
+esac
+
+if [ "${JSON_FAIL}" -eq 1 ]; then
+    echo ""
+    echo "      ⚠ hay JSON que no se sirven como JSON — las páginas que los"
+    echo "        piden van a fallar con 'Unexpected token' en la consola"
+fi
 
 API_CODE=$($SSH "curl -s -o /dev/null -w '%{http_code}' http://localhost/api/liq-levels.json")
 echo "      GET /api/liq-levels.json  -> ${API_CODE}"

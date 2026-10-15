@@ -50,8 +50,8 @@ export function useDashboardFeed() {
     const load = async () => {
       const [liq, informe, cycle] = await Promise.all([
         getJson('/api/liq-levels.json'),
-        getJson('/informe/data.json'),
-        getJson('/cycle/data.json'),
+        getJson('/api/informe.json'),
+        getJson('/api/ciclo.json'),
       ]);
       if (!alive) return;
 

@@ -11,6 +11,11 @@
  * <script type="module">), lo ejecuta en jsdom con la red y el canvas
  * stubeados, y falla si #root queda vacío o si React entra en loop.
  *
+ * Qué falla una página:
+ *   - #root queda vacío (menos de 200 chars) o React entra en loop
+ *   - pidió un JSON que no está declarado en sus fixtures
+ *   - escribió algo en console.error
+ *
  * Uso: node smoke-test.mjs
  */
 import { existsSync, readFileSync } from 'node:fs';
@@ -19,10 +24,23 @@ import { build } from 'vite';
 import react from '@vitejs/plugin-react';
 
 /**
- * Páginas a probar. Los fixtures son POR PÁGINA y no globales a propósito:
- * /informe/ y /cycle/ piden las dos el mismo path relativo ('data.json'), así
- * que un mapa global le serviría a Cycle los datos del Informe y el test
- * pasaría probando algo que no es.
+ * Páginas a probar, con los JSON que cada una tiene derecho a pedir.
+ *
+ * Las claves son RUTAS ABSOLUTAS EXACTAS, y eso es parte de la prueba. Antes
+ * había un fixture suelto `'data.json'` que, por el `includes()` del lookup,
+ * atrapaba cualquier pedido terminado así. El resultado fue que el test pasó
+ * en verde mientras /contexto/ estaba roto en producción (2026-10-15):
+ * CyclePage e InformePage pedían 'data.json' con ruta relativa, que resolvía
+ * a /contexto/data.json, que nginx contestaba con el index.html y un 200
+ * text/html. El front moría con "Unexpected token '<'".
+ *
+ * El test no lo vio porque su fixture respondía lo que producción no
+ * respondía. Un fixture más permisivo que el servidor real no prueba nada:
+ * prueba que el test es amable.
+ *
+ * Ahora cualquier URL sin fixture exacto FALLA la página, con la URL en el
+ * mensaje. Agregar un fetch nuevo obliga a declararlo acá, que es el momento
+ * de notar si la ruta está bien.
  */
 const PAGES = [
   { entry: 'src/main.jsx', label: 'Mapa de liquidaciones', fixtures: {
@@ -30,15 +48,14 @@ const PAGES = [
       '/api/liq-heatmap.json': 'dev-data/liq-heatmap.json',
       '/api/liq-heatmap-index.json': 'dev-data/liq-heatmap-index.json',
       '/api/liq-heatmap-BTCUSDT.json': 'dev-data/liq-heatmap-BTCUSDT.json',
-      '/informe/data.json': 'dev-data/informe-data.json',
-      '/cycle/data.json': 'dev-data/cycle-data.json',
-      'paper-trades.json': 'dev-data/paper-trades.json',
-      'liq-levels.json': 'dev-data/liq-levels.json',
+      '/api/informe.json': 'dev-data/informe-data.json',
+      '/api/ciclo.json': 'dev-data/cycle-data.json',
+      '/api/paper-trades.json': 'dev-data/paper-trades.json',
     } },
   { entry: 'src/main-journal.jsx', label: 'Trading Journal', fixtures: {
       '/api/liq-levels.json': 'dev-data/liq-levels.json',
-      '/informe/data.json': 'dev-data/informe-data.json',
-      '/cycle/data.json': 'dev-data/cycle-data.json',
+      '/api/informe.json': 'dev-data/informe-data.json',
+      '/api/ciclo.json': 'dev-data/cycle-data.json',
       '/api/journal/health': 'dev-data/journal-health.json',
       '/api/journal/summary': 'dev-data/journal-summary.json',
       '/api/journal/trades': 'dev-data/journal-trades.json',
@@ -46,9 +63,9 @@ const PAGES = [
     } },
   { entry: 'src/main-smart-money.jsx', label: 'Smart Money', fixtures: {
       '/api/liq-levels.json': 'dev-data/liq-levels.json',
-      '/informe/data.json': 'dev-data/informe-data.json',
-      '/cycle/data.json': 'dev-data/cycle-data.json',
-      'whale_state.json': 'dev-data/whale_state.json',
+      '/api/informe.json': 'dev-data/informe-data.json',
+      '/api/ciclo.json': 'dev-data/cycle-data.json',
+      '/whales/whale_state.json': 'dev-data/whale_state.json',
       '/api/hlwhale/health': 'dev-data/hlwhale-health.json',
       '/api/hlwhale/wallets': 'dev-data/hlwhale-wallets.json',
       '/api/hlwhale/alerts': 'dev-data/hlwhale-alerts.json',
@@ -57,17 +74,22 @@ const PAGES = [
     } },
   { entry: 'src/main-contexto.jsx', label: 'Contexto', fixtures: {
       '/api/liq-levels.json': 'dev-data/liq-levels.json',
-      '/informe/data.json': 'dev-data/informe-data.json',
-      '/cycle/data.json': 'dev-data/cycle-data.json',
-      'data.json': 'dev-data/informe-data.json',
+      '/api/informe.json': 'dev-data/informe-data.json',
+      '/api/ciclo.json': 'dev-data/cycle-data.json',
+    } },
+  { entry: 'src/main-bot.jsx', label: 'LIQ-Bot', fixtures: {
+      '/api/liq-levels.json': 'dev-data/liq-levels.json',
+      '/api/informe.json': 'dev-data/informe-data.json',
+      '/api/ciclo.json': 'dev-data/cycle-data.json',
+      '/api/bot-status.json': 'dev-data/bot-status.json',
     } },
   // El fixture de quant va POBLADO, no vacío: el estado vacío es el camino
   // trivial y no ejercita el render de la tabla ni los tres estados de celda,
   // que es justo donde se puede romper.
   { entry: 'src/main-quant.jsx', label: 'Quant · Forward', fixtures: {
       '/api/liq-levels.json': 'dev-data/liq-levels.json',
-      '/informe/data.json': 'dev-data/informe-data.json',
-      '/cycle/data.json': 'dev-data/cycle-data.json',
+      '/api/informe.json': 'dev-data/informe-data.json',
+      '/api/ciclo.json': 'dev-data/cycle-data.json',
       '/api/hl/forward-returns': 'dev-data/hl-forward-returns.json',
       '/api/hl/health': 'dev-data/hl-health.json',
       '/api/hlpaper/summary': 'dev-data/hlpaper-summary.json',
@@ -80,17 +102,31 @@ const PAGES = [
 ];
 
 /**
- * Ordena por needle más largo primero: '/informe/data.json' tiene que ganarle
- * a 'data.json', si no el feed de alertas (que pide rutas absolutas) recibe
- * el fixture de la página relativa y se prueba algo que no es.
+ * Busca el fixture por el PATHNAME exacto de la URL pedida.
+ *
+ * Exacto y no por `includes()`: un lookup por subcadena le da la razón a
+ * rutas equivocadas. '/contexto/data.json' incluye 'data.json', así que un
+ * fixture con esa clave respondía a una URL que en producción devuelve HTML.
+ *
+ * La query string se ignora (el journal y quant pasan filtros por query), y
+ * las URLs absolutas a dominios externos se dejan pasar como no encontradas:
+ * las APIs de terceros se stubean aparte o no se piden en el test.
  */
 function makeFixtureLookup(fixtures) {
-  const entries = Object.entries(fixtures).sort((a, b) => b[0].length - a[0].length);
+  const porRuta = new Map();
+  for (const [ruta, file] of Object.entries(fixtures)) porRuta.set(ruta, file);
+
   return (url) => {
-    for (const [needle, file] of entries) {
-      if (String(url).includes(needle) && existsSync(file)) return readFileSync(file, 'utf8');
+    let ruta;
+    try {
+      ruta = new URL(String(url), 'http://localhost/').pathname;
+    } catch {
+      return { encontrado: false, ruta: String(url) };
     }
-    return null;
+    const file = porRuta.get(ruta);
+    if (!file) return { encontrado: false, ruta };
+    if (!existsSync(file)) return { encontrado: false, ruta, fixtureFaltante: file };
+    return { encontrado: true, ruta, body: readFileSync(file, 'utf8') };
   };
 }
 
@@ -173,11 +209,45 @@ async function testPage({ entry, label, fixtures }) {
     matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
   });
   window.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+  // Las URLs que la página pidió y no estaban declaradas. Cada una es una
+  // ruta que nadie verificó contra el servidor real, que es exactamente de
+  // donde salió el bug de /contexto/.
+  const sinFixture = [];
+  const pedidos = [];
+
   window.fetch = (url) => {
-    const body = fixtureFor(url);
-    return body
-      ? Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(JSON.parse(body)) })
-      : Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
+    const r = fixtureFor(url);
+    pedidos.push(r.ruta);
+
+    if (!r.encontrado) {
+      // Externas (Binance para las velas) no cuentan: no son nuestras rutas.
+      const externa = /^https?:\/\//.test(String(url))
+        && !String(url).startsWith('http://localhost');
+      if (!externa) {
+        sinFixture.push(r.fixtureFaltante
+          ? `${r.ruta} (falta el archivo ${r.fixtureFaltante})`
+          : r.ruta);
+      }
+      return Promise.resolve({
+        ok: false, status: 404,
+        headers: { get: (h) => (h.toLowerCase() === 'content-type'
+          ? 'application/json' : null) },
+        json: () => Promise.resolve({}),
+        text: () => Promise.resolve('{}'),
+      });
+    }
+
+    // Se sirve con el content-type real y el body sin parsear: `json()` hace
+    // el JSON.parse de verdad, así que un fixture que no sea JSON válido
+    // rompe la página igual que lo haría en producción.
+    return Promise.resolve({
+      ok: true,
+      status: 200,
+      headers: { get: (h) => (h.toLowerCase() === 'content-type'
+        ? 'application/json' : null) },
+      json: () => Promise.resolve(JSON.parse(r.body)),
+      text: () => Promise.resolve(r.body),
+    });
   };
 
   try {
@@ -197,11 +267,23 @@ async function testPage({ entry, label, fixtures }) {
   // ninguna página, el feed se rompió sin que nada más lo note.
   const hasAlerts = /Señales activas/.test(rootHtml);
 
-  const ok = rootHtml.length >= 200 && loop.length === 0;
+  // Un console.error no declarado también falla la página. Antes se imprimían
+  // los errores pero el test pasaba igual: eso convierte el reporte en algo
+  // que nadie lee.
+  const unicosSinFixture = [...new Set(sinFixture)];
+  const ok = rootHtml.length >= 200
+    && loop.length === 0
+    && unicosSinFixture.length === 0
+    && errors.length === 0;
+
   console.log(
     `${ok ? 'OK   ' : 'FALLA'} ${label.padEnd(24)} root=${String(rootHtml.length).padStart(6)} chars` +
-      `  alertas=${hasAlerts ? 'sí' : 'no'}`
+      `  json=${pedidos.length}  alertas=${hasAlerts ? 'sí' : 'no'}`
   );
+  if (unicosSinFixture.length) {
+    console.log('       ↳ pidió rutas no declaradas (¿ruta relativa?):');
+    unicosSinFixture.forEach((u) => console.log(`         · ${u}`));
+  }
   if (errors.length) errors.slice(0, 5).forEach((e) => console.log(`       ↳ ${e.slice(0, 200)}`));
   return ok;
 }

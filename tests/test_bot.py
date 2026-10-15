@@ -922,3 +922,108 @@ def test_sin_velas_el_trade_queda_abierto(trade_paper, monkeypatch):
     seguimiento = trade_paper
     monkeypatch.setattr(seguimiento, "_velas", lambda *a, **k: [])
     assert seguimiento.actualizar()["cambios"] == []
+
+
+# ── Régimen: fail-closed ───────────────────────────────────────────────────
+
+def test_sesgo_desconocido_no_habilita_ningun_lado():
+    """
+    Sin sesgo calculable, no se abre nada.
+
+    Es la diferencia entre "mire y no hay tendencia" (lateral, los dos lados)
+    y "no pude mirar" (desconocido, ningun lado). Antes las dos cosas caian en
+    el mismo camino: `sesgo_btc_4h` devolvia None al fallar, None llegaba a
+    `direcciones_permitidas` y volvia ["long", "short"]. Una falla de la API
+    de Binance abria el bot en las dos direcciones en vez de cerrarlo —
+    fail-open en el unico filtro que decide la direccion de la operacion.
+    """
+    from signals import contexto
+
+    assert contexto.direcciones_permitidas("lateral") == ["long", "short"]
+    assert contexto.direcciones_permitidas("alcista") == ["long"]
+    assert contexto.direcciones_permitidas("bajista") == ["short"]
+
+    # Los tres caminos de "no se sabe" cierran.
+    assert contexto.direcciones_permitidas(contexto.DESCONOCIDO) == []
+    assert contexto.direcciones_permitidas(None) == []
+    assert contexto.direcciones_permitidas("cualquier cosa") == []
+
+
+def test_sin_klines_el_sesgo_es_desconocido_no_none(monkeypatch):
+    """
+    `sesgo_btc_4h` nunca devuelve None: devuelve DESCONOCIDO.
+
+    Que sea un valor con nombre y no None es lo que impide confundirlo con
+    "sin tendencia" por accidente en algun `if` futuro.
+    """
+    import requests
+    from signals import contexto
+
+    def explotar(*a, **k):
+        raise requests.ConnectionError("simulado")
+
+    monkeypatch.setattr(requests, "get", explotar)
+    assert contexto.sesgo_btc_4h() == contexto.DESCONOCIDO
+
+
+def test_klines_vacias_tambien_cierran(monkeypatch):
+    """Una respuesta 200 con lista vacia no es un sesgo lateral."""
+    import requests
+    from signals import contexto
+
+    class R:
+        def raise_for_status(self): pass
+        def json(self): return []
+
+    monkeypatch.setattr(requests, "get", lambda *a, **k: R())
+    assert contexto.sesgo_btc_4h() == contexto.DESCONOCIDO
+
+
+def test_el_regimen_del_informe_lee_la_clave_anidada(tmp_path, monkeypatch):
+    """
+    El informe anida el valor bajo la MISMA clave que el bloque.
+
+    {"regime": {"regime": "NEUTRAL", "note": "..."}} — buscar solo "label"
+    devolvia None, y estuvo en None en las 251 decisiones registradas antes
+    de arreglarlo. Un campo que siempre viene vacio es indistinguible de un
+    campo que no se esta leyendo bien.
+    """
+    import importlib
+    monkeypatch.setenv("LIQ_DATA_DIR", str(tmp_path))
+    from signals import contexto
+    importlib.reload(contexto)
+
+    (tmp_path / "informe_data.json").write_text(json.dumps({
+        "regime": {"regime": "NEUTRAL", "note": "sin combo completo"},
+    }), encoding="utf-8")
+
+    assert contexto.regimen_informe() == "NEUTRAL"
+
+
+def test_el_regimen_del_informe_acepta_string_plano(tmp_path, monkeypatch):
+    import importlib
+    monkeypatch.setenv("LIQ_DATA_DIR", str(tmp_path))
+    from signals import contexto
+    importlib.reload(contexto)
+
+    (tmp_path / "informe_data.json").write_text(
+        json.dumps({"regimen": "RISK-ON"}), encoding="utf-8")
+    assert contexto.regimen_informe() == "RISK-ON"
+
+
+def test_sin_informe_el_regimen_es_none_y_no_cierra(tmp_path, monkeypatch):
+    """
+    El regimen del informe NO filtra, asi que su ausencia no cierra el bot.
+
+    Es la asimetria correcta: el sesgo de BTC decide la direccion y su
+    ausencia tiene que cerrar; el regimen del informe solo se registra para
+    poder medir despues si filtrar por el habria mejorado algo.
+    """
+    import importlib
+    monkeypatch.setenv("LIQ_DATA_DIR", str(tmp_path))
+    from signals import contexto
+    importlib.reload(contexto)
+
+    assert contexto.regimen_informe() is None
+    # Y el sesgo sigue mandando sobre las direcciones.
+    assert contexto.direcciones_permitidas("lateral") == ["long", "short"]
