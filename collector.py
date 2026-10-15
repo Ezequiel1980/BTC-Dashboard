@@ -76,6 +76,26 @@ OI_RATIO_HISTORY_LIMIT = 500  # Techo real de Binance para estos dos endpoints
 # reparto real de apalancamiento por posición.
 LEVERAGE_WEIGHTS = {3: 0.08, 5: 0.14, 10: 0.26, 25: 0.26, 50: 0.16, 100: 0.10}
 
+# ── Reparto long/short ────────────────────────────────────────────────────
+#
+# De acá sale el sesgo direccional del modelo entero. Medido el 2026-10-15
+# (ver docs/VALIDACION_LIQUIDEZ.md): con el modo `position_ratio` (65% largo
+# de media), los barridos detectados salieron 16 long / 0 short. No porque el
+# mercado lo pidiera, sino por aritmética: con sesgo largo, cada vela deja más
+# volumen en el pool de longs, ese pool supera el filtro de percentil y el de
+# shorts no.
+#
+# Prueba de que el mecanismo es el filtro y no la presión: desactivando el
+# percentil, los tres modos dan resultados IDÉNTICOS.
+#
+#   neutral         50/50. No decide la dirección antes de mirar el precio.
+#   position_ratio  cuentas top (lo que había). Sesgo medido: 65%.
+#   funding         derivado del funding rate.
+#
+# Queda en `neutral` por defecto. La muestra (12-16 eventos) no alcanza para
+# afirmar que acierte más — el argumento es estructural, no estadístico.
+LONG_SHARE_MODE = os.environ.get("LIQ_LONG_SHARE_MODE", "neutral")
+
 # Skew long/short derivado del funding rate. Sólo se usa como FALLBACK si
 # falla el endpoint de posicionamiento real (ver fetch_long_short_ratio).
 FUNDING_SCALE = 0.0005     # 5 bps de funding = skew máximo
@@ -876,6 +896,38 @@ def unconditional_base_rate(
     return out
 
 
+def veredicto_senal(state: Dict, base_rates: Dict) -> Optional[Dict]:
+    """
+    Evalúa el scorecard con el marco común (signal_scorecard) y devuelve el
+    veredicto que la UI muestra como badge.
+
+    Lo importante que agrega sobre el hit_rate suelto es el n EFECTIVO: los
+    eventos que caen el mismo día y para el mismo lado comparten movimiento de
+    mercado y no son observaciones independientes. Medido el 2026-10-15, 89
+    eventos del scorecard ocurrieron en 11 días: n efectivo 13, p = 0,267.
+    Con eso, un 23,6% contra una base de 39,9% NO demuestra que la señal falle.
+    """
+    try:
+        import signal_scorecard as S
+    except ImportError:
+        return None
+
+    eventos = [
+        {
+            "acierto": bool(e.get("hit")),
+            "direccion": e.get("side"),
+            "fecha": (e.get("resolved_at") or "")[:10],
+        }
+        for e in (state.get("scorecard") or [])
+        if e.get("hit") is not None
+    ]
+    if not eventos:
+        return None
+
+    base = base_rates if isinstance(base_rates, dict) else 0.5
+    return S.evaluar(eventos, base, nombre="barridos de pools")
+
+
 def scorecard_summary(state: Dict, klines_df: Optional[pd.DataFrame] = None) -> Dict:
     """
     Resumen para publicar en metadata: n resuelto, hit_rate, cuántas
@@ -1420,13 +1472,20 @@ def collect_and_compute():
     #     como fallback si el endpoint de posiciones falla. Cada cohorte se
     #     reparte con el valor de SU vela; el escalar de abajo es sólo el
     #     valor actual, para mostrar en el dashboard y como fallback.
-    ls_df = fetch_long_short_history()
-    if ls_df is not None and not ls_df.empty:
-        long_share = float(ls_df["long_share"].iloc[-1])
-        long_share_source = "position_ratio"
+    if LONG_SHARE_MODE == "neutral":
+        # Sin serie: build_new_cohorts cae a 50/50 para TODAS las velas, que
+        # es justamente lo que se quiere en este modo.
+        ls_df = None
+        long_share = 0.5
+        long_share_source = "neutral"
     else:
-        long_share = long_share_from_funding(funding_rate)
-        long_share_source = "funding_fallback"
+        ls_df = fetch_long_short_history()
+        if ls_df is not None and not ls_df.empty:
+            long_share = float(ls_df["long_share"].iloc[-1])
+            long_share_source = "position_ratio"
+        else:
+            long_share = long_share_from_funding(funding_rate)
+            long_share_source = "funding_fallback"
     logger.info(
         f"Long share {long_share:.2%} (fuente: {long_share_source}) / "
         f"short share {1-long_share:.2%}"
@@ -1568,6 +1627,9 @@ def collect_and_compute():
             "active_cohorts": len(state["cohorts"]),
             "cohorts_crossed_last_run": stats["crossed"],
             "scorecard": scorecard,
+            # Veredicto con el marco común: mira el n EFECTIVO y el p-valor,
+            # no sólo el hit rate (ver signal_scorecard.py).
+            "veredicto": veredicto_senal(state, scorecard.get("base_rate_by_side") or {}),
         },
     }
 

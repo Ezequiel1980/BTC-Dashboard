@@ -342,6 +342,7 @@ export function LiquidationMap() {
       {isPrimary && (
         <StrategyPanel
           scorecard={data.metadata.scorecard}
+          veredicto={data.metadata.veredicto}
           cascade={data.metadata.cascade}
           concentrationZones={data.metadata.concentration_zones}
           currentPrice={live.price ?? data.price}

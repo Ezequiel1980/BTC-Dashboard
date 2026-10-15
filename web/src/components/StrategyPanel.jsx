@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { usePaperTrades } from '../hooks/usePaperTrades.js';
 import Icon from './ui/Icon.jsx';
+import Badge from './ui/Badge.jsx';
 
 /**
  * StrategyPanel — visibilidad de las dos capas que miden si el mapa tiene
@@ -23,7 +24,36 @@ const fmtUsd = (n) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
 
 const SETUP_LABEL = { A: 'A · Deriva al imán', B: 'B · Reversión post-barrido' };
 
-export default function StrategyPanel({ scorecard, cascade, concentrationZones, currentPrice }) {
+/**
+ * Badge de evidencia de una señal. Las tres categorías salen de
+ * signal_scorecard.py y la diferencia entre las dos primeras es la que más
+ * cuesta aceptar: "sin evidencia" NO significa que la señal falle, significa
+ * que la muestra no alcanza para decir nada. Mezclarlas sería tan erróneo
+ * como celebrar un acierto sin tasa base.
+ */
+const VEREDICTOS = {
+  edge_probable: { label: 'EDGE PROBABLE', tone: 'bull' },
+  sin_edge: { label: 'SIN EDGE', tone: 'bear' },
+  sin_evidencia: { label: 'SIN EVIDENCIA', tone: 'muted' },
+};
+
+function BadgeVeredicto({ veredicto }) {
+  if (!veredicto) return null;
+  const v = VEREDICTOS[veredicto.veredicto] ?? VEREDICTOS.sin_evidencia;
+  return (
+    <span
+      className="inline-flex items-center gap-1.5"
+      title={`${veredicto.motivo} · n=${veredicto.n} (efectivo ${veredicto.n_efectivo})`}
+    >
+      <Badge tone={v.tone}>{v.label}</Badge>
+      {veredicto.p_valor != null && (
+        <span className="text-[10px] text-faint">p={veredicto.p_valor}</span>
+      )}
+    </span>
+  );
+}
+
+export default function StrategyPanel({ scorecard, veredicto, cascade, concentrationZones, currentPrice }) {
   const { data: paper, missing } = usePaperTrades();
 
   // El simulador de cascadas está DETRÁS de un toggle hasta que esté
@@ -38,7 +68,7 @@ export default function StrategyPanel({ scorecard, cascade, concentrationZones, 
     <>
       <SqueezeAlertBanner zones={concentrationZones} currentPrice={currentPrice} />
       <div className={`mt-4 grid grid-cols-1 gap-4 ${verCascadas ? 'lg:grid-cols-3' : 'lg:grid-cols-2'}`}>
-        <ScorecardCard scorecard={scorecard} />
+        <ScorecardCard scorecard={scorecard} veredicto={veredicto} />
         <PaperTradingCard paper={paper} missing={missing} />
         {verCascadas && <CascadeCard cascade={cascade} />}
       </div>
@@ -146,17 +176,32 @@ function Metric({ label, value, hint, color }) {
  * resultados, porque puede no llegar ninguna de las dos dentro del horizonte.
  * El collector la mide sobre el histórico y la publica en base_rate.
  */
-function ScorecardCard({ scorecard }) {
+function ScorecardCard({ scorecard, veredicto }) {
   const n = scorecard?.n ?? 0;
   const hitRate = scorecard?.hit_rate ?? null;
   const pending = scorecard?.pending ?? 0;
   const base = scorecard?.base_rate ?? null;
   const nMajor = scorecard?.n_major ?? 0;
   const hitMajor = scorecard?.hit_rate_major ?? null;
-  const hasEdge = hitRate !== null && base !== null ? hitRate > base : null;
+  // Comparar hit rate contra tasa base ya no alcanza para afirmar nada: eso
+  // ignora que los eventos del mismo día no son independientes. El veredicto
+  // viene calculado del backend con el n efectivo y el p-valor.
+  const hasEdge = veredicto
+    ? veredicto.veredicto === 'edge_probable'
+    : hitRate !== null && base !== null
+      ? hitRate > base
+      : null;
 
   return (
     <div className="rounded border border-[#272b38] bg-[#12141c] p-3">
+      {veredicto && (
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          <BadgeVeredicto veredicto={veredicto} />
+          <span className="text-[10px] text-faint">
+            {veredicto.n} eventos en {veredicto.n_efectivo} observaciones independientes
+          </span>
+        </div>
+      )}
       <div className="flex items-baseline justify-between">
         <h2 className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
           Scorecard: ¿los barridos revierten?

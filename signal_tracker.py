@@ -77,6 +77,21 @@ SETUP_A_POOL_MAX_DIST = 0.04
 SETUP_A_TARGET_MARGIN = 0.003     # sale 0.3% antes del pool
 SETUP_A_MIN_STOP_DIST = 0.008     # si el ATR pone el stop a <0.8%, no hay trade
 SETUP_A_TIME_STOP_HOURS = 48      # 12 velas de 4h
+
+# ── Filtro de plan (vale para todos los setups) ───────────────────────────
+#
+# El paper trading existe para medir si la señal sirve. Si abre operaciones
+# que el plan real jamás tomaría, mide otra cosa: mide la señal en condiciones
+# que nunca se van a dar.
+#
+# R:R mínimo de 3 — la misma regla que el journal usa para marcar una
+# operación como fuera de plan. Con payoff real de 0,73 medido en la cuenta,
+# tomar setups de R:R 1,5 es perder despacio.
+PLAN_MIN_RR = float(os.environ.get("LIQ_PLAN_MIN_RR", "3.0"))
+
+# Si el filtro está apagado, se registra igual cuántas señales HABRÍA
+# filtrado: así se puede comparar sin perder el histórico.
+PLAN_FILTER_ON = os.environ.get("LIQ_PLAN_FILTER", "1") not in ("0", "false", "no")
 # Veto por funding: DESACTIVADO tras testearlo (None = sin veto).
 #
 # Era 0.0005, un número que inventé sin ningún dato detrás. Testeado con
@@ -253,8 +268,14 @@ def try_open_setup_a(levels: Dict, state: Dict, now: datetime) -> Optional[Dict]
     margin = pool["price"] * SETUP_A_TARGET_MARGIN
     target = pool["price"] - margin if direction == "long" else pool["price"] + margin
 
+    ok, rr, motivo = cumple_plan(price, stop, target, "A", state)
+    if not ok:
+        logger.info(f"Setup A DESCARTADO por plan: {motivo}")
+        return None
+
     trade = {
         "setup": "A",
+        "rr_planeado": round(rr, 2) if rr else None,
         "direction": direction,
         "entry_price": price,
         "entry_at": iso_z(now),
@@ -270,6 +291,40 @@ def try_open_setup_a(levels: Dict, state: Dict, now: datetime) -> Optional[Dict]
         f"target {target:,.2f} | I={I:.2f} magnet={magnet_score:.2f}"
     )
     return trade
+
+
+def cumple_plan(entry: float, stop: float, target: float, setup: str,
+                state: Dict) -> tuple:
+    """
+    ¿Esta señal entra dentro del plan? Devuelve (bool, rr, motivo).
+
+    Hoy mira una sola cosa, el R:R, porque es la única regla del plan que se
+    puede evaluar desde acá con certeza. La otra —"entrada colocable como
+    límite o stop"— ya se cumple por construcción: todos los setups entran a
+    un precio fijo conocido de antemano, no "al cierre de la vela siguiente".
+
+    El conteo de descartes se guarda en el estado aunque el filtro esté
+    apagado: sin eso no habría forma de contestar cuántas señales cuesta el
+    filtro.
+    """
+    riesgo = abs(entry - stop)
+    premio = abs(target - entry)
+    if riesgo <= 0:
+        return False, None, "stop en el precio de entrada"
+
+    rr = premio / riesgo
+    stats = state.setdefault("plan_filter", {"evaluadas": 0, "descartadas": 0, "por_setup": {}})
+    stats["evaluadas"] += 1
+
+    if rr >= PLAN_MIN_RR:
+        return True, rr, None
+
+    stats["descartadas"] += 1
+    por_setup = stats["por_setup"].setdefault(setup, {"evaluadas": 0, "descartadas": 0})
+    por_setup["evaluadas"] += 1
+    por_setup["descartadas"] += 1
+
+    return (not PLAN_FILTER_ON), rr, f"R:R {rr:.2f} < {PLAN_MIN_RR}"
 
 
 # ============================================================================
@@ -388,8 +443,17 @@ def process_pending_b(levels: Dict, state: Dict, now: datetime) -> Optional[Dict
             logger.info("Setup B: sin T1 ni T2 válidos, se descarta")
             continue
 
+        # El Setup B se mide contra T2 (el objetivo lejano): si ni siquiera
+        # ese alcanza el R:R del plan, la operación no entra.
+        objetivo = t2 if t2 is not None else t1
+        ok, rr, motivo = cumple_plan(price, stop, objetivo, "B", state)
+        if not ok:
+            logger.info(f"Setup B DESCARTADO por plan: {motivo}")
+            continue
+
         opened = {
             "setup": "B",
+            "rr_planeado": round(rr, 2) if rr else None,
             "direction": direction,
             "entry_price": price,
             "entry_at": iso_z(now),
@@ -640,6 +704,11 @@ def run(dry_run: bool = False):
         "stats": stats,
         "open": state["open"],
         "recent_closed": state["closed_trades"][-20:],
+        "plan_filter": {
+            **(state.get("plan_filter") or {"evaluadas": 0, "descartadas": 0}),
+            "activo": PLAN_FILTER_ON,
+            "min_rr": PLAN_MIN_RR,
+        },
         "heartbeat": {
             "ultimo_ciclo": iso_z(now),
             "ultima_senal": ultima_senal,
