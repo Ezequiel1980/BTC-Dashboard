@@ -16,6 +16,7 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Optional
 
 from websocket import WebSocketApp
 
@@ -45,6 +46,8 @@ def append_event(event: dict):
     try:
         with open(EVENTS_PATH, "a") as f:
             f.write(json.dumps(event) + "\n")
+        global _events_total
+        _events_total += 1
     except Exception as e:
         logger.error(f"Error escribiendo evento: {e}")
 
@@ -133,8 +136,12 @@ def housekeeping_loop():
     global _events_seen
     last_trim = time.time()
 
+    escribir_estado(conectado=True, eventos_ventana=None)
+
     while True:
         time.sleep(SILENCE_WARN_S)
+
+        escribir_estado(conectado=True, eventos_ventana=_events_seen)
 
         if _events_seen == 0:
             logger.warning(
@@ -147,6 +154,48 @@ def housekeeping_loop():
         if time.time() - last_trim >= TRIM_EVERY_S:
             trim_old_events()
             last_trim = time.time()
+
+
+STATUS_PATH = DATA_DIR / "liq_listener_status.json"
+
+# Contador acumulado desde que arrancó el proceso, para el panel.
+_events_total = 0
+_started_at = time.time()
+
+
+def escribir_estado(conectado: bool, eventos_ventana: Optional[int] = None) -> None:
+    """
+    Deja en disco qué está haciendo el listener, para que el dashboard pueda
+    decirlo en vez de mostrar una lista vacía sin explicación.
+
+    Importa la distinción entre "no hay liquidaciones" y "el stream no
+    entrega": lo primero es información de mercado, lo segundo es una falla.
+    Un panel que las muestra igual hace que una falla se lea como calma.
+
+    Medido el 2026-10-15: ni `btcusdt@forceOrder` ni `!forceOrder@arr` (el
+    agregado de TODO el mercado) entregaron un solo mensaje en 70 segundos.
+    El agregado del mercado entero en silencio no es un mercado tranquilo: es
+    que Binance no sirve ese stream a esta red.
+    """
+    try:
+        estado = {
+            "actualizado": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "conectado": conectado,
+            "stream": BINANCE_WS,
+            "eventos_total": _events_total,
+            "eventos_ultima_ventana": eventos_ventana,
+            "ventana_min": SILENCE_WARN_S // 60,
+            "corriendo_desde_min": int((time.time() - _started_at) / 60),
+            # Conectado pero sin recibir nada en toda su vida: el caso que hay
+            # que poder distinguir de "mercado tranquilo".
+            "mudo": bool(conectado and _events_total == 0
+                         and (time.time() - _started_at) > SILENCE_WARN_S),
+        }
+        tmp = STATUS_PATH.with_suffix(".tmp")
+        tmp.write_text(json.dumps(estado), encoding="utf-8")
+        os.replace(tmp, STATUS_PATH)
+    except Exception as e:  # noqa: BLE001 — el estado nunca tumba el listener
+        logger.debug(f"no se pudo escribir el estado: {e}")
 
 
 def run_forever_with_reconnect():

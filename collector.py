@@ -1267,6 +1267,20 @@ def build_heatmap(
 # LIQUIDACIONES EJECUTADAS (leídas del daemon liq_listener.py)
 # ============================================================================
 
+LISTENER_STATUS_PATH = DATA_DIR / "liq_listener_status.json"
+
+
+def leer_estado_listener() -> Optional[Dict]:
+    """Lee el estado que deja liq_listener.py. Si el archivo no está, el
+    daemon no corrió nunca con esta versión y se devuelve None."""
+    try:
+        if LISTENER_STATUS_PATH.exists():
+            return json.loads(LISTENER_STATUS_PATH.read_text(encoding="utf-8"))
+    except Exception as e:  # noqa: BLE001
+        logger.debug(f"estado del listener ilegible: {e}")
+    return None
+
+
 def get_recent_liquidations(minutes: int = 15) -> List[Dict]:
     """
     Lee liq_events.jsonl (escrito continuamente por liq_listener.py, que sí
@@ -1489,6 +1503,9 @@ def collect_and_compute():
         "pools": pools,
         "heatmap": heatmap,
         "liquidations_executed": liquidations[-50:],
+        # Estado del daemon que escucha liquidaciones. Sin esto, una lista
+        # vacía se lee igual esté el stream mudo o el mercado tranquilo.
+        "listener_status": leer_estado_listener(),
         # Barridos de nivel mayor detectados ESTA corrida — vacío la mayoría
         # de las veces. signal_tracker.py los usa como disparador de Setup B;
         # no es histórico acumulado, es sólo "qué pasó ahora".

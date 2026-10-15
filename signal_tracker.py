@@ -619,11 +619,33 @@ def run(dry_run: bool = False):
         f"abiertas: {stats['open_positions']}"
     )
 
+    # Cuándo fue la última señal, de cualquier setup. Es lo que distingue
+    # "el motor está caído" de "no hubo señales": sin esta fecha, las dos
+    # situaciones se ven idénticas desde el dashboard.
+    #   `state["open"]` es un dict indexado por setup, no una lista: hay que
+    #   normalizar antes de recorrer las dos colecciones juntas.
+    abiertas = state["open"]
+    abiertas = list(abiertas.values()) if isinstance(abiertas, dict) else list(abiertas)
+
+    ultima_senal = None
+    for t in list(state["closed_trades"]) + abiertas:
+        if not isinstance(t, dict):
+            continue
+        cuando = t.get("entry_at")
+        if cuando and (ultima_senal is None or cuando > ultima_senal):
+            ultima_senal = cuando
+
     output = {
         "timestamp": iso_z(now),
         "stats": stats,
         "open": state["open"],
         "recent_closed": state["closed_trades"][-20:],
+        "heartbeat": {
+            "ultimo_ciclo": iso_z(now),
+            "ultima_senal": ultima_senal,
+            "trades_cerrados": len(state["closed_trades"]),
+            "posiciones_abiertas": len(abiertas),
+        },
     }
 
     if not dry_run:
