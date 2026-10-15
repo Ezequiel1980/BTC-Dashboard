@@ -129,7 +129,44 @@ La orden de prueba se manda a un 30% por debajo del mercado (imposible de
 ejecutar) y se cancela en el acto. En mainnet el verificador se niega a
 mandarla.
 
-> Pendiente de correr: las credenciales todavía no están en la VM.
+Resultado del 2026-10-15, con la key cargada:
+
+| capacidad | estado |
+|---|---|
+| `wallet-balance` (UNIFIED) | **sí** — 50.000 USDT, equity 184.533 USD |
+| fondos ficticios (`demo-apply-money`) | no hizo falta: la cuenta viene financiada |
+| consultar posiciones y órdenes | **sí** — base de la reconciliación |
+| **SL y TP adjuntos en la entrada** | **sí**, y verificados por API tras crear la orden |
+| cancelar orden | **sí** |
+| `instruments-info` (tickSize, qtyStep) | **sí** (desde mainnet) |
+
+La cuenta demo viene con saldo de arranque en cuatro monedas: 50.000 USDT,
+50.000 USDC, 1 BTC y 1 ETH.
+
+### Dos cosas a ajustar antes de operar
+
+**1. El margen está en CRUZADO, no aislado.** La cuenta reporta
+`marginMode: ISOLATED_MARGIN` a nivel cuenta, pero BTCUSDT tiene
+`tradeMode: 0`, que es cruzado. El plan pide **aislado**, así que hay que
+fijarlo por símbolo con `POST /v5/position/switch-isolated` antes de la
+primera orden. Con cruzado, una posición que se va en contra puede consumir
+el margen de las demás.
+
+**2. El apalancamiento está en 20x.** El plan pide **2–3x**. Se fija con
+`POST /v5/position/set-leverage` por símbolo. Con 20x y el mismo tamaño
+nominal, el margen comprometido es diez veces menor — pero la distancia a
+liquidación también, y un stop de 0,7% queda peligrosamente cerca de ella.
+
+Ninguna de las dos se cambió todavía: cambiar el modo de margen o el
+apalancamiento afecta a las posiciones existentes, y eso es configuración de
+ejecución, no verificación. Van en la Fase 4, con sus tests.
+
+### Sobre el nombre de la key
+
+La key se llama `liq-bot-testnet` pero funciona contra `api-demo.bybit.com`,
+o sea que es de **demo trading**. El nombre no determina el entorno; si
+alguna vez da 10003 contra demo, probar con `BYBIT_ENV=testnet` antes de
+asumir que la key está mal.
 
 ---
 
