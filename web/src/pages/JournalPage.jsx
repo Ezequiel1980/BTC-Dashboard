@@ -47,6 +47,7 @@ const fmtR = (v) => (v == null ? '—' : `${v >= 0 ? '+' : '−'}${Math.abs(v).t
  * vive acá para no atar el backend a la redacción.
  */
 const ALERTAS = {
+  sin_stop: { label: 'SIN STOP', tone: 'bear' },
   stop_no_respetado: { label: 'STOP NO RESPETADO', tone: 'bear' },
   fuera_de_plan: { label: 'FUERA DE PLAN', tone: 'warn' },
   aguanto_de_mas: { label: 'AGUANTÓ DE MÁS', tone: 'warn' },
@@ -594,9 +595,9 @@ function Cumplimiento({ datos, comparacion }) {
 
       {!hayPlan && (
         <p className="mt-2 text-[11px] leading-relaxed text-faint">
-          Todavía ninguna operación tiene stop y target cargados, así que no hay con qué
-          comparar. Se cargan al revisar cada operación, y a partir de ahí esta tabla se
-          calcula sola.
+          Todavía ninguna operación tiene el plan cargado. Se carga al revisar cada una
+          —stop, target y setup—, o se marca "entré sin stop", que cuenta como fuera de
+          plan. A partir de ahí esta tabla se calcula sola.
         </p>
       )}
 
@@ -1023,6 +1024,7 @@ function ReviewModal({ trade, values, onClose, onSaved }) {
     target_planeado: trade.target_planeado ?? '',
     setup: trade.setup ?? '',
     checklist_btc: trade.checklist_btc ?? null,
+    sin_stop: trade.sin_stop ?? false,
   });
   const [newTag, setNewTag] = useState('');
   const [saving, setSaving] = useState(false);
@@ -1161,7 +1163,27 @@ function ReviewModal({ trade, values, onClose, onSaved }) {
                 El plan con el que entraste
               </p>
 
-              <div className="grid grid-cols-2 gap-2">
+              <label className="mb-2 flex cursor-pointer items-center gap-2 text-[11px] text-dim">
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.sin_stop)}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      sin_stop: e.target.checked,
+                      // Si no había stop, los precios planeados no aplican.
+                      ...(e.target.checked ? { stop_planeado: '', target_planeado: '' } : {}),
+                    })
+                  }
+                  className="accent-bear"
+                />
+                Entré <strong className="text-gray-300">sin stop definido</strong>
+                <span className="text-faint">— cuenta como fuera de plan</span>
+              </label>
+
+              <div
+                className={`grid grid-cols-2 gap-2 ${form.sin_stop ? 'pointer-events-none opacity-40' : ''}`}
+              >
                 <Field label="Stop planeado">
                   <input
                     type="number"

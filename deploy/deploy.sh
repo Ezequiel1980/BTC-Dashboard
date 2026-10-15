@@ -207,6 +207,29 @@ if [ "${SKIP_NGINX}" -eq 0 ]; then
     fi
 fi
 
+# --- 3d. heatmap denso (liq_heatmap.py) ---------------------------------------
+# Cron propio cada 5 min, separado del collector: su timeframe más fino es de
+# 5m y colgarlo del ciclo de 15 lo dejaría tres velas atrasado. El JSON es
+# independiente, así que si esto falla el dashboard sigue andando con el
+# heatmap de 4h que escribe collector.py.
+if [ "${SKIP_NGINX}" -eq 0 ]; then
+    echo ""
+    echo "[3d/5] heatmap denso..."
+    scp -q "${REPO_DIR}/liq_heatmap.py" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/"
+
+    HEATMAP_CRON="*/5 * * * * cd ${COLLECTOR_DIR} && ${COLLECTOR_DIR}/venv/bin/python3 liq_heatmap.py >> ${COLLECTOR_DIR}/liq_heatmap.log 2>&1"
+    $SSH "
+        crontab -l 2>/dev/null | grep -v 'liq_heatmap.py' > /tmp/ch.txt || true
+        echo '${HEATMAP_CRON}' >> /tmp/ch.txt
+        crontab /tmp/ch.txt && rm -f /tmp/ch.txt
+    "
+    echo "      cron cada 5 min instalado"
+
+    # Primera corrida en el momento: sin esto el JSON no existe hasta el
+    # próximo múltiplo de 5 y la verificación de abajo daría 404.
+    $SSH "cd ${COLLECTOR_DIR} && ./venv/bin/python3 liq_heatmap.py >> ${COLLECTOR_DIR}/liq_heatmap.log 2>&1"         && echo "      primera corrida OK"         || echo "      ⚠ la primera corrida falló — ver ${COLLECTOR_DIR}/liq_heatmap.log"
+fi
+
 # --- 4. Permisos --------------------------------------------------------------
 # nginx corre como www-data y necesita atravesar el home del usuario para
 # llegar al JSON del collector. Los homes suelen venir en 750, que lo bloquea.
@@ -219,6 +242,8 @@ $SSH "
     # paper_trades.json puede no existir todavía en un deploy fresco (recién
     # lo crea signal_tracker.py en su primera corrida) — no falla si falta.
     chmod o+r '${COLLECTOR_DIR}/paper_trades.json' 2>/dev/null || true
+    # Un archivo por símbolo (liq_heatmap_BTCUSDT.json, …) más el índice.
+    chmod o+r '${COLLECTOR_DIR}'/liq_heatmap*.json 2>/dev/null || true
     chmod o+x '${CYCLE_DATA_DIR}' 2>/dev/null || true
     chmod o+r '${CYCLE_DATA_DIR}/data.json' 2>/dev/null || true
     chmod o+x '${INFORME_DATA_DIR}' 2>/dev/null || true
@@ -237,6 +262,16 @@ echo "      GET /                     -> ${HTML_CODE}"
 
 API_CODE=$($SSH "curl -s -o /dev/null -w '%{http_code}' http://localhost/api/liq-levels.json")
 echo "      GET /api/liq-levels.json  -> ${API_CODE}"
+
+# Se verifica el CONTENIDO y no sólo el código: nginx responde 200 con el
+# index.html a cualquier ruta que no tenga location propia, así que un 200 acá
+# no prueba que el endpoint exista (pasó exactamente eso el 2026-10-14).
+HEATMAP_TYPE=$($SSH "curl -s -o /dev/null -w '%{content_type}' http://localhost/api/liq-heatmap-BTCUSDT.json")
+HEATMAP_SYMS=$($SSH "curl -s http://localhost/api/liq-heatmap-index.json | grep -o '\"symbol\"' | wc -l")
+echo "      GET /api/liq-heatmap-*.json -> ${HEATMAP_TYPE}, ${HEATMAP_SYMS} símbolos en el índice"
+if [ "${HEATMAP_TYPE}" != "application/json" ]; then
+    echo "      ⚠ el mapa denso NO se está sirviendo (¿falta correr con --nginx?)"
+fi
 
 CYCLE_HTML_CODE=$($SSH "curl -s -o /dev/null -w '%{http_code}' http://localhost/cycle/")
 echo "      GET /cycle/               -> ${CYCLE_HTML_CODE}"

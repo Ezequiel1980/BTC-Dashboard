@@ -109,6 +109,9 @@ class NotePayload(BaseModel):
     target_planeado: Optional[float] = Field(default=None, gt=0)
     setup: Optional[str] = Field(default=None, max_length=120)
     checklist_btc: Optional[bool] = None
+    # Declarar que se entró sin stop. Es distinto de dejar stop_planeado
+    # vacío: eso es "no lo cargué", esto es "no lo tenía".
+    sin_stop: Optional[bool] = None
 
 
 # ── endpoints ──────────────────────────────────────────────────────────────
@@ -204,6 +207,22 @@ def save_note(trade_id: str, payload: NotePayload) -> dict:
     if updated is None:
         raise HTTPException(status_code=404, detail="Esa operación no existe")
     return updated
+
+
+@app.post("/api/marcar-sin-stop")
+def marcar_sin_stop(hasta: Optional[str] = None) -> dict:
+    """
+    Declara que las operaciones existentes se tomaron SIN stop definido.
+
+    Es un hecho que sólo sabe quien operó, y hace la diferencia entre "no
+    cargué el dato" y "no tenía stop". Sin esto, cincuenta operaciones sin
+    stop quedan como "sin plan" y la tabla de cumplimiento no mide nada.
+
+    `hasta` acota a lo cerrado antes de esa fecha (formato YYYY-MM-DD), para
+    poder marcar el historial viejo sin tocar lo que venga después.
+    """
+    n = db.marcar_sin_stop(hasta)
+    return {"marcadas": n, "hasta": hasta}
 
 
 @app.post("/api/test-alerta")

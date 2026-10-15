@@ -1,0 +1,63 @@
+# Stack propio, independiente del resto de la VM. Este servicio SÓLO hace
+# requests salientes a la API pública de Hyperliquid y a la API de Telegram —
+# no necesita hablar con ningún otro contenedor, así que una red bridge
+# normal alcanza (no hace falta network_mode: host).
+#
+# Puertos en uso en la VM (verificado con `ss -tlnp`): 22, 53, 80, 3978,
+# 18789, 18790, 8088 (hyperliquid-monitor), 8089 (hyperliquid-paper-trader).
+# Este servicio usa 8090, libre (lo usaba radar-rhc, cancelado y eliminado
+# antes de llegar a desplegarse).
+
+name: hyperliquid-whale-tracker
+
+services:
+  hyperliquid-whale-tracker:
+    build: .
+    image: hyperliquid-whale-tracker:local
+    container_name: hyperliquid-whale-tracker
+    restart: unless-stopped
+    init: true
+
+    ports:
+      - "127.0.0.1:${HLWT_PORT:-8090}:8090"
+
+    volumes:
+      - hlwt-data:/data
+
+    environment:
+      HLWT_DB_PATH: /data/whale_tracker.db
+      HLWT_TOP_N: ${HLWT_TOP_N:-30}
+      HLWT_MIN_ACCOUNT_VALUE_USD: ${HLWT_MIN_ACCOUNT_VALUE_USD:-1000000}
+      HLWT_LEADERBOARD_REFRESH_HOURS: ${HLWT_LEADERBOARD_REFRESH_HOURS:-6}
+      HLWT_ALGO_TURNOVER_THRESHOLD: ${HLWT_ALGO_TURNOVER_THRESHOLD:-50.0}
+      HLWT_FILLS_POLL_MINUTES: ${HLWT_FILLS_POLL_MINUTES:-2}
+      HLWT_MIN_NOTIONAL_USD: ${HLWT_MIN_NOTIONAL_USD:-500000}
+      HLWT_MIN_NOTIONAL_PCT_OF_ACCOUNT: ${HLWT_MIN_NOTIONAL_PCT_OF_ACCOUNT:-0.05}
+      HLWT_RUN_ON_START: ${HLWT_RUN_ON_START:-1}
+      TZ: ${TZ:-UTC}
+      # Bot de Telegram reusado de OpenClaw — credenciales en el .env PROPIO
+      # de este servicio, nunca se monta el config.json de OpenClaw.
+      HLWT_TELEGRAM_BOT_TOKEN: ${HLWT_TELEGRAM_BOT_TOKEN:-}
+      HLWT_TELEGRAM_CHAT_ID: ${HLWT_TELEGRAM_CHAT_ID:-}
+
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8090/api/health"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      # El primer refresh de leaderboard descarga ~35-40MB — dale margen.
+      start_period: 60s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  hlwt-data:

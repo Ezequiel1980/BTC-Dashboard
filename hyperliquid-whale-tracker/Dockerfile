@@ -17,10 +17,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app/ ./app/
 
 # No corre como root. /data se monta desde el host.
-RUN useradd --create-home --uid 10003 rhc \
+RUN useradd --create-home --uid 10004 hlwt \
     && mkdir -p /data \
-    && chown -R rhc:rhc /data /srv
-USER rhc
+    && chown -R hlwt:hlwt /data /srv
+USER hlwt
 
 EXPOSE 8090
 

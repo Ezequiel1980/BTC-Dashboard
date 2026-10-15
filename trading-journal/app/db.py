@@ -88,6 +88,7 @@ CREATE TABLE IF NOT EXISTS journal_notes (
     target_planeado  REAL,
     setup            TEXT,
     checklist_btc    INTEGER,                -- 1 = se revisó BTC antes de entrar
+    sin_stop         INTEGER,                -- 1 = se entró SIN stop definido
     updated_at  TEXT NOT NULL
 );
 
@@ -137,6 +138,7 @@ class Database:
             ("target_planeado", "REAL"),
             ("setup", "TEXT"),
             ("checklist_btc", "INTEGER"),
+            ("sin_stop", "INTEGER"),
         ):
             if col not in ncols:
                 conn.execute(f"ALTER TABLE journal_notes ADD COLUMN {col} {tipo}")
@@ -317,7 +319,7 @@ class Database:
             SELECT t.*,
                    n.notes, n.confidence, n.mindset, n.strategy,
                    n.stop_planeado, n.target_planeado, n.setup, n.checklist_btc,
-                   n.updated_at AS reviewed_at,
+                   n.sin_stop, n.updated_at AS reviewed_at,
                    (SELECT GROUP_CONCAT(tag, '|') FROM journal_tags g WHERE g.trade_id = t.id) AS tags
               FROM journal_trades t
               LEFT JOIN journal_notes n ON n.trade_id = t.id
@@ -346,7 +348,8 @@ class Database:
         """Guarda la anotación. Si queda TODO vacío, borra la fila y la
         operación vuelve a estar pendiente — es lo que promete la UI."""
         fields = ("notes", "confidence", "mindset", "strategy",
-                  "stop_planeado", "target_planeado", "setup", "checklist_btc")
+                  "stop_planeado", "target_planeado", "setup", "checklist_btc",
+                  "sin_stop")
         values = {k: payload.get(k) for k in fields}
         tags = [t.strip() for t in (payload.get("tags") or []) if t and t.strip()]
 
@@ -368,12 +371,13 @@ class Database:
                     """
                     INSERT INTO journal_notes (
                         trade_id, notes, confidence, mindset, strategy,
-                        stop_planeado, target_planeado, setup, checklist_btc, updated_at
+                        stop_planeado, target_planeado, setup, checklist_btc,
+                        sin_stop, updated_at
                     )
                     VALUES (
                         :trade_id, :notes, :confidence, :mindset, :strategy,
                         :stop_planeado, :target_planeado, :setup, :checklist_btc,
-                        datetime('now')
+                        :sin_stop, datetime('now')
                     )
                     ON CONFLICT(trade_id) DO UPDATE SET
                         notes           = excluded.notes,
@@ -384,6 +388,7 @@ class Database:
                         target_planeado = excluded.target_planeado,
                         setup           = excluded.setup,
                         checklist_btc   = excluded.checklist_btc,
+                        sin_stop        = excluded.sin_stop,
                         updated_at      = datetime('now')
                     """,
                     {"trade_id": trade_id, **values},
@@ -400,7 +405,7 @@ class Database:
                 """
                 SELECT t.*, n.notes, n.confidence, n.mindset, n.strategy,
                        n.stop_planeado, n.target_planeado, n.setup, n.checklist_btc,
-                       n.updated_at AS reviewed_at,
+                       n.sin_stop, n.updated_at AS reviewed_at,
                        (SELECT GROUP_CONCAT(tag, '|') FROM journal_tags g WHERE g.trade_id = t.id) AS tags
                   FROM journal_trades t
                   LEFT JOIN journal_notes n ON n.trade_id = t.id
@@ -443,6 +448,42 @@ class Database:
                 (alerta,),
             )
             return cur.rowcount
+
+    def marcar_sin_stop(self, hasta: Optional[str] = None) -> int:
+        """Marca operaciones como tomadas sin stop. No pisa las que ya tienen
+        un stop cargado: si hay stop, no puede ser que no lo hubiera."""
+        where = "WHERE n.stop_planeado IS NULL"
+        params: list = []
+        if hasta:
+            where += " AND t.closed_at <= ?"
+            params.append(f"{hasta} 23:59:59")
+
+        with self.connect() as conn:
+            # Las que todavía no tienen fila de anotación.
+            cur1 = conn.execute(
+                f"""
+                INSERT INTO journal_notes (trade_id, sin_stop, updated_at)
+                SELECT t.id, 1, datetime('now')
+                  FROM journal_trades t
+                  LEFT JOIN journal_notes n ON n.trade_id = t.id
+                 {where} AND n.trade_id IS NULL
+                """,
+                params,
+            )
+            # Las que ya tienen anotación pero sin declarar nada del stop.
+            cur2 = conn.execute(
+                f"""
+                UPDATE journal_notes
+                   SET sin_stop = 1, updated_at = datetime('now')
+                 WHERE trade_id IN (
+                       SELECT t.id FROM journal_trades t
+                         JOIN journal_notes n ON n.trade_id = t.id
+                        {where} AND (n.sin_stop IS NULL OR n.sin_stop = 0)
+                 )
+                """,
+                params,
+            )
+            return cur1.rowcount + cur2.rowcount
 
     def distinct_values(self) -> dict:
         """Valores ya usados, para poblar los selectores sin inventar nada."""

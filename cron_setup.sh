@@ -36,12 +36,12 @@ echo "[2/5] Verificando collector.py, liq_listener.py y signal_tracker.py..."
 # El caso soportado es el que documenta DEPLOY_TO_VM.md: los archivos ya
 # llegaron a WORK_DIR por scp/git antes de correr este script. Si ya están
 # ahí, se usan tal cual — no tiene sentido "descargarlos de nuevo" desde acá.
-if [ -f "collector.py" ] && [ -f "liq_listener.py" ] && [ -f "signal_tracker.py" ]; then
+if [ -f "collector.py" ] && [ -f "liq_listener.py" ] && [ -f "signal_tracker.py" ] && [ -f "liq_heatmap.py" ]; then
     echo "  ✓ Ya están en ${WORK_DIR}"
 else
-    echo "⚠ No se encontró collector.py / liq_listener.py / signal_tracker.py en ${WORK_DIR}."
+    echo "⚠ No se encontró collector.py / liq_listener.py / signal_tracker.py / liq_heatmap.py en ${WORK_DIR}."
     echo "  Copialos antes de correr este script:"
-    echo "    scp collector.py liq_listener.py signal_tracker.py check_streams.py user@$(hostname):${WORK_DIR}/"
+    echo "    scp collector.py liq_listener.py signal_tracker.py liq_heatmap.py check_streams.py user@$(hostname):${WORK_DIR}/"
     echo "  o cloná el repo directamente en ${WORK_DIR}."
     exit 1
 fi
@@ -59,7 +59,7 @@ echo "    ✓ Dependencias instaladas"
 
 # 4. Permisos
 echo "[4/5] Configurando permisos..."
-chmod +x collector.py liq_listener.py signal_tracker.py
+chmod +x collector.py liq_listener.py signal_tracker.py liq_heatmap.py
 chmod +x check_streams.py 2>/dev/null || true
 chmod 755 "${WORK_DIR}"
 
@@ -102,6 +102,11 @@ echo "[5/5] Instalando cron job..."
 # que collector.py acaba de escribir, nunca sobre uno viejo de un ciclo atrás.
 CRON_CMD="*/15 * * * * cd ${WORK_DIR} && ${VENV_DIR}/bin/python3 collector.py >> ${LOG_FILE} 2>&1 && ${VENV_DIR}/bin/python3 signal_tracker.py >> ${LOG_FILE} 2>&1"
 
+# El heatmap denso va en su propio cron y cada 5 min: su timeframe más fino es
+# justamente de 5m, y colgarlo del ciclo de 15 lo dejaría tres velas atrasado.
+# No depende del estado del collector, así que un fallo de uno no toca al otro.
+HEATMAP_CRON_CMD="*/5 * * * * cd ${WORK_DIR} && ${VENV_DIR}/bin/python3 liq_heatmap.py >> ${WORK_DIR}/liq_heatmap.log 2>&1"
+
 # Obtiene cron actual del usuario
 CRON_TMP=$(mktemp)
 crontab -l > "${CRON_TMP}" 2>/dev/null || true
@@ -114,8 +119,14 @@ if grep -q "collector.py" "${CRON_TMP}"; then
     mv "${CRON_TMP}.new" "${CRON_TMP}"
 fi
 
-# Añade el nuevo cron job
+if grep -q "liq_heatmap.py" "${CRON_TMP}"; then
+    grep -v "liq_heatmap.py" "${CRON_TMP}" > "${CRON_TMP}.new"
+    mv "${CRON_TMP}.new" "${CRON_TMP}"
+fi
+
+# Añade los cron jobs
 echo "${CRON_CMD}" >> "${CRON_TMP}"
+echo "${HEATMAP_CRON_CMD}" >> "${CRON_TMP}"
 
 # Instala
 crontab "${CRON_TMP}"
@@ -132,9 +143,10 @@ echo "   Collector: ${WORK_DIR}/collector.py"
 echo "   Listener (systemd): liq-listener.service"
 echo "   Eventos de liquidación: ${WORK_DIR}/liq_events.jsonl"
 echo "   Output JSON: ${WORK_DIR}/liq_levels.json"
+echo "   Heatmap denso: ${WORK_DIR}/liq_heatmap.json (cron cada 5 min)"
 echo "   Paper trading: ${WORK_DIR}/paper_trades.json"
 echo "   Logs: ${LOG_FILE}"
-echo "   Cron job: Cada 15 minutos (collector.py && signal_tracker.py)"
+echo "   Cron jobs: cada 15 min (collector.py && signal_tracker.py), cada 5 min (liq_heatmap.py)"
 echo ""
 echo "🔍 Para ver el listener:"
 echo "   systemctl --user status liq-listener.service"

@@ -24,6 +24,12 @@ btc_cycle/.env
 btc_cycle/data.json
 btc_cycle/onchain_free_cache.json
 
+# Cualquier .env de cualquier módulo (patrón repetido: cada servicio Docker
+# aislado guarda sus credenciales — ej. bot de Telegram — en un .env propio,
+# nunca en el repo).
+.env
+*/.env
+
 # hyperliquid-monitor: la base vive en un volumen de Docker, no en el repo.
 # Estas reglas son por si alguien deja acá un backup (`.backup` del README):
 # son decenas de MB de serie histórica y no tienen nada que hacer en git.
@@ -42,3 +48,9 @@ _macro_test_cache/btc_daily.json
 
 # Estado interno de Claude Code (locks de tareas, no es del proyecto)
 .claude/
+
+# Heatmap denso: lo escribe liq_heatmap.py en LIQ_DATA_DIR, no en el repo.
+liq_heatmap.json
+
+# Credenciales de los servicios: nunca al repo.
+trading-journal/.env

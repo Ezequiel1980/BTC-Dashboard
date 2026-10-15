@@ -28,12 +28,14 @@ from typing import Optional
 # Identificadores de las alertas. El texto que ve el usuario vive en el front;
 # acá sólo viajan las claves, para no atar el backend a la redacción.
 STOP_NO_RESPETADO = "stop_no_respetado"
+SIN_STOP = "sin_stop"
 FUERA_DE_PLAN = "fuera_de_plan"
 AGUANTO_DE_MAS = "aguanto_de_mas"
 SIN_CHECKLIST_BTC = "sin_checklist_btc"
 
 ETIQUETAS = {
     STOP_NO_RESPETADO: "STOP NO RESPETADO",
+    SIN_STOP: "SIN STOP",
     FUERA_DE_PLAN: "FUERA DE PLAN",
     AGUANTO_DE_MAS: "AGUANTÓ DE MÁS",
     SIN_CHECKLIST_BTC: "SIN CHEQUEAR BTC",
@@ -93,8 +95,15 @@ def evaluar(trade: dict, settings) -> dict:
 
     duracion_h = (trade.get("duration_sec") or 0) / 3600
     checklist = trade.get("checklist_btc")
+    sin_stop = bool(trade.get("sin_stop"))
 
     alertas = []
+
+    # 0. Se entró sin stop definido. Es la falla de plan más grave y la más
+    #    fácil de confundir con un dato faltante: por eso se marca
+    #    explícitamente y no se deduce de que stop_planeado esté vacío.
+    if sin_stop:
+        alertas.append(SIN_STOP)
 
     # 1. El stop no se respetó. Se evalúa siempre: sale del P&L del exchange,
     #    no necesita que se haya cargado nada a mano.
@@ -114,14 +123,21 @@ def evaluar(trade: dict, settings) -> dict:
     if checklist is not None and not checklist:
         alertas.append(SIN_CHECKLIST_BTC)
 
-    # ¿Cumplió el plan? Hace falta saber el R:R para poder decirlo: una
-    # operación sin plan cargado no "incumple", simplemente no se sabe.
-    if rr is None:
+    # ¿Cumplió el plan?
+    #
+    #   - Entrar sin stop es incumplir, y eso se sabe sin ningún otro dato.
+    #   - Con el R:R cargado, cumple si no disparó ninguna alerta.
+    #   - Sin stop cargado y sin declarar que no lo había, no se puede decir
+    #     nada: no es "incumplió", es "no se sabe".
+    if sin_stop:
+        cumple = False
+    elif rr is None:
         cumple = None
     else:
         cumple = not alertas
 
     return {
+        "sin_stop": sin_stop,
         "r_real": round(r, 3) if r is not None else None,
         "rr_planeado": round(rr, 2) if rr is not None else None,
         "duracion_horas": round(duracion_h, 2),
