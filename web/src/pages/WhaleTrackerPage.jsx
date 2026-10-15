@@ -43,6 +43,42 @@ const fmtTs = (epochMs) => {
 const STYLE_TONE = { normal: 'info', high_frequency: 'muted' };
 const STYLE_LABEL = { normal: 'discrecional', high_frequency: 'alta frecuencia' };
 
+/**
+ * Esqueleto mientras cargan los cinco endpoints del tracker.
+ *
+ * Un "cargando…" centrado durante varios segundos no dice si la página está
+ * funcionando o colgada. El esqueleto muestra la FORMA de lo que viene, así
+ * la espera se lee como carga y no como falla — y de paso evita el salto de
+ * layout cuando los datos llegan.
+ */
+function Skeleton() {
+  const barra = 'animate-pulse rounded bg-surface-3';
+  return (
+    <div className="flex flex-col gap-4" aria-busy="true" aria-label="Cargando">
+      <div className="grid gap-2.5" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div key={i} className="rounded-xl border border-line-soft bg-surface-2 p-3.5">
+            <div className={`${barra} h-2 w-16`} />
+            <div className={`${barra} mt-3 h-5 w-24`} />
+            <div className={`${barra} mt-2 h-2 w-20`} />
+          </div>
+        ))}
+      </div>
+
+      {Array.from({ length: 2 }).map((_, i) => (
+        <div key={i} className="rounded-xl border border-line bg-surface p-5">
+          <div className={`${barra} h-2.5 w-40`} />
+          <div className="mt-4 flex flex-col gap-2">
+            {Array.from({ length: 5 }).map((__, j) => (
+              <div key={j} className={`${barra} h-8 w-full`} style={{ opacity: 1 - j * 0.15 }} />
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function WhaleTrackerPage() {
   useMarketSync();
   const [health, setHealth] = useState(null);
@@ -93,7 +129,7 @@ export default function WhaleTrackerPage() {
   );
 
   if (loading && !health) {
-    return shell(<p className="p-8 text-center text-xs text-dim">cargando…</p>);
+    return shell(<Skeleton />);
   }
 
   if (err && !health) {

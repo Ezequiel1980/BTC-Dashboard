@@ -698,6 +698,7 @@ def register_pending_evaluations(
     current_price: float,
     now: datetime,
     skip_keys: Optional[set] = None,
+    regimen: Optional[str] = None,
 ) -> List[Dict]:
     """
     TODA cohorte recién cruzada entra en observación (con su percentil de
@@ -751,6 +752,9 @@ def register_pending_evaluations(
             "volume_percentile": volume_percentile,
             "is_major": c["volume"] >= major_threshold,
             "reference_price": round(current_price, 2),
+            # Régimen al momento del barrido, no al de la resolución: lo que
+            # importa es en qué mercado se disparó la señal.
+            "regimen": regimen,
             "liq_price": c["liq_price"],
             "sweep_extreme": c["low_since"] if c["side"] == "long" else c["high_since"],
         }
@@ -844,6 +848,7 @@ def resolve_pending_evaluations(state: Dict, klines_df: Optional[pd.DataFrame], 
             # vez de haberlo decidido a priori tirando los chicos.
             "volume_percentile": p.get("volume_percentile"),
             "is_major": p.get("is_major", True),
+            "regimen": p.get("regimen"),
             **race,
         })
 
@@ -896,6 +901,26 @@ def unconditional_base_rate(
     return out
 
 
+def regimen_btc(klines_df: Optional[pd.DataFrame]) -> Optional[str]:
+    """
+    Sesgo de BTC en 4h: precio contra la media de 50 velas.
+
+    La misma señal puede andar en tendencia y fallar en rango, y promediarlas
+    tapa las dos. Se guarda EN EL EVENTO y no se recalcula después, porque lo
+    que importa es el régimen que había cuando la señal se disparó, no el de
+    hoy.
+    """
+    if klines_df is None or len(klines_df) < 50:
+        return None
+    cierres = klines_df["close"].tail(50)
+    media = float(cierres.mean())
+    precio = float(cierres.iloc[-1])
+    if not media:
+        return None
+    dist = 100 * (precio - media) / media
+    return "alcista" if dist > 1 else "bajista" if dist < -1 else "lateral"
+
+
 def veredicto_senal(state: Dict, base_rates: Dict) -> Optional[Dict]:
     """
     Evalúa el scorecard con el marco común (signal_scorecard) y devuelve el
@@ -917,6 +942,7 @@ def veredicto_senal(state: Dict, base_rates: Dict) -> Optional[Dict]:
             "acierto": bool(e.get("hit")),
             "direccion": e.get("side"),
             "fecha": (e.get("resolved_at") or "")[:10],
+            "regimen": e.get("regimen"),
         }
         for e in (state.get("scorecard") or [])
         if e.get("hit") is not None
@@ -1537,7 +1563,7 @@ def collect_and_compute():
     #     publica tal cual en el output.
     all_new_sweeps = register_pending_evaluations(
         state, stats["crossed_cohorts"], all_volumes, major_threshold, current_price, now,
-        skip_keys=added_keys,
+        skip_keys=added_keys, regimen=regimen_btc(klines_df),
     )
     # Setup B sigue disparando SÓLO con niveles mayores — el ensanchamiento
     # es de la observación (scorecard), no de la estrategia.

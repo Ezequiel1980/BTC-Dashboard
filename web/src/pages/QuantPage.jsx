@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import AppShell, { Card } from '../components/shell/AppShell.jsx';
 import KpiCard, { KpiGrid } from '../components/ui/KpiCard.jsx';
 import Badge from '../components/ui/Badge.jsx';
 import Icon from '../components/ui/Icon.jsx';
 import { useMarketSync } from '../hooks/useMarketSync.js';
+import { evaluar } from '../lib/signalScorecard.js';
 
 const POLL_MS = 5 * 60 * 1000;
 
@@ -414,13 +415,15 @@ export default function QuantPage() {
       </Card>
 
 
+      <ScorecardScore data={data} />
+
       <Card icon="regime" title="Cómo leer esto">
         <p className="text-[11.3px] leading-relaxed text-dim">
           Esta tabla existe para responder una sola pregunta:{' '}
-          <b className="text-txt">¿el divergence score anticipa movimiento de precio?</b> Todavía no
-          la responde. Muestra la materia prima —qué hizo el precio después de cada score— pero{' '}
-          <b className="text-txt">no compara contra la tasa base</b>: cuánto se habría movido el
-          precio de todas formas, sin mirar el score. Sin ese contraste, un 60% de aciertos puede ser
+          <b className="text-txt">¿el divergence score anticipa movimiento de precio?</b> La tabla
+          de arriba la contesta con el mismo marco que el resto del terminal: acierto contra{' '}
+          <b className="text-txt">tasa base</b> —qué habría dado mirar el precio sin el score—, con
+          el n efectivo y el p-valor al lado. Sin ese contraste, un 60% de aciertos puede ser
           exactamente lo que da el azar.
         </p>
         <p className="mt-2 text-[11.3px] leading-relaxed text-dim">
@@ -430,6 +433,119 @@ export default function QuantPage() {
         </p>
       </Card>
     </div>
+  );
+}
+
+/**
+ * El divergence score contra la tasa base, por horizonte.
+ *
+ * ACIERTO: el score apunta a una dirección (positivo = suba) y el precio se
+ * mueve hacia ese lado en el horizonte.
+ *
+ * TASA BASE: qué fracción de TODAS las observaciones se movió hacia arriba,
+ * sin mirar el score. Es la pregunta que faltaba: si el 56% de las veces el
+ * precio sube pase lo que pase, un score que acierta 55% apuntando arriba no
+ * aporta nada — está perdiendo contra no hacer nada.
+ *
+ * La tasa base se calcula sobre los MISMOS datos y se pondera por la mezcla
+ * de direcciones del score, para que cada horizonte se mida contra el azar de
+ * los lados que el score eligió.
+ */
+function ScorecardScore({ data }) {
+  const porHorizonte = useMemo(() => {
+    const filas = data?.rows ?? [];
+    if (!filas.length) return [];
+
+    return (data.horizons ?? []).map((h) => {
+      const clave = `h${h}`;
+      const usables = filas.filter(
+        (f) => f.returns?.[clave]?.state === 'ok' && typeof f.returns[clave].pct === 'number'
+          && typeof f.score === 'number' && f.score !== 0
+      );
+      if (!usables.length) return { h, vacio: true };
+
+      // Tasa base: cuántas veces subió el precio, sin mirar el score.
+      const subas = usables.filter((f) => f.returns[clave].pct > 0).length;
+      const baseSuba = subas / usables.length;
+
+      const eventos = usables.map((f) => {
+        const arriba = f.score > 0;
+        const subio = f.returns[clave].pct > 0;
+        return {
+          acierto: arriba === subio,
+          direccion: arriba ? 'long' : 'short',
+          fecha: String(f.ts ?? '').slice(0, 10),
+        };
+      });
+
+      // Ponderada por la mezcla de lados: a un score que apunta arriba le
+      // corresponde la tasa de subas; a uno que apunta abajo, la de bajas.
+      const nLong = eventos.filter((e) => e.direccion === 'long').length;
+      const mezcla = nLong / eventos.length;
+      const base = baseSuba * mezcla + (1 - baseSuba) * (1 - mezcla);
+
+      return { h, ...evaluar(eventos, base, `${h}h`) };
+    });
+  }, [data]);
+
+  if (!porHorizonte.length) return null;
+
+  const TONO = { edge_probable: 'bull', sin_edge: 'bear', sin_evidencia: 'muted' };
+  const TEXTO = {
+    edge_probable: 'EDGE PROBABLE',
+    sin_edge: 'SIN EDGE',
+    sin_evidencia: 'SIN EVIDENCIA',
+  };
+
+  return (
+    <Card icon="gamma" title="¿El score supera al azar?">
+      <div className="grid gap-2.5 sm:grid-cols-3">
+        {porHorizonte.map((r) =>
+          r.vacio ? (
+            <div key={r.h} className="rounded-xl border border-line-soft bg-surface-2 p-3.5">
+              <span className="text-[9.5px] uppercase tracking-wider text-faint">+{r.h}h</span>
+              <p className="mt-2 text-xs text-faint">sin datos resueltos</p>
+            </div>
+          ) : (
+            <div key={r.h} className="rounded-xl border border-line-soft bg-surface-2 p-3.5">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="text-[9.5px] uppercase tracking-wider text-faint">+{r.h}h</span>
+                <Badge tone={TONO[r.veredicto] ?? 'muted'} size="sm">
+                  {TEXTO[r.veredicto] ?? r.veredicto}
+                </Badge>
+              </div>
+
+              <div className="flex items-baseline gap-2">
+                <span className="tabular font-display text-[19px] font-bold text-txt">
+                  {(r.acierto * 100).toFixed(1)}%
+                </span>
+                <span className="text-[11px] text-faint">
+                  vs {(r.tasa_base * 100).toFixed(1)}% base
+                </span>
+              </div>
+
+              <p
+                className={`mt-0.5 text-[11px] ${r.diferencia > 0 ? 'text-bull' : 'text-bear'}`}
+              >
+                {r.diferencia > 0 ? '+' : ''}
+                {(r.diferencia * 100).toFixed(1)} puntos
+              </p>
+
+              <p className="mt-1.5 text-[10px] leading-relaxed text-faint">
+                n={r.n} ({r.n_efectivo} independientes)
+                {r.p_valor != null && ` · p=${r.p_valor.toFixed(3)}`}
+              </p>
+            </div>
+          )
+        )}
+      </div>
+
+      <p className="mt-3 text-[11px] leading-relaxed text-faint">
+        La tasa base es cuánto habría acertado mirando sólo el precio, sin el score, sobre estas
+        mismas observaciones. El n efectivo agrupa los scores del mismo día y dirección: veinte
+        señales de una misma tarde comparten el mismo movimiento y no son veinte pruebas.
+      </p>
+    </Card>
   );
 }
 

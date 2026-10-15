@@ -1,12 +1,189 @@
 {
-  "timestamp": "2026-10-15T13:09:10Z",
+  "timestamp": "2026-10-15T14:34:05Z",
+  "veredictos": {
+    "todos": {
+      "nombre": "todos",
+      "n": 44,
+      "n_efectivo": 33,
+      "aciertos": 15,
+      "acierto": 0.3409,
+      "ic95_acierto": [
+        0.2188,
+        0.4886
+      ],
+      "tasa_base": 0.5,
+      "diferencia": -0.1591,
+      "p_valor": 0.0801,
+      "por_lado": {
+        "short": 39,
+        "long": 5
+      },
+      "expectativa_r": {
+        "n": 44,
+        "media": 0.193,
+        "ic95": [
+          -0.401,
+          0.787
+        ],
+        "significativo": false
+      },
+      "veredicto": "sin_evidencia",
+      "motivo": "n efectivo 33 < 100",
+      "por_regimen": {}
+    },
+    "A": {
+      "nombre": "Setup A",
+      "n": 36,
+      "n_efectivo": 29,
+      "aciertos": 12,
+      "acierto": 0.3333,
+      "ic95_acierto": [
+        0.2021,
+        0.4967
+      ],
+      "tasa_base": 0.5,
+      "diferencia": -0.1667,
+      "p_valor": 0.136,
+      "por_lado": {
+        "short": 36
+      },
+      "expectativa_r": {
+        "n": 36,
+        "media": 0.026,
+        "ic95": [
+          -0.484,
+          0.536
+        ],
+        "significativo": false
+      },
+      "veredicto": "sin_evidencia",
+      "motivo": "n efectivo 29 < 100",
+      "por_regimen": {}
+    },
+    "A-short": {
+      "nombre": "Setup A short",
+      "n": 36,
+      "n_efectivo": 29,
+      "aciertos": 12,
+      "acierto": 0.3333,
+      "ic95_acierto": [
+        0.2021,
+        0.4967
+      ],
+      "tasa_base": 0.5,
+      "diferencia": -0.1667,
+      "p_valor": 0.136,
+      "por_lado": {
+        "short": 36
+      },
+      "expectativa_r": {
+        "n": 36,
+        "media": 0.026,
+        "ic95": [
+          -0.484,
+          0.536
+        ],
+        "significativo": false
+      },
+      "veredicto": "sin_evidencia",
+      "motivo": "n efectivo 29 < 100"
+    },
+    "B": {
+      "nombre": "Setup B",
+      "n": 8,
+      "n_efectivo": 6,
+      "aciertos": 3,
+      "acierto": 0.375,
+      "ic95_acierto": [
+        0.1368,
+        0.6943
+      ],
+      "tasa_base": 0.5,
+      "diferencia": -0.125,
+      "p_valor": 0.6875,
+      "por_lado": {
+        "long": 5,
+        "short": 3
+      },
+      "expectativa_r": {
+        "n": 8,
+        "media": 0.944,
+        "ic95": [
+          -1.438,
+          3.327
+        ],
+        "significativo": false
+      },
+      "veredicto": "sin_evidencia",
+      "motivo": "n efectivo 6 < 100",
+      "por_regimen": {}
+    },
+    "B-long": {
+      "nombre": "Setup B long",
+      "n": 5,
+      "n_efectivo": 4,
+      "aciertos": 2,
+      "acierto": 0.4,
+      "ic95_acierto": [
+        0.1176,
+        0.7693
+      ],
+      "tasa_base": 0.5,
+      "diferencia": -0.1,
+      "p_valor": 1.0,
+      "por_lado": {
+        "long": 5
+      },
+      "expectativa_r": {
+        "n": 5,
+        "media": 0.146,
+        "ic95": [
+          -1.237,
+          1.53
+        ],
+        "significativo": false
+      },
+      "veredicto": "sin_evidencia",
+      "motivo": "n efectivo 4 < 100"
+    },
+    "B-short": {
+      "nombre": "Setup B short",
+      "n": 3,
+      "n_efectivo": 2,
+      "aciertos": 1,
+      "acierto": 0.3333,
+      "ic95_acierto": [
+        0.0615,
+        0.7923
+      ],
+      "tasa_base": 0.5,
+      "diferencia": -0.1667,
+      "p_valor": 1.0,
+      "por_lado": {
+        "short": 3
+      },
+      "expectativa_r": {
+        "n": 3,
+        "media": 2.274,
+        "ic95": [
+          -4.143,
+          8.69
+        ],
+        "significativo": false
+      },
+      "veredicto": "sin_evidencia",
+      "motivo": "n efectivo 2 < 100"
+    }
+  },
   "stats": {
     "n": 44,
     "win_rate": 0.3409,
     "expectancy_r": 0.1071,
     "cumulative_r": 4.7144,
     "max_drawdown_r": 11.7053,
-    "open_positions": [],
+    "open_positions": [
+      "B"
+    ],
     "by_setup": {
       "A": {
         "n": 36,
@@ -18,7 +195,25 @@
       }
     }
   },
-  "open": {},
+  "open": {
+    "B": {
+      "setup": "B",
+      "direction": "long",
+      "entry_price": 80680.0,
+      "entry_at": "2026-10-15T13:45:04Z",
+      "stop": 79779.78,
+      "t1": 83424.2,
+      "t2": 86700.0,
+      "t1_hit": false,
+      "time_stop_at": "2026-10-17T13:45:04Z",
+      "size_weight": 0.5,
+      "context": {
+        "liq_price": 80106.13,
+        "sweep_extreme": 80027.0,
+        "leverage": 25
+      }
+    }
+  },
   "recent_closed": [
     {
       "setup": "A",
@@ -411,10 +606,16 @@
       "r_multiple": 2.0937
     }
   ],
+  "plan_filter": {
+    "evaluadas": 0,
+    "descartadas": 0,
+    "activo": true,
+    "min_rr": 3.0
+  },
   "heartbeat": {
-    "ultimo_ciclo": "2026-10-15T13:09:10Z",
-    "ultima_senal": "2026-10-08T19:30:04Z",
+    "ultimo_ciclo": "2026-10-15T14:34:05Z",
+    "ultima_senal": "2026-10-15T13:45:04Z",
     "trades_cerrados": 44,
-    "posiciones_abiertas": 0
+    "posiciones_abiertas": 1
   }
 }

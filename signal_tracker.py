@@ -475,6 +475,63 @@ def process_pending_b(levels: Dict, state: Dict, now: datetime) -> Optional[Dict
     return opened
 
 
+def evaluar_setups(state: Dict) -> Dict:
+    """
+    Evalúa cada setup, y cada setup POR DIRECCIÓN, con signal_scorecard.
+
+    Separar long de short no es un refinamiento: es la única forma de ver si
+    un setup tiene edge real o si está viviendo del sesgo direccional del
+    mercado en la ventana medida. Un setup que sale 90% short en un mercado
+    que cayó 90% del tiempo no demostró nada — habría ganado igual tirando
+    una moneda cargada.
+
+    La tasa base es 0,5 por defecto: un trade con stop y target simétricos en
+    R:R tiene esa probabilidad de tocar uno antes que el otro si el precio
+    fuera un paseo aleatorio. No es perfecto (el R:R real no es 1:1), pero es
+    la referencia honesta y explícita, que es más de lo que había.
+    """
+    try:
+        import signal_scorecard as S
+    except ImportError:
+        return {}
+
+    cerrados = state.get("closed_trades") or []
+    if not cerrados:
+        return {}
+
+    def evento(t: Dict) -> Dict:
+        return {
+            # El campo es r_multiple, no result_r: el nombre importa porque
+            # un get() que falla devuelve None en silencio y todo el panel
+            # queda en 0% de acierto sin decir que falta el dato.
+            "acierto": (t.get("r_multiple") or 0) > 0,
+            "direccion": t.get("direction"),
+            "fecha": (t.get("exit_at") or t.get("entry_at") or "")[:10],
+            "r": t.get("r_multiple"),
+            "regimen": t.get("regimen"),
+        }
+
+    salida: Dict[str, Dict] = {}
+
+    # Global, por setup, y por setup+dirección.
+    salida["todos"] = S.evaluar([evento(t) for t in cerrados], 0.5, nombre="todos")
+
+    setups = sorted({t.get("setup") for t in cerrados if t.get("setup")})
+    for st in setups:
+        del_setup = [t for t in cerrados if t.get("setup") == st]
+        salida[st] = S.evaluar([evento(t) for t in del_setup], 0.5, nombre=f"Setup {st}")
+
+        for direccion in ("long", "short"):
+            subset = [t for t in del_setup if t.get("direction") == direccion]
+            if subset:
+                salida[f"{st}-{direccion}"] = S.evaluar(
+                    [evento(t) for t in subset], 0.5,
+                    nombre=f"Setup {st} {direccion}", por_regimen=False,
+                )
+
+    return salida
+
+
 # ============================================================================
 # GESTIÓN DE POSICIONES ABIERTAS
 # ============================================================================
@@ -701,6 +758,9 @@ def run(dry_run: bool = False):
 
     output = {
         "timestamp": iso_z(now),
+        # Cada setup y cada dirección, evaluados por separado con el marco
+        # común (ver evaluar_setups).
+        "veredictos": evaluar_setups(state),
         "stats": stats,
         "open": state["open"],
         "recent_closed": state["closed_trades"][-20:],

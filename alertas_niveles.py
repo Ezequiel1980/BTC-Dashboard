@@ -211,6 +211,60 @@ def revisar(symbol: str, estado: Dict, dia: str, btc: Optional[Dict]) -> int:
     return enviados
 
 
+def barridos_mayores(estado: Dict, dia: str) -> int:
+    """
+    Avisa cuando se ejecutó un barrido de nivel mayor.
+
+    Es el otro disparador del plan, y es distinto del de proximidad: ahí el
+    precio se ACERCA a un nivel, acá ya lo CRUZÓ y la liquidez se ejecutó.
+    Para una estrategia de reversión, ese es el momento.
+
+    Los barridos los publica collector.py en `new_major_sweeps`, que contiene
+    sólo los detectados en SU última corrida (cada 15 min), no un histórico.
+    El dedupe por clave evita repetir si dos corridas de alertas caen dentro
+    del mismo ciclo del collector.
+    """
+    ruta = DATA_DIR / "liq_levels.json"
+    if not ruta.exists():
+        return 0
+
+    try:
+        data = json.loads(ruta.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return 0
+
+    sweeps = data.get("new_major_sweeps") or []
+    if not sweeps:
+        return 0
+
+    precio = data.get("price")
+    enviados = 0
+
+    for sw in sweeps:
+        k = f"{dia}|sweep|{sw.get('side')}|{sw.get('liq_price')}|{sw.get('detected_at', '')[:16]}"
+        if estado.get(k):
+            continue
+
+        lado = "longs" if sw.get("side") == "long" else "shorts"
+        texto = chr(10).join([
+            "💥 <b>Barrido de nivel mayor</b>",
+            "",
+            f"Se ejecutó liquidez de <b>{lado}</b> en {sw.get('liq_price'):,.2f}",
+            f"Apalancamiento: {sw.get('leverage')}x",
+            f"Volumen: {sw.get('volume'):,.1f} BTC",
+            f"Precio ahora: {precio:,.2f}" if precio else "",
+            "",
+            "El nivel ya se ejecutó: esto es el disparador de reversión, no de proximidad.",
+        ])
+
+        if enviar(texto):
+            estado[k] = True
+            enviados += 1
+            logger.info(f"aviso de barrido: {sw.get('side')} @ {sw.get('liq_price')}")
+
+    return enviados
+
+
 def main() -> int:
     ahora = ahora_local()
 
@@ -234,6 +288,9 @@ def main() -> int:
             pass
 
     total = sum(revisar(s, estado, dia, btc) for s in simbolos())
+    # El barrido mayor es sólo de BTCUSDT: es el único símbolo del que el
+    # collector calcula pools con scorecard.
+    total += barridos_mayores(estado, dia)
     guardar_estado(estado)
 
     logger.info(f"revisión {ahora:%H:%M}: {total} aviso(s)")

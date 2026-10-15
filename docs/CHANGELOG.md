@@ -65,7 +65,21 @@ Test binomial exacto (no aproximación normal, que con n chico miente justo
 cuando más importa), IC de Wilson para proporciones e IC 95% para la
 expectativa en R.
 
-Aplicado en `/`: el scorecard muestra el badge con el n efectivo y el p-valor.
+Aplicado en los tres lugares que pedía el plan:
+
+- **`/`** — el scorecard muestra el badge con n efectivo y p-valor.
+- **paper A/B** — cada setup y cada dirección por separado (`veredictos` en
+  paper_trades.json). Resultado: el **Setup A salió short 36 de 36 veces**, con
+  expectativa +0,026R e IC [−0,48, +0,54]. Indistinguible de cero.
+- **`/quant`** — la página decía textualmente "no compara contra la tasa base".
+  Ahora lo hace, con `web/src/lib/signalScorecard.js` (gemelo en JS del módulo
+  Python, mismos umbrales). Medido: **+1h −1,2 pts, +4h +1,8 pts, +24h −13,7
+  pts** contra la tasa base. Los tres sin evidencia: n efectivo 11-12 sobre
+  159-195 observaciones crudas.
+
+**Resultados por régimen**: cada evento graba el sesgo de BTC en 4h al momento
+de dispararse, no al de resolverse. Los eventos ya pendientes no lo tienen; los
+nuevos sí.
 
 ---
 
@@ -80,6 +94,8 @@ Ver `docs/VALIDACION_LIQUIDEZ.md` para las tablas completas.
 - **x50 y x100 al cálculo**; x3 y x5 se calculan pero quedan ocultos (sus
   niveles están a más del 10% del precio).
 - **Filtro de plan en el paper trading**: sólo abre con R:R ≥ 3.
+- **Validación por dirección** (3.2): Setup A, A-short, B, B-long y B-short
+  evaluados por separado. Ninguno supera el azar con la muestra actual.
 - **Simulador de cascadas detrás de un toggle "experimental"**: su modelo de
   impacto no se validó nunca.
 
@@ -102,7 +118,9 @@ Ver `docs/VALIDACION_LIQUIDEZ.md` para las tablas completas.
 - **2.6** El header arranca con el último precio conocido en lugar de "$—".
 - **2.8** Línea punteada donde termina la estimación por volumen.
 
-Pendiente: **2.7** (skeleton del Whale Tracker).
+- **2.7** Skeleton en el Whale Tracker: un "cargando…" centrado durante varios
+  segundos no dice si la página funciona o está colgada. El esqueleto muestra
+  la forma de lo que viene y evita el salto de layout.
 
 ---
 
