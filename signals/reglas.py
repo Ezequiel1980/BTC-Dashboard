@@ -51,18 +51,24 @@ def grupo_de(symbol: str) -> str:
     """
     A qué bloque de riesgo pertenece un símbolo.
 
-    En cripto casi todo se mueve con BTC, así que el default es que TODO el
-    universo sea un solo bloque. La excepción se MIDE, no se supone: un activo
-    con correlación a 30 días por debajo de 0,5 contra BTC sale del bloque y
-    cuenta aparte, porque ahí sí hay diversificación real.
+    Un solo bloque para casi todo, y la excepción se MIDE: un activo sale del
+    bloque sólo si su correlación a 30 días está por debajo de 0,5 contra BTC
+    **y** contra ETH. Se miran los dos porque BTC y ETH cuentan como
+    correlacionados con todas las alts: una alt que se mueve con ETH pero no
+    con BTC no es diversificación, es la misma apuesta con otro nombre.
+
+    Con la whitelist de doce monedas grandes, esto deja todo en un bloque en
+    la práctica. La medición se mantiene igual: el día que entre un activo
+    genuinamente descorrelacionado, el límite se ajusta solo en vez de
+    depender de que alguien se acuerde.
 
     Ante la imposibilidad de medir, se asume correlacionado: equivocarse hacia
     el lado conservador cuesta una operación que no se tomó, y al revés cuesta
     tres posiciones que resultan ser la misma.
     """
     try:
-        from .volatilidad import correlacionado_con_btc
-        return "btc" if correlacionado_con_btc(symbol) else "independiente"
+        from .volatilidad import correlacionado_con_majors
+        return "btc" if correlacionado_con_majors(symbol) else "independiente"
     except Exception:  # noqa: BLE001
         return "btc"
 
@@ -214,6 +220,41 @@ def regla_margen_total(señal, posiciones_abiertas: List[Dict]) -> Optional[str]
     return None
 
 
+def regla_liquidez(señal) -> Optional[str]:
+    """
+    Volumen, spread y profundidad del libro AHORA.
+
+    Va después del dimensionamiento porque la profundidad se exige contra el
+    nocional real de la operación: con el sizing por porcentaje, el mismo
+    símbolo puede tener libro suficiente para 5.000 USD y no para 14.000.
+
+    La whitelist no reemplaza a esta regla. BNBUSDT es una moneda grande y a
+    las 4 de la mañana su libro puede no tener 70.000 USD dentro de ±0,5%.
+    Una es una decisión que se toma una vez; la otra es el estado del mercado
+    en este minuto.
+    """
+    from . import liquidez
+    return liquidez.validar(señal)
+
+
+def regla_whitelist(señal) -> Optional[str]:
+    """
+    El símbolo tiene que estar en la whitelist y tener OI medido suficiente.
+
+    El motor ya filtra el universo, así que esto es redundante en la corrida
+    normal. Existe para el caso de `--symbols`: pedir una señal de un símbolo
+    a mano no puede saltear el filtro, o el primer backtest con un símbolo
+    suelto mediría algo que el bot no va a operar.
+    """
+    from . import universo
+    e = universo.estado_de(señal.symbol, con_liquidez=False)
+    if e["estado"] == "fuera_de_whitelist":
+        return f"{señal.symbol} no está en la whitelist del bot"
+    if e["estado"] == "calentando":
+        return f"{señal.symbol} calentando: {e.get('motivo')}"
+    return None
+
+
 def regla_basis(señal) -> Optional[str]:
     """
     El basis entre Binance y Bybit tiene que ser chico.
@@ -262,8 +303,10 @@ def aplicar_todas(señal, *, sesgo_btc: Optional[str] = None,
     posiciones_abiertas = posiciones_abiertas or []
 
     for motivo in (
+        regla_whitelist(señal),
         regla_rr(señal),
         regla_entrada_colocable(señal),
+        regla_liquidez(señal),
         regla_basis(señal),
         regla_nivel_medido(señal),
         regla_btc_no_en_contra(señal, sesgo_btc),

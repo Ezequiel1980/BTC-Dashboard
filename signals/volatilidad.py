@@ -260,3 +260,92 @@ def correlacionado_con_btc(symbol: str) -> bool:
     if r is None:
         return True
     return r >= CORRELACION_UMBRAL
+
+
+def correlacion_con(symbol: str, referencia: str, dias: int = 30) -> Optional[float]:
+    """Correlación de Pearson de los retornos diarios contra otro símbolo."""
+    if symbol == referencia:
+        return 1.0
+
+    clave = f"{symbol}|{referencia}"
+    guardado = _CACHE_CORR.get(clave)
+    if guardado and (time.time() - guardado[0]) < _TTL_CORR:
+        return guardado[1]
+
+    velas_sym = _klines(symbol, "1d", dias + 1)
+    velas_ref = _klines(referencia, "1d", dias + 1)
+    if len(velas_sym) < 10 or len(velas_ref) < 10:
+        return None
+
+    def retornos(velas):
+        out = []
+        for i in range(1, len(velas)):
+            try:
+                previo, actual = float(velas[i - 1][4]), float(velas[i][4])
+                if previo > 0:
+                    out.append((actual - previo) / previo)
+            except (IndexError, TypeError, ValueError):
+                continue
+        return out
+
+    a, b = retornos(velas_sym), retornos(velas_ref)
+    n = min(len(a), len(b))
+    if n < 10:
+        return None
+    a, b = a[-n:], b[-n:]
+
+    media_a, media_b = sum(a) / n, sum(b) / n
+    cov = sum((x - media_a) * (y - media_b) for x, y in zip(a, b))
+    var_a = sum((x - media_a) ** 2 for x in a)
+    var_b = sum((y - media_b) ** 2 for y in b)
+    if var_a <= 0 or var_b <= 0:
+        return None
+
+    r = cov / math.sqrt(var_a * var_b)
+    _CACHE_CORR[clave] = (time.time(), r)
+    return r
+
+
+# Las referencias contra las que se mide la correlación. BTC y ETH cuentan
+# como correlacionados con todas las alts: una alt que se mueve con ETH pero
+# no con BTC no es diversificación.
+MAJORS = ("BTCUSDT", "ETHUSDT")
+
+
+def correlacion_maxima(symbol: str) -> Optional[Dict]:
+    """
+    La correlación más alta del símbolo contra BTC y contra ETH.
+
+    Se devuelve la máxima y no el promedio: lo que importa para el riesgo es
+    si se mueve junto a ALGUNO de los dos. Promediar dejaría pasar un activo
+    con 0,9 contra ETH y 0,0 contra BTC como si estuviera descorrelacionado.
+    """
+    valores = {}
+    for ref in MAJORS:
+        r = correlacion_con(symbol, ref)
+        if r is not None:
+            valores[ref] = round(r, 3)
+
+    if not valores:
+        return None
+
+    ref_max = max(valores, key=lambda k: valores[k])
+    return {"por_referencia": valores, "maxima": valores[ref_max],
+            "referencia": ref_max}
+
+
+def correlacionado_con_majors(symbol: str) -> bool:
+    """
+    Si cuenta como "lo mismo que los majors" para el límite de posiciones.
+
+    BTC y ETH son majors por definición: no hace falta medirlos contra sí
+    mismos para saber que una posición en BTC y otra en ETH son la misma
+    apuesta direccional.
+    """
+    if symbol in MAJORS or symbol in ("BTCUSDC", "ETHUSDC"):
+        return True
+
+    c = correlacion_maxima(symbol)
+    if c is None:
+        return True   # ante la duda, correlacionado
+    return c["maxima"] >= CORRELACION_UMBRAL

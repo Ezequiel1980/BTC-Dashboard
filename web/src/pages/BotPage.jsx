@@ -22,7 +22,15 @@ import AppShell from '../components/shell/AppShell.jsx';
  * invitaría a leer dos días buenos como una estrategia que funciona.
  */
 
-const REFRESCO_MS = 60_000;
+const REFRESCO_MS = 30_000;
+
+/** USD con separador de miles y dos decimales, o un guion si no hay dato. */
+function fmtUsd(v) {
+  if (v === null || v === undefined || Number.isNaN(v)) return '—';
+  return `${Number(v).toLocaleString('es-AR', {
+    minimumFractionDigits: 2, maximumFractionDigits: 2,
+  })} USD`;
+}
 
 function Etiqueta({ children, tono = 'neutro' }) {
   const tonos = {
@@ -165,21 +173,46 @@ export default function BotPage() {
             </div>
           </Tarjeta>
 
-          <Tarjeta titulo="Capital contabilizado">
-            <p className="text-2xl font-semibold text-slate-100">
-              {d.capital_contabilizado?.toFixed(2) ?? '—'} USD
-            </p>
-            <p className="text-xs text-slate-500">
-              referencia, no el saldo demo
-            </p>
+          <Tarjeta titulo="Capital del bot">
+            {d.capital?.ok === false ? (
+              <p className="text-sm text-amber-300">
+                no se pudo leer: {d.capital.motivo}
+              </p>
+            ) : (
+              <>
+                <p className="text-2xl font-semibold text-slate-100">
+                  {fmtUsd(d.capital?.capital_bot)}
+                </p>
+                <ul className="mt-1 space-y-0.5 text-xs text-slate-500">
+                  <li>
+                    equity total {fmtUsd(d.capital?.equity_total)} ·{' '}
+                    {((d.capital?.capital_pct ?? 0) * 100).toFixed(0)}% al bot
+                  </li>
+                  <li>
+                    margen por trade {fmtUsd(d.capital?.margen_por_trade)} (
+                    {((d.capital?.margen_pct ?? 0) * 100).toFixed(0)}%) ·
+                    nocional {fmtUsd(d.capital?.nocional_por_trade)} a{' '}
+                    {d.capital?.apalancamiento}x
+                  </li>
+                </ul>
+              </>
+            )}
           </Tarjeta>
 
-          <Tarjeta titulo="Topes del freno">
+          <Tarjeta titulo="Frenos vigentes">
             <ul className="space-y-0.5 text-xs text-slate-400">
-              <li>diario: {d.topes?.diario_r}R</li>
-              <li>semanal: {d.topes?.semanal_r}R</li>
-              <li>piso: {d.topes?.piso_micro_usd} USD</li>
-              <li>feed: {(d.topes?.feed_seg ?? 0) / 60} min</li>
+              <li className="text-slate-300">pausa (se levanta sola):</li>
+              <li className="pl-2">
+                diaria {d.topes?.pausa_pct?.diaria_pct}% · semanal{' '}
+                {d.topes?.pausa_pct?.semanal_pct}% · drawdown{' '}
+                {d.topes?.pausa_pct?.drawdown_pct}%
+              </li>
+              <li className="pt-1 text-slate-300">freno (manual):</li>
+              <li className="pl-2">
+                {d.topes?.freno_r?.diario_r}R día · {d.topes?.freno_r?.semanal_r}R
+                semana · feed {(d.topes?.freno_r?.feed_seg ?? 0) / 60} min ·{' '}
+                {d.topes?.freno_r?.errores} errores
+              </li>
             </ul>
           </Tarjeta>
         </div>
@@ -224,7 +257,7 @@ export default function BotPage() {
 
         <Tarjeta
           titulo="Por qué no entró (24 h)"
-          nota="Una señal puede fallar varias reglas a la vez, así que la suma de los números es mayor que la cantidad de señales evaluadas. Se registran todas las reglas que falló, no sólo la primera."
+          nota="Conteo ACUMULADO de las últimas 24 h, no el estado de ahora: un rechazo por 'tope de posiciones' puede venir de un momento en que había dos abiertas, aunque ahora no haya ninguna. Y una señal puede fallar varias reglas a la vez, así que la suma es mayor que la cantidad de señales evaluadas — se registran todas las que falló, no sólo la primera."
         >
           {(d.rechazos_24h || []).length === 0 ? (
             <p className="text-sm text-slate-500">Sin rechazos registrados.</p>

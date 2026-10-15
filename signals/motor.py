@@ -83,21 +83,41 @@ def _barridos_recientes(symbol: str, niveles: Dict) -> List[Dict]:
 
 
 def _universo() -> List[str]:
-    """Los símbolos del mapa que además se pueden operar en Bybit."""
-    indice = DATA_DIR / "liq_heatmap_index.json"
-    try:
-        if indice.exists():
-            datos = json.loads(indice.read_text(encoding="utf-8"))
-            candidatos = [s["symbol"] for s in datos.get("symbols", [])]
-        else:
-            candidatos = ["BTCUSDT"]
-    except Exception:  # noqa: BLE001
-        candidatos = ["BTCUSDT"]
+    """
+    Los símbolos que el bot opera: la whitelist, menos los que calientan.
 
-    operables = [s for s in candidatos if bybit.existe(s, TESTNET)]
-    descartados = set(candidatos) - set(operables)
-    if descartados:
-        logger.info(f"fuera del universo (no están en Bybit): {', '.join(sorted(descartados))}")
+    Antes salía del índice del mapa, que son 22 símbolos e incluye XPLUSDT,
+    HYPEUSDT y ALGOUSDT. El mapa los sigue mostrando —mirar un activo no
+    cuesta nada— pero operarlos con el nocional que produce el sizing por
+    porcentaje mediría el slippage, no el setup.
+
+    La liquidez NO se chequea acá: se chequea por señal, con el nocional ya
+    calculado, en `reglas.aplicar_todas`. Hacerlo en este punto costaría doce
+    consultas al libro antes de saber si hay alguna señal que las necesite.
+    """
+    from . import universo as mod_universo
+
+    candidatos = mod_universo.WHITELIST
+    estados = {s: mod_universo.estado_de(s, con_liquidez=False)
+               for s in candidatos}
+
+    en_bybit = [s for s in candidatos if bybit.existe(s, TESTNET)]
+    no_en_bybit = sorted(set(candidatos) - set(en_bybit))
+    if no_en_bybit:
+        logger.warning("en la whitelist pero no en Bybit linear: "
+                       + ", ".join(no_en_bybit))
+
+    operables = [s for s in en_bybit
+                 if estados[s]["estado"] == "operable"]
+
+    calentando = [(s, estados[s].get("motivo")) for s in en_bybit
+                  if estados[s]["estado"] == "calentando"]
+    for s, motivo in calentando:
+        logger.info(f"{s} calentando: {motivo}")
+
+    logger.info(f"universo: {len(operables)} operables de "
+                f"{len(candidatos)} en la whitelist "
+                f"({len(calentando)} calentando)")
     return operables
 
 

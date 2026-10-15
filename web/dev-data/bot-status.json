@@ -1,15 +1,22 @@
 {
- "generado_at": "2026-10-15T23:16:31Z",
+ "generado_at": "2026-10-15T23:36:00Z",
  "entorno": "demo",
  "frenado": false,
  "motivo_freno": null,
  "desde": null,
  "topes": {
-  "diario_r": 3.0,
-  "semanal_r": 8.0,
-  "piso_micro_usd": 30.0,
-  "feed_seg": 300,
-  "errores": 3
+  "freno_r": {
+   "diario_r": 3.0,
+   "semanal_r": 8.0,
+   "piso_micro_usd": 30.0,
+   "feed_seg": 300,
+   "errores": 3
+  },
+  "pausa_pct": {
+   "diaria_pct": 2.0,
+   "semanal_pct": 5.0,
+   "drawdown_pct": 10.0
+  }
  },
  "modos": {
   "A": "LIVE",
@@ -18,7 +25,16 @@
  "gating_activo": false,
  "r_hoy": 0.0,
  "r_semana": 0.0,
- "capital_bot": 92383.712292,
+ "capital": {
+  "ok": true,
+  "equity_total": 184767.42,
+  "capital_pct": 0.5,
+  "capital_bot": 92383.71,
+  "margen_pct": 0.05,
+  "margen_por_trade": 4619.19,
+  "nocional_por_trade": 13857.56,
+  "apalancamiento": 3.0
+ },
  "pausa": {
   "pausado": false,
   "motivos": [],
@@ -35,23 +51,23 @@
  "rechazos_24h": [
   {
    "motivo": "R:R por debajo del mínimo",
-   "n": 164
+   "n": 182
   },
   {
    "motivo": "fuera de la ventana operativa",
-   "n": 148
+   "n": 177
   },
   {
    "motivo": "tope de posiciones simultáneas",
    "n": 29
   },
   {
-   "motivo": "tope de correlacionadas",
-   "n": 11
+   "motivo": "no se pudo dimensionar",
+   "n": 18
   },
   {
-   "motivo": "no se pudo dimensionar",
-   "n": 7
+   "motivo": "tope de correlacionadas",
+   "n": 11
   },
   {
    "motivo": "basis Binance-Bybit demasiado grande",
@@ -120,22 +136,5 @@
   }
  },
  "sesgo_direccional": null,
- "ultima_corrida": {
-  "at": "2026-10-15T23:16:02Z",
-  "ejecutado": true,
-  "pausado": null,
-  "motivo": null,
-  "evaluadas": 7,
-  "validas": 0,
-  "colocadas": 0,
-  "feed": {
-   "edad_seg": 11.822562,
-   "conectado": true,
-   "entregando": [
-    "okx"
-   ],
-   "eventos_total": 1016,
-   "eventos_ultima_ventana": 94
-  }
- }
+ "ultima_corrida": null
 }

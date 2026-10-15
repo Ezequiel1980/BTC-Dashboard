@@ -293,6 +293,26 @@ def correr(*, saltear_horario: bool = False,
     return out
 
 
+def capital_completo() -> Dict:
+    """
+    Los tres números del sizing juntos: equity, capital del bot y margen.
+
+    Van juntos porque sólo juntos se entienden: un capital de 92.000 no dice
+    nada sin saber que es el 50% de 184.000, y un margen de 4.600 no dice
+    nada sin saber que es el 5% de 92.000.
+    """
+    from signals import capital
+    r = capital.resumen()
+    if not r.get("ok"):
+        return {"ok": False, "motivo": r.get("motivo")}
+    return r
+
+
+def pausas_estado() -> Dict:
+    from . import pausas
+    return pausas.estado_legible()
+
+
 def publicar_estado(ultima: Optional[Dict] = None) -> Dict:
     """
     Deja el estado del bot en un JSON que sirve nginx.
@@ -333,13 +353,30 @@ def publicar_estado(ultima: Optional[Dict] = None) -> Dict:
         "frenado": ks["frenado"],
         "motivo_freno": ks["motivo"],
         "desde": ks["desde"],
-        "topes": ks["topes"],
+        # Los dos juegos de topes. El de R mide el desempeño del setup; el de
+        # porcentaje mide el daño a la cuenta. Publicar sólo uno —y encima el
+        # piso de 30 USD, que con el sizing por porcentaje es casi
+        # decorativo— daba la impresión de que el bot tiene menos red de la
+        # que tiene.
+        "topes": {
+            "freno_r": {"diario_r": ks["topes"]["diario_r"],
+                        "semanal_r": ks["topes"]["semanal_r"],
+                        "piso_micro_usd": ks["topes"]["piso_micro_usd"],
+                        "feed_seg": ks["topes"]["feed_seg"],
+                        "errores": ks["topes"]["errores"]},
+            "pausa_pct": pausas_estado().get("topes") or {},
+        },
         "modos": modos.resumen()["modos"],
         "gating_activo": BYBIT_ENV == "mainnet",
         "r_hoy": d.get("r_hoy"),
         "r_semana": d.get("r_semana"),
-        "capital_bot": _capital(),
-        "pausa": __import__("execution.pausas", fromlist=["x"]).estado_legible(),
+        # Los tres números del sizing, no uno. "Capital contabilizado: —"
+        # era el quinto caso en este proyecto de un nombre de clave que no
+        # coincide: esto escribía `capital_bot` y la página leía
+        # `capital_contabilizado`. El .get() devolvió undefined y la página
+        # mostró un guión, que es indistinguible de "no se pudo leer".
+        "capital": capital_completo(),
+        "pausa": pausas_estado(),
         "abiertos": abiertos,
         "rechazos_24h": [{"motivo": m, "n": n} for m, n in (d.get("rechazos") or [])],
         "scorecard": d.get("scorecard"),
