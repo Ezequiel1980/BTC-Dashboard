@@ -197,6 +197,8 @@ def summarize(trades: list[dict], tz: Optional[str] = None, settings=None) -> di
         # Resultado en R: la única unidad que permite comparar operaciones de
         # tamaño distinto, y la que usa el plan.
         **_resumen_en_r(chrono, settings),
+        # Disciplina: cuántas veces se rompió cada regla y qué costó.
+        **_resumen_disciplina(chrono, settings),
         "avg_duration_sec": total_duration // len(chrono),
         "total_duration_sec": total_duration,
         "top_symbol": {
@@ -250,6 +252,53 @@ def _resumen_en_r(chrono: list[dict], settings) -> dict:
         "r_value": settings.r_value,
         "r_worst": round(min(rs), 2),
         "r_best": round(max(rs), 2),
+    }
+
+
+def _resumen_disciplina(chrono: list[dict], settings) -> dict:
+    """
+    Cuántas operaciones dispararon cada alerta y cuánto costaron.
+
+    El P&L por alerta es lo que vuelve accionable al panel: "4 operaciones
+    aguantadas de más" es un dato; "4 operaciones aguantadas de más, -1.738
+    USDT" es un motivo para cambiar algo.
+
+    Las tres categorías de cumplimiento son excluyentes y la tercera importa
+    tanto como las otras: sin stop y target cargados no se puede afirmar que
+    una operación incumplió el plan, sólo que no se sabe.
+    """
+    if settings is None:
+        return {}
+
+    por_alerta: dict[str, dict] = {}
+    for t in chrono:
+        for a in t.get("alertas") or []:
+            d = por_alerta.setdefault(a, {"trades": 0, "pnl": 0.0, "r": 0.0})
+            d["trades"] += 1
+            d["pnl"] += t.get("net_pnl") or 0.0
+            d["r"] += t.get("r_real") or 0.0
+
+    def agrupar(filtro) -> dict:
+        sel = [t for t in chrono if filtro(t)]
+        pnl = sum(t.get("net_pnl") or 0.0 for t in sel)
+        wins = [t for t in sel if (t.get("net_pnl") or 0) > 0]
+        return {
+            "trades": len(sel),
+            "pnl": round(pnl, 2),
+            "r": round(sum(t.get("r_real") or 0.0 for t in sel), 2),
+            "win_rate": round(len(wins) / len(sel), 4) if sel else None,
+        }
+
+    return {
+        "alertas": {
+            k: {"trades": v["trades"], "pnl": round(v["pnl"], 2), "r": round(v["r"], 2)}
+            for k, v in sorted(por_alerta.items())
+        },
+        "cumplimiento": {
+            "cumple": agrupar(lambda t: t.get("cumple_plan") is True),
+            "no_cumple": agrupar(lambda t: t.get("cumple_plan") is False),
+            "sin_plan": agrupar(lambda t: t.get("cumple_plan") is None),
+        },
     }
 
 
