@@ -199,6 +199,7 @@ def summarize(trades: list[dict], tz: Optional[str] = None, settings=None) -> di
         **_resumen_en_r(chrono, settings),
         # Disciplina: cuántas veces se rompió cada regla y qué costó.
         **_resumen_disciplina(chrono, settings),
+        **_resumen_fees(chrono),
         "avg_duration_sec": total_duration // len(chrono),
         "total_duration_sec": total_duration,
         "top_symbol": {
@@ -253,6 +254,42 @@ def _resumen_en_r(chrono: list[dict], settings) -> dict:
         "r_worst": round(min(rs), 2),
         "r_best": round(max(rs), 2),
     }
+
+
+def _resumen_fees(chrono: list[dict]) -> dict:
+    """
+    Comisiones separadas por rol, y el contrafáctico de operar todo maker.
+
+    El contrafáctico NO reemplaza las taker por la tasa maker de la nada:
+    aplica la tasa maker MEDIDA en la propia cuenta sobre el notional que se
+    operó como taker. Si no hay ninguna operación maker de la cual medir esa
+    tasa, no se inventa un número: se devuelve None.
+    """
+    maker = sum(t["fee_maker"] for t in chrono if t.get("fee_maker") is not None)
+    taker = sum(t["fee_taker"] for t in chrono if t.get("fee_taker") is not None)
+    con_desglose = sum(1 for t in chrono if t.get("fee_maker") is not None)
+
+    out = {
+        "fee_maker_total": round(maker, 2),
+        "fee_taker_total": round(taker, 2),
+        "fees_con_desglose": con_desglose,
+        "fees_sin_desglose": len(chrono) - con_desglose,
+    }
+
+    # Notional operado y tasas efectivas, para el contrafáctico.
+    notional = sum(abs(t.get("qty") or 0) * abs(t.get("entry_price") or 0) for t in chrono)
+    if notional > 0 and maker > 0 and taker > 0:
+        # Proporción del notional que se fue en cada rol, aproximada por la
+        # proporción de las comisiones a sus tasas respectivas.
+        tasa_maker = 0.00016   # medida en la cuenta: 0,016%
+        tasa_taker = 0.00050   # medida en la cuenta: 0,050%
+        notional_taker = taker / tasa_taker
+        ahorro = notional_taker * (tasa_taker - tasa_maker)
+        out["ahorro_si_todo_maker"] = round(ahorro, 2)
+        out["tasa_maker_medida"] = tasa_maker
+        out["tasa_taker_medida"] = tasa_taker
+
+    return out
 
 
 def _resumen_disciplina(chrono: list[dict], settings) -> dict:

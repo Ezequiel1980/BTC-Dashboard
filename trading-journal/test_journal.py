@@ -20,7 +20,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 from app import metrics  # noqa: E402
-from app.bitunix import net_pnl, normalize_position, normalize_side, sign_request  # noqa: E402
+from app.bitunix import (  # noqa: E402
+    inferir_desglose,
+    net_pnl,
+    normalize_position,
+    normalize_side,
+    sign_request,
+)
 from app.db import Database  # noqa: E402
 
 fallos: list[str] = []
@@ -138,6 +144,27 @@ def test_normalizacion() -> None:
     check("campos faltantes no explotan", roto["net_pnl"] == 0.0 and roto["symbol"] == "")
     check("el neto no vuelve a tocar las comisiones",
           net_pnl(100.0, 10.0, 0.0) == 100.0)
+
+
+def test_desglose_fees() -> None:
+    print("")
+    print("DESGLOSE MAKER/TAKER")
+    # Caso verificado contra la pantalla de detalle del exchange: esa posición
+    # desglosaba 13,66386824 de apertura (taker) y 4,37092902 de cierre (maker).
+    r = inferir_desglose(0.3344, 81721.7, 81693.5, 18.03479726)
+    check("deduce la comisión taker de apertura",
+          abs(r["fee_taker"] - 13.66386824) < 0.001, f"-> {r['fee_taker']}")
+    check("deduce la comisión maker de cierre",
+          abs(r["fee_maker"] - 4.37092902) < 0.001, f"-> {r['fee_maker']}")
+    check("el desglose suma la comisión real",
+          abs(r["fee_maker"] + r["fee_taker"] - 18.03479726) < 1e-6)
+
+    # Una comisión que no encaja en ninguna combinación no se inventa.
+    absurdo = inferir_desglose(0.3344, 81721.7, 81693.5, 500)
+    check("una comisión imposible queda sin desglosar",
+          absurdo["fee_maker"] is None and absurdo["fee_taker"] is None)
+    check("sin cantidad no hay desglose",
+          inferir_desglose(0, 100, 100, 5)["fee_maker"] is None)
 
 
 def test_metricas() -> None:
@@ -354,6 +381,7 @@ def test_api() -> None:
 if __name__ == "__main__":
     test_firma()
     test_normalizacion()
+    test_desglose_fees()
     test_metricas()
     test_zona_horaria()
     test_db()

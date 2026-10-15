@@ -203,13 +203,13 @@ class Database:
                 INSERT INTO journal_trades (
                     id, account_id, exchange, position_id, symbol, side, leverage,
                     margin_mode, qty, entry_price, close_price, realized_pnl, fee,
-                    funding, net_pnl, gross_pnl, liq_qty, opened_at, closed_at,
-                    duration_sec, synced_at
+                    funding, net_pnl, gross_pnl, fee_maker, fee_taker, liq_qty,
+                    opened_at, closed_at, duration_sec, synced_at
                 ) VALUES (
                     :id, :account_id, :exchange, :position_id, :symbol, :side, :leverage,
                     :margin_mode, :qty, :entry_price, :close_price, :realized_pnl, :fee,
-                    :funding, :net_pnl, :gross_pnl, :liq_qty, :opened_at, :closed_at,
-                    :duration_sec, datetime('now')
+                    :funding, :net_pnl, :gross_pnl, :fee_maker, :fee_taker, :liq_qty,
+                    :opened_at, :closed_at, :duration_sec, datetime('now')
                 )
                 ON CONFLICT(id) DO UPDATE SET
                     symbol       = excluded.symbol,
@@ -224,6 +224,10 @@ class Database:
                     funding      = excluded.funding,
                     net_pnl      = excluded.net_pnl,
                     gross_pnl    = excluded.gross_pnl,
+                    -- COALESCE: si una corrida no pudo desglosar las fees, no
+                    -- se pisa el desglose que ya estaba guardado.
+                    fee_maker    = COALESCE(excluded.fee_maker, journal_trades.fee_maker),
+                    fee_taker    = COALESCE(excluded.fee_taker, journal_trades.fee_taker),
                     liq_qty      = excluded.liq_qty,
                     opened_at    = excluded.opened_at,
                     closed_at    = excluded.closed_at,
