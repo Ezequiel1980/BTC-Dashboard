@@ -4,6 +4,108 @@ Rama `mejoras-terminal`. Fechas en hora de Argentina.
 
 ---
 
+## Fase 5 — Integración con la rutina diaria (2026-10-15)
+
+### 5.1 · Niveles del día
+
+`niveles_del_dia.py`, cron cada 30 min, 22 símbolos en 17 segundos.
+
+    /api/niveles-del-dia-<SYMBOL>.json
+    /api/niveles-del-dia-index.json
+
+Trae PDH/PDL de la sesión anterior, los pools vivos más cercanos arriba y
+abajo con volumen y distancia, el contexto de BTC (sesgo 4h contra la media
+de 50 velas) y el timestamp.
+
+Sale del mapa denso y no de los pools del collector, por dos razones: los
+pools existen sólo para BTCUSDT y en x3–x25, y el mapa cubre los 22 símbolos
+en x10–x100, que son los apalancamientos cuyos niveles caen a 1–2% del precio.
+Sólo informa niveles **sin barrer**: los que el precio ya cruzó se ejecutaron.
+
+### 5.2 · Alertas de proximidad
+
+`alertas_niveles.py`, cron `*/15` (cierre de vela), 08:00–17:00 ART.
+
+Avisa cuando el precio entra a menos de 0,3% de un pool vivo con más de 100
+BTC de volumen. Tres reglas de silencio, que importan tanto como las de
+disparo:
+
+- fuera del horario operativo no revisa;
+- un nivel avisa **una vez por día** (si no, el precio oscilando alrededor
+  manda diez mensajes);
+- los pools chicos no son un nivel, son ruido.
+
+El registro de lo avisado vive en disco: el cron arranca un proceso nuevo
+cada quince minutos. En alts el mensaje incluye el sesgo de BTC, porque el
+plan dice revisarlo antes de cualquier gatillo.
+
+Probado en vivo: mandó 2 avisos reales (ADAUSDT x50 a 0,27%).
+
+### 5.3 · Export a TradingView
+
+`/api/niveles-del-dia-<SYMBOL>.csv` — una línea por nivel, con PDH y PDL
+incluidos además de los pools. Columnas planas: lo importa cualquier cosa que
+lea CSV, y se puede pegar en un `input.text_area` de Pine.
+
+---
+
+## Fase 4 — Marco de validación único (2026-10-15)
+
+`signal_scorecard.py`: un solo módulo para evaluar cualquier señal. Tres cosas
+que no deja hacer:
+
+1. **Celebrar un acierto sin tasa base.** Lo único que importa es acierto
+   menos tasa base.
+2. **Contar eventos correlacionados como independientes.** El n efectivo
+   agrupa por (día, dirección) y es el que manda.
+3. **Afirmar con muestra chica.** Con n efectivo < 100 el veredicto es SIN
+   EVIDENCIA, por lindo que se vea el acierto.
+
+Test binomial exacto (no aproximación normal, que con n chico miente justo
+cuando más importa), IC de Wilson para proporciones e IC 95% para la
+expectativa en R.
+
+Aplicado en `/`: el scorecard muestra el badge con el n efectivo y el p-valor.
+
+---
+
+## Fase 3 — Corrección del modelo de liquidez (2026-10-15)
+
+Ver `docs/VALIDACION_LIQUIDEZ.md` para las tablas completas.
+
+- **Reparto long/short a `neutral`.** Con `position_ratio` los eventos salían
+  16 long / 0 short por aritmética del filtro de percentil, no por el mercado.
+- **Bucket por porcentaje** (0,15% del precio, $125 en BTC) en vez de ATR en
+  dólares ($600): el absoluto no servía para alts.
+- **x50 y x100 al cálculo**; x3 y x5 se calculan pero quedan ocultos (sus
+  niveles están a más del 10% del precio).
+- **Filtro de plan en el paper trading**: sólo abre con R:R ≥ 3.
+- **Simulador de cascadas detrás de un toggle "experimental"**: su modelo de
+  impacto no se validó nunca.
+
+---
+
+## Fase 2 — Bugs y datos rotos (2026-10-15)
+
+- **2.1** El informe quedaba degradado por un bug de orden: su cron corría en
+  punto, igual que btc_cycle, y leía el `data.json` segundos antes de que se
+  actualizara. Ahora corre a los :10 y tiene respaldo propio de precio y
+  funding desde Binance.
+- **2.2** El stream de liquidaciones está **mudo, no roto**: ni
+  `btcusdt@forceOrder` ni `!forceOrder@arr` entregaron un mensaje en 70
+  segundos. El panel ahora lo dice.
+- **2.3** El paper engine **no está caído**: corrió hoy. La última señal es
+  del 08/10 — siete días sin setups. Se agregó heartbeat.
+- **2.4** Los cinco endpoints de `/quant` responden 200: ese error también fue
+  el bloqueo por la VPN.
+- **2.5** Quedó **un solo** control de apalancamiento.
+- **2.6** El header arranca con el último precio conocido en lugar de "$—".
+- **2.8** Línea punteada donde termina la estimación por volumen.
+
+Pendiente: **2.7** (skeleton del Whale Tracker).
+
+---
+
 ## Fase 1 — Journal como control de riesgo (2026-10-15)
 
 ### 1.1 · Zona horaria y parámetros del plan
