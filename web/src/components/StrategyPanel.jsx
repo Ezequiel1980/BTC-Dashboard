@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { usePaperTrades } from '../hooks/usePaperTrades.js';
 import Icon from './ui/Icon.jsx';
 
@@ -25,14 +26,33 @@ const SETUP_LABEL = { A: 'A · Deriva al imán', B: 'B · Reversión post-barrid
 export default function StrategyPanel({ scorecard, cascade, concentrationZones, currentPrice }) {
   const { data: paper, missing } = usePaperTrades();
 
+  // El simulador de cascadas está DETRÁS de un toggle hasta que esté
+  // calibrado. Su modelo de impacto (cuánto mueve el precio un volumen
+  // liquidado) no se validó contra nada: hoy reporta "profundidad 1 nivel,
+  // alcance 0,02%" de forma casi constante, lo que no es una lectura sino un
+  // número. Mostrarlo al mismo nivel que el scorecard le daba una autoridad
+  // que todavía no se ganó.
+  const [verCascadas, setVerCascadas] = useState(false);
+
   return (
     <>
       <SqueezeAlertBanner zones={concentrationZones} currentPrice={currentPrice} />
-      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <div className={`mt-4 grid grid-cols-1 gap-4 ${verCascadas ? 'lg:grid-cols-3' : 'lg:grid-cols-2'}`}>
         <ScorecardCard scorecard={scorecard} />
         <PaperTradingCard paper={paper} missing={missing} />
-        <CascadeCard cascade={cascade} />
+        {verCascadas && <CascadeCard cascade={cascade} />}
       </div>
+
+      <button
+        onClick={() => setVerCascadas((v) => !v)}
+        className="mt-2 rounded border border-line px-2.5 py-1 text-[11px] text-gray-500 transition-colors hover:text-gray-300"
+      >
+        {verCascadas ? 'Ocultar' : 'Mostrar'} simulador de cascadas
+        <span className="ml-1.5 rounded bg-warn/15 px-1 py-0.5 text-[9px] uppercase tracking-wide text-warn">
+          experimental
+        </span>
+      </button>
+
       <TradeDetailCard paper={paper} />
     </>
   );

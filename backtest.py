@@ -46,7 +46,55 @@ import collector as C  # reutiliza fetch_*, calculate_liquidation_price, compute
 OI_WARMUP_CANDLES = 30
 
 
-def fetch_historical_long_share(limit: int = C.HISTORY_LIMIT):
+# ============================================================================
+# MODOS DE REPARTO LONG/SHORT
+# ============================================================================
+#
+# De acá sale el sesgo del mapa entero. Cada cohorte reparte su ΔOI entre
+# longs y shorts según este número, y de ese reparto salen los pools, la
+# "presión" y la dirección de los setups.
+#
+# La sospecha a verificar: con un reparto de 59-61% largo, TODA vela deja más
+# volumen de longs que de shorts; los pools de longs quedan sistemáticamente
+# más pesados; están abajo del precio por construcción (un long se liquida
+# cayendo); y entonces la presión apunta siempre hacia abajo. Si eso es así,
+# el setup A sale short casi siempre, no porque el mercado lo pida sino
+# porque el modelo lo impone.
+#
+#   top      topLongShortPositionRatio — posiciones de las cuentas TOP.
+#            Es lo que usa el collector hoy.
+#   global   globalLongShortAccountRatio — todas las cuentas, por cantidad
+#            de cuentas y no por tamaño de posición.
+#   neutral  50/50 fijo. No supone ningún sesgo: cada vela deja el mismo
+#            volumen de cada lado y la asimetría sale sólo del precio.
+
+MODOS_LONG_SHARE = ("top", "global", "neutral")
+
+
+def fetch_long_share_mode(modo: str, limit: int = 500):
+    """Serie de long_share por vela según el modo. `neutral` no pide nada."""
+    if modo == "neutral":
+        return None
+
+    endpoint = {
+        "top": "topLongShortPositionRatio",
+        "global": "globalLongShortAccountRatio",
+    }[modo]
+
+    data = C.fetch_with_retry(
+        f"{C.BINANCE_API}/futures/data/{endpoint}",
+        {"symbol": C.SYMBOL, "period": C.PERIOD, "limit": limit},
+    )
+    if not data:
+        return None
+
+    df = pd.DataFrame(data)
+    df["timestamp"] = pd.to_datetime(df["timestamp"], unit="ms", utc=True)
+    df["long_share"] = df["longAccount"].astype(float)
+    return df[["timestamp", "long_share"]].sort_values("timestamp")
+
+
+def fetch_historical_long_share(limit: int = C.OI_RATIO_HISTORY_LIMIT):
     """
     Serie histórica del ratio long/short real (no un único valor "actual"
     como usa el collector en vivo). Alineada por vela, así cada cohorte usa
@@ -73,6 +121,8 @@ def build_backtest_cohorts(oi_df, klines_df, ls_df):
     """
     df = pd.merge(oi_df, klines_df, on="timestamp", how="inner")
     df = pd.merge(df, ls_df, on="timestamp", how="left") if ls_df is not None else df.assign(long_share=np.nan)
+    # Sin serie (modo neutral, o el endpoint caído) queda 50/50: el reparto
+    # deja de inyectar dirección y la asimetría sale sólo del precio.
     df["long_share"] = df["long_share"].ffill().bfill().fillna(0.5)
     df = df.sort_values("timestamp").reset_index(drop=True)
 
@@ -411,18 +461,106 @@ def summarize(results: pd.DataFrame, reversal_target: float, base_rate: dict):
         )
 
 
+def comparar_modos(args) -> None:
+    """
+    Corre los tres modos sobre el MISMO histórico y los pone en una tabla.
+
+    Mismo histórico a propósito: si cada modo bajara sus propios datos, las
+    diferencias podrían venir de haber descargado en momentos distintos y no
+    del reparto, que es lo único que se quiere comparar.
+    """
+    print("Descargando histórico (una sola vez para los tres modos)...", file=sys.stderr)
+    oi_df = C.fetch_open_interest_history()
+    klines_df = C.fetch_klines()
+    if oi_df is None or klines_df is None:
+        print("No se pudo descargar el histórico.", file=sys.stderr)
+        sys.exit(1)
+
+    filas = []
+    for modo in MODOS_LONG_SHARE:
+        ls_df = fetch_long_share_mode(modo)
+        cohorts, df = build_backtest_cohorts(oi_df, klines_df, ls_df)
+        events = find_sweep_events(cohorts, df, args.major_percentile)
+        res = evaluate_events(events, df, args.confirm_within, args.reversal_target)
+        base = unconditional_base_rate(df, horizon=6, target=args.reversal_target)
+
+        share_medio = float(df["long_share"].mean()) if len(df) else float("nan")
+
+        if res.empty:
+            filas.append({"modo": modo, "share_medio": share_medio, "n": 0})
+            continue
+
+        # Sólo cuentan los eventos CONFIRMADOS: sin confirmación no hubo
+        # entrada posible, así que no hay nada que acertar o errar.
+        conf = res[res["confirmed"]] if "confirmed" in res else res
+        n = len(conf)
+        aciertos = int(conf["race_won_6c"].sum()) if n and "race_won_6c" in conf else 0
+        por_lado = conf["side"].value_counts().to_dict() if n else {}
+
+        # La tasa base viene por lado; se pondera por la mezcla de lados del
+        # modo, que es la comparación justa: cada modo se mide contra el azar
+        # de los lados que él mismo eligió.
+        base_pond = None
+        if n and isinstance(base, dict):
+            base_pond = sum(
+                base.get(lado, 0) * (cant / n) for lado, cant in por_lado.items()
+            )
+
+        filas.append({
+            "modo": modo,
+            "share_medio": share_medio,
+            "cohortes": len(cohorts),
+            "n": n,
+            "acierto": aciertos / n if n else None,
+            "tasa_base": base_pond,
+            "ventaja": (aciertos / n - base_pond) if n and base_pond else None,
+            "long": por_lado.get("long", 0),
+            "short": por_lado.get("short", 0),
+        })
+
+    print()
+    print("=" * 78)
+    print("COMPARACIÓN DE MODOS DE REPARTO LONG/SHORT")
+    print("=" * 78)
+    print(f"{'modo':9} {'share medio':>12} {'cohortes':>9} {'eventos':>8} "
+          f"{'acierto':>8} {'base':>7} {'ventaja':>8}  reparto")
+    for f in filas:
+        if not f.get("n"):
+            print(f"{f['modo']:9} {f['share_medio']:>11.1%}  sin eventos")
+            continue
+        ventaja = f["ventaja"]
+        signo = "+" if ventaja and ventaja > 0 else ""
+        print(f"{f['modo']:9} {f['share_medio']:>11.1%} {f['cohortes']:>9} {f['n']:>8} "
+              f"{f['acierto']:>7.1%} {f['tasa_base']:>6.1%} {signo}{ventaja:>7.1%}"
+              f"  {f['long']}L / {f['short']}S")
+
+    print()
+    print("Cómo leerlo: 'ventaja' es acierto menos tasa base. Si es negativa, el")
+    print("barrido anticipa la reversión PEOR que el azar. 'reparto' es cuántos")
+    print("eventos salieron de cada lado — si un modo da 90% de un solo lado, el")
+    print("sesgo lo está poniendo el modelo, no el mercado.")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--confirm-within", type=int, default=3, help="velas para confirmar el cierre de vuelta (default 3)")
     ap.add_argument("--reversal-target", type=float, default=0.005, help="umbral de reversión, fracción (default 0.005 = 0.5%%)")
     ap.add_argument("--major-percentile", type=float, default=80, help="percentil de volumen para 'nivel mayor' (default 80)")
     ap.add_argument("--csv", type=str, default=None, help="ruta para guardar los eventos en CSV")
+    ap.add_argument("--long-share-mode", choices=MODOS_LONG_SHARE, default="top",
+                    help="de dónde sale el reparto long/short (default: top, el que usa el collector)")
+    ap.add_argument("--comparar-modos", action="store_true",
+                    help="corre los tres modos sobre el MISMO histórico y compara")
     args = ap.parse_args()
+
+    if args.comparar_modos:
+        comparar_modos(args)
+        return
 
     print("Descargando histórico (OI, klines, ratio long/short)...", file=sys.stderr)
     oi_df = C.fetch_open_interest_history()
     klines_df = C.fetch_klines()
-    ls_df = fetch_historical_long_share()
+    ls_df = fetch_long_share_mode(args.long_share_mode)
 
     if oi_df is None or klines_df is None:
         print("No se pudo descargar el histórico necesario.", file=sys.stderr)

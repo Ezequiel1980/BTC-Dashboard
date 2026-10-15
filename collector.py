@@ -30,7 +30,17 @@ import pandas as pd
 
 BINANCE_API = "https://fapi.binance.com"
 SYMBOL = "BTCUSDT"
-LEVERAGE_LEVELS = [3, 5, 10, 25]
+# Apalancamientos de los pools.
+#
+# x50 y x100 entran porque son los que importan para scalping: sus niveles
+# caen a 1-2% del precio, que es la distancia a la que se opera. x3 y x5 se
+# siguen calculando pero quedan OCULTOS por defecto en la UI (ver
+# LEVERAGE_LEVELS_DESTACADOS): sus niveles están a más del 10% del precio, o
+# sea fuera de cualquier operación intradiaria, y ensucian la lectura.
+LEVERAGE_LEVELS = [3, 5, 10, 25, 50, 100]
+
+# Los que la UI muestra sin que haya que pedirlos.
+LEVERAGE_LEVELS_DESTACADOS = [10, 25, 50, 100]
 SAFETY_MARGIN = 0.005      # 50 bps: fees + maintenance margin aproximado
 DECAY_HALF_LIFE_DAYS = 7   # Media vida del volumen acumulado
 OI_PERCENTILE = 70         # Sólo períodos con apertura de OI en el top 30%
@@ -58,8 +68,13 @@ OI_RATIO_HISTORY_LIMIT = 500  # Techo real de Binance para estos dos endpoints
                               # exista).
 
 # Reparto del OI nuevo entre niveles de apalancamiento.
-# El retail se concentra en apalancamiento alto; x3 es minoritario.
-LEVERAGE_WEIGHTS = {3: 0.15, 5: 0.25, 10: 0.35, 25: 0.25}
+#
+# El retail se concentra en apalancamiento alto. Al sumar x50 y x100 el
+# reparto se recalibra conservando la forma: la masa sigue en 10-25x, que es
+# donde está el grueso del interés abierto retail, y los extremos pesan menos.
+# Los pesos suman 1 y son una suposición, no un dato — nadie publica el
+# reparto real de apalancamiento por posición.
+LEVERAGE_WEIGHTS = {3: 0.08, 5: 0.14, 10: 0.26, 25: 0.26, 50: 0.16, 100: 0.10}
 
 # Skew long/short derivado del funding rate. Sólo se usa como FALLBACK si
 # falla el endpoint de posicionamiento real (ver fetch_long_short_ratio).
@@ -82,6 +97,20 @@ HEATMAP_ROWS = 50          # Filas de precio
 # ATR de cada corrida; estos son sólo el fallback si no hay klines
 # suficientes para calcularlo, y los multiplicadores/límites del cálculo.
 ATR_PERIOD = 14
+
+# Alto del nivel de precio, como FRACCIÓN del precio y no en dólares.
+#
+# El bucket salía del ATR y terminaba en valores absolutos ($600 medidos en
+# producción). Eso tiene dos problemas: en BTC a 80.000 son 0,75% del precio
+# y en una alt de $0,19 un bucket de $600 no significa nada — el modelo no
+# sobrevive a cambiar de símbolo. Y aunque el ATR se adapte a la volatilidad,
+# lo que define si dos niveles son "el mismo nivel" para operar es la
+# distancia relativa, no la absoluta.
+#
+# 0,15% a 80.000 son $120: suficientemente fino para distinguir niveles de
+# x50 y x100, que caen a 1-2% del precio.
+PRICE_BUCKET_PCT = float(os.environ.get("LIQ_BUCKET_PCT", "0.0015"))
+
 PRICE_BUCKET_FALLBACK = 250
 PRICE_RANGE_FALLBACK = 0.40
 BUCKET_ATR_MULT = 0.6      # bucket ≈ 60% del ATR de 4h
@@ -358,8 +387,19 @@ def adaptive_bucket_and_range(atr: Optional[float], current_price: float) -> tup
     if atr is None or atr <= 0:
         return PRICE_BUCKET_FALLBACK, PRICE_RANGE_FALLBACK
 
-    bucket = round(atr * BUCKET_ATR_MULT / BUCKET_ROUND_TO) * BUCKET_ROUND_TO
-    bucket = int(np.clip(bucket, BUCKET_MIN, BUCKET_MAX))
+    # El bucket es un porcentaje del precio; el ATR ya no lo define. Se
+    # redondea para que el eje quede legible, pero el redondeo nunca lo deja
+    # en cero (una alt de $0,19 tiene un bucket de fracciones de centavo).
+    bucket_crudo = current_price * PRICE_BUCKET_PCT
+    if bucket_crudo >= BUCKET_ROUND_TO:
+        bucket = round(bucket_crudo / BUCKET_ROUND_TO) * BUCKET_ROUND_TO
+    else:
+        # Para precios chicos se conservan tres cifras significativas.
+        import math as _math
+        exp = _math.floor(_math.log10(bucket_crudo)) if bucket_crudo > 0 else 0
+        paso = 10 ** (exp - 2)
+        bucket = round(bucket_crudo / paso) * paso
+    bucket = float(np.clip(bucket, 1e-8, BUCKET_MAX))
 
     range_frac = (atr / current_price) * RANGE_ATR_MULT
     range_frac = float(np.clip(range_frac, RANGE_MIN, RANGE_MAX))

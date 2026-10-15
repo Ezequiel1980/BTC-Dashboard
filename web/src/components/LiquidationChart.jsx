@@ -10,7 +10,9 @@ import { ProfilePrimitive } from '../lib/profilePrimitive.js';
 import { fetchKlines, INTERVALS } from '../lib/binance.js';
 import { denseProfile, expandDenseHeatmap } from '../lib/denseHeatmap.js';
 
-const LEVERAGES = ['x3', 'x5', 'x10', 'x25'];
+/** Niveles del heatmap del collector (el de respaldo). Mismos cuatro que la
+ *  página: x3 y x5 quedan fuera por caer a más del 10% del precio. */
+const LEVERAGES = ['x10', 'x25', 'x50', 'x100'];
 
 /** Segundos que dura una vela de cada timeframe. */
 const TF_SECONDS = { '5m': 300, '15m': 900, '1h': 3600, '4h': 14400 };

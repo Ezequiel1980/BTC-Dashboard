@@ -11,13 +11,19 @@ import { useLiveMarket } from '../hooks/useLiveMarket.js';
  * Acá viven el estado de los datos, los controles y la lectura rápida.
  */
 
-const LEVERAGES = ['x3', 'x5', 'x10', 'x25'];
+// Los pools existen en seis niveles; estos cuatro son los que se muestran.
+// x3 y x5 quedan fuera porque sus niveles caen a más del 10% del precio: no
+// son alcanzables en una operación intradiaria y sólo ensucian la lectura.
+const LEVERAGES = ['x10', 'x25', 'x50', 'x100'];
+const LEVERAGES_TODOS = ['x3', 'x5', 'x10', 'x25', 'x50', 'x100'];
 
 const LEV_COLOR = {
   x3: '#5b8def',
   x5: '#00e676',
   x10: '#ffb300',
   x25: '#ff5252',
+  x50: '#e0417d',
+  x100: '#b14aed',
 };
 
 const fmtUsd = (n) =>
