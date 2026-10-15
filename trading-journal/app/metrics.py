@@ -1,0 +1,261 @@
+"""
+Métricas del resumen, calculadas sobre las operaciones ya filtradas.
+
+Todo lo de acá es aritmética sobre `net_pnl`, sin opinión: el journal mide lo
+que pasó, no decide si estuvo bien. Dos criterios que sí son decisiones y por
+eso están escritos:
+
+  - BREAK-EVEN ES SU PROPIA CATEGORÍA. Una operación de P&L exactamente 0 no
+    es ganadora ni perdedora: no entra al win rate ni al profit factor, y
+    CORTA las rachas en vez de continuarlas. Contarla como ganadora inflaría
+    el win rate con operaciones que no ganaron nada.
+
+  - LA HORA LOCAL IMPORTA. El calendario y los cortes por día/hora usan la
+    zona horaria configurada, no UTC: "opero mal a las 3 de la mañana" es una
+    afirmación sobre la hora de quien opera, no sobre el meridiano de
+    Greenwich.
+
+  - TODO ES NETO, CON COMISIONES DESCONTADAS. La pantalla "Historial de
+    posiciones" de Bitunix muestra el PYG *bruto* (su propia doc dice que
+    `realizedPNL` excluye funding y transaction fee), así que los números de
+    acá NO coinciden con esa pantalla, y es a propósito: medido sobre una
+    cuenta real, las comisiones fueron 929 USDT sobre 1548 de pérdida bruta,
+    y 6 operaciones que ganaban terminaron perdiendo por fees. Un journal que
+    ignora comisiones miente sobre la rentabilidad, sobre todo a 20-40x.
+
+    Para que la conciliación sea posible, el resumen devuelve las dos cosas:
+    `gross_pnl` (lo que muestra el exchange) y `pnl_total` (lo que quedó).
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from datetime import datetime, timedelta, timezone
+from typing import Iterable, Optional
+
+try:
+    from zoneinfo import ZoneInfo
+except ImportError:  # pragma: no cover — Python < 3.9
+    ZoneInfo = None  # type: ignore
+
+# Tramos de duración del panel "rendimiento por duración", en segundos.
+DURATION_BUCKETS = [
+    ("< 2 min", 0, 120),
+    ("2–5 min", 120, 300),
+    ("5–15 min", 300, 900),
+    ("15–30 min", 900, 1800),
+    ("30–60 min", 1800, 3600),
+    ("1–2 h", 3600, 7200),
+    ("> 2 h", 7200, None),
+]
+
+DAYS_ES = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"]
+
+
+def _parse(ts: str) -> datetime:
+    return datetime.strptime(ts, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+
+
+def _local(ts: str, tz: Optional[str]) -> datetime:
+    dt = _parse(ts)
+    if tz and ZoneInfo is not None:
+        try:
+            return dt.astimezone(ZoneInfo(tz))
+        except Exception:  # noqa: BLE001 — zona inválida: se sigue en UTC
+            return dt
+    return dt
+
+
+def _bucket(groups: dict, pnls: list[float]) -> dict:
+    wins = [p for p in pnls if p > 0]
+    return {
+        "trades": len(pnls),
+        "pnl": round(sum(pnls), 2),
+        "win_rate": round(len(wins) / len([p for p in pnls if p != 0]), 4)
+        if any(p != 0 for p in pnls)
+        else None,
+        **groups,
+    }
+
+
+def streaks(pnls: Iterable[float]) -> dict:
+    """Rachas en orden cronológico. El break-even corta, no continúa."""
+    current = 0          # positivo = racha ganadora, negativo = perdedora
+    best_win = 0
+    worst_loss = 0
+
+    for p in pnls:
+        if p > 0:
+            current = current + 1 if current > 0 else 1
+            best_win = max(best_win, current)
+        elif p < 0:
+            current = current - 1 if current < 0 else -1
+            worst_loss = min(worst_loss, current)
+        else:
+            current = 0
+
+    return {
+        "current": current,
+        "current_kind": "win" if current > 0 else "loss" if current < 0 else "none",
+        "best_win": best_win,
+        "worst_loss": abs(worst_loss),
+    }
+
+
+def summarize(trades: list[dict], tz: Optional[str] = None) -> dict:
+    """Todo el panel de resumen de una sola pasada."""
+    if not trades:
+        return {"trades": 0, "empty": True}
+
+    # Las rachas necesitan orden cronológico; la lista llega al revés (la UI
+    # muestra lo más reciente primero).
+    chrono = sorted(trades, key=lambda t: t["closed_at"])
+    pnls = [t["net_pnl"] or 0.0 for t in chrono]
+
+    wins = [p for p in pnls if p > 0]
+    losses = [p for p in pnls if p < 0]
+    decided = len(wins) + len(losses)
+
+    gross_win = sum(wins)
+    gross_loss = abs(sum(losses))
+
+    by_symbol: dict[str, dict] = defaultdict(lambda: {"trades": 0, "pnl": 0.0})
+    by_weekday: dict[int, list[float]] = defaultdict(list)
+    by_hour: dict[int, list[float]] = defaultdict(list)
+    by_duration: dict[str, list[float]] = defaultdict(list)
+    by_day: dict[str, list[float]] = defaultdict(list)
+
+    total_duration = 0
+    gross_total = 0.0
+    fees_total = 0.0
+    funding_total = 0.0
+    # Operaciones que ganaban antes de comisiones y terminaron perdiendo. Es el
+    # número que convierte "las fees son un detalle" en una cifra discutible.
+    flipped_by_fees = 0
+
+    for t in chrono:
+        pnl = t["net_pnl"] or 0.0
+        gross = t.get("gross_pnl") or 0.0
+        gross_total += gross
+        fees_total += t.get("fee") or 0.0
+        funding_total += t.get("funding") or 0.0
+        if gross > 0 and pnl < 0:
+            flipped_by_fees += 1
+        sym = by_symbol[t["symbol"]]
+        sym["trades"] += 1
+        sym["pnl"] += pnl
+
+        opened = _local(t["opened_at"], tz)
+        by_weekday[opened.weekday()].append(pnl)
+        by_hour[opened.hour].append(pnl)
+
+        # El calendario va por fecha de CIERRE: es cuando el resultado existe.
+        by_day[_local(t["closed_at"], tz).strftime("%Y-%m-%d")].append(pnl)
+
+        dur = t.get("duration_sec") or 0
+        total_duration += dur
+        for label, lo, hi in DURATION_BUCKETS:
+            if dur >= lo and (hi is None or dur < hi):
+                by_duration[label].append(pnl)
+                break
+
+    top_symbol = max(by_symbol.items(), key=lambda kv: kv[1]["trades"], default=None)
+
+    return {
+        "trades": len(chrono),
+        "empty": False,
+        "pnl_total": round(sum(pnls), 2),
+        "pnl_avg": round(sum(pnls) / len(pnls), 2),
+        # Win rate sobre las DECIDIDAS: los break-even no cuentan de ningún lado.
+        "win_rate": round(len(wins) / decided, 4) if decided else None,
+        "wins": len(wins),
+        "losses": len(losses),
+        "breakeven": len(pnls) - decided,
+        # Sin pérdidas no hay profit factor finito. Se manda None y la UI lo
+        # dice con palabras, en vez de mostrar un infinito o un cero engañoso.
+        "profit_factor": round(gross_win / gross_loss, 2) if gross_loss else None,
+        "gross_win": round(gross_win, 2),
+        "gross_loss": round(gross_loss, 2),
+        "avg_win": round(gross_win / len(wins), 2) if wins else None,
+        "avg_loss": round(-gross_loss / len(losses), 2) if losses else None,
+        "payoff": round((gross_win / len(wins)) / (gross_loss / len(losses)), 2)
+        if wins and losses
+        else None,
+        # Costos, separados del resultado. `gross_pnl` es lo que muestra la
+        # pantalla del exchange; la diferencia con pnl_total son estas dos
+        # líneas, y poder verlas es lo que hace conciliable al journal.
+        "gross_pnl": round(gross_total, 2),
+        "fees_total": round(fees_total, 2),
+        "funding_total": round(funding_total, 2),
+        "flipped_by_fees": flipped_by_fees,
+        "wins_gross": sum(1 for t in chrono if (t.get("gross_pnl") or 0) > 0),
+        "avg_duration_sec": total_duration // len(chrono),
+        "total_duration_sec": total_duration,
+        "top_symbol": {
+            "symbol": top_symbol[0],
+            "trades": top_symbol[1]["trades"],
+            "pnl": round(top_symbol[1]["pnl"], 2),
+        }
+        if top_symbol
+        else None,
+        "streaks": streaks(pnls),
+        "by_symbol": sorted(
+            ({"symbol": k, "trades": v["trades"], "pnl": round(v["pnl"], 2)}
+             for k, v in by_symbol.items()),
+            key=lambda d: d["trades"],
+            reverse=True,
+        ),
+        "by_weekday": [
+            _bucket({"label": DAYS_ES[d]}, by_weekday[d])
+            for d in range(7)
+            if by_weekday[d]
+        ],
+        "by_hour": [
+            _bucket({"label": f"{h:02d}:00"}, by_hour[h])
+            for h in range(24)
+            if by_hour[h]
+        ],
+        "by_duration": [
+            _bucket({"label": label}, by_duration[label])
+            for label, _, _ in DURATION_BUCKETS
+            if by_duration[label]
+        ],
+        "calendar": [
+            _bucket({"date": day}, by_day[day]) for day in sorted(by_day)
+        ],
+        "timezone": tz,
+    }
+
+
+def period_bounds(period: str, tz: Optional[str] = None) -> tuple[Optional[str], Optional[str]]:
+    """
+    Traduce el selector de período a un rango UTC para filtrar `closed_at`.
+
+    El corte se hace en hora local y después se pasa a UTC: "este mes" tiene
+    que empezar cuando empezó el mes para el que operó, no a las 02:00 del día
+    1 porque el servidor está en otro huso.
+    """
+    now = datetime.now(tz=ZoneInfo(tz)) if (tz and ZoneInfo) else datetime.now(tz=timezone.utc)
+
+    if period in (None, "", "all"):
+        return None, None
+
+    if period == "today":
+        start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    elif period == "week":
+        start = (now - timedelta(days=now.weekday())).replace(
+            hour=0, minute=0, second=0, microsecond=0
+        )
+    elif period == "month":
+        start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    elif period == "quarter":
+        first_month = 3 * ((now.month - 1) // 3) + 1
+        start = now.replace(month=first_month, day=1, hour=0, minute=0, second=0, microsecond=0)
+    elif period == "year":
+        start = now.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
+    elif period.endswith("d") and period[:-1].isdigit():
+        start = now - timedelta(days=int(period[:-1]))
+    else:
+        return None, None
+
+    return start.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"), None

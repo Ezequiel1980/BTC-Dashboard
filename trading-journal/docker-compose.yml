@@ -1,0 +1,70 @@
+# Stack propio, independiente del resto de la VM. Este servicio sólo hace
+# requests salientes a la API de Bitunix — no habla con ningún otro
+# contenedor, así que una red bridge normal alcanza.
+#
+# Puertos en uso en la VM (verificado con `ss -tlnp`): 22, 53, 80, 3978,
+# 18789, 18790, 8088 (hyperliquid-monitor), 8089 (hyperliquid-paper-trader),
+# 8090 (hyperliquid-whale-tracker). Este servicio usa 8091.
+#
+# CREDENCIALES: van en un .env al lado de este archivo, que NO está en el
+# repo (ver .gitignore). Tienen que ser de SÓLO LECTURA: este servicio no
+# tiene un solo endpoint que opere, pero una key con permiso de trading
+# guardada de más es riesgo sin contrapartida.
+
+name: trading-journal
+
+services:
+  trading-journal:
+    build: .
+    image: trading-journal:local
+    container_name: trading-journal
+    restart: unless-stopped
+    init: true
+
+    ports:
+      - "127.0.0.1:${JOURNAL_PORT:-8091}:8091"
+
+    volumes:
+      - journal-data:/data
+
+    environment:
+      JOURNAL_DB_PATH: /data/journal.db
+      JOURNAL_BITUNIX_API_KEY: ${JOURNAL_BITUNIX_API_KEY:-}
+      JOURNAL_BITUNIX_SECRET_KEY: ${JOURNAL_BITUNIX_SECRET_KEY:-}
+      JOURNAL_BITUNIX_LABEL: ${JOURNAL_BITUNIX_LABEL:-Bitunix}
+      JOURNAL_SYNC_MINUTES: ${JOURNAL_SYNC_MINUTES:-10}
+      JOURNAL_BACKFILL_DAYS: ${JOURNAL_BACKFILL_DAYS:-365}
+      JOURNAL_RUN_ON_START: ${JOURNAL_RUN_ON_START:-1}
+      # Zona horaria de las métricas de calendario y de los cortes por hora.
+      JOURNAL_TZ: ${JOURNAL_TZ:-America/Argentina/Buenos_Aires}
+      # Plan de trading: define qué se considera cumplirlo (ver config.py).
+      JOURNAL_R_VALUE: ${JOURNAL_R_VALUE:-200}
+      JOURNAL_MAX_LOSS_R: ${JOURNAL_MAX_LOSS_R:-1.2}
+      JOURNAL_MIN_RR: ${JOURNAL_MIN_RR:-3}
+      JOURNAL_MAX_DURATION_HOURS: ${JOURNAL_MAX_DURATION_HOURS:-2}
+      # Alertas de disciplina. Sin estas dos, se saltean en silencio.
+      JOURNAL_TELEGRAM_BOT_TOKEN: ${JOURNAL_TELEGRAM_BOT_TOKEN:-}
+      JOURNAL_TELEGRAM_CHAT_ID: ${JOURNAL_TELEGRAM_CHAT_ID:-}
+      JOURNAL_ALERTS: ${JOURNAL_ALERTS:-1}
+      TZ: ${TZ:-UTC}
+
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8091/api/health"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  journal-data:

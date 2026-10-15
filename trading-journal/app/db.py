@@ -1,0 +1,393 @@
+"""
+SQLite propia de este servicio — no comparte archivo con ningún otro módulo
+del repo (mismo aislamiento que el resto).
+
+Mismo formato de timestamp que los módulos hermanos: `'%Y-%m-%d %H:%M:%S'`,
+NUNCA `isoformat()` con "T" — hay un incidente documentado en
+`hyperliquid-monitor/app/collector.py` sobre por qué mezclar formatos rompe
+comparaciones de texto contra `datetime('now', ...)` en SQLite.
+
+LA DECISIÓN DE DISEÑO DE ACÁ
+----------------------------
+Dos tablas separadas para una misma operación:
+
+  journal_trades  — lo que dice el exchange. Se reescribe entero en cada sync
+                    y NUNCA se edita desde la UI.
+  journal_notes   — lo que escribió el que operó. No lo toca el sync jamás.
+
+Podrían ser una sola tabla con más columnas, y sería un error: un resync
+pisaría las notas, y un bug de la UI podría ensuciar el P&L. Separadas, el
+P&L que se muestra es siempre el del exchange, y las notas sobreviven a
+cualquier reimportación del historial.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any, Iterator, Optional
+
+SCHEMA = """
+-- Cuentas conectadas. Las credenciales NO viven acá: van por variables de
+-- entorno. Esta tabla sólo guarda a qué exchange pertenece cada operación y
+-- cómo fue el último sync.
+CREATE TABLE IF NOT EXISTS journal_accounts (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    exchange      TEXT NOT NULL,
+    label         TEXT NOT NULL,
+    created_at    TEXT NOT NULL,
+    last_sync_at  TEXT,
+    last_error    TEXT,
+    UNIQUE (exchange, label)
+);
+
+-- Operaciones cerradas, tal como las devuelve el exchange. Read-only para la
+-- UI: cualquier PATCH toca journal_notes, nunca esta tabla.
+CREATE TABLE IF NOT EXISTS journal_trades (
+    id            TEXT PRIMARY KEY,          -- "<exchange>:<position_id>"
+    account_id    INTEGER NOT NULL REFERENCES journal_accounts(id),
+    exchange      TEXT NOT NULL,
+    position_id   TEXT NOT NULL,
+    symbol        TEXT NOT NULL,
+    side          TEXT NOT NULL,             -- LONG | SHORT
+    leverage      INTEGER,
+    margin_mode   TEXT,
+    qty           REAL,
+    entry_price   REAL,
+    close_price   REAL,
+    realized_pnl  REAL,                      -- sin fees ni funding
+    fee           REAL,
+    funding       REAL,
+    net_pnl       REAL,                      -- = realizedPNL: YA trae comisiones (ver bitunix.net_pnl)
+    gross_pnl     REAL,                      -- antes de comisiones, reconstruido (ver bitunix.gross_pnl)
+    liq_qty       REAL,
+    opened_at     TEXT NOT NULL,             -- UTC '%Y-%m-%d %H:%M:%S'
+    closed_at     TEXT NOT NULL,
+    duration_sec  INTEGER,
+    synced_at     TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_journal_trades_closed ON journal_trades(closed_at DESC);
+CREATE INDEX IF NOT EXISTS idx_journal_trades_symbol ON journal_trades(symbol);
+CREATE INDEX IF NOT EXISTS idx_journal_trades_account ON journal_trades(account_id);
+
+-- Lo que agrega el que operó. Una fila por operación revisada; su ausencia
+-- ES el estado "pendiente de revisar", así no hay un flag que pueda quedar
+-- desincronizado del contenido.
+CREATE TABLE IF NOT EXISTS journal_notes (
+    trade_id    TEXT PRIMARY KEY REFERENCES journal_trades(id) ON DELETE CASCADE,
+    notes       TEXT,
+    confidence  INTEGER,                     -- 1..5, NULL = sin valor
+    mindset     TEXT,
+    strategy    TEXT,
+    updated_at  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS journal_tags (
+    trade_id  TEXT NOT NULL REFERENCES journal_trades(id) ON DELETE CASCADE,
+    tag       TEXT NOT NULL,
+    PRIMARY KEY (trade_id, tag)
+);
+
+CREATE INDEX IF NOT EXISTS idx_journal_tags_tag ON journal_tags(tag);
+"""
+
+
+class Database:
+    def __init__(self, path: str):
+        self.path = path
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        with self.connect() as conn:
+            conn.executescript(SCHEMA)
+            self._migrate(conn)
+
+    @staticmethod
+    def _migrate(conn: sqlite3.Connection) -> None:
+        """Columnas agregadas después de la primera versión. ALTER TABLE ADD
+        COLUMN es idempotente acá porque se chequea antes: una base vieja se
+        actualiza sola al arrancar, sin perder las anotaciones."""
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(journal_trades)")}
+        if "gross_pnl" not in cols:
+            conn.execute("ALTER TABLE journal_trades ADD COLUMN gross_pnl REAL")
+
+    @contextmanager
+    def connect(self) -> Iterator[sqlite3.Connection]:
+        conn = sqlite3.connect(self.path, timeout=30)
+        conn.row_factory = sqlite3.Row
+        # WAL: el sync escribe mientras la UI lee, y sin esto la lectura se
+        # bloquea cada vez que entra una tanda de operaciones nuevas.
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA foreign_keys=ON")
+        try:
+            yield conn
+            conn.commit()
+        finally:
+            conn.close()
+
+    # ── cuentas ────────────────────────────────────────────────────────────
+
+    def ensure_account(self, exchange: str, label: str) -> int:
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT id FROM journal_accounts WHERE exchange = ? AND label = ?",
+                (exchange, label),
+            ).fetchone()
+            if row:
+                return int(row["id"])
+            cur = conn.execute(
+                "INSERT INTO journal_accounts (exchange, label, created_at) "
+                "VALUES (?, ?, datetime('now'))",
+                (exchange, label),
+            )
+            return int(cur.lastrowid)
+
+    def mark_sync(self, account_id: int, error: Optional[str] = None) -> None:
+        with self.connect() as conn:
+            conn.execute(
+                "UPDATE journal_accounts SET last_sync_at = datetime('now'), last_error = ? "
+                "WHERE id = ?",
+                (error, account_id),
+            )
+
+    def accounts(self) -> list[dict]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT a.*,
+                       (SELECT COUNT(*) FROM journal_trades t WHERE t.account_id = a.id) AS trades,
+                       (SELECT MAX(closed_at) FROM journal_trades t WHERE t.account_id = a.id) AS last_trade_at
+                  FROM journal_accounts a
+                 ORDER BY a.id
+                """
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    # ── operaciones ────────────────────────────────────────────────────────
+
+    def upsert_trades(self, trades: list[dict]) -> int:
+        """Inserta o actualiza. Devuelve cuántas filas eran nuevas.
+
+        El UPSERT pisa los campos del exchange a propósito: una posición puede
+        seguir cambiando mientras tenga cierres parciales. Nunca toca
+        journal_notes, que es de otra tabla justamente por esto.
+        """
+        if not trades:
+            return 0
+
+        with self.connect() as conn:
+            before = conn.execute("SELECT COUNT(*) AS n FROM journal_trades").fetchone()["n"]
+            conn.executemany(
+                """
+                INSERT INTO journal_trades (
+                    id, account_id, exchange, position_id, symbol, side, leverage,
+                    margin_mode, qty, entry_price, close_price, realized_pnl, fee,
+                    funding, net_pnl, gross_pnl, liq_qty, opened_at, closed_at,
+                    duration_sec, synced_at
+                ) VALUES (
+                    :id, :account_id, :exchange, :position_id, :symbol, :side, :leverage,
+                    :margin_mode, :qty, :entry_price, :close_price, :realized_pnl, :fee,
+                    :funding, :net_pnl, :gross_pnl, :liq_qty, :opened_at, :closed_at,
+                    :duration_sec, datetime('now')
+                )
+                ON CONFLICT(id) DO UPDATE SET
+                    symbol       = excluded.symbol,
+                    side         = excluded.side,
+                    leverage     = excluded.leverage,
+                    margin_mode  = excluded.margin_mode,
+                    qty          = excluded.qty,
+                    entry_price  = excluded.entry_price,
+                    close_price  = excluded.close_price,
+                    realized_pnl = excluded.realized_pnl,
+                    fee          = excluded.fee,
+                    funding      = excluded.funding,
+                    net_pnl      = excluded.net_pnl,
+                    gross_pnl    = excluded.gross_pnl,
+                    liq_qty      = excluded.liq_qty,
+                    opened_at    = excluded.opened_at,
+                    closed_at    = excluded.closed_at,
+                    duration_sec = excluded.duration_sec,
+                    synced_at    = datetime('now')
+                """,
+                trades,
+            )
+            after = conn.execute("SELECT COUNT(*) AS n FROM journal_trades").fetchone()["n"]
+            return after - before
+
+    def latest_closed_at(self, account_id: int) -> Optional[str]:
+        """Cursor del sync incremental: hasta dónde ya se trajo historial."""
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT MAX(closed_at) AS m FROM journal_trades WHERE account_id = ?",
+                (account_id,),
+            ).fetchone()
+            return row["m"] if row and row["m"] else None
+
+    def trades(self, **filters: Any) -> list[dict]:
+        """Operaciones con sus anotaciones. Los filtros son los de la UI."""
+        where: list[str] = []
+        params: dict[str, Any] = {}
+
+        if filters.get("account_id"):
+            where.append("t.account_id = :account_id")
+            params["account_id"] = filters["account_id"]
+        if filters.get("symbol"):
+            where.append("t.symbol LIKE :symbol")
+            params["symbol"] = f"%{filters['symbol']}%"
+        if filters.get("side") in ("LONG", "SHORT"):
+            where.append("t.side = :side")
+            params["side"] = filters["side"]
+        if filters.get("since"):
+            where.append("t.closed_at >= :since")
+            params["since"] = filters["since"]
+        if filters.get("until"):
+            where.append("t.closed_at <= :until")
+            params["until"] = filters["until"]
+        if filters.get("outcome") == "win":
+            where.append("t.net_pnl > 0")
+        elif filters.get("outcome") == "loss":
+            where.append("t.net_pnl < 0")
+        elif filters.get("outcome") == "breakeven":
+            where.append("t.net_pnl = 0")
+        if filters.get("status") == "reviewed":
+            where.append("n.trade_id IS NOT NULL")
+        elif filters.get("status") == "pending":
+            where.append("n.trade_id IS NULL")
+        if filters.get("strategy"):
+            where.append("n.strategy = :strategy")
+            params["strategy"] = filters["strategy"]
+        if filters.get("mindset"):
+            where.append("n.mindset = :mindset")
+            params["mindset"] = filters["mindset"]
+        if filters.get("confidence"):
+            where.append("n.confidence = :confidence")
+            params["confidence"] = filters["confidence"]
+
+        # Etiquetas: se exigen TODAS las pedidas, no cualquiera. Es lo que dice
+        # la UI ("las selecciones múltiples de etiquetas requieren todas").
+        tags = [t for t in (filters.get("tags") or []) if t]
+        if tags:
+            placeholders = ", ".join(f":tag{i}" for i in range(len(tags)))
+            for i, tag in enumerate(tags):
+                params[f"tag{i}"] = tag
+            params["ntags"] = len(tags)
+            where.append(
+                f"(SELECT COUNT(*) FROM journal_tags g "
+                f"  WHERE g.trade_id = t.id AND g.tag IN ({placeholders})) = :ntags"
+            )
+
+        sql = """
+            SELECT t.*,
+                   n.notes, n.confidence, n.mindset, n.strategy, n.updated_at AS reviewed_at,
+                   (SELECT GROUP_CONCAT(tag, '|') FROM journal_tags g WHERE g.trade_id = t.id) AS tags
+              FROM journal_trades t
+              LEFT JOIN journal_notes n ON n.trade_id = t.id
+        """
+        if where:
+            sql += " WHERE " + " AND ".join(where)
+        sql += " ORDER BY t.closed_at DESC"
+        if filters.get("limit"):
+            sql += " LIMIT :limit"
+            params["limit"] = filters["limit"]
+
+        with self.connect() as conn:
+            rows = conn.execute(sql, params).fetchall()
+
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["tags"] = d["tags"].split("|") if d.get("tags") else []
+            d["reviewed"] = d.get("reviewed_at") is not None
+            out.append(d)
+        return out
+
+    # ── anotaciones ────────────────────────────────────────────────────────
+
+    def save_note(self, trade_id: str, payload: dict) -> Optional[dict]:
+        """Guarda la anotación. Si queda TODO vacío, borra la fila y la
+        operación vuelve a estar pendiente — es lo que promete la UI."""
+        fields = ("notes", "confidence", "mindset", "strategy")
+        values = {k: payload.get(k) for k in fields}
+        tags = [t.strip() for t in (payload.get("tags") or []) if t and t.strip()]
+
+        empty = not tags and all(
+            v is None or (isinstance(v, str) and not v.strip()) for v in values.values()
+        )
+
+        with self.connect() as conn:
+            if conn.execute(
+                "SELECT 1 FROM journal_trades WHERE id = ?", (trade_id,)
+            ).fetchone() is None:
+                return None
+
+            if empty:
+                conn.execute("DELETE FROM journal_notes WHERE trade_id = ?", (trade_id,))
+                conn.execute("DELETE FROM journal_tags WHERE trade_id = ?", (trade_id,))
+            else:
+                conn.execute(
+                    """
+                    INSERT INTO journal_notes (trade_id, notes, confidence, mindset, strategy, updated_at)
+                    VALUES (:trade_id, :notes, :confidence, :mindset, :strategy, datetime('now'))
+                    ON CONFLICT(trade_id) DO UPDATE SET
+                        notes      = excluded.notes,
+                        confidence = excluded.confidence,
+                        mindset    = excluded.mindset,
+                        strategy   = excluded.strategy,
+                        updated_at = datetime('now')
+                    """,
+                    {"trade_id": trade_id, **values},
+                )
+                conn.execute("DELETE FROM journal_tags WHERE trade_id = ?", (trade_id,))
+                if tags:
+                    conn.executemany(
+                        "INSERT OR IGNORE INTO journal_tags (trade_id, tag) VALUES (?, ?)",
+                        [(trade_id, t) for t in tags],
+                    )
+
+        with self.connect() as conn:
+            row = conn.execute(
+                """
+                SELECT t.*, n.notes, n.confidence, n.mindset, n.strategy,
+                       n.updated_at AS reviewed_at,
+                       (SELECT GROUP_CONCAT(tag, '|') FROM journal_tags g WHERE g.trade_id = t.id) AS tags
+                  FROM journal_trades t
+                  LEFT JOIN journal_notes n ON n.trade_id = t.id
+                 WHERE t.id = ?
+                """,
+                (trade_id,),
+            ).fetchone()
+        d = dict(row)
+        d["tags"] = d["tags"].split("|") if d.get("tags") else []
+        d["reviewed"] = d.get("reviewed_at") is not None
+        return d
+
+    def distinct_values(self) -> dict:
+        """Valores ya usados, para poblar los selectores sin inventar nada."""
+        with self.connect() as conn:
+            def col(name: str) -> list[str]:
+                rows = conn.execute(
+                    f"SELECT DISTINCT {name} AS v FROM journal_notes "
+                    f"WHERE {name} IS NOT NULL AND TRIM({name}) <> '' ORDER BY v"
+                ).fetchall()
+                return [r["v"] for r in rows]
+
+            tags = [
+                r["tag"]
+                for r in conn.execute(
+                    "SELECT DISTINCT tag FROM journal_tags ORDER BY tag"
+                ).fetchall()
+            ]
+            symbols = [
+                r["symbol"]
+                for r in conn.execute(
+                    "SELECT DISTINCT symbol FROM journal_trades ORDER BY symbol"
+                ).fetchall()
+            ]
+            # Las cuatro consultas van DENTRO del with: `col` usa `conn`, y
+            # armando el dict afuera la conexión ya estaba cerrada.
+            return {
+                "strategies": col("strategy"),
+                "mindsets": col("mindset"),
+                "tags": tags,
+                "symbols": symbols,
+            }
