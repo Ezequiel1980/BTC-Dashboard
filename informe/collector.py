@@ -170,6 +170,48 @@ def get_spot_volume() -> Optional[dict]:
     return {"volume24h": float(j["volume"]), "volume30d": float(j["volume_30day"])}
 
 
+def get_price_directo() -> Optional[dict]:
+    """
+    Precio y variación 24h pedidos a Binance, sin pasar por btc_cycle.
+
+    Es el RESPALDO de lo que normalmente trae btc_cycle. Existe por un caso
+    concreto (2026-10-15): el cron del informe corre en punto y el de
+    btc_cycle también, así que el informe llegó a leer el data.json nueve
+    segundos antes de que btc_cycle lo reescribiera. Con btc_cycle arrastrando
+    un bloqueo previo de Binance, el precio quedó "sin dato" durante una hora
+    entera — con el precio perfectamente disponible a un request de distancia.
+
+    El precio es el dato del que cuelga media lectura del informe (la tesis,
+    las zonas, el contexto). Que falte por un problema de orden entre dos
+    crons es evitable.
+    """
+    j = get_json("https://fapi.binance.com/fapi/v1/ticker/24hr", {"symbol": "BTCUSDT"})
+    if not j:
+        return None
+    try:
+        return {
+            "price": float(j["lastPrice"]),
+            "chg24h": float(j["priceChangePercent"]) / 100,
+        }
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def get_funding_directo() -> Optional[dict]:
+    """Funding e interés abierto desde Binance. Mismo motivo que el precio."""
+    prem = get_json("https://fapi.binance.com/fapi/v1/premiumIndex", {"symbol": "BTCUSDT"})
+    oi = get_json("https://fapi.binance.com/fapi/v1/openInterest", {"symbol": "BTCUSDT"})
+    if not prem:
+        return None
+    try:
+        return {
+            "fundingPct": float(prem["lastFundingRate"]),
+            "oiBtc": float(oi["openInterest"]) if oi else None,
+        }
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 def get_long_short_ratio() -> Optional[dict]:
     j = get_json("https://fapi.binance.com/futures/data/globalLongShortAccountRatio",
                  {"symbol": "BTCUSDT", "period": "1d", "limit": 2})
@@ -755,12 +797,36 @@ def collect() -> None:
     derivs_c = cycle.get("derivs") or {}
     macro_c = cycle.get("macro") or {}
 
-    d["price"] = market.get("price")
-    d["chg24h"] = market.get("chg24h")
-    d["sources"]["price"] = cycle_label(market.get("price") is not None)
+    # Precio: de btc_cycle si lo tiene fresco; si no, directo de Binance.
+    # El respaldo NO maquilla el origen: la fuente dice de dónde salió, para
+    # que un dato de respaldo nunca se lea como si viniera del ciclo normal.
+    if market.get("price") is not None and cycle_label(True) == "ok (via btc_cycle)":
+        d["price"] = market.get("price")
+        d["chg24h"] = market.get("chg24h")
+        d["sources"]["price"] = cycle_label(True)
+    else:
+        respaldo = get_price_directo()
+        if respaldo:
+            d["price"] = respaldo["price"]
+            d["chg24h"] = respaldo["chg24h"]
+            d["sources"]["price"] = "ok (respaldo directo de Binance)"
+            logger.info("precio tomado del respaldo directo (btc_cycle no lo tenía fresco)")
+        else:
+            d["price"] = market.get("price")
+            d["chg24h"] = market.get("chg24h")
+            d["sources"]["price"] = cycle_label(market.get("price") is not None)
 
-    d["funding"] = {"fundingPct": futures.get("fundingPct"), "oiBtc": futures.get("oiBtc")}
-    d["sources"]["funding"] = cycle_label(futures.get("fundingPct") is not None)
+    if futures.get("fundingPct") is not None and cycle_label(True) == "ok (via btc_cycle)":
+        d["funding"] = {"fundingPct": futures.get("fundingPct"), "oiBtc": futures.get("oiBtc")}
+        d["sources"]["funding"] = cycle_label(True)
+    else:
+        respaldo_f = get_funding_directo()
+        if respaldo_f:
+            d["funding"] = respaldo_f
+            d["sources"]["funding"] = "ok (respaldo directo de Binance)"
+        else:
+            d["funding"] = {"fundingPct": futures.get("fundingPct"), "oiBtc": futures.get("oiBtc")}
+            d["sources"]["funding"] = cycle_label(futures.get("fundingPct") is not None)
 
     d["onchain"] = {"mvrvZ": onchain_c.get("z"), "nupl": onchain_c.get("nupl"),
                      "realizedPrice": onchain_c.get("realizedPrice"),
