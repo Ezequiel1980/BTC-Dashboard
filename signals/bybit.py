@@ -35,7 +35,27 @@ logger = logging.getLogger(__name__)
 
 BYBIT_REST = "https://api.bybit.com"
 BYBIT_TESTNET_REST = "https://api-testnet.bybit.com"
+BYBIT_DEMO_REST = "https://api-demo.bybit.com"
 BINANCE_REST = "https://fapi.binance.com"
+
+# ── Los tres entornos de Bybit ────────────────────────────────────────────
+#
+#   mainnet   plata real
+#   demo      api-demo.bybit.com — fondos ficticios sobre el LIBRO REAL de
+#             mainnet. Los precios son los verdaderos.
+#   testnet   api-testnet.bybit.com — libro propio y ficticio, que cotiza
+#             1-2% distinto del mercado (medido: BTCUSDT -1,385%).
+#
+# La diferencia entre demo y testnet es la que decide si el bot se puede
+# probar en serio: en testnet toda señal se rechaza por basis, porque el
+# precio de referencia no es el del mercado. En demo el basis es el real.
+BYBIT_ENV = os.environ.get("BYBIT_ENV", "demo").lower()
+
+_REST_POR_ENV = {
+    "mainnet": BYBIT_REST,
+    "demo": BYBIT_DEMO_REST,
+    "testnet": BYBIT_TESTNET_REST,
+}
 
 # Basis máximo tolerado, como fracción. Por encima de esto la señal se
 # descarta: 0,1% sobre un stop de 0,8% es más del 12% del riesgo, y el nivel
@@ -63,16 +83,22 @@ BASIS_MAXIMO = 0.001
 MERCADO_SIEMPRE_MAINNET = os.environ.get("BOT_MERCADO_MAINNET", "1") not in ("0", "false", "no")
 
 
-def _base_mercado(testnet: bool) -> str:
-    """URL para DATOS. Mainnet salvo que se desactive explícitamente."""
+def _base_mercado(testnet: bool = False) -> str:
+    """
+    URL para DATOS. Siempre mainnet.
+
+    Demo trading comparte el libro de mainnet, así que para datos daría lo
+    mismo; se pide a mainnet igual para que el comportamiento no dependa del
+    entorno y para no gastar el rate limit de la cuenta demo en velas.
+    """
     if MERCADO_SIEMPRE_MAINNET:
         return BYBIT_REST
-    return BYBIT_TESTNET_REST if testnet else BYBIT_REST
+    return _REST_POR_ENV.get(BYBIT_ENV, BYBIT_REST)
 
 
-def base_ejecucion(testnet: bool) -> str:
-    """URL para ÓRDENES. Acá sí manda el flag: es donde se pone la plata."""
-    return BYBIT_TESTNET_REST if testnet else BYBIT_REST
+def base_ejecucion() -> str:
+    """URL para ÓRDENES. Acá sí manda el entorno: es donde se pone la plata."""
+    return _REST_POR_ENV.get(BYBIT_ENV, BYBIT_DEMO_REST)
 
 
 # Cache de instrumentos: tickSize y qtyStep no cambian de un minuto a otro, y

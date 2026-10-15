@@ -88,6 +88,51 @@ que se va a operar en vivo, y el scorecard mediría otra cosa.
 
 ---
 
+## Los tres entornos de Bybit
+
+No son dos. La diferencia entre demo y testnet decide si el bot se puede
+probar en serio.
+
+| entorno | REST | libro | fondos |
+|---|---|---|---|
+| **mainnet** | `api.bybit.com` | real | reales |
+| **demo** | `api-demo.bybit.com` | **el real de mainnet** | ficticios |
+| testnet | `api-testnet.bybit.com` | propio y ficticio | ficticios |
+
+**Testnet no sirve para probar este bot.** Su libro cotiza 1-2% distinto del
+mercado (medido: BTCUSDT −1,385%, ETHUSDT −2,055%), o sea más de diez veces el
+basis máximo: toda señal se rechazaría por basis y el motor nunca emitiría
+una.
+
+**Demo sí**, porque comparte el libro de mainnet: los precios son los
+verdaderos y el basis es el real. Es el entorno configurado
+(`BYBIT_ENV=demo`).
+
+En los tres casos los datos públicos (velas, instrumentos, tickers) se piden a
+**mainnet**: así el comportamiento no depende del entorno y no se gasta el
+rate limit de la cuenta demo en velas.
+
+### Qué soporta demo
+
+Lo verifica `verificar_bybit.py`, que corre **antes** de escribir código de
+ejecución y prueba cada capacidad que el bot necesita:
+
+1. saldo de la Unified Trading Account;
+2. fondos ficticios (`POST /v5/account/demo-apply-money`, sólo existe en demo);
+3. modo de margen, apalancamiento por símbolo y tradeMode (aislado o cruzado);
+4. consulta de posiciones y órdenes — la base de la reconciliación;
+5. **SL y TP adjuntos en la orden de entrada**, verificando por API que
+   quedaron asociados;
+6. cancelación.
+
+La orden de prueba se manda a un 30% por debajo del mercado (imposible de
+ejecutar) y se cancela en el acto. En mainnet el verificador se niega a
+mandarla.
+
+> Pendiente de correr: las credenciales todavía no están en la VM.
+
+---
+
 ## Reglas duras
 
 Lo que no las pasa, no se opera. Están todas en `signals/reglas.py`.

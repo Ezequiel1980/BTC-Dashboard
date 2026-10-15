@@ -40,8 +40,14 @@ logger = logging.getLogger(__name__)
 DATA_DIR = Path(os.path.expanduser(os.environ.get("LIQ_DATA_DIR", "~/liq-collector")))
 ESTADO_PATH = DATA_DIR / "bot_salud.json"
 
-TESTNET = os.environ.get("BOT_TESTNET", "1") not in ("0", "false", "no")
-BASE = "https://api-testnet.bybit.com" if TESTNET else "https://api.bybit.com"
+# Entorno de EJECUCIÓN. Ver signals/bybit.py para la diferencia entre demo y
+# testnet, que no es menor: demo usa el libro real.
+BYBIT_ENV = os.environ.get("BYBIT_ENV", "demo").lower()
+BASE = {
+    "mainnet": "https://api.bybit.com",
+    "demo": "https://api-demo.bybit.com",
+    "testnet": "https://api-testnet.bybit.com",
+}.get(BYBIT_ENV, "https://api-demo.bybit.com")
 
 API_KEY = os.environ.get("BYBIT_API_KEY") or ""
 API_SECRET = os.environ.get("BYBIT_API_SECRET") or ""
@@ -178,7 +184,7 @@ def revisar() -> Dict:
 
     estado = {
         "revisado_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "testnet": TESTNET,
+        "entorno": BYBIT_ENV,
         "ip_actual": ip,
         "ip_whitelist": IP_WHITELIST or None,
         "ip_cambio": ip_cambio,
