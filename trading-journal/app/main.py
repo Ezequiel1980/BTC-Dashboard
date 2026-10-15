@@ -23,7 +23,7 @@ from apscheduler.triggers.interval import IntervalTrigger
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from . import metrics, plan, sync
+from . import alertas, metrics, plan, sync
 from .config import settings
 from .db import Database
 
@@ -41,8 +41,20 @@ scheduler = AsyncIOScheduler(timezone="UTC")
 async def _sync_job() -> None:
     try:
         await asyncio.to_thread(sync.sync_bitunix, db)
+        await asyncio.to_thread(_avisar)
     except Exception:  # noqa: BLE001 — nunca tira el scheduler
         logger.exception("ciclo de sync falló")
+
+
+def _avisar() -> None:
+    """Avisa por las operaciones que rompieron el stop. Se corre después del
+    sync, sobre las últimas operaciones: el historial viejo ya quedó marcado
+    como avisado en el arranque."""
+    if not settings.has_telegram:
+        return
+    rows = db.trades(limit=50)
+    plan.aplicar(rows, settings)
+    alertas.avisar_perdidas(db, rows)
 
 
 @asynccontextmanager
@@ -56,6 +68,16 @@ async def lifespan(app: FastAPI):
             coalesce=True,
         )
         scheduler.start()
+
+        # Las alertas arrancan "al día": el historial que ya existe se marca
+        # como avisado sin mandar nada. Si no, el primer ciclo dispararía un
+        # mensaje por cada pérdida vieja de la cuenta.
+        if settings.has_telegram:
+            from .plan import STOP_NO_RESPETADO
+            marcadas = db.marcar_avisado_todo(STOP_NO_RESPETADO)
+            if marcadas:
+                logger.info("alertas al día: %d operaciones previas marcadas", marcadas)
+
         if settings.run_on_start:
             asyncio.create_task(_sync_job())
         logger.info("sync activo cada %d min", settings.sync_minutes)
@@ -182,6 +204,20 @@ def save_note(trade_id: str, payload: NotePayload) -> dict:
     if updated is None:
         raise HTTPException(status_code=404, detail="Esa operación no existe")
     return updated
+
+
+@app.post("/api/test-alerta")
+def test_alerta() -> dict:
+    """Manda un mensaje de prueba, para verificar el canal sin tener que
+    esperar a perder plata."""
+    if not settings.has_telegram:
+        raise HTTPException(status_code=400, detail="Telegram no está configurado")
+    ok = alertas.enviar(
+        "✅ <b>Journal conectado</b>\n\n"
+        "Las alertas de disciplina van a llegar acá. Se avisa cuando una "
+        f"operación cierra con más de {settings.max_loss_r}R de pérdida."
+    )
+    return {"enviado": ok}
 
 
 @app.post("/api/sync")

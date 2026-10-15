@@ -98,6 +98,15 @@ CREATE TABLE IF NOT EXISTS journal_tags (
 );
 
 CREATE INDEX IF NOT EXISTS idx_journal_tags_tag ON journal_tags(tag);
+
+-- Qué avisos ya se mandaron. Va en la base y no en memoria: el contenedor se
+-- reinicia, y sin esto cada reinicio volvería a avisar de todo el historial.
+CREATE TABLE IF NOT EXISTS journal_avisos (
+    trade_id  TEXT NOT NULL,
+    alerta    TEXT NOT NULL,
+    enviado_at TEXT NOT NULL,
+    PRIMARY KEY (trade_id, alerta)
+);
 """
 
 
@@ -403,6 +412,37 @@ class Database:
         d["tags"] = d["tags"].split("|") if d.get("tags") else []
         d["reviewed"] = d.get("reviewed_at") is not None
         return d
+
+    # ── avisos ─────────────────────────────────────────────────────────────
+
+    def ya_avisado(self, trade_id: str, alerta: str) -> bool:
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT 1 FROM journal_avisos WHERE trade_id = ? AND alerta = ?",
+                (trade_id, alerta),
+            ).fetchone()
+            return row is not None
+
+    def marcar_avisado(self, trade_id: str, alerta: str) -> None:
+        with self.connect() as conn:
+            conn.execute(
+                "INSERT OR IGNORE INTO journal_avisos (trade_id, alerta, enviado_at) "
+                "VALUES (?, ?, datetime('now'))",
+                (trade_id, alerta),
+            )
+
+    def marcar_avisado_todo(self, alerta: str) -> int:
+        """Marca TODO el historial como ya avisado, sin mandar nada.
+
+        Es lo que se corre al conectar las alertas por primera vez: sin esto, el
+        primer ciclo dispararía un aviso por cada pérdida vieja."""
+        with self.connect() as conn:
+            cur = conn.execute(
+                "INSERT OR IGNORE INTO journal_avisos (trade_id, alerta, enviado_at) "
+                "SELECT id, ?, datetime('now') FROM journal_trades",
+                (alerta,),
+            )
+            return cur.rowcount
 
     def distinct_values(self) -> dict:
         """Valores ya usados, para poblar los selectores sin inventar nada."""
