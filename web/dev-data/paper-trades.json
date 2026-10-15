@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-10-15T14:34:05Z",
+  "timestamp": "2026-10-15T17:52:13Z",
   "veredictos": {
     "todos": {
       "nombre": "todos",
@@ -175,6 +175,29 @@
       "motivo": "n efectivo 2 < 100"
     }
   },
+  "por_version": {
+    "desconocida": {
+      "n": 44,
+      "n_efectivo": 33,
+      "win_rate": 0.3409,
+      "expectativa_r": {
+        "n": 44,
+        "media": 0.193,
+        "ic95": [
+          -0.401,
+          0.787
+        ],
+        "significativo": false
+      },
+      "veredicto": "sin_evidencia",
+      "r_acumulado": 8.491,
+      "por_setup": {
+        "A": 36,
+        "B": 8
+      }
+    }
+  },
+  "model_version": "4babe026a8",
   "stats": {
     "n": 44,
     "win_rate": 0.3409,
@@ -613,7 +636,7 @@
     "min_rr": 3.0
   },
   "heartbeat": {
-    "ultimo_ciclo": "2026-10-15T14:34:05Z",
+    "ultimo_ciclo": "2026-10-15T17:52:13Z",
     "ultima_senal": "2026-10-15T13:45:04Z",
     "trades_cerrados": 44,
     "posiciones_abiertas": 1

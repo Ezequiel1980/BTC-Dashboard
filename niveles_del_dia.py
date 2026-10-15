@@ -149,21 +149,35 @@ def pools_vivos(symbol: str, precio: float) -> Dict[str, List[Dict]]:
     n_cols = len(tf["times"])
     precios = tf["prices"]
 
-    # Acumula por (fila, nivel): un mismo nivel puede tener varios segmentos.
+    # Dónde empieza el interés abierto MEDIDO. Lo anterior está estimado desde
+    # el volumen de cada vela, que es una suposición: el volumen incluye
+    # cierres, y una vela puede tener volumen enorme sin que cambie el OI.
+    #
+    # El bot opera sólo con niveles medidos, así que cada nivel viaja con el
+    # flag en vez de que el consumidor tenga que deducirlo.
+    desde_medido = tf.get("oi_from_col") or 0
+
+    # Acumula por (fila, nivel, lado, medido): un nivel con aportes de las dos
+    # zonas se parte en dos entradas, porque son datos de distinta calidad y
+    # sumarlos haría pasar por medido a algo que en parte no lo es.
     acc: Dict[tuple, float] = {}
     for lev, por_lado in (tf.get("segments") or {}).items():
         if lev not in NIVELES:
             continue
         for lado, segs in por_lado.items():
-            for r, _c0, c1, v in segs:
+            for r, c0, c1, v in segs:
                 if c1 < n_cols:
                     continue  # ya barrido
                 if not 0 <= r < len(precios):
                     continue
-                acc[(r, lev, lado)] = acc.get((r, lev, lado), 0.0) + v
+                # El segmento es medido si NACIÓ en la zona con OI real: su
+                # volumen salió de un ΔOI, no de una estimación.
+                medido = c0 >= desde_medido
+                clave = (r, lev, lado, medido)
+                acc[clave] = acc.get(clave, 0.0) + v
 
     arriba, abajo = [], []
-    for (r, lev, lado), vol in acc.items():
+    for (r, lev, lado, medido), vol in acc.items():
         p = precios[r]
         item = {
             "precio": round(p, 8),
@@ -171,13 +185,18 @@ def pools_vivos(symbol: str, precio: float) -> Dict[str, List[Dict]]:
             "lado": lado,
             "volumen_btc": round(vol, 3),
             "distancia_pct": round(100 * (p - precio) / precio, 3),
+            # True = salió de ΔOI real. El bot sólo usa estos.
+            "medido": medido,
         }
         (arriba if p > precio else abajo).append(item)
 
     # Más cercanos primero: para operar, un nivel a 0,3% importa más que uno
     # a 5% aunque el segundo tenga más volumen.
-    arriba.sort(key=lambda x: x["distancia_pct"])
-    abajo.sort(key=lambda x: -x["distancia_pct"])
+    # Más cercanos primero y, a igual distancia, los medidos antes que los
+    # estimados: si hay que recortar a TOP_N, que sobrevivan los que el bot
+    # puede usar.
+    arriba.sort(key=lambda x: (x["distancia_pct"], not x["medido"]))
+    abajo.sort(key=lambda x: (-x["distancia_pct"], not x["medido"]))
 
     return {"arriba": arriba[:TOP_N], "abajo": abajo[:TOP_N]}
 
@@ -289,20 +308,21 @@ def exportar_csv(symbol: str, data: Dict) -> str:
     Se incluyen PDH y PDL además de los pools: son los otros dos niveles que
     el plan mira, y tenerlos en el mismo archivo evita cruzar dos fuentes.
     """
-    filas = ["precio,tipo,nivel,lado,volumen_btc,distancia_pct"]
+    filas = ["precio,tipo,nivel,lado,volumen_btc,distancia_pct,medido"]
 
     sesion = data.get("sesion_anterior") or {}
     precio = data["precio"]
     for clave, etiqueta in (("pdh", "PDH"), ("pdl", "PDL")):
         v = sesion.get(clave)
         if v:
-            filas.append(f"{v},{etiqueta},,,{''},{round(100 * (v - precio) / precio, 3)}")
+            filas.append(f"{v},{etiqueta},,,,{round(100 * (v - precio) / precio, 3)},si")
 
     for lado, items in (data.get("pools") or {}).items():
         for p in items:
             filas.append(
                 f"{p['precio']},POOL,{p['nivel']},{p['lado']},"
-                f"{p['volumen_btc']},{p['distancia_pct']}"
+                f"{p['volumen_btc']},{p['distancia_pct']},"
+                f"{'si' if p.get('medido') else 'no'}"
             )
 
     return chr(10).join(filas) + chr(10)

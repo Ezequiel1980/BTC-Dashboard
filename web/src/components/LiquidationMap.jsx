@@ -342,6 +342,7 @@ export function LiquidationMap() {
         <StrategyPanel
           scorecard={data.metadata.scorecard}
           veredicto={data.metadata.veredicto}
+          modelVersion={data.model_version}
           concentrationZones={data.metadata.concentration_zones}
           currentPrice={live.price ?? data.price}
         />

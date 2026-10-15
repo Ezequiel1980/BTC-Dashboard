@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { usePaperTrades } from '../hooks/usePaperTrades.js';
 import Icon from './ui/Icon.jsx';
 import Badge from './ui/Badge.jsx';
@@ -52,7 +53,61 @@ function BadgeVeredicto({ veredicto }) {
   );
 }
 
-export default function StrategyPanel({ scorecard, veredicto, concentrationZones, currentPrice }) {
+/**
+ * Versión del modelo que produjo estos datos.
+ *
+ * Importa porque el modelo cambia: el reparto long/short, el bucket, los
+ * apalancamientos. Mezclar estadísticas de antes y después de un cambio
+ * promedia dos modelos distintos y no describe a ninguno. El badge deja ver
+ * de un vistazo si lo que se está mirando es de la configuración actual.
+ */
+function VersionModelo({ version, porVersion }) {
+  const [abierto, setAbierto] = useState(false);
+  if (!version) return null;
+
+  const otras = Object.entries(porVersion ?? {}).filter(([v]) => v !== version);
+
+  return (
+    <div className="mt-2 text-[11px]">
+      <button
+        onClick={() => setAbierto((v) => !v)}
+        className="text-faint transition-colors hover:text-gray-300"
+        title="Hash de los parámetros que definen qué niveles salen"
+      >
+        modelo <span className="font-mono text-gray-400">{version}</span>
+        {otras.length > 0 && ` · ${otras.length} versión${otras.length > 1 ? 'es' : ''} anterior${otras.length > 1 ? 'es' : ''}`}
+        {otras.length > 0 && (abierto ? ' ▴' : ' ▾')}
+      </button>
+
+      {abierto && otras.length > 0 && (
+        <div className="mt-1.5 flex flex-col gap-1">
+          {otras.map(([v, r]) => (
+            <div
+              key={v}
+              className="flex flex-wrap items-center gap-x-3 rounded border border-line-soft bg-surface-2 px-2 py-1 text-faint"
+            >
+              <span className="font-mono text-gray-400">{v}</span>
+              <span>{r.n} trades</span>
+              {r.win_rate != null && <span>{(r.win_rate * 100).toFixed(0)}% ganadas</span>}
+              {r.r_acumulado != null && (
+                <span className={r.r_acumulado >= 0 ? 'text-bull' : 'text-bear'}>
+                  {r.r_acumulado >= 0 ? '+' : ''}
+                  {r.r_acumulado.toFixed(2)}R
+                </span>
+              )}
+            </div>
+          ))}
+          <p className="text-faint">
+            Los datos de versiones anteriores NO se suman a los de ahora: salen de otra
+            configuración del modelo.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function StrategyPanel({ scorecard, veredicto, concentrationZones, currentPrice, modelVersion }) {
   const { data: paper, missing } = usePaperTrades();
 
   // El simulador de cascadas se eliminó: su modelo de impacto nunca se validó
@@ -65,6 +120,8 @@ export default function StrategyPanel({ scorecard, veredicto, concentrationZones
         <ScorecardCard scorecard={scorecard} veredicto={veredicto} />
         <PaperTradingCard paper={paper} missing={missing} />
       </div>
+      <VersionModelo version={modelVersion} porVersion={paper?.por_version} />
+
       <TradeDetailCard paper={paper} />
     </>
   );

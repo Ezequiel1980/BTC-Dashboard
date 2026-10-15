@@ -42,7 +42,11 @@ SYMBOL = "BTCUSDT"
 # intradiaria, y su volumen inflaba los percentiles con los que se decide qué
 # nivel es "mayor" — distorsionando la clasificación de los que sí importan.
 LEVERAGE_LEVELS = [10, 25, 50, 100]
-SAFETY_MARGIN = 0.005      # 50 bps: fees + maintenance margin aproximado
+# Tasa de margen de mantenimiento. 0,4% es el tier 1 documentado de BTCUSDT,
+# el tier donde cae el apalancamiento alto que este modelo dibuja. El 0,5%
+# que había antes no salía de ninguna tabla. Mismo valor que liq_heatmap.py:
+# si difieren, los dos mapas ponen el mismo nivel en precios distintos.
+SAFETY_MARGIN = 0.004
 DECAY_HALF_LIFE_DAYS = 7   # Media vida del volumen acumulado
 OI_PERCENTILE = 70         # Sólo períodos con apertura de OI en el top 30%
 PERIOD = "4h"              # Timeframe de OI y klines
@@ -199,6 +203,29 @@ CONCENTRATION_MAX_GAP_PCT = 0.015  # separación máx. entre niveles consecutivo
 # de un color. Una zona tiene que ser algo a lo que se le pueda poner una
 # orden.
 CONCENTRATION_MAX_WIDTH_PCT = 0.015
+
+# ── Versión del modelo ────────────────────────────────────────────────────
+#
+# Hash de los parámetros que determinan QUÉ niveles salen. Viaja en cada
+# snapshot y en cada evento del scorecard para que las estadísticas se puedan
+# separar por configuración: mezclar eventos de antes y después de un cambio
+# promedia dos modelos distintos y no describe a ninguno.
+try:
+    import model_version as _mv
+
+    MODEL_PARAMS = _mv.parametros_collector(
+        long_share_mode=LONG_SHARE_MODE,
+        price_bucket_pct=PRICE_BUCKET_PCT,
+        leverage_levels=LEVERAGE_LEVELS,
+        leverage_weights=LEVERAGE_WEIGHTS,
+        decay_half_life_days=DECAY_HALF_LIFE_DAYS,
+        oi_percentile=OI_PERCENTILE,
+        maintenance_margin_rate=SAFETY_MARGIN,
+    )
+    MODEL_VERSION = _mv.calcular(MODEL_PARAMS)
+except Exception:  # noqa: BLE001 — sin versionado el collector igual corre
+    MODEL_PARAMS = {}
+    MODEL_VERSION = None
 
 DATA_DIR = Path(os.path.expanduser(os.environ.get("LIQ_DATA_DIR", "~/liq-collector")))
 OUTPUT_PATH = DATA_DIR / "liq_levels.json"
@@ -767,6 +794,9 @@ def register_pending_evaluations(
             # Régimen al momento del barrido, no al de la resolución: lo que
             # importa es en qué mercado se disparó la señal.
             "regimen": regimen,
+            # Y con qué modelo se detectó: un barrido de antes de cambiar el
+            # reparto long/short no es comparable con uno de después.
+            "model_version": MODEL_VERSION,
             "liq_price": c["liq_price"],
             "sweep_extreme": c["low_since"] if c["side"] == "long" else c["high_since"],
         }
@@ -861,6 +891,7 @@ def resolve_pending_evaluations(state: Dict, klines_df: Optional[pd.DataFrame], 
             "volume_percentile": p.get("volume_percentile"),
             "is_major": p.get("is_major", True),
             "regimen": p.get("regimen"),
+            "model_version": p.get("model_version"),
             **race,
         })
 
@@ -1572,8 +1603,18 @@ def collect_and_compute():
     # 10. Output
     output = {
         "timestamp": iso_z(now),
+        # Qué configuración produjo estos niveles (ver model_version.py).
+        "model_version": MODEL_VERSION,
         "price": round(current_price, 2),
         "pools": pools,
+        # Todos los niveles de este archivo salen de ΔOI MEDIDO: el collector
+        # sólo usa el histórico de openInterestHist, que Binance da hasta 30
+        # días atrás. El mapa denso (liq_heatmap.py) sí mezcla medido y
+        # estimado por volumen, y marca la frontera con `oi_from_col`.
+        #
+        # El bot opera únicamente con niveles medidos, así que necesita poder
+        # distinguirlos sin tener que saber de qué archivo vino cada uno.
+        "measured_only": True,
         "heatmap": heatmap,
         "liquidations_executed": liquidations[-50:],
         # Estado del daemon que escucha liquidaciones. Sin esto, una lista
@@ -1585,6 +1626,8 @@ def collect_and_compute():
         "new_major_sweeps": new_sweeps,
         "stale": False,
         "metadata": {
+            "model_version": MODEL_VERSION,
+            "model_params": MODEL_PARAMS,
             "leverage_levels": LEVERAGE_LEVELS,
             "safety_margin_bps": int(SAFETY_MARGIN * 10000),
             "decay_half_life_days": DECAY_HALF_LIFE_DAYS,

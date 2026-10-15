@@ -57,6 +57,17 @@ DATA_DIR = Path(os.path.expanduser(os.environ.get("LIQ_DATA_DIR", "~/liq-collect
 LEVELS_PATH = DATA_DIR / "liq_levels.json"
 STATE_PATH = DATA_DIR / "paper_state.json"
 OUTPUT_PATH = DATA_DIR / "paper_trades.json"
+
+# Versión del modelo que generó cada señal. Se lee del snapshot del collector
+# en vez de recalcularla: así el paper y los pools no pueden divergir — si el
+# collector cambió de configuración, el trade queda etiquetado con la que
+# realmente produjo los niveles que lo dispararon.
+def _version_del_modelo() -> Optional[str]:
+    try:
+        datos = json.loads((DATA_DIR / "liq_levels.json").read_text(encoding="utf-8"))
+        return datos.get("model_version")
+    except Exception:  # noqa: BLE001
+        return None
 LOG_PATH = DATA_DIR / "signal_tracker.log"
 
 DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -275,6 +286,7 @@ def try_open_setup_a(levels: Dict, state: Dict, now: datetime) -> Optional[Dict]
 
     trade = {
         "setup": "A",
+        "model_version": _version_del_modelo(),
         "rr_planeado": round(rr, 2) if rr else None,
         "direction": direction,
         "entry_price": price,
@@ -453,6 +465,7 @@ def process_pending_b(levels: Dict, state: Dict, now: datetime) -> Optional[Dict
 
         opened = {
             "setup": "B",
+            "model_version": _version_del_modelo(),
             "rr_planeado": round(rr, 2) if rr else None,
             "direction": direction,
             "entry_price": price,
@@ -473,6 +486,52 @@ def process_pending_b(levels: Dict, state: Dict, now: datetime) -> Optional[Dict
 
     state["pending_b"] = still_pending
     return opened
+
+
+def estadisticas_por_version(state: Dict) -> Dict:
+    """
+    Resultado del paper trading separado por versión del modelo.
+
+    Los trades anteriores al versionado quedan en "desconocida" y NO se
+    mezclan con la versión actual: son de otra configuración y asumir que son
+    de la de hoy es justamente el error que esto evita.
+    """
+    try:
+        import model_version as mv
+        import signal_scorecard as S
+    except ImportError:
+        return {}
+
+    cerrados = state.get("closed_trades") or []
+    if not cerrados:
+        return {}
+
+    salida = {}
+    for version, trades in mv.agrupar_por_version(cerrados).items():
+        rs = [t.get("r_multiple") for t in trades if t.get("r_multiple") is not None]
+        eventos = [
+            {
+                "acierto": (t.get("r_multiple") or 0) > 0,
+                "direccion": t.get("direction"),
+                "fecha": (t.get("exit_at") or t.get("entry_at") or "")[:10],
+                "r": t.get("r_multiple"),
+            }
+            for t in trades
+        ]
+        resumen = S.evaluar(eventos, 0.5, nombre=version, por_regimen=False)
+        salida[version] = {
+            "n": len(trades),
+            "n_efectivo": resumen.get("n_efectivo"),
+            "win_rate": resumen.get("acierto"),
+            "expectativa_r": resumen.get("expectativa_r"),
+            "veredicto": resumen.get("veredicto"),
+            "r_acumulado": round(sum(rs), 3) if rs else None,
+            "por_setup": {
+                st: sum(1 for t in trades if t.get("setup") == st)
+                for st in sorted({t.get("setup") for t in trades if t.get("setup")})
+            },
+        }
+    return salida
 
 
 def evaluar_setups(state: Dict) -> Dict:
@@ -761,6 +820,12 @@ def run(dry_run: bool = False):
         # Cada setup y cada dirección, evaluados por separado con el marco
         # común (ver evaluar_setups).
         "veredictos": evaluar_setups(state),
+        # Las mismas métricas, separadas por configuración del modelo.
+        # Mezclar versiones promedia dos modelos distintos y no describe a
+        # ninguno: un cambio que mejora puede verse peor durante meses sólo
+        # por arrastrar el historial del anterior.
+        "por_version": estadisticas_por_version(state),
+        "model_version": _version_del_modelo(),
         "stats": stats,
         "open": state["open"],
         "recent_closed": state["closed_trades"][-20:],
