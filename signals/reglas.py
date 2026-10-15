@@ -39,23 +39,32 @@ VETO_HASTA = int(os.environ.get("BOT_VETO_HASTA", "21"))
 # apalancada tres veces, y el riesgo real es el triple del calculado.
 MAX_CORRELACIONADAS = int(os.environ.get("BOT_MAX_CORRELACIONADAS", "2"))
 
-# Qué se considera correlacionado. Es una simplificación deliberada: en cripto
-# casi todo sigue a BTC, así que lo que importa es no acumular el mismo trade
-# en activos que se mueven juntos. Los grupos salen de observación, no de una
-# matriz de correlación calculada — y se revisan cuando haya datos para eso.
-GRUPOS_CORRELACION = {
-    "majors": {"BTCUSDT", "ETHUSDT", "BTCUSDC"},
-    "l1": {"SOLUSDT", "NEARUSDT", "ADAUSDT", "SUIUSDT", "ALGOUSDT", "HBARUSDT"},
-    "defi": {"AAVEUSDT", "UNIUSDT", "RUNEUSDT", "ARBUSDT"},
-    "otros": set(),
-}
+# Máximo de posiciones simultáneas, correlacionadas o no.
+MAX_POSICIONES = int(os.environ.get("BOT_MAX_POSICIONES", "2"))
 
+# El tope de margen total es el capital del bot, que ya no es un número fijo:
+# sale de `capital.py` contra el equity real en cada entrada. La regla sigue
+# siendo la misma —el bot no puede tener más margen en juego que el capital
+# con el que dice operar— pero el límite se mueve con la cuenta.
 
 def grupo_de(symbol: str) -> str:
-    for nombre, miembros in GRUPOS_CORRELACION.items():
-        if symbol in miembros:
-            return nombre
-    return "otros"
+    """
+    A qué bloque de riesgo pertenece un símbolo.
+
+    En cripto casi todo se mueve con BTC, así que el default es que TODO el
+    universo sea un solo bloque. La excepción se MIDE, no se supone: un activo
+    con correlación a 30 días por debajo de 0,5 contra BTC sale del bloque y
+    cuenta aparte, porque ahí sí hay diversificación real.
+
+    Ante la imposibilidad de medir, se asume correlacionado: equivocarse hacia
+    el lado conservador cuesta una operación que no se tomó, y al revés cuesta
+    tres posiciones que resultan ser la misma.
+    """
+    try:
+        from .volatilidad import correlacionado_con_btc
+        return "btc" if correlacionado_con_btc(symbol) else "independiente"
+    except Exception:  # noqa: BLE001
+        return "btc"
 
 
 def ahora_local() -> datetime:
@@ -147,7 +156,8 @@ def regla_correlacion(señal, posiciones_abiertas: List[Dict]) -> Optional[str]:
     correlación que no medimos.
     """
     grupo = grupo_de(señal.symbol)
-    if grupo == "otros":
+    if grupo == "independiente":
+        # Correlación medida por debajo del umbral: no suma al bloque de BTC.
         return None
 
     mismas = [
@@ -158,6 +168,49 @@ def regla_correlacion(señal, posiciones_abiertas: List[Dict]) -> Optional[str]:
         simbolos = ", ".join(p.get("symbol", "?") for p in mismas)
         return (f"ya hay {len(mismas)} posiciones {señal.side} en '{grupo}' "
                 f"({simbolos}): son la misma apuesta repetida")
+    return None
+
+
+def regla_max_posiciones(señal, posiciones_abiertas: List[Dict]) -> Optional[str]:
+    """Tope duro de posiciones simultáneas, sin importar la dirección."""
+    if len(posiciones_abiertas) >= MAX_POSICIONES:
+        simbolos = ", ".join(p.get("symbol", "?") for p in posiciones_abiertas)
+        return (f"ya hay {len(posiciones_abiertas)} posiciones abiertas "
+                f"({simbolos}) y el máximo es {MAX_POSICIONES}")
+    return None
+
+
+def regla_margen_total(señal, posiciones_abiertas: List[Dict]) -> Optional[str]:
+    """
+    El margen comprometido no puede pasar del capital del bot.
+
+    Se suma el margen de lo abierto más el de esta señal. Una señal que rompe
+    el límite se RECHAZA: no se achica para que entre, porque el tamaño ya
+    está definido por el 5% y achicarlo cambiaría lo que se está midiendo.
+
+    Con 5% de margen por trade y dos posiciones como máximo, el margen total
+    no debería pasar del 10% del capital — esta regla es el respaldo para
+    cuando el capital cae entre la apertura de una posición y la siguiente, o
+    cuando alguien cambia `BOT_MARGEN_POR_TRADE_PCT` a un valor grande.
+
+    El capital sale del mismo dict de tamaño que ya se calculó, no de una
+    consulta nueva: dos lecturas del equity en la misma evaluación podrían dar
+    números distintos y la regla compararía contra un límite que el
+    dimensionamiento no usó.
+    """
+    tam = (señal.context or {}).get("tamaño") or {}
+    margen_senal = tam.get("margen_usd")
+    capital = tam.get("capital_bot_usd")
+    if margen_senal is None or capital is None:
+        return None  # sin tamaño calculado todavía, lo valida el dimensionado
+
+    usado = sum(p.get("margen_usd", 0) or 0 for p in posiciones_abiertas)
+    total = usado + margen_senal
+
+    if total > capital:
+        return (f"el margen total quedaría en {total:.2f} USD "
+                f"({usado:.2f} usado + {margen_senal:.2f} de esta) y el "
+                f"capital del bot es {capital:.2f}")
     return None
 
 
@@ -215,6 +268,8 @@ def aplicar_todas(señal, *, sesgo_btc: Optional[str] = None,
         regla_nivel_medido(señal),
         regla_btc_no_en_contra(señal, sesgo_btc),
         regla_correlacion(señal, posiciones_abiertas),
+        regla_max_posiciones(señal, posiciones_abiertas),
+        regla_margen_total(señal, posiciones_abiertas),
         None if saltear_horario else regla_horario(ahora),
     ):
         if motivo:

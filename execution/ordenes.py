@@ -1,0 +1,268 @@
+"""
+Colocar órdenes. El único módulo que manda algo al exchange.
+
+UNA ORDEN, TRES PARTES, UNA SOLA LLAMADA
+----------------------------------------
+Entrada, stop y take profit se mandan juntos en el mismo `/v5/order/create`.
+No es por elegancia: si la entrada se coloca primero y el stop después, existe
+una ventana —entre que la entrada se llena y el stop se coloca— en la que hay
+una posición apalancada sin pérdida máxima definida. Esa ventana puede durar
+milisegundos o, si la segunda llamada falla, para siempre.
+
+Bybit acepta `stopLoss` y `takeProfit` en la creación, así que la posición
+nace protegida. Si la API rechazara el combo, se rechaza la operación entera:
+no se cae de vuelta a "entro ahora y protejo después".
+
+IDEMPOTENCIA
+------------
+Cada orden lleva un `orderLinkId` derivado de la señal (símbolo, setup, lado,
+precio de entrada y vela de 15m). Si el motor corre dos veces en el mismo
+ciclo —un reinicio, un cron solapado—, la segunda orden es rechazada por el
+exchange por ID duplicado en vez de abrir una posición doble. El exchange es
+el que lleva la cuenta, no una variable del proceso.
+
+PAPER
+-----
+En PAPER no se llama al exchange: se registra lo que se habría mandado, con
+el mismo formato, en el mismo archivo. Así el scorecard mide paper y demo con
+el mismo código y los resultados se pueden comparar.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Dict, List, Optional
+
+logger = logging.getLogger(__name__)
+
+DATA_DIR = Path(os.path.expanduser(os.environ.get("LIQ_DATA_DIR", "~/liq-collector")))
+TRADES = DATA_DIR / "bot_trades.json"
+
+APALANCAMIENTO = float(os.environ.get("BOT_APALANCAMIENTO", "3"))
+
+
+def _ahora() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _id_orden(señal: Dict) -> str:
+    """
+    ID estable para la misma señal dentro de la misma vela de 15m.
+
+    Se incluye la vela y no el timestamp exacto: dos corridas del motor en el
+    mismo ciclo tienen que producir el MISMO id (para que la segunda choque),
+    y dos ciclos distintos ids distintos (para que la señal pueda reaparecer
+    en la vela siguiente si el nivel sigue vigente).
+    """
+    ahora = datetime.now(timezone.utc)
+    vela = ahora.replace(minute=(ahora.minute // 15) * 15, second=0, microsecond=0)
+    crudo = "|".join([
+        señal.get("symbol", ""),
+        señal.get("setup", ""),
+        señal.get("side", ""),
+        f"{señal.get('entry')}",
+        vela.strftime("%Y%m%d%H%M"),
+    ])
+    # Bybit limita orderLinkId a 36 caracteres.
+    return "liq" + hashlib.sha1(crudo.encode()).hexdigest()[:24]
+
+
+def _leer_trades() -> Dict:
+    try:
+        if TRADES.exists():
+            return json.loads(TRADES.read_text(encoding="utf-8"))
+    except Exception as e:  # noqa: BLE001
+        logger.error(f"bot_trades.json ilegible: {e}")
+    return {"trades": []}
+
+
+def _guardar_trade(registro: Dict) -> None:
+    d = _leer_trades()
+    d.setdefault("trades", []).append(registro)
+    d["actualizado_at"] = _ahora()
+    tmp = TRADES.with_suffix(".tmp")
+    tmp.write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, TRADES)
+
+
+def _ya_registrada(order_link_id: str) -> bool:
+    return any(t.get("order_link_id") == order_link_id
+               for t in _leer_trades().get("trades") or [])
+
+
+def _registro_base(señal: Dict, modo: str, order_link_id: str) -> Dict:
+    ctx = señal.get("context") or {}
+    tam = ctx.get("tamaño") or {}
+    return {
+        "order_link_id": order_link_id,
+        "modo": modo,
+        "entorno": os.environ.get("BYBIT_ENV", "demo"),
+        "estado": "pendiente",
+        "abierto_at": _ahora(),
+        "symbol": señal.get("symbol"),
+        "setup": señal.get("setup"),
+        "side": señal.get("side"),
+        "entry": señal.get("entry"),
+        "entry_type": señal.get("entry_type"),
+        "stop": señal.get("stop"),
+        "targets": señal.get("targets"),
+        "rr_planeado": señal.get("rr"),
+        "qty": tam.get("cantidad"),
+        "riesgo_usd": tam.get("riesgo_usd"),
+        "riesgo_objetivo_usd": tam.get("riesgo_objetivo_usd"),
+        "notional_usd": tam.get("notional_usd"),
+        "margen_usd": tam.get("margen_usd"),
+        "model_version": señal.get("model_version"),
+        # Trazabilidad: por qué se tomó ESTA señal, no una parecida.
+        "trazabilidad": {
+            "atr": ctx.get("volatilidad"),
+            "sesgo_btc": ctx.get("sesgo_btc"),
+            "regimen_informe": ctx.get("regimen_informe"),
+            "basis": ctx.get("basis"),
+            "nivel_medido": ctx.get("nivel_medido"),
+            "nivel": ctx.get("nivel_barrido") or ctx.get("nivel_objetivo"),
+            "correlacion_btc": ctx.get("correlacion_btc"),
+            "scorecard": ctx.get("scorecard"),
+            "confluencias": señal.get("confluences"),
+        },
+    }
+
+
+def colocar(señal: Dict, permiso: Dict) -> Dict:
+    """
+    Coloca una señal según el modo que decidió `modos.puede_ejecutar`.
+
+    Devuelve lo que pasó. Nunca tira: un fallo de colocación se convierte en
+    un error contado por el kill switch, y tres seguidos frenan el bot.
+    """
+    modo = permiso.get("modo")
+    if not permiso.get("ejecutar"):
+        return {"ok": False, "modo": modo, "motivo": permiso.get("motivo")}
+
+    olid = _id_orden(señal)
+
+    if _ya_registrada(olid):
+        return {"ok": False, "modo": modo, "duplicada": True,
+                "motivo": f"la señal ya se registró en esta vela ({olid})"}
+
+    registro = _registro_base(señal, modo, olid)
+
+    if not permiso.get("real"):
+        registro["estado"] = "abierto_paper"
+        if permiso.get("degradado"):
+            registro["degradado_de_live"] = permiso.get("motivo")
+        _guardar_trade(registro)
+        logger.info(f"PAPER · {señal.get('symbol')} {señal.get('side')} "
+                    f"{registro.get('qty')} @ {señal.get('entry')}")
+        return {"ok": True, "modo": "PAPER", "real": False,
+                "orden_id": olid, "degradado": permiso.get("degradado"),
+                "motivo": permiso.get("motivo")}
+
+    return _colocar_real(señal, registro, olid, permiso)
+
+
+def _colocar_real(señal: Dict, registro: Dict, olid: str,
+                  permiso: Dict) -> Dict:
+    from signals import bybit_auth
+    from . import kill_switch
+
+    qty = registro.get("qty")
+    if not qty:
+        return {"ok": False, "modo": "LIVE",
+                "motivo": "la señal no tiene tamaño calculado"}
+
+    lado = "Buy" if señal.get("side") == "long" else "Sell"
+
+    cuerpo = {
+        "category": "linear",
+        "symbol": señal.get("symbol"),
+        "side": lado,
+        "orderType": "Limit" if señal.get("entry_type") == "limit" else "Market",
+        "qty": str(qty),
+        "timeInForce": "GTC",
+        "orderLinkId": olid,
+        # Stop y TP en la misma llamada: la posición nace protegida.
+        "stopLoss": str(señal.get("stop")),
+        "slTriggerBy": "MarkPrice",
+        "positionIdx": 0,
+        "reduceOnly": False,
+    }
+
+    if señal.get("entry_type") == "limit":
+        cuerpo["price"] = str(señal.get("entry"))
+    else:
+        # Entrada stop: orden condicional que se activa al cruzar el precio.
+        cuerpo["orderType"] = "Market"
+        cuerpo["triggerPrice"] = str(señal.get("entry"))
+        cuerpo["triggerDirection"] = 1 if señal.get("side") == "long" else 2
+        cuerpo["triggerBy"] = "LastPrice"
+
+    targets = señal.get("targets") or []
+    if targets:
+        cuerpo["takeProfit"] = str(targets[0])
+        cuerpo["tpTriggerBy"] = "MarkPrice"
+
+    resp = bybit_auth.post("/v5/order/create", cuerpo)
+
+    if not resp.get("ok"):
+        motivo = resp.get("motivo") or "error desconocido"
+        registro["estado"] = "fallida"
+        registro["error"] = motivo
+        _guardar_trade(registro)
+        kill_switch.registrar_error(
+            f"{señal.get('symbol')} {señal.get('side')}: {motivo}")
+        logger.error(f"orden rechazada · {señal.get('symbol')}: {motivo}")
+        return {"ok": False, "modo": "LIVE", "motivo": motivo,
+                "código": resp.get("código")}
+
+    kill_switch.limpiar_errores()
+
+    resultado = resp.get("result") or {}
+    registro["estado"] = "colocada"
+    registro["order_id"] = resultado.get("orderId")
+    _guardar_trade(registro)
+
+    logger.info(f"ORDEN · {señal.get('symbol')} {lado} {qty} @ "
+                f"{señal.get('entry')} sl {señal.get('stop')} "
+                f"· {resultado.get('orderId')}")
+
+    return {"ok": True, "modo": "LIVE", "real": True,
+            "entorno": permiso.get("entorno"),
+            "orden_id": resultado.get("orderId"), "order_link_id": olid}
+
+
+def configurar_apalancamiento(symbols: List[str]) -> Dict:
+    """
+    Fija el apalancamiento antes de operar.
+
+    Se hace una vez por símbolo y no en cada orden: el apalancamiento es
+    propiedad de la posición en Bybit, y mandarlo repetido devuelve 110043
+    ("leverage not modified"), que no es un error pero ensucia el log.
+    """
+    from signals import bybit_auth
+
+    out = {}
+    for s in symbols:
+        resp = bybit_auth.post("/v5/position/set-leverage", {
+            "category": "linear", "symbol": s,
+            "buyLeverage": str(APALANCAMIENTO),
+            "sellLeverage": str(APALANCAMIENTO),
+        })
+        if resp.get("ok") or resp.get("código") == 110043:
+            out[s] = f"{APALANCAMIENTO}x"
+        else:
+            out[s] = f"error: {resp.get('motivo')}"
+    return out
+
+
+def abiertos() -> List[Dict]:
+    """Los trades que el bot cree abiertos. Lo que el exchange cree lo dice
+    reconciliacion.py — y cuando no coinciden, manda el kill switch."""
+    return [t for t in _leer_trades().get("trades") or []
+            if t.get("estado") in ("pendiente", "colocada", "abierto",
+                                   "abierto_paper")]

@@ -1,0 +1,377 @@
+"""
+El ciclo del bot: una pasada completa, cada 15 minutos.
+
+EL ORDEN NO ES ARBITRARIO
+------------------------
+    1. Kill switch   ¿está frenado? → se corta acá, no se evalúa nada.
+    2. Salud         ¿IP, auth, latencia, feed? → si no, se pausa.
+    3. Reconciliar   ¿el exchange y el bot creen lo mismo?
+    4. Pausas        ¿pérdida diaria, semanal o drawdown por encima del tope?
+    5. Degradación   ¿algún setup en LIVE perdió el edge?
+    6. Seguimiento   cerrar lo que terminó y liberar lugares.
+    7. Motor         generar señales, con las posiciones abiertas de verdad.
+    8. Colocar       ejecutar las válidas según el modo de su setup.
+
+Las cinco primeras son verificaciones y van ANTES de generar señales. Es la
+diferencia entre "el bot no operó porque el feed estaba caído" y "el bot operó
+con datos viejos y después nos enteramos". Generar una señal con un feed
+atrasado cuesta nada; ejecutarla, una posición.
+
+El paso 5 recibe las posiciones reales y no una lista vacía: los límites de
+exposición y correlación no sirven de nada si el motor cree que no hay nada
+abierto. Ése era el agujero de la Fase 3 — `posiciones: List[Dict] = []` con
+un comentario diciendo que lo iba a llenar la Fase 4.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import time
+from datetime import datetime, timezone
+from typing import Dict, List, Optional
+
+logger = logging.getLogger(__name__)
+
+BYBIT_ENV = os.environ.get("BYBIT_ENV", "demo").lower()
+
+
+def _posiciones_para_el_motor() -> List[Dict]:
+    """
+    Lo que hay abierto, en el formato que esperan las reglas de exposición.
+
+    Sale de `ordenes.abiertos()` (lo que el bot registró) y no del exchange,
+    porque incluye las de PAPER: una posición simulada ocupa un lugar en los
+    límites igual que una real. Si no, el paper tomaría cinco trades a la vez
+    y mediría una estrategia distinta de la que se piensa operar.
+    """
+    from . import ordenes
+
+    out = []
+    for t in ordenes.abiertos():
+        out.append({
+            "symbol": t.get("symbol"),
+            "side": t.get("side"),
+            "margen_usd": t.get("margen_usd") or 0,
+            "modo": t.get("modo"),
+        })
+    return out
+
+
+def _estado_del_feed() -> Dict:
+    """
+    Dos preguntas distintas sobre el feed de liquidaciones, no una.
+
+        ¿El listener está vivo?      la edad de su heartbeat
+        ¿Están llegando datos?       qué fuentes entregan
+
+    Mezclarlas da un chequeo que miente en los dos sentidos. El primer intento
+    de esto medía la antigüedad de `liq_state.json`, que lo escribe el
+    collector cada 15 minutos: con un tope de 5, el kill switch se disparaba
+    en dos de cada tres ciclos sin que nada estuviera mal. Y al revés, un
+    archivo de eventos recién escrito no prueba que el listener esté sano — y
+    un listener sano no escribe nada si no hubo liquidaciones.
+
+    El heartbeat (`liq_listener_status.json`) se reescribe cada pocos segundos
+    pase lo que pase, así que su edad sí mide si el proceso está vivo. Qué
+    fuentes entregan es información aparte, que se reporta pero no frena: un
+    mercado tranquilo no produce liquidaciones y eso no es una falla.
+    """
+    from pathlib import Path
+    import json
+
+    data_dir = Path(os.path.expanduser(os.environ.get("LIQ_DATA_DIR",
+                                                      "~/liq-collector")))
+    ruta = data_dir / "liq_listener_status.json"
+    if not ruta.exists():
+        return {"edad_seg": None, "motivo": "no existe liq_listener_status.json"}
+
+    try:
+        d = json.loads(ruta.read_text(encoding="utf-8"))
+    except Exception as e:  # noqa: BLE001
+        return {"edad_seg": time.time() - ruta.stat().st_mtime,
+                "motivo": f"heartbeat ilegible: {e}"}
+
+    ts = d.get("actualizado")
+    t = None
+    if ts:
+        try:
+            t = datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ").replace(
+                tzinfo=timezone.utc)
+        except Exception:  # noqa: BLE001
+            t = None
+    edad = ((datetime.now(timezone.utc) - t).total_seconds() if t
+            else time.time() - ruta.stat().st_mtime)
+
+    return {
+        "edad_seg": edad,
+        "conectado": d.get("conectado"),
+        "entregando": d.get("entregando") or [],
+        "eventos_total": d.get("eventos_total"),
+        "eventos_ultima_ventana": d.get("eventos_ultima_ventana"),
+    }
+
+
+def _capital() -> Optional[float]:
+    """
+    El capital del bot: 50% del equity total de la cuenta UNIFIED.
+
+    Reemplaza al esquema anterior, que lo calculaba como una constante de 200
+    USD más el R acumulado. Ese esquema existía para que el piso de la etapa
+    micro pudiera dispararse en demo, donde el equity de juguete es de 184.000
+    USD; con el modelo nuevo el capital ES el equity y esa protección se
+    traslada a las pausas por porcentaje, que funcionan igual con cualquier
+    tamaño de cuenta.
+    """
+    from signals import capital
+    return capital.capital_del_bot()
+
+
+def correr(*, saltear_horario: bool = False,
+           symbols: Optional[List[str]] = None) -> Dict:
+    """Una pasada. Devuelve qué hizo y por qué."""
+    from signals import motor, salud
+    from . import avisos, kill_switch, modos, ordenes, pausas, seguimiento
+
+    t0 = time.time()
+    out: Dict = {
+        "corrida_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "entorno": BYBIT_ENV,
+    }
+
+    # 1 — ¿frenado?
+    if kill_switch.activo():
+        e = kill_switch.leer()
+        out.update({"ejecutado": False,
+                    "motivo": f"kill switch activo: {e.get('motivo')}"})
+        logger.warning(out["motivo"])
+        return out
+
+    # 2 — salud
+    #
+    # Salud PAUSA, no frena. La diferencia es deliberada: una latencia alta o
+    # un feed un minuto atrasado son problemas que se arreglan solos en el
+    # ciclo siguiente, y disparar el kill switch por eso obligaría a una
+    # reanudación manual cada vez que la red hace algo raro. Lo que sí frena
+    # es el feed muy atrasado (>5 min), y eso lo mide el kill switch aparte.
+    try:
+        est_salud = salud.revisar()
+        out["salud"] = {"puede_operar": est_salud.get("puede_operar"),
+                        "problemas": est_salud.get("problemas"),
+                        "latencia_ms": est_salud.get("latencia_ms")}
+        if not est_salud.get("puede_operar"):
+            out.update({"ejecutado": False,
+                        "pausado": True,
+                        "motivo": "salud: " + " | ".join(
+                            est_salud.get("problemas") or ["sin detalle"])})
+            logger.warning(out["motivo"])
+            return out
+    except Exception as e:  # noqa: BLE001
+        # No poder chequear la salud no es lo mismo que estar sano: se pausa.
+        logger.error(f"chequeo de salud: {e!r}")
+        out.update({"ejecutado": False, "pausado": True,
+                    "motivo": f"no se pudo chequear la salud: {e!r}"})
+        return out
+
+    # 3 y 4 — reconciliación, feed, equity, degradación
+    #
+    # Si un dato no se pudo obtener, su condición del kill switch no se evalúa.
+    # Eso queda anotado en `sin_verificar`: un chequeo apagado en silencio es
+    # peor que uno que falla, porque el resumen diario diría "todo bien".
+    feed, equity = _estado_del_feed(), _capital()
+    edad = feed.get("edad_seg")
+    sin_verificar = []
+    if edad is None:
+        sin_verificar.append(f"frescura del feed ({feed.get('motivo')})")
+    if equity is None:
+        sin_verificar.append("pausas por porcentaje (no se pudo leer el capital)")
+
+    revision = kill_switch.revisar(
+        reconciliar=True,
+        feed_edad_seg=edad,
+        equity_usd=equity,
+    )
+    revision["sin_verificar"] = sin_verificar
+    revision["capital_bot"] = equity
+    revision["feed"] = feed
+    out["revision"] = revision
+
+    # Ninguna fuente entregando no frena el bot — un mercado tranquilo no
+    # produce liquidaciones. Pero sí se anota: si esto aparece todos los días,
+    # el problema no es el mercado.
+    if not feed.get("entregando"):
+        logger.warning("ninguna fuente de liquidaciones está entregando datos")
+
+    if sin_verificar:
+        logger.warning("condiciones del kill switch sin verificar: "
+                       + ", ".join(sin_verificar))
+    if revision.get("disparado"):
+        avisos.kill_switch_disparo(kill_switch.leer())
+        out.update({"ejecutado": False, "motivo": "kill switch disparó en la revisión"})
+        return out
+
+    # 4a — pausas por porcentaje del capital.
+    #
+    # Van después del kill switch y antes de generar señales. A diferencia del
+    # freno, una pausa NO corta el ciclo: el seguimiento tiene que correr igual
+    # para cerrar lo que terminó. Lo único que impide es abrir algo nuevo.
+    pausa = pausas.revisar(equity)
+    out["pausa"] = pausa
+    if pausa.get("pausado"):
+        avisos.pausa_por_perdida(pausa)
+
+    cambios = modos.revisar_degradacion()
+    if cambios:
+        avisos.degradacion(cambios)
+        out["degradaciones"] = cambios
+
+    # 4b — cerrar lo que terminó.
+    #
+    # Va ANTES de generar señales, no después: los lugares que libera tienen
+    # que estar libres para la corrida de este ciclo. Si se hiciera al final,
+    # el bot operaría siempre con la foto de exposición del ciclo anterior y
+    # perdería una señal por cada trade que cerró.
+    seg = seguimiento.actualizar()
+    out["seguimiento"] = seg
+    for c in seg.get("cambios") or []:
+        if c.get("a") in ("cerrado", "cancelado"):
+            avisos.trade_cerrado(c)
+
+    # 5 — señales, con las posiciones reales
+    abiertas = _posiciones_para_el_motor()
+    out["posiciones_abiertas"] = len(abiertas)
+
+    resultado = motor.correr(saltear_horario=saltear_horario, symbols=symbols,
+                             posiciones=abiertas)
+    out["motor"] = resultado.get("resumen")
+
+    # 7 — colocar
+    #
+    # Con las entradas pausadas, las señales se generan y se registran igual
+    # pero no se colocan. Eso mantiene la medición viva durante la pausa: si
+    # no se registraran, una semana de drawdown dejaría un hueco en los datos
+    # justo en el período más informativo.
+    colocadas = []
+    if pausa.get("pausado"):
+        out["colocadas"] = []
+        out["no_colocadas_por_pausa"] = len(resultado.get("señales") or [])
+        out["ejecutado"] = True
+        out["pausado"] = True
+        out["motivo"] = "entradas pausadas: " + " · ".join(pausa.get("motivos") or [])
+        out["segundos"] = round(time.time() - t0, 1)
+        logger.warning(f"{out['no_colocadas_por_pausa']} señales válidas NO "
+                       f"colocadas · {out['motivo']}")
+        publicar_estado(out)
+        return out
+
+    for señal in resultado.get("señales") or []:
+        permiso = modos.puede_ejecutar(señal.get("setup", ""))
+        if not permiso.get("ejecutar"):
+            logger.info(f"{señal.get('symbol')}: {permiso.get('motivo')}")
+            continue
+
+        r = ordenes.colocar(señal, permiso)
+        if r.get("ok"):
+            avisos.señal_colocada(señal, r)
+            colocadas.append({"symbol": señal.get("symbol"),
+                              "setup": señal.get("setup"),
+                              "side": señal.get("side"), **r})
+        elif r.get("duplicada"):
+            logger.info(f"{señal.get('symbol')}: {r.get('motivo')}")
+        else:
+            logger.error(f"{señal.get('symbol')}: no se colocó · {r.get('motivo')}")
+
+    out["colocadas"] = colocadas
+    out["ejecutado"] = True
+    out["segundos"] = round(time.time() - t0, 1)
+
+    logger.info(f"ciclo: {len(colocadas)} colocadas de "
+                f"{len(resultado.get('señales') or [])} señales válidas "
+                f"en {out['segundos']}s")
+
+    publicar_estado(out)
+    return out
+
+
+def publicar_estado(ultima: Optional[Dict] = None) -> Dict:
+    """
+    Deja el estado del bot en un JSON que sirve nginx.
+
+    Lo que NO va acá, y es la parte importante: credenciales, el saldo real del
+    exchange, los ids de orden y los precios de entrada de posiciones vivas.
+    El archivo es público para cualquiera que llegue al dashboard, y "público"
+    incluye a alguien que encontró la IP de casualidad. Lo que sí va es lo que
+    hace falta para mirar el bot sin poder tocarlo: en qué modo está, si está
+    frenado, cuánto lleva en R y qué dice la evidencia.
+    """
+    from pathlib import Path
+    import json
+    from . import kill_switch, modos, ordenes, resumen as mod_resumen
+
+    data_dir = Path(os.path.expanduser(os.environ.get("LIQ_DATA_DIR",
+                                                      "~/liq-collector")))
+    ks = kill_switch.estado_legible()
+
+    abiertos = [
+        {
+            "symbol": t.get("symbol"),
+            "setup": t.get("setup"),
+            "side": t.get("side"),
+            "modo": t.get("modo"),
+            "estado": t.get("estado"),
+            "abierto_at": t.get("abierto_at"),
+            # El R planeado sí: es la forma del trade, no su posición.
+            "rr_planeado": t.get("rr_planeado"),
+        }
+        for t in ordenes.abiertos()
+    ]
+
+    d = mod_resumen.construir()
+    estado = {
+        "generado_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "entorno": BYBIT_ENV,
+        "frenado": ks["frenado"],
+        "motivo_freno": ks["motivo"],
+        "desde": ks["desde"],
+        "topes": ks["topes"],
+        "modos": modos.resumen()["modos"],
+        "gating_activo": BYBIT_ENV == "mainnet",
+        "r_hoy": d.get("r_hoy"),
+        "r_semana": d.get("r_semana"),
+        "capital_bot": _capital(),
+        "pausa": __import__("execution.pausas", fromlist=["x"]).estado_legible(),
+        "abiertos": abiertos,
+        "rechazos_24h": [{"motivo": m, "n": n} for m, n in (d.get("rechazos") or [])],
+        "scorecard": d.get("scorecard"),
+        "sesgo_direccional": d.get("sesgo"),
+        "ultima_corrida": {
+            "at": (ultima or {}).get("corrida_at"),
+            "ejecutado": (ultima or {}).get("ejecutado"),
+            "pausado": (ultima or {}).get("pausado"),
+            "motivo": (ultima or {}).get("motivo"),
+            "evaluadas": ((ultima or {}).get("motor") or {}).get("evaluadas"),
+            "validas": ((ultima or {}).get("motor") or {}).get("validas"),
+            "colocadas": len((ultima or {}).get("colocadas") or []),
+            "feed": ((ultima or {}).get("revision") or {}).get("feed"),
+        } if ultima else None,
+    }
+
+    try:
+        ruta = data_dir / "bot_status.json"
+        tmp = ruta.with_suffix(".tmp")
+        tmp.write_text(json.dumps(estado, ensure_ascii=False, indent=1),
+                       encoding="utf-8")
+        os.replace(tmp, ruta)
+        # nginx corre como www-data y necesita poder leerlo.
+        os.chmod(ruta, 0o644)
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"no se pudo publicar el estado: {e}")
+
+    return estado
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO,
+                        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    import json as _json
+    print(_json.dumps(correr(), ensure_ascii=False, indent=2, default=str))

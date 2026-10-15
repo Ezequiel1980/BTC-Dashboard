@@ -1,0 +1,203 @@
+"""
+Modos de operación por setup, y el portón que separa demo de plata real.
+
+    OFF    el setup no opera. Las señales se registran igual.
+    PAPER  se simula la ejecución y se mide. No toca el exchange.
+    LIVE   se mandan órdenes de verdad.
+
+EL PORTÓN
+---------
+Un setup sólo puede estar en LIVE si su scorecard dice EDGE PROBABLE. No es
+una recomendación del código: es una condición que se verifica antes de cada
+orden, y si el veredicto baja, el setup **vuelve solo a PAPER** y avisa.
+
+El motivo es el que atraviesa todo este proyecto: hoy ninguna señal tiene
+evidencia de superar al azar. Setup A da 33,3% de acierto con expectativa
++0,026R e IC [-0,48, +0,54]; el scorecard de barridos, p = 0,267 con n
+efectivo 13. Dejar que algo así pase a LIVE porque "se ve bien esta semana"
+es exactamente el error que el resto del sistema está construido para evitar.
+
+EN DEMO EL PORTÓN NO APLICA
+---------------------------
+Con `BYBIT_ENV=demo` todos los setups pueden ejecutar: el objetivo ahí es
+juntar muestra con ejecución real (slippage, rechazos, fills parciales), que
+es justo lo que el paper no puede medir. El gating queda implementado y
+testeado para mainnet, que es donde importa.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Dict, Optional
+
+logger = logging.getLogger(__name__)
+
+DATA_DIR = Path(os.path.expanduser(os.environ.get("LIQ_DATA_DIR", "~/liq-collector")))
+ESTADO_PATH = DATA_DIR / "bot_modos.json"
+
+OFF, PAPER, LIVE = "OFF", "PAPER", "LIVE"
+MODOS = (OFF, PAPER, LIVE)
+
+BYBIT_ENV = os.environ.get("BYBIT_ENV", "demo").lower()
+
+# Modo por defecto de cada setup. En demo se arranca en PAPER y se sube a
+# LIVE explícitamente; nunca al revés.
+MODO_DEFECTO = os.environ.get("BOT_MODO_DEFECTO", PAPER).upper()
+
+
+def _leer_estado() -> Dict:
+    try:
+        if ESTADO_PATH.exists():
+            return json.loads(ESTADO_PATH.read_text(encoding="utf-8"))
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"estado de modos ilegible: {e}")
+    return {}
+
+
+def _guardar_estado(estado: Dict) -> None:
+    try:
+        tmp = ESTADO_PATH.with_suffix(".tmp")
+        tmp.write_text(json.dumps(estado, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, ESTADO_PATH)
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"no se pudo guardar el estado de modos: {e}")
+
+
+def modo_de(setup: str) -> str:
+    return (_leer_estado().get("setups") or {}).get(setup, MODO_DEFECTO)
+
+
+def fijar_modo(setup: str, modo: str, motivo: str = "manual") -> Dict:
+    """
+    Cambia el modo de un setup.
+
+    Subir a LIVE en mainnet exige EDGE PROBABLE; el cambio se rechaza si no
+    lo tiene. Bajar nunca se rechaza: siempre se puede frenar.
+    """
+    modo = modo.upper()
+    if modo not in MODOS:
+        return {"ok": False, "motivo": f"modo '{modo}' no existe"}
+
+    if modo == LIVE and BYBIT_ENV == "mainnet":
+        permiso = puede_ir_live(setup)
+        if not permiso["ok"]:
+            return {"ok": False, "motivo": permiso["motivo"]}
+
+    estado = _leer_estado()
+    setups = estado.setdefault("setups", {})
+    anterior = setups.get(setup, MODO_DEFECTO)
+    setups[setup] = modo
+
+    estado.setdefault("historial", []).append({
+        "setup": setup, "de": anterior, "a": modo, "motivo": motivo,
+        "cuando": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    })
+    estado["historial"] = estado["historial"][-50:]
+    _guardar_estado(estado)
+
+    logger.info(f"modo de {setup}: {anterior} -> {modo} ({motivo})")
+    return {"ok": True, "setup": setup, "de": anterior, "a": modo}
+
+
+def puede_ir_live(setup: str) -> Dict:
+    """
+    ¿El scorecard habilita este setup para plata real?
+
+    Dos condiciones, las dos del marco común: veredicto EDGE PROBABLE y
+    límite inferior del intervalo de confianza por encima de cero. La segunda
+    no es redundante — un p-valor bajo con expectativa que cruza el cero
+    significa que el acierto es distinto del azar pero el resultado en R
+    todavía no.
+    """
+    try:
+        d = json.loads((DATA_DIR / "paper_trades.json").read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return {"ok": False, "motivo": "no se pudo leer el scorecard"}
+
+    v = (d.get("veredictos") or {}).get(setup)
+    if not v:
+        return {"ok": False, "motivo": f"el setup {setup} no tiene scorecard todavía"}
+
+    if v.get("veredicto") != "edge_probable":
+        return {
+            "ok": False,
+            "motivo": (f"scorecard de {setup}: {v.get('veredicto')} "
+                       f"(n efectivo {v.get('n_efectivo')}, p={v.get('p_valor')})"),
+            "veredicto": v.get("veredicto"),
+        }
+
+    exp = v.get("expectativa_r") or {}
+    ic = exp.get("ic95")
+    if ic and ic[0] <= 0:
+        return {
+            "ok": False,
+            "motivo": (f"la expectativa de {setup} es {exp.get('media')}R pero su "
+                       f"IC 95% {ic} cruza el cero"),
+        }
+
+    return {"ok": True, "veredicto": "edge_probable",
+            "expectativa_r": exp.get("media"), "ic95": ic}
+
+
+def revisar_degradacion() -> list:
+    """
+    Baja a PAPER los setups en LIVE que perdieron el edge.
+
+    Se corre en cada ciclo. Un setup que empeora no se queda operando hasta
+    que alguien lo note: vuelve solo y avisa. En demo no hace nada, porque
+    ahí el portón no aplica.
+    """
+    if BYBIT_ENV != "mainnet":
+        return []
+
+    cambios = []
+    for setup, modo in (_leer_estado().get("setups") or {}).items():
+        if modo != LIVE:
+            continue
+        permiso = puede_ir_live(setup)
+        if not permiso["ok"]:
+            fijar_modo(setup, PAPER, f"degradación automática: {permiso['motivo']}")
+            cambios.append({"setup": setup, "motivo": permiso["motivo"]})
+            logger.warning(f"{setup} bajó a PAPER: {permiso['motivo']}")
+    return cambios
+
+
+def puede_ejecutar(setup: str) -> Dict:
+    """
+    ¿Esta señal se ejecuta, y cómo?
+
+    Es la única función que el resto del bot necesita llamar antes de operar.
+    """
+    modo = modo_de(setup)
+
+    if modo == OFF:
+        return {"ejecutar": False, "modo": OFF, "motivo": f"{setup} está en OFF"}
+
+    if modo == PAPER:
+        return {"ejecutar": True, "modo": PAPER, "real": False}
+
+    # LIVE: en demo pasa siempre; en mainnet exige el portón.
+    if BYBIT_ENV != "mainnet":
+        return {"ejecutar": True, "modo": LIVE, "real": True, "entorno": BYBIT_ENV}
+
+    permiso = puede_ir_live(setup)
+    if not permiso["ok"]:
+        return {"ejecutar": True, "modo": PAPER, "real": False,
+                "degradado": True, "motivo": permiso["motivo"]}
+
+    return {"ejecutar": True, "modo": LIVE, "real": True, "entorno": "mainnet"}
+
+
+def resumen() -> Dict:
+    estado = _leer_estado()
+    setups = estado.get("setups") or {}
+    return {
+        "entorno": BYBIT_ENV,
+        "modos": {s: setups.get(s, MODO_DEFECTO) for s in ("A", "B")},
+        "gating_activo": BYBIT_ENV == "mainnet",
+        "ultimos_cambios": (estado.get("historial") or [])[-5:],
+    }

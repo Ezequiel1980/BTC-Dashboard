@@ -1,16 +1,27 @@
 """
 Tamaño de la posición y distancia a liquidación.
 
-DOS COSAS QUE NO DEPENDEN DEL SALDO DE LA CUENTA
-------------------------------------------------
-El tamaño se calcula SIEMPRE con `BOT_CAPITAL_USD` y
-`BOT_RIESGO_POR_TRADE_USD`, nunca con el equity real. La cuenta demo tiene
-184.533 USD: dimensionar con eso daría posiciones cien veces más grandes que
-las que se van a operar de verdad, y el paper mediría una estrategia que
-nadie va a ejecutar.
+EL MARGEN MANDA; EL RIESGO ES CONSECUENCIA
+------------------------------------------
+    capital del bot  = totalEquity × 50%          (se consulta en cada entrada)
+    margen del trade = capital del bot × 5%
+    nocional         = margen × apalancamiento
+    cantidad         = nocional / entrada, redondeada HACIA ABAJO a qtyStep
+    riesgo (1R)      = nocional × distancia al stop
 
-Lo mismo al revés el día que la cuenta real tenga más plata: el tamaño sube
-cuando se decide que suba, no porque el saldo creció.
+El orden de esas líneas es el modelo entero, y vale entender qué implica.
+
+El modelo anterior fijaba el riesgo (2 USD) y derivaba el tamaño: toda
+operación perdedora costaba lo mismo, y sumar R equivalía a sumar plata. Este
+fija el margen y deriva el riesgo, así que **cada trade tiene su propio valor
+de R en USD**: un stop a 3% arriesga el triple que un stop a 1% con el mismo
+margen.
+
+Medir en R sigue siendo correcto para juzgar el setup —normaliza cada
+operación contra lo que se arriesgó en ella—, pero la suma de R ya no se
+traduce linealmente al P&L de la cuenta. Por eso cada trade registra su riesgo
+en USD y en porcentaje del capital: con esos dos campos la conversión queda
+disponible cuando haga falta, en vez de tener que reconstruirla después.
 
 LA SEGUNDA RED: LA LIQUIDACIÓN
 ------------------------------
@@ -31,11 +42,9 @@ from . import bybit
 
 logger = logging.getLogger(__name__)
 
-# Capital con el que se dimensiona, en USD. NO es el saldo de la cuenta.
-CAPITAL_USD = float(os.environ.get("BOT_CAPITAL_USD", "200"))
-
-# Cuánto se arriesga por operación, en USD. Es 1R.
-RIESGO_POR_TRADE_USD = float(os.environ.get("BOT_RIESGO_POR_TRADE_USD", "2"))
+# El capital y el margen por trade salen de `capital.py`, que los calcula
+# contra el equity real de la cuenta en cada entrada. Acá no hay un número
+# fijo que puedan contradecir.
 
 # Apalancamiento objetivo. Define la distancia a liquidación.
 APALANCAMIENTO = float(os.environ.get("BOT_APALANCAMIENTO", "3"))
@@ -50,20 +59,32 @@ MMR = float(os.environ.get("BOT_MMR", "0.004"))
 
 
 def calcular(entrada: float, stop: float, symbol: str,
-             riesgo_usd: Optional[float] = None) -> Dict:
+             margen_usd: Optional[float] = None,
+             capital_bot: Optional[float] = None) -> Dict:
     """
-    Cuántos contratos comprar para arriesgar exactamente `riesgo_usd`.
+    Cuántos contratos comprar con el 5% del capital del bot como margen.
 
-    La cuenta es directa: si el stop está a 0,7% y se quieren arriesgar 2 USD,
-    el notional es 2 / 0,007 = 285 USD. Lo que complica es el redondeo: el
-    exchange sólo acepta múltiplos de `qtyStep` y un mínimo de `minOrderQty`,
-    y redondear hacia arriba puede arriesgar más de lo decidido.
+    El orden del cálculo es margen → nocional → cantidad → riesgo. El riesgo
+    sale último porque es una consecuencia, no un objetivo: con margen fijo,
+    un stop ancho arriesga más USD que un stop ajustado.
 
-    Devuelve `ok: False` con un motivo cuando el tamaño mínimo del exchange
-    implica más riesgo que el configurado. Ese caso NO se resuelve recortando
-    el stop ni aceptando el riesgo extra: se rechaza la señal.
+    El redondeo de la cantidad va **hacia abajo** a `qtyStep`. Eso hace que el
+    margen real sea algo menor al 5% objetivo, nunca mayor: pasarse del 5%
+    para "aprovechar" el step sería operar más grande de lo decidido, y en el
+    símbolo más chico del universo la diferencia no es despreciable.
+
+    `margen_usd` y `capital_bot` se pueden pasar para testear sin red. Sin
+    ellos se consultan: si la consulta falla, se rechaza la señal en vez de
+    dimensionar contra un equity viejo.
     """
-    riesgo_usd = riesgo_usd if riesgo_usd is not None else RIESGO_POR_TRADE_USD
+    from . import capital as mod_capital
+
+    if capital_bot is None or margen_usd is None:
+        cap = mod_capital.resumen()
+        if not cap.get("ok"):
+            return {"ok": False, "motivo": f"sin capital: {cap.get('motivo')}"}
+        capital_bot = cap["capital_bot"]
+        margen_usd = cap["margen_por_trade"]
 
     distancia = abs(entrada - stop)
     if distancia <= 0 or entrada <= 0:
@@ -71,9 +92,8 @@ def calcular(entrada: float, stop: float, symbol: str,
 
     distancia_pct = distancia / entrada
 
-    # Notional que hace que mover `distancia` cueste exactamente `riesgo_usd`.
-    notional = riesgo_usd / distancia_pct
-    cantidad_teorica = notional / entrada
+    nocional_objetivo = margen_usd * APALANCAMIENTO
+    cantidad_teorica = nocional_objetivo / entrada
 
     info = bybit.instrumentos().get(symbol)
     if not info:
@@ -82,39 +102,45 @@ def calcular(entrada: float, stop: float, symbol: str,
     cantidad = bybit.redondear_cantidad(cantidad_teorica, symbol)
 
     if cantidad is None:
-        # El redondeo hacia abajo dejó la cantidad por debajo del mínimo. La
-        # pregunta es cuánto riesgo implica el mínimo del exchange.
-        riesgo_minimo = info["min_qty"] * entrada * distancia_pct
+        # El redondeo hacia abajo quedó por debajo del mínimo del exchange.
+        # No se sube al mínimo: eso operaría más grande de lo que el 5%
+        # permite, y el límite es el límite.
+        nocional_minimo = info["min_qty"] * entrada
         return {
             "ok": False,
             "motivo": (
-                f"el mínimo del exchange ({info['min_qty']} {symbol[:-4]}) "
-                f"arriesga {riesgo_minimo:.2f} USD y el plan permite "
-                f"{riesgo_usd:.2f}"
+                f"el mínimo del exchange ({info['min_qty']} {symbol[:-4]} = "
+                f"{nocional_minimo:.2f} USD de nocional) supera el nocional "
+                f"de {nocional_objetivo:.2f} USD que permite el 5% del capital"
             ),
             "cantidad_teorica": round(cantidad_teorica, 8),
             "min_qty": info["min_qty"],
-            "riesgo_minimo_usd": round(riesgo_minimo, 2),
+            "nocional_minimo_usd": round(nocional_minimo, 2),
         }
 
-    # Riesgo real después del redondeo: siempre menor o igual al configurado,
-    # porque se redondea hacia abajo.
-    riesgo_real = cantidad * entrada * distancia_pct
-    notional_real = cantidad * entrada
+    nocional_real = cantidad * entrada
+    margen_real = nocional_real / APALANCAMIENTO
+
+    # 1R de ESTE trade. Cada operación tiene el suyo, porque depende de su
+    # propia distancia al stop.
+    riesgo_usd = nocional_real * distancia_pct
 
     return {
         "ok": True,
         "cantidad": cantidad,
-        "notional_usd": round(notional_real, 2),
-        "riesgo_usd": round(riesgo_real, 2),
-        "riesgo_objetivo_usd": riesgo_usd,
+        "notional_usd": round(nocional_real, 2),
+        "margen_usd": round(margen_real, 2),
+        "margen_objetivo_usd": round(margen_usd, 2),
+        "capital_bot_usd": round(capital_bot, 2),
+        "margen_pct_capital": round(100 * margen_real / capital_bot, 3),
+        # El riesgo en las dos unidades. En USD para saber qué vale 1R en esta
+        # operación; en porcentaje para poder comparar entre operaciones
+        # tomadas con capitales distintos, que es lo que pasa cuando el
+        # capital se recalcula en cada entrada.
+        "riesgo_usd": round(riesgo_usd, 2),
+        "riesgo_pct_capital": round(100 * riesgo_usd / capital_bot, 3),
         "distancia_stop_pct": round(distancia_pct * 100, 3),
-        # Margen que compromete la posición con el apalancamiento objetivo.
-        "margen_usd": round(notional_real / APALANCAMIENTO, 2),
         "apalancamiento": APALANCAMIENTO,
-        "capital_usd": CAPITAL_USD,
-        # Qué fracción del capital configurado se arriesga en esta operación.
-        "riesgo_pct_capital": round(100 * riesgo_real / CAPITAL_USD, 3),
     }
 
 

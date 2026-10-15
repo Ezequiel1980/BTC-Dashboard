@@ -4,6 +4,176 @@ Rama `mejoras-terminal`. Fechas en hora de Argentina.
 
 ---
 
+## LIQ-Bot Fase 4 — Ejecución en demo (2026-10-15)
+
+Aprobada **sólo en demo**. El código de mainnet está implementado y testeado;
+su portón no se abre sin evidencia.
+
+### Paquete `execution/`
+
+| Módulo | Qué |
+|---|---|
+| `modos.py` | OFF/PAPER/LIVE por setup, portón del scorecard, degradación automática |
+| `kill_switch.py` | siete condiciones de freno; no se levanta solo |
+| `pausas.py` | pausas por % del capital; se levantan solas |
+| `ordenes.py` | el único módulo que le manda algo al exchange |
+| `seguimiento.py` | cerrar trades, calcular R, liberar lugares |
+| `avisos.py` | Telegram: señales, cierres, alarmas, resumen |
+| `resumen.py` | resumen diario y alerta de sesgo direccional |
+| `ciclo.py` | una pasada: verificar → generar → colocar |
+| `cli.py` | acciones manuales (reanudar, cambiar modo, saldo) |
+
+Más `signals/capital.py` y `signals/volatilidad.py`.
+
+### Sizing por margen (reemplaza el riesgo fijo)
+
+```
+capital del bot  = totalEquity × 50%     (se consulta en CADA entrada)
+margen del trade = capital del bot × 5%
+nocional         = margen × 3x
+cantidad         = nocional / entrada, redondeada HACIA ABAJO
+riesgo (1R)      = nocional × distancia al stop
+```
+
+El modelo anterior fijaba el riesgo en 2 USD y derivaba el tamaño; este fija
+el margen y deriva el riesgo. **La consecuencia es que cada trade tiene su
+propio valor de 1R en USD**: en la corrida de verificación, con el mismo 5%
+de margen, 1R fue 96 USD en RUNEUSDT (stop a 0,7%) y 753 USD en DOGEUSDT
+(stop a 5,4%) — 7,8 veces más.
+
+Medir en R sigue siendo correcto para juzgar el setup, pero la suma de R ya no
+se traduce linealmente al P&L de la cuenta. Por eso cada trade registra
+`riesgo_usd` y `riesgo_pct_capital`, y por eso las pausas existen en
+porcentaje además de en R: los topes en R miden el setup, los de porcentaje
+miden el daño a la cuenta, y dejaron de ser lo mismo.
+
+Si la consulta del equity falla, la señal se rechaza. El fallback obvio —usar
+el último capital conocido— abriría posiciones calculadas contra un equity que
+ya no existe.
+
+### Pausas por porcentaje, que se levantan solas
+
+Diaria ≥ 2%, semanal ≥ 5%, drawdown ≥ 10% desde el máximo de capital.
+
+Una pausa impide abrir y se levanta sola cuando la condición deja de
+cumplirse. El kill switch no se levanta solo nunca. La asimetría es
+deliberada: las condiciones del kill switch dicen que el bot dejó de saber lo
+que hace; una pérdida del 2% dice que el bot funcionó y el día salió mal.
+Exigir intervención manual para eso entrenaría a levantar frenos sin leer.
+
+Durante una pausa las señales se generan y se registran igual, sólo no se
+colocan: si no se registraran, una semana de drawdown dejaría un hueco en los
+datos justo en el período más informativo.
+
+### El agujero que cerró
+
+El motor de la Fase 3 llamaba a las reglas de exposición con
+`posiciones: List[Dict] = []` y un comentario diciendo que lo iba a llenar la
+Fase 4. Los límites de posiciones simultáneas, correlacionadas y margen total
+sólo veían las señales de la misma corrida: el bot podía abrir una tercera
+posición correlacionada porque las dos anteriores eran de hace una hora. Ahora
+`ciclo.py` le pasa las abiertas de verdad, incluidas las de PAPER — una
+posición simulada ocupa un lugar igual que una real, o el paper mediría una
+estrategia distinta de la que se piensa operar.
+
+### Tres bugs del mismo tipo
+
+Un `.get()` con el nombre equivocado devuelve `None` sin avisar. Aparecieron
+tres, los tres encontrados por tests o por un campo vacío donde tenía que
+haber un número:
+
+| Esperaba | Era | Consecuencia |
+|---|---|---|
+| `qty`, `riesgo_real_usd` | `cantidad`, `riesgo_usd` | el trade se guardaba sin tamaño ni riesgo |
+| `equity`, `total` | `equity_total` | la condición de capital quedaba muda |
+| `liq_state.json` para el feed | `liq_listener_status.json` | el freno disparaba cada dos ciclos |
+
+El tercero no era un nombre de clave sino de archivo, con el mismo efecto:
+`liq_state.json` lo escribe el collector cada 15 minutos, y medirlo contra un
+tope de 5 hacía que el kill switch disparara en dos de cada tres ciclos sin
+que nada estuviera mal. El heartbeat del listener se reescribe cada pocos
+segundos, así que su edad sí mide si el proceso está vivo — y "ninguna fuente
+entregando" quedó como aviso, no como freno: un mercado tranquilo no produce
+liquidaciones.
+
+Ahora un chequeo que no se pudo correr queda anotado en `sin_verificar` en vez
+de pasar en silencio: un freno apagado sin que nadie lo sepa es peor que uno
+que falla, porque el resumen diario diría "todo bien".
+
+### Seguimiento de trades
+
+Sin esto el bot abría dos posiciones y se detenía para siempre: el límite de
+exposición cuenta las abiertas, nada las cerraba, y todas las señales
+posteriores se rechazaban con "ya hay 2 posiciones abiertas". No fallaba —
+dejaba de operar, en silencio, con el log normal. Se detectó en la primera
+corrida con ejecución real, cuando dos paper trades de una prueba anterior
+bloquearon las 21 señales siguientes.
+
+El empate dentro de una vela cuenta como stop: no hay forma de saber cuál se
+tocó primero, y el sesgo va hacia abajo a propósito. Una orden que no se llenó
+tiene `r_multiple = None` en vez de 0R, porque no fue una operación.
+
+### Confluencias que no suman
+
+`contexto.py` devuelve cada confluencia con su estado de validación y un campo
+`suma`, que es `True` sólo si tiene evidencia de servir. Hoy las tres están en
+`False`: el divergence score está medido y NO supera la tasa base (+1h −1,2
+pts, +4h +1,8 pts, +24h −13,7 pts); el consenso de ballenas y la pared del
+libro nunca se midieron. Se registran para poder medirlas; dejarlas sumar
+sería darles un peso que no se ganaron.
+
+### Stop mínimo por ATR
+
+`volatilidad.py`: ATR(14) de 15m. Si el stop natural queda más cerca que
+1 ATR, se aleja hasta ese mínimo — y eso **empeora el R:R**, porque el riesgo
+crece sin que el objetivo se mueva. Por eso se recalcula y se vuelve a exigir
+R:R ≥ 3: un stop honesto puede convertir una señal linda en una que no vale
+la pena, y es mejor saberlo antes de entrar.
+
+En la corrida de verificación ningún stop hizo falta ajustar (1,49 a 17,9
+ATR). El de DOGEUSDT a 17,9 ATR no es un stop ajustado sino un nivel muy
+lejano, y quedó rechazado por R:R 1,14.
+
+### Correlación medida, no supuesta
+
+La lista fija de grupos (`majors`, `l1`, `defi`) se reemplazó por correlación
+de Pearson sobre retornos diarios de 30 días contra BTC. Por debajo de 0,5 un
+activo sale del bloque. Ante la imposibilidad de medir se asume correlacionado:
+equivocarse hacia el lado conservador cuesta una operación que no se tomó, y al
+revés cuesta tres posiciones que resultan ser la misma.
+
+XAUTUSDT dio 0,356 — el único independiente del universo, lo cual tiene
+sentido para un token respaldado en oro.
+
+### Observabilidad
+
+- `/bot/` en la terminal: sólo lectura, sin botones para frenar ni reanudar.
+- `/api/bot-status.json`: sin credenciales, sin el equity real, sin ids de orden.
+- Resumen diario a las 8:05 de Argentina, con el veredicto del scorecard
+  todos los días — sobre todo cuando dice SIN EVIDENCIA.
+- Alerta si en 7 días todas las señales van para el mismo lado (mínimo 8). El
+  barrido de long_share ya produjo 16 longs y 0 shorts por un filtro de
+  percentil, y no se notó hasta que alguien fue a buscarlo.
+- `mostrar_senales.py` para auditar una corrida a mano.
+
+### Tests
+
+57, sin red ni credenciales.
+
+### Estado al cierre
+
+| | |
+|---|---|
+| entorno | demo |
+| setups | A y B en LIVE (ejecución real contra la demo de Bybit) |
+| capital del bot | 92.383 USD (50% de 184.767 de equity demo) |
+| margen / nocional por trade | 4.619 / 13.857 USD |
+| gating de mainnet | bloqueado: A sin evidencia (n=29, p=0,136), B sin evidencia (n=6, p=0,69) |
+| cron | ciclo cada 15 min en el minuto 1; resumen 11:05 UTC |
+| apalancamiento | 3x fijado en los 21 símbolos del universo |
+
+---
+
 ## Fase 5 — Integración con la rutina diaria (2026-10-15)
 
 ### 5.1 · Niveles del día

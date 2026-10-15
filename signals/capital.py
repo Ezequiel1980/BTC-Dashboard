@@ -1,0 +1,115 @@
+"""
+Cuánto capital maneja el bot. Se consulta, no se configura.
+
+    capital del bot = totalEquity de la cuenta UNIFIED × BOT_CAPITAL_PCT
+
+`totalEquity` incluye todo lo que hay en la cuenta unificada —USDT, USDC, BTC,
+ETH— valuado en USD. La mitad es del bot; la otra mitad queda fuera de su
+alcance, que es lo que convierte al porcentaje en un límite y no en una
+etiqueta.
+
+SE RECALCULA EN CADA ENTRADA
+----------------------------
+No se lee una vez al arrancar ni se cachea por un día: se consulta en el
+momento de dimensionar cada operación. La consecuencia es que el tamaño sigue
+al equity en las dos direcciones — crece cuando la cuenta crece y se achica
+cuando pierde, sin que nadie toque un número. Es lo que se pidió, y es también
+lo que hace que una racha mala reduzca la exposición por sí sola.
+
+EL COSTO DE QUE SEA DINÁMICO
+----------------------------
+Una consulta de red en el camino crítico de cada señal. Si la consulta falla,
+**no se dimensiona y la señal se rechaza**: el fallback obvio —usar el último
+valor conocido— abriría posiciones calculadas contra un equity que ya no
+existe, y eso es exactamente lo que no se quiere cuando la API del exchange
+está rara.
+
+El cache de 60 segundos existe sólo para que evaluar 21 símbolos en una
+corrida no haga 21 llamadas idénticas. Un minuto no cambia el equity de forma
+que importe al dimensionar, y al ciclo siguiente se vuelve a consultar.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import time
+from typing import Dict, Optional
+
+logger = logging.getLogger(__name__)
+
+# Qué fracción del equity total maneja el bot.
+CAPITAL_PCT = float(os.environ.get("BOT_CAPITAL_PCT", "0.50"))
+
+# Cuánto margen compromete cada operación, como fracción del capital del bot.
+MARGEN_POR_TRADE_PCT = float(os.environ.get("BOT_MARGEN_POR_TRADE_PCT", "0.05"))
+
+_CACHE: Dict[str, tuple] = {}
+_TTL = 60
+
+
+def equity_total(forzar: bool = False) -> Optional[float]:
+    """
+    `totalEquity` de la cuenta UNIFIED, en USD.
+
+    Devuelve None si no se pudo consultar. Quien llama tiene que tratar ese
+    None como "no se puede operar", no como cero ni como "usar el último
+    valor".
+    """
+    guardado = _CACHE.get("equity")
+    if not forzar and guardado and (time.time() - guardado[0]) < _TTL:
+        return guardado[1]
+
+    from . import bybit_auth
+
+    s = bybit_auth.saldo()
+    if not s.get("ok"):
+        logger.warning(f"no se pudo leer el equity: {s.get('motivo')}")
+        return None
+
+    eq = s.get("equity_total")
+    if not eq:
+        # Sin el total de la cuenta, el de la moneda de cotización es lo más
+        # cercano — pero se avisa, porque deja afuera BTC y ETH.
+        eq = ((s.get("monedas") or {}).get("USDT") or {}).get("equity")
+        if eq:
+            logger.warning("totalEquity vino vacío: se usa sólo el equity en "
+                           "USDT, que no incluye BTC ni ETH")
+
+    if not eq:
+        return None
+
+    valor = float(eq)
+    _CACHE["equity"] = (time.time(), valor)
+    return valor
+
+
+def capital_del_bot(forzar: bool = False) -> Optional[float]:
+    eq = equity_total(forzar=forzar)
+    return eq * CAPITAL_PCT if eq else None
+
+
+def margen_por_trade(forzar: bool = False) -> Optional[float]:
+    cap = capital_del_bot(forzar=forzar)
+    return cap * MARGEN_POR_TRADE_PCT if cap else None
+
+
+def resumen(forzar: bool = False) -> Dict:
+    """Los tres números, para el log y el panel."""
+    eq = equity_total(forzar=forzar)
+    if not eq:
+        return {"ok": False, "motivo": "no se pudo leer el equity de la cuenta"}
+
+    cap = eq * CAPITAL_PCT
+    margen = cap * MARGEN_POR_TRADE_PCT
+    from .tamano import APALANCAMIENTO
+    return {
+        "ok": True,
+        "equity_total": round(eq, 2),
+        "capital_pct": CAPITAL_PCT,
+        "capital_bot": round(cap, 2),
+        "margen_pct": MARGEN_POR_TRADE_PCT,
+        "margen_por_trade": round(margen, 2),
+        "nocional_por_trade": round(margen * APALANCAMIENTO, 2),
+        "apalancamiento": APALANCAMIENTO,
+    }

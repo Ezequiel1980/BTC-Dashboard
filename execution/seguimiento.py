@@ -1,0 +1,363 @@
+"""
+Cerrar los trades: sin esto el bot abre dos posiciones y se detiene para
+siempre.
+
+El límite de exposición cuenta las posiciones abiertas. Si nada las cierra,
+quedan abiertas eternamente y todas las señales posteriores se rechazan con
+"ya hay 2 posiciones abiertas". El bot no falla: deja de operar, en silencio,
+y el log parece normal.
+
+Además de liberar lugares, el cierre es lo que produce el dato que mide todo:
+`r_multiple` y `cerrado_at`. Sin ellos el scorecard no tiene con qué trabajar
+y el veredicto se queda en SIN EVIDENCIA para siempre.
+
+CÓMO SE RESUELVE UN TRADE
+-------------------------
+PAPER   se reconstruye con las velas de 15m desde que se colocó. Primero se
+        pregunta si la entrada se habría llenado; si se llenó, qué tocó antes,
+        el stop o el objetivo.
+
+LIVE    se le pregunta al exchange. El PnL realizado de Bybit es la verdad:
+        incluye comisiones, slippage y fills parciales, que es justamente lo
+        que el paper no puede medir.
+
+EL EMPATE DENTRO DE UNA VELA
+----------------------------
+Si en la misma vela de 15m el precio tocó el stop Y el objetivo, no hay forma
+de saber cuál pasó primero sin datos de menor resolución. Se cuenta como
+**stop**. No es neutral: sesga el resultado del paper hacia abajo. Es a
+propósito — el sesgo opuesto (contar el objetivo) inventa ganancias que
+podrían no haber existido, y de los dos errores posibles ése es el que lleva a
+operar algo que no funciona.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Dict, List, Optional
+
+import requests
+
+logger = logging.getLogger(__name__)
+
+DATA_DIR = Path(os.path.expanduser(os.environ.get("LIQ_DATA_DIR", "~/liq-collector")))
+TRADES = DATA_DIR / "bot_trades.json"
+
+BINANCE_REST = "https://fapi.binance.com"
+
+# Cuánto tiempo se le da a una entrada límite para llenarse antes de darla por
+# vencida. Cuatro horas son 16 velas de 15m: si el precio no volvió al nivel
+# en ese tiempo, la condición que generó la señal ya no es la misma.
+HORAS_VALIDEZ_ENTRADA = float(os.environ.get("BOT_HORAS_VALIDEZ_ENTRADA", "4"))
+
+# Cuánto puede durar una posición abierta antes de cerrarse por tiempo. El
+# plan es intradiario: una posición de dos días dejó de ser el trade que se
+# tomó y su resultado ya no mide el setup.
+HORAS_MAX_POSICION = float(os.environ.get("BOT_HORAS_MAX_POSICION", "24"))
+
+
+def _ahora() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _ts(dt: datetime) -> str:
+    return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _parsear(s: Optional[str]) -> Optional[datetime]:
+    if not s:
+        return None
+    try:
+        return datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _leer() -> Dict:
+    try:
+        if TRADES.exists():
+            return json.loads(TRADES.read_text(encoding="utf-8"))
+    except Exception as e:  # noqa: BLE001
+        logger.error(f"bot_trades.json ilegible: {e}")
+    return {"trades": []}
+
+
+def _guardar(d: Dict) -> None:
+    d["actualizado_at"] = _ts(_ahora())
+    tmp = TRADES.with_suffix(".tmp")
+    tmp.write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, TRADES)
+
+
+def _velas(symbol: str, desde: datetime) -> List[List]:
+    """Velas de 15m desde un momento dado."""
+    try:
+        r = requests.get(f"{BINANCE_REST}/fapi/v1/klines", params={
+            "symbol": symbol, "interval": "15m",
+            "startTime": int(desde.timestamp() * 1000), "limit": 200,
+        }, timeout=25)
+        r.raise_for_status()
+        return r.json()
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"velas de {symbol}: {e}")
+        return []
+
+
+def _r_de(trade: Dict, precio_salida: float) -> float:
+    """
+    Resultado en múltiplos de R.
+
+    R es la distancia entrada-stop, que es lo que se arriesgó. Expresar todo
+    en R es lo que permite promediar operaciones de tamaños distintos sin que
+    la más grande decida el resultado del conjunto.
+    """
+    entrada, stop = float(trade["entry"]), float(trade["stop"])
+    riesgo = abs(entrada - stop)
+    if riesgo <= 0:
+        return 0.0
+    ganancia = (precio_salida - entrada) if trade["side"] == "long" \
+        else (entrada - precio_salida)
+    return ganancia / riesgo
+
+
+def _resolver_paper(trade: Dict) -> Optional[Dict]:
+    """
+    Reconstruye qué le pasó a un trade de paper con las velas de 15m.
+
+    Devuelve None si todavía no se resolvió — ni llenó, ni cerró, ni venció.
+    """
+    colocado = _parsear(trade.get("abierto_at"))
+    if not colocado:
+        return {"estado": "cerrado", "motivo_cierre": "sin fecha de apertura",
+                "r_multiple": 0.0}
+
+    velas = _velas(trade["symbol"], colocado)
+    if not velas:
+        return None
+
+    entrada = float(trade["entry"])
+    stop = float(trade["stop"])
+    objetivo = float((trade.get("targets") or [None])[0] or 0) or None
+    lado = trade["side"]
+
+    llenada = trade.get("estado") == "abierto"
+    hora_llenado = _parsear(trade.get("llenado_at"))
+
+    for v in velas:
+        try:
+            apertura_ms = int(v[0])
+            alto, bajo = float(v[2]), float(v[3])
+        except (IndexError, TypeError, ValueError):
+            continue
+        cuando = datetime.fromtimestamp(apertura_ms / 1000, tz=timezone.utc)
+
+        if not llenada:
+            # ¿El precio tocó la entrada en esta vela?
+            toca = bajo <= entrada <= alto
+            if toca:
+                llenada = True
+                hora_llenado = cuando
+                # La misma vela puede llenar y cerrar; se sigue evaluando.
+            else:
+                # Vencimiento de la orden sin llenar.
+                horas = (cuando - colocado).total_seconds() / 3600
+                if horas > HORAS_VALIDEZ_ENTRADA:
+                    return {
+                        "estado": "cancelado",
+                        "motivo_cierre": (f"la entrada no se llenó en "
+                                          f"{HORAS_VALIDEZ_ENTRADA:.0f} h"),
+                        "cerrado_at": _ts(cuando),
+                        # Una orden que no se llenó NO es una operación: no
+                        # entra al scorecard con 0R, porque eso diluiría la
+                        # expectativa con trades que nunca existieron.
+                        "r_multiple": None,
+                    }
+                continue
+
+        # Llenada: ¿tocó el stop o el objetivo en esta vela?
+        toca_stop = bajo <= stop <= alto
+        toca_obj = objetivo is not None and bajo <= objetivo <= alto
+
+        if toca_stop and toca_obj:
+            # Empate dentro de la vela: se cuenta como stop. Ver el docstring
+            # del módulo — el sesgo es deliberado y va para el lado malo.
+            return {
+                "estado": "cerrado", "salida": stop,
+                "motivo_cierre": "stop (empate con el objetivo en la misma vela)",
+                "cerrado_at": _ts(cuando), "r_multiple": round(_r_de(trade, stop), 3),
+                "llenado_at": _ts(hora_llenado) if hora_llenado else None,
+                "empate_en_vela": True,
+            }
+        if toca_stop:
+            return {"estado": "cerrado", "salida": stop, "motivo_cierre": "stop",
+                    "cerrado_at": _ts(cuando),
+                    "r_multiple": round(_r_de(trade, stop), 3),
+                    "llenado_at": _ts(hora_llenado) if hora_llenado else None}
+        if toca_obj:
+            return {"estado": "cerrado", "salida": objetivo,
+                    "motivo_cierre": "objetivo", "cerrado_at": _ts(cuando),
+                    "r_multiple": round(_r_de(trade, objetivo), 3),
+                    "llenado_at": _ts(hora_llenado) if hora_llenado else None}
+
+        # Cierre por tiempo, al precio de cierre de la vela.
+        if hora_llenado:
+            horas = (cuando - hora_llenado).total_seconds() / 3600
+            if horas > HORAS_MAX_POSICION:
+                cierre = float(v[4])
+                return {"estado": "cerrado", "salida": cierre,
+                        "motivo_cierre": f"tiempo ({HORAS_MAX_POSICION:.0f} h)",
+                        "cerrado_at": _ts(cuando),
+                        "r_multiple": round(_r_de(trade, cierre), 3),
+                        "llenado_at": _ts(hora_llenado)}
+
+    # Sigue vivo. Si se llenó en el camino, se anota.
+    if llenada and trade.get("estado") != "abierto":
+        return {"estado": "abierto",
+                "llenado_at": _ts(hora_llenado) if hora_llenado else None}
+    return None
+
+
+def _resolver_live(trade: Dict) -> Optional[Dict]:
+    """
+    Le pregunta al exchange qué pasó con un trade real.
+
+    El PnL realizado de Bybit es la verdad: trae comisiones y slippage
+    incluidos. Reconstruirlo desde los precios teóricos daría un número más
+    lindo y menos cierto.
+    """
+    from signals import bybit_auth
+
+    resp = bybit_auth.get("/v5/position/closed-pnl", {
+        "category": "linear", "symbol": trade["symbol"], "limit": 50,
+    })
+    if not resp.get("ok"):
+        logger.warning(f"closed-pnl de {trade['symbol']}: {resp.get('motivo')}")
+        return None
+
+    colocado = _parsear(trade.get("abierto_at"))
+    for fila in (resp.get("result") or {}).get("list") or []:
+        try:
+            cerrado_ms = int(fila.get("updatedTime") or 0)
+        except (TypeError, ValueError):
+            continue
+        cerrado = datetime.fromtimestamp(cerrado_ms / 1000, tz=timezone.utc)
+        if colocado and cerrado < colocado:
+            continue
+
+        lado_bybit = "long" if fila.get("side") == "Sell" else "short"
+        # En closed-pnl, `side` es el lado del CIERRE: una posición long se
+        # cierra vendiendo. Confundirlo asigna el resultado al trade opuesto.
+        if lado_bybit != trade["side"]:
+            continue
+
+        try:
+            pnl = float(fila.get("closedPnl") or 0)
+            salida = float(fila.get("avgExitPrice") or 0)
+            qty = float(fila.get("closedSize") or 0)
+        except (TypeError, ValueError):
+            continue
+
+        riesgo_usd = trade.get("riesgo_usd") or 0
+        r = (pnl / riesgo_usd) if riesgo_usd else 0.0
+
+        return {
+            "estado": "cerrado",
+            "salida": salida,
+            "qty_cerrada": qty,
+            "pnl_usd": round(pnl, 4),
+            "motivo_cierre": "cerrado en el exchange",
+            "cerrado_at": _ts(cerrado),
+            # El R sale del PnL real contra el riesgo planeado, no de los
+            # precios teóricos: así incluye comisiones y slippage.
+            "r_multiple": round(r, 3),
+        }
+
+    # No apareció cerrada: ¿sigue abierta?
+    pos = bybit_auth.posiciones(trade["symbol"])
+    if pos.get("ok"):
+        abiertas = [p for p in (pos.get("result") or {}).get("list") or []
+                    if float(p.get("size") or 0) > 0]
+        if abiertas and trade.get("estado") in ("pendiente", "colocada"):
+            return {"estado": "abierto", "llenado_at": _ts(_ahora())}
+
+    # Ni cerrada ni abierta: la orden puede seguir pendiente. Vence igual.
+    colocado = _parsear(trade.get("abierto_at"))
+    if colocado and trade.get("estado") in ("pendiente", "colocada"):
+        horas = (_ahora() - colocado).total_seconds() / 3600
+        if horas > HORAS_VALIDEZ_ENTRADA:
+            _cancelar_orden(trade)
+            return {"estado": "cancelado", "cerrado_at": _ts(_ahora()),
+                    "motivo_cierre": (f"la entrada no se llenó en "
+                                      f"{HORAS_VALIDEZ_ENTRADA:.0f} h"),
+                    "r_multiple": None}
+    return None
+
+
+def _cancelar_orden(trade: Dict) -> None:
+    """Cancela en el exchange una orden que venció sin llenarse."""
+    from signals import bybit_auth
+    resp = bybit_auth.post("/v5/order/cancel", {
+        "category": "linear", "symbol": trade["symbol"],
+        "orderLinkId": trade.get("order_link_id"),
+    })
+    if resp.get("ok"):
+        logger.info(f"orden vencida cancelada · {trade['symbol']}")
+    else:
+        # Que no se pueda cancelar casi siempre significa que ya no existe.
+        logger.info(f"no se canceló {trade['symbol']}: {resp.get('motivo')}")
+
+
+def actualizar() -> Dict:
+    """
+    Revisa todos los trades abiertos y cierra los que correspondan.
+
+    Se corre al principio de cada ciclo, antes de generar señales: los lugares
+    que se liberan tienen que estar libres para la corrida de este ciclo, no
+    del siguiente.
+    """
+    d = _leer()
+    trades = d.get("trades") or []
+    cambios = []
+
+    for t in trades:
+        if t.get("estado") not in ("pendiente", "colocada", "abierto",
+                                   "abierto_paper"):
+            continue
+
+        try:
+            es_paper = t.get("modo") == "PAPER" or t.get("estado") == "abierto_paper"
+            r = _resolver_paper(t) if es_paper else _resolver_live(t)
+        except Exception as e:  # noqa: BLE001
+            logger.error(f"seguimiento de {t.get('symbol')}: {e!r}")
+            continue
+
+        if not r:
+            continue
+
+        antes = t.get("estado")
+        t.update(r)
+        if r.get("estado") != antes:
+            cambios.append({
+                "symbol": t.get("symbol"), "setup": t.get("setup"),
+                "side": t.get("side"), "de": antes, "a": r.get("estado"),
+                "r_multiple": r.get("r_multiple"),
+                "motivo": r.get("motivo_cierre"),
+            })
+            logger.info(f"seguimiento · {t.get('symbol')} {antes} → "
+                        f"{r.get('estado')} "
+                        f"({r.get('motivo_cierre') or ''} "
+                        f"{r.get('r_multiple') if r.get('r_multiple') is not None else ''})")
+
+    if cambios:
+        _guardar(d)
+
+    return {"revisado": len(trades), "cambios": cambios}
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    print(json.dumps(actualizar(), ensure_ascii=False, indent=2))

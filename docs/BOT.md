@@ -413,3 +413,326 @@ cd ~/liq-collector
 ./venv/bin/python3 bot_signals.py --symbols BTCUSDT    # uno solo
 ./venv/bin/python3 bot_signals.py --saltear-horario    # fuera de la ventana
 ```
+
+---
+
+# Fase 4 — Ejecución
+
+Todo lo de esta fase está aprobado **sólo en demo** (`BYBIT_ENV=demo`). El
+código de mainnet existe y está testeado, pero su portón no se abre sin
+evidencia.
+
+## Modos, por setup
+
+| Modo | Qué hace |
+|---|---|
+| `OFF` | no opera. Las señales se registran igual. |
+| `PAPER` | simula la ejecución y la mide. No toca el exchange. |
+| `LIVE` | manda órdenes de verdad al entorno configurado. |
+
+```bash
+./correr_bot.sh estado          # en qué modo está cada setup
+./correr_bot.sh gating          # qué diría el portón en mainnet
+./venv/bin/python3 -m execution.cli modo A PAPER
+```
+
+## El portón de LIVE
+
+En **mainnet**, un setup sólo puede estar en `LIVE` si cumple las dos
+condiciones:
+
+1. veredicto del scorecard = `EDGE PROBABLE`
+2. el IC 95% de la expectativa en R **no cruza el cero**
+
+La segunda no es redundante. Son dos preguntas distintas: "¿acierta más que el
+azar?" y "¿gana plata?". Un p-valor bajo con expectativa que cruza el cero
+contesta la primera y no la segunda, y la que importa para operar es la
+segunda.
+
+Si un setup en `LIVE` pierde el veredicto, `revisar_degradacion()` lo baja a
+`PAPER` **solo**, en el ciclo siguiente, y avisa por Telegram. No espera a que
+alguien lo note.
+
+En **demo** el portón no aplica: el objetivo ahí es juntar muestra con
+ejecución real —slippage, rechazos, fills parciales—, que es exactamente lo
+que el paper no puede medir.
+
+Estado al 2026-10-15: ningún setup pasa el portón.
+
+| Setup | Veredicto | n efectivo | p | Expectativa |
+|---|---|---|---|---|
+| A | SIN EVIDENCIA | 29 | 0,136 | +0,026R IC95 [−0,48, +0,54] |
+| B | SIN EVIDENCIA | 6 | 0,6875 | +0,944R IC95 [−1,44, +3,33] |
+
+## Kill switch
+
+Siete condiciones. Las tres primeras son de pérdida; las cuatro últimas son de
+que el bot dejó de saber lo que está haciendo, y ésas son peores — un bot que
+pierde al menos está operando la estrategia que se le pidió.
+
+| # | Condición | Tope |
+|---|---|---|
+| 1 | pérdida diaria | ≥ 3R |
+| 2 | pérdida semanal | ≥ 8R |
+| 3 | piso de la etapa micro | < 30 USD (ver nota) |
+| 4 | heartbeat del listener | > 5 min |
+| 5 | errores de ejecución seguidos | 3 |
+| 6 | posición que el bot no abrió | cualquiera |
+| 7 | posición abierta sin stop | cualquiera |
+
+La condición 3 quedó como respaldo de una cuenta chica. Con el sizing por
+porcentaje, el daño a la cuenta lo controlan las pausas de más abajo, que
+funcionan igual con cualquier tamaño de capital — un piso en USD absolutos no
+puede hacer eso.
+
+**No se levanta solo.** Ni cuando el feed vuelve, ni cuando cambia el día.
+Reanudar es manual:
+
+```bash
+./correr_bot.sh reanudar "revisé qué lo disparó"
+```
+
+Se paga con molestia: el switch se va a disparar por cosas que después
+resultan menores. Es el precio correcto — la alternativa, un reinicio
+automático, es la que convierte un problema chico en una cuenta vacía mientras
+nadie mira.
+
+### Dos cosas que NO disparan el freno
+
+- **Salud** (IP, latencia, feeds de 15 min) **pausa** las entradas nuevas. Una
+  latencia alta pasajera no tiene que exigir reanudación manual.
+- **Ninguna fuente entregando liquidaciones** se registra pero no frena: un
+  mercado tranquilo no produce liquidaciones, y eso no es una falla.
+
+## Sizing: el margen manda, el riesgo es consecuencia
+
+```
+capital del bot  = totalEquity × 50%          (se consulta en CADA entrada)
+margen del trade = capital del bot × 5%
+nocional         = margen × 3x
+cantidad         = nocional / entrada, redondeada HACIA ABAJO a qtyStep
+riesgo (1R)      = nocional × distancia al stop
+```
+
+| Variable | Default |
+|---|---|
+| `BOT_CAPITAL_PCT` | `0.50` |
+| `BOT_MARGEN_POR_TRADE_PCT` | `0.05` |
+| `BOT_APALANCAMIENTO` | `3` |
+
+`totalEquity` es de la cuenta UNIFIED e incluye todo lo que hay adentro
+—USDT, USDC, BTC, ETH— valuado en USD.
+
+### Qué cambió, y qué implica
+
+El modelo anterior fijaba el riesgo (2 USD) y derivaba el tamaño. Toda
+operación perdedora costaba lo mismo, y sumar R equivalía a sumar plata.
+
+Este fija el margen y deriva el riesgo, así que **cada trade tiene su propio
+valor de 1R en USD**. Con el mismo 5% de margen, un stop a 5,4% arriesga 753
+USD y uno a 0,7% arriesga 96 USD: 7,8 veces más. Medir en R sigue siendo
+correcto para juzgar el setup —normaliza cada operación contra lo que se
+arriesgó en ella— pero la suma de R **ya no se traduce linealmente al P&L de
+la cuenta**.
+
+Por eso cada trade registra `riesgo_usd` y `riesgo_pct_capital`: con esos dos
+campos la conversión queda disponible, en vez de tener que reconstruirla
+después de los precios.
+
+Es también el motivo por el que las pausas de abajo existen en porcentaje
+además de en R: los topes en R miden el desempeño del setup, los de porcentaje
+miden el daño a la cuenta, y con margen fijo dejaron de ser lo mismo.
+
+### Sin equity no se opera
+
+Si la consulta del equity falla, la señal se **rechaza**. El fallback obvio
+—usar el último capital conocido— abriría posiciones calculadas contra un
+equity que ya no existe, que es justo lo que no se quiere cuando la API del
+exchange está rara.
+
+El cache de 60 segundos existe sólo para que evaluar 21 símbolos en una
+corrida no haga 21 llamadas idénticas.
+
+### El redondeo va hacia abajo
+
+El margen real queda por debajo del 5% objetivo, nunca por encima. Pasarse
+del 5% para "aprovechar" el `qtyStep` sería operar más grande de lo decidido.
+
+## Pausas por porcentaje del capital
+
+| Condición | Tope |
+|---|---|
+| pérdida diaria | ≥ 2% del capital del bot |
+| pérdida semanal | ≥ 5% |
+| drawdown desde el máximo de capital | ≥ 10% |
+
+**Una pausa no es un freno.** Impide abrir posiciones nuevas y **se levanta
+sola** cuando la condición deja de cumplirse: la diaria al cambiar el día, la
+semanal al salir de la ventana de 7 días, el drawdown cuando el capital
+recupera. Nadie tiene que tocar nada.
+
+El kill switch es lo contrario y no se levanta solo nunca. La asimetría es
+deliberada: sus condiciones dicen que el bot **dejó de saber lo que está
+haciendo** —una posición que no abrió, una sin stop, el feed caído— y eso hay
+que mirarlo con los ojos. Una pérdida del 2% en un día dice algo distinto: el
+bot funcionó como se le pidió y el día salió mal. Exigir intervención manual
+para eso entrenaría a levantar frenos sin leer, que es lo que arruina al otro
+mecanismo.
+
+Durante una pausa las señales **se generan y se registran igual**, sólo no se
+colocan. Si no se registraran, una semana de drawdown dejaría un hueco en los
+datos justo en el período más informativo.
+
+El máximo de capital se guarda en `bot_pausas.json` porque no se puede
+reconstruir: depende del equity de la cuenta en cada momento, y el exchange no
+da ese histórico.
+
+## El ciclo
+
+Cada 15 minutos, en el minuto 1 (el 0 lo usa el collector):
+
+1. **Kill switch** — ¿frenado? se corta acá.
+2. **Salud** — IP, auth, latencia, feeds. Si falla, pausa.
+3. **Reconciliación** — ¿el exchange y el bot creen lo mismo?
+4. **Pausas** — ¿pérdida diaria, semanal o drawdown por encima del tope?
+5. **Degradación** — ¿algún setup en LIVE perdió el edge?
+6. **Seguimiento** — cerrar lo que terminó y liberar lugares.
+7. **Motor** — generar señales, con las posiciones abiertas de verdad.
+8. **Colocar** — ejecutar las válidas según el modo de su setup.
+
+El orden no es arbitrario. Las verificaciones van **antes** de generar señales:
+es la diferencia entre "el bot no operó porque el feed estaba caído" y "el bot
+operó con datos viejos y después nos enteramos".
+
+El paso 6 va antes del 7 por la misma lógica: los lugares que libera tienen que
+estar libres para **esta** corrida. Al final, el bot operaría siempre con la
+foto de exposición del ciclo anterior.
+
+El paso 4 no corta el ciclo aunque pause: el seguimiento tiene que correr igual
+para cerrar lo que terminó. Lo único que una pausa impide es abrir algo nuevo.
+
+El paso 7 recibe las posiciones reales. Ése era el agujero de la Fase 3:
+`posiciones: List[Dict] = []` con un comentario diciendo que lo iba a llenar la
+Fase 4. Sin eso, los límites de exposición sólo ven las señales de la misma
+corrida.
+
+## Seguimiento: cómo se cierra un trade
+
+Sin esto el bot abre dos posiciones y **se detiene para siempre**: el límite de
+exposición cuenta las abiertas, nada las cierra, y todas las señales
+posteriores se rechazan con "ya hay 2 posiciones abiertas". No falla — deja de
+operar, en silencio, con el log normal.
+
+| Modo | Cómo se resuelve |
+|---|---|
+| PAPER | se reconstruye con las velas de 15m desde que se colocó |
+| LIVE | se le pregunta al exchange (`/v5/position/closed-pnl`) |
+
+El R de LIVE sale del PnL realizado contra el riesgo planeado, así que incluye
+comisiones y slippage. Reconstruirlo desde los precios teóricos daría un número
+más lindo y menos cierto.
+
+**El empate dentro de una vela cuenta como stop.** Si una vela de 15m toca el
+stop y el objetivo, no hay forma de saber cuál pasó primero. El sesgo va hacia
+abajo a propósito: contar el objetivo inventaría ganancias que podrían no haber
+existido, y de los dos errores posibles ése es el que lleva a operar algo que no
+funciona.
+
+**Una orden que no se llenó no es una operación**: su `r_multiple` es `None`, no
+0R. Con 0R, cada señal no ejecutada empujaría la expectativa hacia cero y haría
+falta el doble de operaciones reales para detectar cualquier edge.
+
+## Idempotencia
+
+Cada orden lleva un `orderLinkId` derivado de la señal (símbolo, setup, lado,
+entrada) **más la vela de 15m**. Dos corridas del motor en el mismo ciclo —un
+reinicio, un cron solapado— producen el mismo id, y la segunda se detecta como
+duplicada antes de llamar al exchange. El exchange lleva la cuenta, no una
+variable del proceso.
+
+## Avisos
+
+| Tipo | Cuándo |
+|---|---|
+| señal colocada | cada orden, con el modo bien visible |
+| trade cerrado | con el R y el motivo |
+| alarma | kill switch, degradación de setup |
+| sesgo direccional | 7 días con todas las señales del mismo lado (mín. 8) |
+| resumen | diario, 11:05 UTC (8:05 de Argentina) |
+
+Las señales **rechazadas** no avisan. Son ~20 símbolos cada 15 minutos: serían
+cientos de mensajes por día y en una semana nadie los leería, incluido el aviso
+que importaba. Quedan en `bot_decisiones.jsonl` y agrupadas en el resumen.
+
+Las credenciales de Telegram viven en `~/liq-collector/alertas.env`, separadas
+de las de Bybit: filtrarse tiene consecuencias muy distintas, y tenerlas en un
+solo archivo invita a tratarlas igual.
+
+## La página /bot/
+
+Sólo lectura, a propósito. No hay botón para frenar, reanudar ni cambiar de
+modo: levantar el kill switch tiene que ser un acto consciente, con la terminal
+abierta y mirando por qué se disparó. Un botón a un click invita a apretarlo
+sin leer.
+
+`/api/bot-status.json` no publica credenciales, el saldo real del exchange, los
+ids de orden ni los precios de entrada de posiciones vivas. El archivo es
+público para cualquiera que llegue al dashboard.
+
+## Archivos
+
+| Archivo | Qué |
+|---|---|
+| `execution/modos.py` | OFF/PAPER/LIVE por setup y el portón |
+| `execution/kill_switch.py` | las siete condiciones del freno |
+| `execution/pausas.py` | pausas por % del capital, que se levantan solas |
+| `signals/capital.py` | capital del bot y margen por trade, contra el equity |
+| `execution/ordenes.py` | el único módulo que le manda algo al exchange |
+| `execution/seguimiento.py` | cerrar trades y liberar lugares |
+| `execution/avisos.py` | Telegram |
+| `execution/resumen.py` | el resumen diario |
+| `execution/ciclo.py` | una pasada completa |
+| `execution/cli.py` | las acciones manuales |
+| `correr_bot.sh` | el runner que carga el entorno |
+| `bot_cron.sh` | habilita/quita el cron (separado de deploy.sh) |
+
+### Salidas
+
+| Archivo | Qué |
+|---|---|
+| `bot_trades.json` | cada trade, con trazabilidad completa |
+| `bot_modos.json` | modo de cada setup e historial de cambios |
+| `bot_kill_switch.json` | estado del freno y por qué disparó |
+| `bot_status.json` | lo que sirve `/api/bot-status.json` |
+| `bot_pausas.json` | estado de las pausas y el máximo histórico de capital |
+| `bot_resumen_diario.json` | el último resumen |
+
+## Tests
+
+```bash
+./venv/bin/python3 -m pytest tests/test_bot.py -q    # 57 tests
+```
+
+Corren sin red y sin credenciales: lo que consulta el exchange se reemplaza por
+valores fijos. Un test que necesita internet no se corre antes de cada deploy, y
+uno que no se corre no sirve.
+
+Cubren: el sizing por margen (incluido que el riesgo escale con el stop y que
+el redondeo vaya hacia abajo), el stop por ATR, las siete condiciones del kill
+switch, las tres pausas por porcentaje y que se levanten solas, cada regla
+dura, el portón de LIVE (incluido el IC que cruza cero), la degradación
+automática, la idempotencia de órdenes, el cierre de trades con su empate
+dentro de la vela, y la alerta de sesgo direccional.
+
+## Ver las señales de ahora
+
+```bash
+./venv/bin/python3 mostrar_senales.py                        # las de esta corrida
+./venv/bin/python3 mostrar_senales.py --saltear-horario      # fuera de la ventana
+./venv/bin/python3 mostrar_senales.py --incluir-rechazadas   # y por qué no entraron
+```
+
+Imprime el capital, el dimensionamiento completo, el ATR, la distancia a
+liquidación y el estado del scorecard de cada señal. Existe aparte del motor
+porque contesta otra pregunta: el motor decide y registra, esto explica una
+decisión a una persona.

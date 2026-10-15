@@ -196,34 +196,73 @@ def divergence_alineado(symbol: str, direccion: str) -> Optional[Dict]:
     return None
 
 
-def confluencias_de(señal) -> List[str]:
+# Qué confluencias tienen evidencia de servir. Mientras su scorecard no diga
+# EDGE PROBABLE, se REGISTRAN pero no suman al puntaje.
+#
+# El divergence score está medido y NO supera la tasa base (+1h -1,2 pts,
+# +4h +1,8 pts, +24h -13,7 pts, los tres sin evidencia). El consenso de
+# ballenas nunca se midió. Dejarlos sumar sería darles un peso que no se
+# ganaron — exactamente el error que el resto del proyecto evita con las
+# señales.
+CONFLUENCIAS_VALIDADAS = {
+    # nombre: True cuando su scorecard diga EDGE PROBABLE
+    "pared_libro": False,
+    "ballenas": False,
+    "divergence": False,
+}
+
+
+def _estado_confluencia(nombre: str) -> str:
+    return "validada" if CONFLUENCIAS_VALIDADAS.get(nombre) else "sin_validar"
+
+
+def confluencias_de(señal) -> List[Dict]:
     """
-    Todas las confluencias de una señal, como lista de etiquetas.
+    Las confluencias de una señal, cada una con su estado de validación.
+
+    Devuelve dicts y no texto suelto porque hace falta distinguir las que
+    cuentan de las que sólo se registran: `suma` es True únicamente si esa
+    confluencia tiene evidencia de servir.
 
     Cada una se busca por separado y los fallos se ignoran: una confluencia
     que no se pudo consultar no es una confluencia en contra, es un dato que
     falta.
     """
-    out: List[str] = []
+    out: List[Dict] = []
     ctx = señal.context or {}
 
     nivel = ctx.get("nivel_barrido") or ctx.get("nivel_objetivo")
     if nivel:
         pared = pared_del_libro(señal.symbol, nivel)
         if pared:
-            out.append(f"pared {pared['mercado']} a {pared['distancia_pct']:+.2f}%")
             ctx["pared"] = pared
+            out.append({
+                "nombre": "pared_libro",
+                "detalle": f"pared {pared['mercado']} a {pared['distancia_pct']:+.2f}%",
+                "estado": _estado_confluencia("pared_libro"),
+                "suma": CONFLUENCIAS_VALIDADAS["pared_libro"],
+            })
 
     ballenas = consenso_ballenas(señal.side)
     if ballenas:
         ctx["ballenas"] = ballenas
-        if not ballenas["contrario"]:
-            out.append(f"ballenas no en contra ({ballenas['sesgo']})")
+        out.append({
+            "nombre": "ballenas",
+            "detalle": (f"consenso {ballenas['sesgo']}"
+                        + (" EN CONTRA" if ballenas["contrario"] else "")),
+            "estado": _estado_confluencia("ballenas"),
+            "suma": CONFLUENCIAS_VALIDADAS["ballenas"] and not ballenas["contrario"],
+        })
 
     div = divergence_alineado(señal.symbol, señal.side)
     if div:
         ctx["divergence"] = div
-        if div["alineado"]:
-            out.append(f"divergence alineado ({div['score']:+.2f})")
+        out.append({
+            "nombre": "divergence",
+            "detalle": (f"score {div['score']:+.2f} "
+                        + ("alineado" if div["alineado"] else "en contra")),
+            "estado": _estado_confluencia("divergence"),
+            "suma": CONFLUENCIAS_VALIDADAS["divergence"] and div["alineado"],
+        })
 
     return out

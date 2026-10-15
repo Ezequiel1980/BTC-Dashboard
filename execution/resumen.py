@@ -1,0 +1,320 @@
+"""
+El resumen diario. Lo que se lee a la mañana para saber si el bot sirve.
+
+QUÉ INCLUYE, Y POR QUÉ ESE ORDEN
+--------------------------------
+Primero el estado (frenado o no, en qué modo), porque si el bot está frenado
+el resto del mensaje es historia. Después lo que hizo. Al final, y es lo más
+importante, **qué dice la evidencia** — y la respuesta de hoy es "nada
+todavía".
+
+Un resumen que arrancara con "+1,2R esta semana" invitaría a leer dos días
+buenos como una estrategia que funciona. Por eso el veredicto del scorecard va
+en el mensaje todos los días, incluso (sobre todo) cuando dice SIN EVIDENCIA:
+el número de operaciones necesarias para saber algo es grande, y verlo subir
+de a poco es la única defensa contra convencerse antes de tiempo.
+
+LA ALERTA DE SESGO
+------------------
+Si en siete días todas las señales van para el mismo lado, el resumen avisa.
+Puede ser un mercado en tendencia — o un filtro roto. El barrido de long_share
+ya produjo 16 longs y 0 shorts por un filtro de percentil, y eso no se notó
+hasta que alguien fue a buscarlo.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+from collections import Counter
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Dict, List, Optional
+
+logger = logging.getLogger(__name__)
+
+DATA_DIR = Path(os.path.expanduser(os.environ.get("LIQ_DATA_DIR", "~/liq-collector")))
+
+# Días de la ventana para la alerta de sesgo direccional, y mínimo de señales
+# para que la alerta tenga sentido. Con 3 señales, que las 3 sean long pasa por
+# azar una vez de cada ocho: no es información.
+SESGO_DIAS = int(os.environ.get("BOT_SESGO_DIAS", "7"))
+SESGO_MIN_SENALES = int(os.environ.get("BOT_SESGO_MIN_SENALES", "8"))
+
+
+def _leer(nombre: str) -> Dict:
+    try:
+        ruta = DATA_DIR / nombre
+        if ruta.exists():
+            return json.loads(ruta.read_text(encoding="utf-8"))
+    except Exception as e:  # noqa: BLE001
+        logger.debug(f"{nombre}: {e}")
+    return {}
+
+
+def _parsear(ts: Optional[str]) -> Optional[datetime]:
+    if not ts:
+        return None
+    try:
+        return datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+# Estados que no cuentan como operaciones del bot. `descartado_prueba` son
+# trades colocados a mano para verificar el circuito: existen en el archivo
+# para que quede el registro, pero contarlos mezclaría pruebas con señales.
+ESTADOS_NO_OPERACION = ("descartado_prueba",)
+
+
+def _trades_desde(desde: datetime) -> List[Dict]:
+    return [
+        t for t in (_leer("bot_trades.json").get("trades") or [])
+        if t.get("estado") not in ESTADOS_NO_OPERACION
+        and (_parsear(t.get("abierto_at")) or datetime.min.replace(
+            tzinfo=timezone.utc)) >= desde
+    ]
+
+
+def revisar_sesgo_direccional() -> Optional[Dict]:
+    """
+    ¿Están todas las señales de la semana del mismo lado?
+
+    Devuelve el detalle si el sesgo es total (100% de un lado) con muestra
+    suficiente. No avisa por 80%: una tendencia real produce eso y el aviso
+    perdería sentido por repetido.
+    """
+    desde = datetime.now(timezone.utc) - timedelta(days=SESGO_DIAS)
+    trades = _trades_desde(desde)
+
+    if len(trades) < SESGO_MIN_SENALES:
+        return None
+
+    lados = Counter(t.get("side") for t in trades if t.get("side"))
+    if len(lados) != 1:
+        return None
+
+    lado, n = lados.most_common(1)[0]
+    return {"dias": SESGO_DIAS, "n": n, "lado": lado, "pct": 100}
+
+
+def _rechazos_del_dia() -> List[tuple]:
+    """Los motivos de rechazo más frecuentes de las últimas 24 h."""
+    ruta = DATA_DIR / "bot_decisiones.jsonl"
+    if not ruta.exists():
+        return []
+
+    desde = datetime.now(timezone.utc) - timedelta(days=1)
+    motivos: Counter = Counter()
+
+    try:
+        # Sólo el final del archivo: son 5.000 líneas como máximo, pero no
+        # hace falta parsear las viejas para un resumen de 24 h.
+        lineas = ruta.read_text(encoding="utf-8").splitlines()[-4000:]
+    except Exception:  # noqa: BLE001
+        return []
+
+    for linea in lineas:
+        try:
+            d = json.loads(linea)
+        except Exception:  # noqa: BLE001
+            continue
+        if (_parsear(d.get("ts")) or datetime.min.replace(tzinfo=timezone.utc)) < desde:
+            continue
+        for r in d.get("rechazos") or []:
+            motivos[_categoria_de_rechazo(r)] += 1
+
+    return motivos.most_common(6)
+
+
+# Los rechazos traen números adentro ("R:R 1.22 < 3.0 al T1"), así que
+# agrupar por el texto daría una línea por señal. Y cortar en el primer ":"
+# da etiquetas inútiles: "R:R 1.22 < 3.0" se convertía en "R". Cada patrón
+# mapea a una categoría legible.
+_CATEGORIAS = [
+    ("R:R", "R:R por debajo del mínimo"),
+    ("fuera de horario", "fuera de la ventana operativa"),
+    ("posiciones abiertas", "tope de posiciones simultáneas"),
+    ("posiciones short en", "tope de correlacionadas"),
+    ("posiciones long en", "tope de correlacionadas"),
+    ("margen total", "tope de margen"),
+    ("régimen", "dirección no permitida por el régimen de BTC"),
+    ("BTC bajista", "BTC en contra"),
+    ("BTC alcista", "BTC en contra"),
+    ("zona estimada", "nivel estimado, no medido"),
+    ("basis", "basis Binance-Bybit demasiado grande"),
+    ("se ejecutaría al instante", "entrada del lado equivocado"),
+    ("tamaño", "no se pudo dimensionar"),
+    ("liquidación", "liquidación demasiado cerca del stop"),
+    ("ATR", "stop por debajo del ATR mínimo"),
+]
+
+
+def _categoria_de_rechazo(texto: str) -> str:
+    for patron, etiqueta in _CATEGORIAS:
+        if patron in texto:
+            return etiqueta
+    return texto[:60]
+
+
+# Sólo los setups que el bot opera y que el portón de LIVE consulta. El
+# scorecard también publica subcortes (A-short, B-long, "todos") que sirven
+# para investigar pero no deciden nada: meterlos en el resumen diario lo
+# vuelve una tabla de seis líneas donde importan dos.
+SETUPS_QUE_OPERAN = ("A", "B")
+
+
+def _scorecard() -> Dict:
+    v = _leer("paper_trades.json").get("veredictos") or {}
+    return {k: v[k] for k in SETUPS_QUE_OPERAN if k in v}
+
+
+def _scorecard_subcortes() -> Dict:
+    v = _leer("paper_trades.json").get("veredictos") or {}
+    return {k: val for k, val in v.items() if k not in SETUPS_QUE_OPERAN}
+
+
+def construir() -> Dict:
+    """Arma el resumen como datos, antes de darle formato."""
+    from . import kill_switch, modos, ordenes, pausas
+
+    ahora = datetime.now(timezone.utc)
+    hoy = ahora.replace(hour=0, minute=0, second=0, microsecond=0)
+
+    trades_hoy = _trades_desde(hoy)
+    cerrados_hoy = [t for t in trades_hoy if t.get("estado") == "cerrado"]
+
+    señales = _leer("bot_signals.json")
+    ks = kill_switch.estado_legible()
+
+    return {
+        "fecha": ahora.strftime("%Y-%m-%d"),
+        "kill_switch": ks,
+        "pausa": pausas.estado_legible(),
+        "modos": modos.resumen(),
+        "r_hoy": round(kill_switch.r_del_periodo(hoy), 2),
+        "r_semana": round(kill_switch.r_del_periodo(ahora - timedelta(days=7)), 2),
+        "señales_hoy": len(trades_hoy),
+        "cerrados_hoy": len(cerrados_hoy),
+        "abiertos": len(ordenes.abiertos()),
+        "ultima_corrida": señales.get("generado_at"),
+        "evaluadas": (señales.get("resumen") or {}).get("evaluadas"),
+        "validas_ultima": (señales.get("resumen") or {}).get("validas"),
+        "regimen_btc": señales.get("regimen_btc"),
+        "model_version": señales.get("model_version"),
+        "rechazos": _rechazos_del_dia(),
+        "scorecard": _scorecard(),
+        "sesgo": revisar_sesgo_direccional(),
+    }
+
+
+def formatear(d: Dict) -> str:
+    """El mensaje de Telegram."""
+    ks = d["kill_switch"]
+    estado = ("🔴 FRENADO" if ks["frenado"] else "🟢 operando")
+
+    lineas = [
+        f"<b>LIQ-Bot · resumen del {d['fecha']}</b>",
+        f"{estado} · entorno <b>{d['modos']['entorno']}</b> · "
+        f"A:{d['modos']['modos'].get('A')} B:{d['modos']['modos'].get('B')}",
+    ]
+
+    if ks["frenado"]:
+        lineas += ["", f"⚠️ {ks['motivo']}", f"desde {ks['desde']}"]
+
+    pausa = d.get("pausa") or {}
+    if pausa.get("pausado"):
+        lineas += ["", "⏸️ <b>entradas pausadas</b>: "
+                       + " · ".join(pausa.get("motivos") or []),
+                   "(se levanta sola cuando la condición deja de cumplirse)"]
+
+    lineas += [
+        "",
+        "<b>Actividad</b>",
+        f"señales ejecutadas hoy: {d['señales_hoy']} · cerradas: "
+        f"{d['cerrados_hoy']} · abiertas ahora: {d['abiertos']}",
+        f"R hoy: {d['r_hoy']:+.2f} · R últimos 7 días: {d['r_semana']:+.2f}",
+        (f"capital del bot: {pausa.get('capital_actual')} USD · drawdown "
+         f"{pausa.get('drawdown_pct')}%"
+         if pausa.get("capital_actual") else "capital del bot: sin leer"),
+    ]
+
+    if d.get("evaluadas") is not None:
+        lineas.append(f"última corrida: {d['evaluadas']} evaluadas, "
+                      f"{d['validas_ultima']} válidas · BTC {d['regimen_btc']}")
+
+    if d.get("rechazos"):
+        lineas += ["", "<b>Por qué no entró</b>"]
+        lineas += [f"• {motivo} ({n})" for motivo, n in d["rechazos"]]
+
+    # El bloque que importa.
+    lineas += ["", "<b>Qué dice la evidencia</b>"]
+    sc = d.get("scorecard") or {}
+    if not sc:
+        lineas.append("sin scorecard todavía: no hay operaciones cerradas "
+                      "suficientes para medir nada.")
+    else:
+        for setup in sorted(sc):
+            v = sc[setup] or {}
+            exp = (v.get("expectativa_r") or {})
+            ic = exp.get("ic95")
+            linea = (f"• Setup {setup}: <b>{v.get('veredicto', '?')}</b> "
+                     f"· n efectivo {v.get('n_efectivo')}")
+            if v.get("p_valor") is not None:
+                linea += f" · p={v['p_valor']}"
+            if exp.get("media") is not None:
+                linea += f" · {exp['media']:+.3f}R"
+            if ic:
+                linea += f" IC95 [{ic[0]:+.2f}, {ic[1]:+.2f}]"
+            lineas.append(linea)
+
+        if all((sc[s] or {}).get("veredicto") != "edge_probable" for s in sc):
+            lineas.append("")
+            lineas.append("Ningún setup superó la tasa base todavía. "
+                          "LIVE en mainnet sigue bloqueado por el scorecard.")
+
+    if d.get("sesgo"):
+        s = d["sesgo"]
+        lineas += ["", f"⚠️ <b>Sesgo direccional</b>: las últimas {s['n']} "
+                       f"señales ({s['dias']} días) son todas "
+                       f"{'LONG' if s['lado'] == 'long' else 'SHORT'}. "
+                       f"Puede ser tendencia o un filtro sesgado."]
+
+    if d.get("model_version"):
+        lineas += ["", f"<i>modelo {d['model_version']}</i>"]
+
+    return "\n".join(lineas)
+
+
+def enviar() -> Dict:
+    """Arma el resumen, lo manda y devuelve lo que armó."""
+    from . import avisos
+
+    d = construir()
+    texto = formatear(d)
+    enviado = avisos.resumen_diario(texto)
+
+    # Si hay sesgo total, se manda además como alarma aparte: el resumen se
+    # puede leer en diagonal, una alarma no.
+    if d.get("sesgo"):
+        avisos.sesgo_direccional(d["sesgo"])
+
+    ruta = DATA_DIR / "bot_resumen_diario.json"
+    try:
+        d["texto"] = texto
+        d["enviado"] = enviado
+        tmp = ruta.with_suffix(".tmp")
+        tmp.write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, ruta)
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"no se pudo guardar el resumen: {e}")
+
+    return d
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    d = enviar()
+    print(formatear(d).replace("<b>", "").replace("</b>", "")
+          .replace("<i>", "").replace("</i>", ""))

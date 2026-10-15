@@ -230,6 +230,37 @@ if [ "${SKIP_NGINX}" -eq 0 ]; then
     $SSH "cd ${COLLECTOR_DIR} && ./venv/bin/python3 liq_heatmap.py >> ${COLLECTOR_DIR}/liq_heatmap.log 2>&1"         && echo "      primera corrida OK"         || echo "      ⚠ la primera corrida falló — ver ${COLLECTOR_DIR}/liq_heatmap.log"
 fi
 
+# --- 3e. LIQ-Bot (signals/ + execution/) --------------------------------------
+# El bot NO se instala en cron acá. Se sube el código y se corren los tests; el
+# cron del ciclo se habilita aparte, a mano, porque empezar a ejecutar órdenes
+# (aunque sean de demo) no tiene que ser un efecto secundario de un deploy del
+# dashboard. Para habilitarlo:
+#
+#     ssh openclaw-vm2 'bash ~/liq-collector/bot_cron.sh'
+#
+# Las credenciales viven en ~/liq-bot/.env y no se tocan desde acá: el deploy
+# nunca escribe ese archivo ni lo lee.
+echo ""
+echo "[3e/5] LIQ-Bot (señales + ejecución)..."
+$SSH "mkdir -p ${COLLECTOR_DIR}/signals ${COLLECTOR_DIR}/execution ${COLLECTOR_DIR}/tests"
+scp -q "${REPO_DIR}/signals/"*.py "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/signals/"
+scp -q "${REPO_DIR}/execution/"*.py "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/execution/"
+scp -q "${REPO_DIR}/tests/test_bot.py" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/tests/"
+scp -q "${REPO_DIR}/correr_bot.sh" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/"
+$SSH "chmod +x ${COLLECTOR_DIR}/correr_bot.sh"
+
+# Los tests corren EN LA VM y con el mismo Python que va a correr el bot. Que
+# pasen en Windows no dice nada sobre la versión de requests o el zoneinfo que
+# hay allá.
+if $SSH "cd ${COLLECTOR_DIR} && ./venv/bin/python3 -m pytest tests/test_bot.py -q 2>&1 | tail -3"; then
+    echo "      tests del bot OK"
+else
+    echo "      ⚠ los tests del bot fallaron — el bot NO debería operar así"
+fi
+
+# Estado actual, para que el deploy diga si el bot está frenado o en qué modo.
+$SSH "cd ${COLLECTOR_DIR} && set -a && . ~/liq-bot/.env && set +a && ./venv/bin/python3 -m execution.cli estado 2>/dev/null | head -20" || true
+
 # --- 4. Permisos --------------------------------------------------------------
 # nginx corre como www-data y necesita atravesar el home del usuario para
 # llegar al JSON del collector. Los homes suelen venir en 750, que lo bloquea.

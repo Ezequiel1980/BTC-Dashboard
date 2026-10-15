@@ -1,0 +1,924 @@
+"""
+Tests del LIQ-Bot. Lo que tiene que andar antes de que haya plata en juego.
+
+Los cinco bloques que pidió la Fase 4:
+
+    1. Dimensionamiento   el tamaño sale del riesgo, no del saldo
+    2. Stop loss          ATR mínimo, lado correcto, R:R recalculado
+    3. Kill switch        dispara, no se levanta solo, cuenta errores
+    4. Reglas duras       cada una rechaza lo que tiene que rechazar
+    5. Gating de LIVE     sin EDGE PROBABLE no hay mainnet
+
+Todos corren sin red y sin credenciales: lo que consulta el exchange se
+reemplaza por valores fijos. Un test que necesita internet para pasar no se
+corre antes de cada deploy, y uno que no se corre no sirve.
+
+    python -m pytest tests/test_bot.py -q
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import tempfile
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+
+@pytest.fixture(autouse=True)
+def datos_aislados(monkeypatch):
+    """
+    Cada test corre contra un directorio de datos vacío.
+
+    Sin esto, un test que dispara el kill switch dejaría el bot de verdad
+    frenado — los módulos leen y escriben el mismo ~/liq-collector que
+    producción.
+    """
+    with tempfile.TemporaryDirectory() as tmp:
+        monkeypatch.setenv("LIQ_DATA_DIR", tmp)
+        import importlib
+        from execution import kill_switch, modos, ordenes
+        for mod in (kill_switch, modos, ordenes):
+            importlib.reload(mod)
+        yield Path(tmp)
+
+
+def señal_falsa(**kw):
+    """Una señal mínima, en el formato que devuelve Signal.to_dict()."""
+    base = {
+        "symbol": "BTCUSDT", "setup": "A", "side": "short",
+        "entry": 82514.7, "entry_type": "limit",
+        "stop": 82891.7, "targets": [81163.7], "rr": 3.58,
+        "model_version": "test",
+        "confluences": [],
+        "context": {"precio_actual": 82000.0, "basis": 0.0001,
+                    "nivel_medido": True,
+                    # Las claves son las que devuelve tamano.calcular().
+                    "tamaño": {"ok": True, "cantidad": 0.005,
+                               "riesgo_usd": 1.88, "riesgo_objetivo_usd": 2.0,
+                               "notional_usd": 412.57, "margen_usd": 137.52}},
+    }
+    base.update(kw)
+    return base
+
+
+# ── 1. Dimensionamiento ────────────────────────────────────────────────────
+
+@pytest.fixture
+def sin_red(monkeypatch):
+    """
+    Reemplaza la consulta de instrumentos por un simbolo de prueba.
+
+    Los tests no tocan la red: uno que necesita internet para pasar no se
+    corre antes de cada deploy, y uno que no se corre no sirve de nada.
+    """
+    from signals import bybit
+    monkeypatch.setattr(bybit, "instrumentos", lambda: {
+        "BTCUSDT": {"min_qty": 0.001, "qty_step": 0.001, "tick_size": 0.1},
+    })
+    monkeypatch.setattr(bybit, "redondear_cantidad",
+                        lambda c, s: round(c, 3) if round(c, 3) >= 0.001 else None)
+    return bybit
+
+
+# Capital y margen de prueba: 100.000 de equity, 50% para el bot, 5% de
+# margen por trade. Con 3x eso da 7.500 de nocional.
+CAPITAL_TEST = 50_000.0
+MARGEN_TEST = 2_500.0
+
+
+def test_el_margen_define_el_tamano(sin_red):
+    """
+    El tamano sale del margen por el apalancamiento, no del riesgo.
+
+    Es la inversion del modelo anterior: antes se fijaba el riesgo en 2 USD y
+    se derivaba el tamano; ahora se fija el margen en 5% del capital y el
+    riesgo es lo que resulta.
+    """
+    from signals import tamano
+
+    r = tamano.calcular(entrada=100.0, stop=98.0, symbol="BTCUSDT",
+                        margen_usd=MARGEN_TEST, capital_bot=CAPITAL_TEST)
+    assert r["ok"], r
+    # 2.500 de margen x 3x = 7.500 de nocional / 100 = 75 unidades.
+    assert r["cantidad"] == pytest.approx(75.0)
+    assert r["notional_usd"] == pytest.approx(7_500.0)
+    assert r["margen_usd"] == pytest.approx(2_500.0)
+    assert r["margen_pct_capital"] == pytest.approx(5.0)
+
+
+def test_el_riesgo_es_consecuencia_del_stop(sin_red):
+    """
+    Con margen fijo, un stop al doble de distancia arriesga el doble.
+
+    Es la consecuencia central del cambio de sizing y conviene tenerla fijada
+    en un test: la cantidad NO cambia con la distancia al stop, asi que cada
+    trade tiene su propio valor de 1R en USD. Sumar R deja de traducirse
+    linealmente al P&L de la cuenta.
+    """
+    from signals import tamano
+    cerca = tamano.calcular(entrada=100.0, stop=98.0, symbol="BTCUSDT",
+                            margen_usd=MARGEN_TEST, capital_bot=CAPITAL_TEST)
+    lejos = tamano.calcular(entrada=100.0, stop=96.0, symbol="BTCUSDT",
+                            margen_usd=MARGEN_TEST, capital_bot=CAPITAL_TEST)
+
+    # Misma cantidad: el margen es el mismo.
+    assert cerca["cantidad"] == lejos["cantidad"]
+    # Y el doble de riesgo, porque el stop esta al doble de distancia.
+    assert lejos["riesgo_usd"] == pytest.approx(2 * cerca["riesgo_usd"])
+    # 7.500 x 2% = 150 USD, que es 0,3% de 50.000.
+    assert cerca["riesgo_usd"] == pytest.approx(150.0)
+    assert cerca["riesgo_pct_capital"] == pytest.approx(0.3)
+
+
+def test_la_cantidad_se_redondea_hacia_abajo(sin_red):
+    """
+    El redondeo hacia abajo deja el margen real por debajo del objetivo.
+
+    Nunca por encima: pasarse del 5% para "aprovechar" el step seria operar
+    mas grande de lo decidido.
+    """
+    from signals import tamano
+    r = tamano.calcular(entrada=33_333.0, stop=32_000.0, symbol="BTCUSDT",
+                        margen_usd=MARGEN_TEST, capital_bot=CAPITAL_TEST)
+    assert r["ok"], r
+    assert r["margen_usd"] <= r["margen_objetivo_usd"]
+    assert r["margen_pct_capital"] <= 5.0
+
+
+def test_minimo_del_exchange_mayor_al_nocional_se_rechaza(sin_red):
+    """
+    Si el minimo del exchange supera el nocional que permite el 5%, no se
+    opera. No se sube al minimo: el limite es el limite.
+    """
+    from signals import tamano
+    # Con 1 USD de margen, el nocional es 3 USD: menos que 0,001 BTC.
+    r = tamano.calcular(entrada=100_000.0, stop=98_000.0, symbol="BTCUSDT",
+                        margen_usd=1.0, capital_bot=20.0)
+    assert not r["ok"]
+    assert "exchange" in r["motivo"]
+
+
+def test_sin_capital_no_se_dimensiona(sin_red, monkeypatch):
+    """
+    Si no se pudo leer el equity, la senal se rechaza.
+
+    El fallback obvio --usar el ultimo capital conocido-- abriria posiciones
+    calculadas contra un equity que ya no existe, y eso es exactamente lo que
+    no se quiere cuando la API del exchange esta rara.
+    """
+    from signals import capital, tamano
+    monkeypatch.setattr(capital, "resumen",
+                        lambda *a, **k: {"ok": False, "motivo": "API caida"})
+    r = tamano.calcular(entrada=100.0, stop=98.0, symbol="BTCUSDT")
+    assert not r["ok"]
+    assert "sin capital" in r["motivo"]
+
+
+def test_stop_pegado_a_la_entrada_no_da_tamano_infinito(sin_red):
+    """Distancia cero al stop tiene que fallar, no dividir por cero."""
+    from signals import tamano
+    r = tamano.calcular(entrada=100.0, stop=100.0, symbol="BTCUSDT",
+                        margen_usd=MARGEN_TEST, capital_bot=CAPITAL_TEST)
+    assert not r["ok"]
+
+
+def test_el_capital_es_la_mitad_del_equity(monkeypatch):
+    """capital del bot = totalEquity x BOT_CAPITAL_PCT."""
+    monkeypatch.setenv("BOT_CAPITAL_PCT", "0.50")
+    monkeypatch.setenv("BOT_MARGEN_POR_TRADE_PCT", "0.05")
+    import importlib
+    from signals import bybit_auth, capital
+    importlib.reload(capital)
+
+    monkeypatch.setattr(bybit_auth, "saldo", lambda *a, **k: {
+        "ok": True, "equity_total": 100_000.0, "monedas": {}})
+    capital._CACHE.clear()
+
+    assert capital.equity_total() == 100_000.0
+    assert capital.capital_del_bot() == 50_000.0
+    assert capital.margen_por_trade() == 2_500.0
+
+
+def test_sin_equity_el_capital_es_none(monkeypatch):
+    import importlib
+    from signals import bybit_auth, capital
+    importlib.reload(capital)
+    monkeypatch.setattr(bybit_auth, "saldo", lambda *a, **k: {
+        "ok": False, "motivo": "API caida"})
+    capital._CACHE.clear()
+    assert capital.capital_del_bot() is None
+
+
+# ── 2. Stop loss ───────────────────────────────────────────────────────────
+
+def test_stop_mas_cerca_que_un_atr_se_aleja():
+    from signals.volatilidad import stop_minimo
+    # Long en 100 con ATR de 2: el mínimo está en 98.
+    assert abs(stop_minimo(100.0, "long", 2.0) - 98.0) < 1e-9
+    assert abs(stop_minimo(100.0, "short", 2.0) - 102.0) < 1e-9
+
+
+def test_el_stop_va_del_lado_correcto():
+    from signals.volatilidad import stop_minimo
+    assert stop_minimo(100.0, "long", 2.0) < 100.0
+    assert stop_minimo(100.0, "short", 2.0) > 100.0
+
+
+def test_el_nivel_manda_si_esta_mas_lejos_que_el_atr():
+    """
+    Con un nivel barrido más lejano que 1 ATR, el stop va más allá del nivel.
+
+    Gana el más lejano de los dos criterios: si el precio vuelve a cruzar el
+    nivel, la tesis murió, y el stop tiene que estar del otro lado.
+    """
+    from signals.volatilidad import stop_minimo
+    # Long en 100, ATR 1 (mínimo por ATR: 99), nivel en 95 → gana el nivel.
+    s = stop_minimo(100.0, "long", 1.0, nivel=95.0)
+    assert s < 95.0, f"el stop {s} tendría que estar por debajo del nivel"
+
+
+def test_ajustar_stop_empeora_el_rr_y_lo_dice():
+    """
+    Alejar el stop baja el R:R, y el resultado tiene que reportarlo.
+
+    Si el ajuste cambiara el stop sin recalcular el R:R, la señal se juzgaría
+    con un R:R que ya no es cierto — y la regla de R:R ≥ 3 dejaría pasar
+    operaciones que no lo cumplen.
+    """
+    from signals import volatilidad
+    from signals.modelo import Signal
+
+    s = Signal(symbol="BTCUSDT", setup="A", side="long",
+               entry=100.0, entry_type="limit", stop=99.8,
+               targets=[103.0], rr=16.0)
+    r = volatilidad.ajustar_stop(s, atr_valor=2.0)
+
+    assert r["ok"] and r["ajustado"]
+    assert s.stop < 99.8
+    assert s.rr < 16.0, "el R:R tenía que empeorar al alejar el stop"
+    assert r["rr_final"] == pytest.approx(s.rr, rel=1e-6)
+
+
+def test_stop_ya_lejano_no_se_toca():
+    from signals import volatilidad
+    from signals.modelo import Signal
+    s = Signal(symbol="BTCUSDT", setup="A", side="long",
+               entry=100.0, entry_type="limit", stop=95.0,
+               targets=[115.0], rr=4.0)
+    r = volatilidad.ajustar_stop(s, atr_valor=2.0)
+    assert not r["ajustado"]
+    assert s.stop == 95.0
+
+
+# ── 3. Kill switch ─────────────────────────────────────────────────────────
+
+def test_kill_switch_arranca_apagado():
+    from execution import kill_switch
+    assert not kill_switch.activo()
+
+
+def test_kill_switch_dispara_y_no_se_levanta_solo():
+    from execution import kill_switch
+    kill_switch.disparar("test")
+    assert kill_switch.activo()
+    # Una revisión nueva no lo baja, incluso si todo está bien.
+    kill_switch.revisar(reconciliar=False, feed_edad_seg=1, equity_usd=1000)
+    assert kill_switch.activo(), "el kill switch no se puede levantar solo"
+
+
+def test_solo_reanudar_lo_levanta():
+    from execution import kill_switch
+    kill_switch.disparar("test")
+    kill_switch.reanudar("test")
+    assert not kill_switch.activo()
+
+
+def test_el_primer_motivo_se_conserva():
+    from execution import kill_switch
+    kill_switch.disparar("el primero")
+    kill_switch.disparar("el segundo")
+    assert kill_switch.leer()["motivo"] == "el primero"
+
+
+def test_tres_errores_seguidos_frenan():
+    from execution import kill_switch
+    kill_switch.registrar_error("uno")
+    assert not kill_switch.activo()
+    kill_switch.registrar_error("dos")
+    assert not kill_switch.activo()
+    kill_switch.registrar_error("tres")
+    assert kill_switch.activo()
+
+
+def test_un_exito_corta_la_racha():
+    from execution import kill_switch
+    kill_switch.registrar_error("uno")
+    kill_switch.registrar_error("dos")
+    kill_switch.limpiar_errores()
+    kill_switch.registrar_error("tres")
+    assert not kill_switch.activo(), "la racha se tenía que haber reiniciado"
+
+
+def test_feed_viejo_frena(datos_aislados):
+    from execution import kill_switch
+    kill_switch.revisar(reconciliar=False, feed_edad_seg=600)
+    assert kill_switch.activo()
+    assert "atraso" in kill_switch.leer()["motivo"]
+
+
+def test_equity_bajo_el_piso_frena():
+    from execution import kill_switch
+    kill_switch.revisar(reconciliar=False, feed_edad_seg=1, equity_usd=10.0)
+    assert kill_switch.activo()
+    assert "etapa micro" in kill_switch.leer()["motivo"]
+
+
+def test_perdida_diaria_frena(datos_aislados):
+    """3R perdidos en el día frenan el bot."""
+    from execution import kill_switch
+
+    ahora = datetime.now(timezone.utc)
+    (datos_aislados / "bot_trades.json").write_text(json.dumps({"trades": [
+        {"estado": "cerrado", "r_multiple": -1.0,
+         "cerrado_at": ahora.strftime("%Y-%m-%dT%H:%M:%SZ")},
+        {"estado": "cerrado", "r_multiple": -1.0,
+         "cerrado_at": ahora.strftime("%Y-%m-%dT%H:%M:%SZ")},
+        {"estado": "cerrado", "r_multiple": -1.2,
+         "cerrado_at": ahora.strftime("%Y-%m-%dT%H:%M:%SZ")},
+    ]}), encoding="utf-8")
+
+    kill_switch.revisar(reconciliar=False, feed_edad_seg=1)
+    assert kill_switch.activo()
+    assert "diaria" in kill_switch.leer()["motivo"]
+
+
+def test_estado_ilegible_se_trata_como_frenado(datos_aislados):
+    """
+    Si el archivo de estado está corrupto, el bot está frenado.
+
+    No saber si el bot está habilitado no es lo mismo que estar habilitado.
+    """
+    from execution import kill_switch
+    (datos_aislados / "bot_kill_switch.json").write_text("{roto", encoding="utf-8")
+    assert kill_switch.activo()
+
+
+def test_pausa_por_perdida_diaria(datos_aislados):
+    """
+    2% de perdida en el dia pausa las entradas nuevas.
+
+    Se mide en USD y no en R: con margen fijo cada trade tiene su propio valor
+    de R, asi que sumar R no dice cuanta plata se perdio.
+    """
+    import importlib
+    from execution import pausas
+    importlib.reload(pausas)
+
+    ahora = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    (datos_aislados / "bot_trades.json").write_text(json.dumps({"trades": [
+        {"estado": "cerrado", "pnl_usd": -1_200.0, "cerrado_at": ahora},
+    ]}), encoding="utf-8")
+
+    # 1.200 sobre 50.000 es 2,4%: pasa el tope de 2%.
+    r = pausas.revisar(50_000.0)
+    assert r["pausado"], r
+    assert "diaria" in r["motivos"][0]
+
+
+def test_perdida_chica_no_pausa(datos_aislados):
+    import importlib
+    from execution import pausas
+    importlib.reload(pausas)
+
+    ahora = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    (datos_aislados / "bot_trades.json").write_text(json.dumps({"trades": [
+        {"estado": "cerrado", "pnl_usd": -500.0, "cerrado_at": ahora},
+    ]}), encoding="utf-8")
+    assert not pausas.revisar(50_000.0)["pausado"]
+
+
+def test_pausa_por_drawdown(datos_aislados):
+    """10% de caida desde el maximo de capital pausa las entradas."""
+    import importlib
+    from execution import pausas
+    importlib.reload(pausas)
+
+    pausas.registrar_equity(50_000.0)       # el maximo
+    r = pausas.revisar(44_000.0)            # -12%
+    assert r["pausado"]
+    assert any("drawdown" in m for m in r["motivos"])
+    assert r["drawdown_pct"] == pytest.approx(12.0)
+
+
+def test_el_maximo_de_capital_no_baja(datos_aislados):
+    """
+    El maximo es un techo historico: no se actualiza hacia abajo.
+
+    Si bajara con el capital, el drawdown siempre seria cero y la condicion
+    no podria dispararse nunca.
+    """
+    import importlib
+    from execution import pausas
+    importlib.reload(pausas)
+
+    pausas.registrar_equity(50_000.0)
+    pausas.registrar_equity(40_000.0)
+    assert pausas._leer()["maximo_capital"] == 50_000.0
+
+    pausas.registrar_equity(60_000.0)
+    assert pausas._leer()["maximo_capital"] == 60_000.0
+
+
+def test_la_pausa_se_levanta_sola(datos_aislados):
+    """
+    A diferencia del kill switch, la pausa no necesita intervencion.
+
+    La asimetria es deliberada: las condiciones del kill switch dicen que el
+    bot dejo de saber lo que hace; una perdida del 2% dice que el bot funciono
+    y el dia salio mal. Exigir intervencion manual para eso entrenaria a
+    levantar frenos sin leer.
+    """
+    import importlib
+    from execution import pausas
+    importlib.reload(pausas)
+
+    pausas.registrar_equity(50_000.0)
+    assert pausas.revisar(44_000.0)["pausado"]
+    # El capital recupera y la pausa desaparece sin que nadie haga nada.
+    assert not pausas.revisar(49_000.0)["pausado"]
+
+
+def test_sin_capital_no_se_pausa_por_porcentaje(datos_aislados):
+    """
+    Sin capital no se puede calcular un porcentaje, asi que no se pausa.
+
+    No deja al bot sin red: el kill switch tiene sus propias condiciones, y
+    una se dispara justo cuando no se puede leer la cuenta.
+    """
+    import importlib
+    from execution import pausas
+    importlib.reload(pausas)
+    r = pausas.revisar(None)
+    assert not r["pausado"]
+    assert r["sin_evaluar"]
+
+
+def test_el_pnl_sale_de_r_cuando_no_hay_pnl_real(datos_aislados):
+    """
+    Sin `pnl_usd` del exchange, se reconstruye del R por el riesgo del trade.
+
+    El orden importa: `pnl_usd` incluye comisiones y el reconstruido no, asi
+    que el real tiene prioridad cuando esta.
+    """
+    import importlib
+    from execution import pausas
+    importlib.reload(pausas)
+
+    ahora = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    (datos_aislados / "bot_trades.json").write_text(json.dumps({"trades": [
+        {"estado": "cerrado", "r_multiple": -1.0, "riesgo_usd": 150.0,
+         "cerrado_at": ahora},
+    ]}), encoding="utf-8")
+    assert pausas._pnl_usd_desde(
+        datetime(2000, 1, 1, tzinfo=timezone.utc)) == pytest.approx(-150.0)
+
+
+# ── 4. Reglas duras ────────────────────────────────────────────────────────
+
+def test_rr_bajo_se_rechaza():
+    from signals import reglas
+    from signals.modelo import Signal
+    s = Signal(symbol="BTCUSDT", setup="A", side="long", entry=100,
+               entry_type="limit", stop=99, targets=[101], rr=1.0)
+    assert reglas.regla_rr(s) is not None
+
+
+def test_limite_del_lado_equivocado_se_rechaza():
+    """Una compra límite por encima del precio se ejecuta al instante."""
+    from signals import reglas
+    from signals.modelo import Signal
+    s = Signal(symbol="BTCUSDT", setup="A", side="long", entry=105,
+               entry_type="limit", stop=100, targets=[120], rr=3.0,
+               context={"precio_actual": 100})
+    assert reglas.regla_entrada_colocable(s) is not None
+
+
+def test_btc_en_contra_rechaza_la_alt():
+    from signals import reglas
+    from signals.modelo import Signal
+    s = Signal(symbol="SOLUSDT", setup="A", side="long", entry=100,
+               entry_type="limit", stop=98, targets=[106], rr=3.0)
+    assert reglas.regla_btc_no_en_contra(s, "bajista") is not None
+    assert reglas.regla_btc_no_en_contra(s, "lateral") is None
+
+
+def test_btc_en_contra_no_aplica_a_btc():
+    from signals import reglas
+    from signals.modelo import Signal
+    s = Signal(symbol="BTCUSDT", setup="A", side="long", entry=100,
+               entry_type="limit", stop=98, targets=[106], rr=3.0)
+    assert reglas.regla_btc_no_en_contra(s, "bajista") is None
+
+
+def test_tope_de_posiciones_simultaneas():
+    from signals import reglas
+    from signals.modelo import Signal
+    s = Signal(symbol="SOLUSDT", setup="A", side="long", entry=100,
+               entry_type="limit", stop=98, targets=[106], rr=3.0)
+    abiertas = [{"symbol": "BTCUSDT", "side": "long"},
+                {"symbol": "ETHUSDT", "side": "short"}]
+    assert reglas.regla_max_posiciones(s, abiertas) is not None
+    assert reglas.regla_max_posiciones(s, abiertas[:1]) is None
+
+
+def test_tope_de_margen_total():
+    """
+    El margen total no puede pasar del capital del bot, que ahora es dinamico.
+
+    El capital sale del mismo dict de tamano que calculo la senal, no de una
+    consulta nueva: dos lecturas del equity en la misma evaluacion podrian dar
+    numeros distintos y la regla compararia contra un limite que el
+    dimensionamiento no uso.
+    """
+    from signals import reglas
+    from signals.modelo import Signal
+    s = Signal(symbol="SOLUSDT", setup="A", side="long", entry=100,
+               entry_type="limit", stop=98, targets=[106], rr=3.0,
+               context={"tamaño": {"margen_usd": 150,
+                                    "capital_bot_usd": 200}})
+    assert reglas.regla_margen_total(s, [{"margen_usd": 100}]) is not None
+    assert reglas.regla_margen_total(s, [{"margen_usd": 20}]) is None
+
+
+def test_sin_capital_el_tope_de_margen_no_opina():
+    """Sin capital calculado, la regla no decide: lo valida el dimensionado."""
+    from signals import reglas
+    from signals.modelo import Signal
+    s = Signal(symbol="SOLUSDT", setup="A", side="long", entry=100,
+               entry_type="limit", stop=98, targets=[106], rr=3.0,
+               context={"tamaño": {"margen_usd": 150}})
+    assert reglas.regla_margen_total(s, [{"margen_usd": 100}]) is None
+
+
+def test_nivel_estimado_se_rechaza():
+    """Un nivel que viene de la zona estimada por volumen no se opera."""
+    from signals import reglas
+    from signals.modelo import Signal
+    s = Signal(symbol="BTCUSDT", setup="A", side="long", entry=100,
+               entry_type="limit", stop=98, targets=[106], rr=3.0,
+               context={"nivel_medido": False})
+    assert reglas.regla_nivel_medido(s) is not None
+
+
+def test_todas_las_reglas_se_evaluan():
+    """
+    Una señal con tres problemas tiene que reportar los tres.
+
+    Si se cortara en el primero, cada arreglo destaparía un rechazo nuevo y
+    haría falta una corrida por problema para entender por qué no entró.
+    """
+    from signals import reglas
+    from signals.modelo import Signal
+    s = Signal(symbol="SOLUSDT", setup="A", side="long",
+               entry=105, entry_type="limit", stop=104, targets=[106], rr=1.0,
+               context={"precio_actual": 100, "nivel_medido": False})
+    reglas.aplicar_todas(s, sesgo_btc="bajista", posiciones_abiertas=[],
+                         saltear_horario=True)
+    assert len(s.rechazos) >= 3, s.rechazos
+
+
+# ── 5. Gating de LIVE ──────────────────────────────────────────────────────
+
+def _escribir_scorecard(dir_datos: Path, veredicto: str, ic=(0.1, 0.9)):
+    (dir_datos / "paper_trades.json").write_text(json.dumps({"veredictos": {
+        "A": {"veredicto": veredicto, "n_efectivo": 120, "p_valor": 0.01,
+              "expectativa_r": {"media": 0.5, "ic95": list(ic)}},
+    }}), encoding="utf-8")
+
+
+def test_sin_edge_probable_no_hay_live_en_mainnet(datos_aislados, monkeypatch):
+    monkeypatch.setenv("BYBIT_ENV", "mainnet")
+    import importlib
+    from execution import modos
+    importlib.reload(modos)
+
+    _escribir_scorecard(datos_aislados, "sin_evidencia")
+    r = modos.fijar_modo("A", "LIVE")
+    assert not r["ok"], "sin evidencia no se puede ir a LIVE"
+    assert modos.modo_de("A") != "LIVE"
+
+
+def test_con_edge_probable_si():
+    pass  # cubierto por el siguiente, que además verifica el IC
+
+
+def test_ic_que_cruza_cero_bloquea_live(datos_aislados, monkeypatch):
+    """
+    Un p-valor bajo con expectativa que cruza el cero no habilita LIVE.
+
+    Son dos preguntas distintas: "¿acierta más que el azar?" y "¿gana plata?".
+    La segunda es la que importa para operar.
+    """
+    monkeypatch.setenv("BYBIT_ENV", "mainnet")
+    import importlib
+    from execution import modos
+    importlib.reload(modos)
+
+    _escribir_scorecard(datos_aislados, "edge_probable", ic=(-0.2, 0.9))
+    r = modos.fijar_modo("A", "LIVE")
+    assert not r["ok"]
+    assert "cruza el cero" in r["motivo"]
+
+    _escribir_scorecard(datos_aislados, "edge_probable", ic=(0.1, 0.9))
+    assert modos.fijar_modo("A", "LIVE")["ok"]
+
+
+def test_degradacion_automatica(datos_aislados, monkeypatch):
+    """Un setup en LIVE que pierde el edge vuelve a PAPER solo."""
+    monkeypatch.setenv("BYBIT_ENV", "mainnet")
+    import importlib
+    from execution import modos
+    importlib.reload(modos)
+
+    _escribir_scorecard(datos_aislados, "edge_probable")
+    modos.fijar_modo("A", "LIVE")
+    assert modos.modo_de("A") == "LIVE"
+
+    _escribir_scorecard(datos_aislados, "sin_evidencia")
+    cambios = modos.revisar_degradacion()
+    assert cambios and cambios[0]["setup"] == "A"
+    assert modos.modo_de("A") == "PAPER"
+
+
+def test_en_demo_el_porton_no_aplica(datos_aislados, monkeypatch):
+    monkeypatch.setenv("BYBIT_ENV", "demo")
+    import importlib
+    from execution import modos
+    importlib.reload(modos)
+
+    _escribir_scorecard(datos_aislados, "sin_evidencia")
+    assert modos.fijar_modo("A", "LIVE")["ok"]
+    assert modos.puede_ejecutar("A")["real"] is True
+
+
+def test_off_no_ejecuta(datos_aislados, monkeypatch):
+    monkeypatch.setenv("BYBIT_ENV", "demo")
+    import importlib
+    from execution import modos
+    importlib.reload(modos)
+    modos.fijar_modo("A", "OFF")
+    assert not modos.puede_ejecutar("A")["ejecutar"]
+
+
+# ── Idempotencia de órdenes ────────────────────────────────────────────────
+
+def test_la_misma_señal_no_se_coloca_dos_veces(datos_aislados, monkeypatch):
+    """
+    Dos corridas del motor en la misma vela no abren dos posiciones.
+
+    El id de orden se deriva de la señal más la vela de 15m, así que la
+    segunda colocación se detecta como duplicada antes de llamar al exchange.
+    """
+    monkeypatch.setenv("BYBIT_ENV", "demo")
+    import importlib
+    from execution import modos, ordenes
+    importlib.reload(modos)
+    importlib.reload(ordenes)
+
+    s = señal_falsa()
+    permiso = {"ejecutar": True, "modo": "PAPER", "real": False}
+
+    primera = ordenes.colocar(s, permiso)
+    assert primera["ok"]
+
+    segunda = ordenes.colocar(s, permiso)
+    assert not segunda["ok"] and segunda["duplicada"]
+    assert len(ordenes.abiertos()) == 1
+
+
+def test_paper_no_llama_al_exchange(datos_aislados, monkeypatch):
+    """En PAPER no se toca la red: si lo hiciera, este test fallaría."""
+    monkeypatch.setenv("BYBIT_ENV", "demo")
+    import importlib
+    from execution import ordenes
+    importlib.reload(ordenes)
+
+    def explotar(*a, **k):
+        raise AssertionError("PAPER no puede llamar al exchange")
+
+    from signals import bybit_auth
+    monkeypatch.setattr(bybit_auth, "post", explotar)
+
+    r = ordenes.colocar(señal_falsa(), {"ejecutar": True, "modo": "PAPER",
+                                        "real": False})
+    assert r["ok"] and r["modo"] == "PAPER"
+
+
+def test_el_trade_guarda_la_trazabilidad(datos_aislados, monkeypatch):
+    """
+    Cada trade registra con qué datos se tomó la decisión.
+
+    Sin esto no se puede responder, tres semanas después, por qué el bot entró
+    en una operación concreta — y el scorecard no puede separar resultados por
+    régimen, ATR o confluencia.
+    """
+    monkeypatch.setenv("BYBIT_ENV", "demo")
+    import importlib
+    from execution import ordenes
+    importlib.reload(ordenes)
+
+    s = señal_falsa()
+    s["context"]["volatilidad"] = {"atr_pct": 0.293, "stop_en_atr": 1.56}
+    s["context"]["sesgo_btc"] = "lateral"
+    s["context"]["scorecard"] = {"veredicto": "sin_evidencia", "n_efectivo": 29}
+
+    ordenes.colocar(s, {"ejecutar": True, "modo": "PAPER", "real": False})
+    t = ordenes.abiertos()[0]
+
+    assert t["trazabilidad"]["atr"]["atr_pct"] == 0.293
+    assert t["trazabilidad"]["sesgo_btc"] == "lateral"
+    assert t["trazabilidad"]["scorecard"]["veredicto"] == "sin_evidencia"
+    # Las claves de tamaño tienen que llegar al registro con el nombre real.
+    # Un .get() con el nombre equivocado devuelve None sin avisar, y el trade
+    # queda guardado sin cantidad ni riesgo — que es cómo el scorecard pierde
+    # la mitad de sus datos sin que nadie lo note.
+    assert t["qty"] == 0.005
+    assert t["riesgo_usd"] == 1.88
+    assert t["margen_usd"] == 137.52
+
+
+# ── Alerta de sesgo direccional ────────────────────────────────────────────
+
+def test_siete_dias_del_mismo_lado_avisa(datos_aislados):
+    from execution import resumen
+
+    ahora = datetime.now(timezone.utc)
+    trades = [{"side": "long", "estado": "cerrado",
+               "abierto_at": (ahora - timedelta(days=i % 6)).strftime(
+                   "%Y-%m-%dT%H:%M:%SZ")}
+              for i in range(10)]
+    (datos_aislados / "bot_trades.json").write_text(
+        json.dumps({"trades": trades}), encoding="utf-8")
+
+    s = resumen.revisar_sesgo_direccional()
+    assert s and s["lado"] == "long" and s["n"] == 10
+
+
+def test_con_los_dos_lados_no_avisa(datos_aislados):
+    from execution import resumen
+    ahora = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    trades = [{"side": "long" if i % 2 else "short", "abierto_at": ahora}
+              for i in range(10)]
+    (datos_aislados / "bot_trades.json").write_text(
+        json.dumps({"trades": trades}), encoding="utf-8")
+    assert resumen.revisar_sesgo_direccional() is None
+
+
+def test_muestra_chica_no_avisa(datos_aislados):
+    """
+    Con 3 señales, que las 3 sean long pasa por azar una vez de cada ocho.
+
+    Avisar ahí sería la misma falla que el proyecto evita en todo lo demás:
+    leer un patrón en una muestra que no alcanza para tener uno.
+    """
+    from execution import resumen
+    ahora = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    (datos_aislados / "bot_trades.json").write_text(json.dumps({"trades": [
+        {"side": "long", "abierto_at": ahora} for _ in range(3)
+    ]}), encoding="utf-8")
+    assert resumen.revisar_sesgo_direccional() is None
+
+
+# ── Seguimiento y cierre ───────────────────────────────────────────────────
+
+def _velas_falsas(serie):
+    """
+    Convierte (alto, bajo, cierre) en velas con el formato de Binance.
+
+    Sólo se llenan los índices que usa el seguimiento: 0 (apertura), 2 (alto),
+    3 (bajo), 4 (cierre).
+    """
+    base = int(datetime(2026, 10, 15, tzinfo=timezone.utc).timestamp() * 1000)
+    out = []
+    for i, (alto, bajo, cierre) in enumerate(serie):
+        v = [0] * 6
+        v[0] = base + i * 15 * 60 * 1000
+        v[2], v[3], v[4] = str(alto), str(bajo), str(cierre)
+        out.append(v)
+    return out
+
+
+@pytest.fixture
+def trade_paper(datos_aislados, monkeypatch):
+    """Un trade de paper ya registrado, listo para que el seguimiento lo cierre."""
+    monkeypatch.setenv("BYBIT_ENV", "demo")
+    import importlib
+    from execution import ordenes, seguimiento
+    importlib.reload(ordenes)
+    importlib.reload(seguimiento)
+
+    s = señal_falsa(symbol="BTCUSDT", side="long", entry=100.0, stop=98.0,
+                    targets=[106.0], rr=3.0)
+    s["context"]["precio_actual"] = 101.0
+    ordenes.colocar(s, {"ejecutar": True, "modo": "PAPER", "real": False})
+
+    # El trade se registra con la hora actual; las velas falsas arrancan en
+    # una fecha fija, así que se alinea la apertura para que las vea.
+    d = json.loads((datos_aislados / "bot_trades.json").read_text(encoding="utf-8"))
+    d["trades"][0]["abierto_at"] = "2026-10-15T00:00:00Z"
+    (datos_aislados / "bot_trades.json").write_text(json.dumps(d), encoding="utf-8")
+    return seguimiento
+
+
+def test_paper_cierra_en_el_stop(trade_paper, monkeypatch):
+    seguimiento = trade_paper
+    # Vela 1: toca la entrada (100). Vela 2: toca el stop (98).
+    monkeypatch.setattr(seguimiento, "_velas", lambda *a, **k: _velas_falsas([
+        (101, 99.5, 100.5),
+        (99, 97.5, 98.0),
+    ]))
+    r = seguimiento.actualizar()
+    assert r["cambios"], r
+    c = r["cambios"][0]
+    assert c["a"] == "cerrado"
+    assert c["r_multiple"] == pytest.approx(-1.0)
+
+
+def test_paper_cierra_en_el_objetivo(trade_paper, monkeypatch):
+    seguimiento = trade_paper
+    monkeypatch.setattr(seguimiento, "_velas", lambda *a, **k: _velas_falsas([
+        (101, 99.5, 100.5),
+        (107, 105, 106.5),
+    ]))
+    c = seguimiento.actualizar()["cambios"][0]
+    assert c["a"] == "cerrado"
+    # Entrada 100, stop 98 (R = 2), objetivo 106 → +3R.
+    assert c["r_multiple"] == pytest.approx(3.0)
+
+
+def test_el_empate_en_una_vela_cuenta_como_stop(trade_paper, monkeypatch):
+    """
+    Si una vela toca el stop y el objetivo, se cuenta como stop.
+
+    No hay forma de saber cuál pasó primero con velas de 15m. El sesgo va
+    hacia abajo a propósito: contar el objetivo inventaría ganancias que
+    podrían no haber existido, y de los dos errores ése es el que lleva a
+    operar algo que no funciona.
+    """
+    seguimiento = trade_paper
+    monkeypatch.setattr(seguimiento, "_velas", lambda *a, **k: _velas_falsas([
+        (107, 97, 100.0),   # llena, toca stop Y objetivo en la misma vela
+    ]))
+    c = seguimiento.actualizar()["cambios"][0]
+    assert c["r_multiple"] == pytest.approx(-1.0)
+    assert "empate" in c["motivo"]
+
+
+def test_entrada_que_no_se_llena_vence_sin_r(trade_paper, monkeypatch):
+    """
+    Una orden que nunca se llenó no es una operación: su R es None.
+
+    Si entrara al scorecard con 0R, cada señal no ejecutada empujaría la
+    expectativa hacia cero y haría falta el doble de operaciones reales para
+    detectar cualquier edge.
+    """
+    seguimiento = trade_paper
+    # El precio nunca baja a 100; 20 velas son 5 h, más que el vencimiento.
+    monkeypatch.setattr(seguimiento, "_velas", lambda *a, **k: _velas_falsas(
+        [(105, 103, 104)] * 20))
+    c = seguimiento.actualizar()["cambios"][0]
+    assert c["a"] == "cancelado"
+    assert c["r_multiple"] is None
+
+
+def test_el_trade_abierto_libera_el_lugar_al_cerrar(trade_paper, monkeypatch):
+    """
+    Cerrar un trade libera su lugar en el límite de exposición.
+
+    Era el agujero real de la Fase 4: sin seguimiento, dos trades abiertos
+    bloquean todas las señales siguientes con "ya hay 2 posiciones abiertas" y
+    el bot deja de operar en silencio, sin un solo error en el log.
+    """
+    seguimiento = trade_paper
+    from execution import ordenes
+    assert len(ordenes.abiertos()) == 1
+
+    monkeypatch.setattr(seguimiento, "_velas", lambda *a, **k: _velas_falsas([
+        (101, 99.5, 100.5),
+        (99, 97.5, 98.0),
+    ]))
+    seguimiento.actualizar()
+    assert len(ordenes.abiertos()) == 0
+
+
+def test_sin_velas_el_trade_queda_abierto(trade_paper, monkeypatch):
+    """Sin datos no se decide nada: un trade sin velas sigue abierto."""
+    seguimiento = trade_paper
+    monkeypatch.setattr(seguimiento, "_velas", lambda *a, **k: [])
+    assert seguimiento.actualizar()["cambios"] == []

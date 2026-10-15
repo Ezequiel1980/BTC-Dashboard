@@ -118,4 +118,8 @@ def calcular_rr(entry: float, stop: float, target: float) -> Optional[float]:
     if (stop < entry) != (target > entry):
         return None
 
-    return premio / riesgo
+    # Redondeado en el origen, no en cada lugar que lo muestra. Dos decimales
+    # son más precisión de la que el R:R merece: sale de precios con tick
+    # propio y de un stop que el ATR puede mover, así que la diferencia entre
+    # 3,06 y 3,0625 no es información.
+    return round(premio / riesgo, 2)

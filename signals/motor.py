@@ -25,7 +25,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from . import bybit, contexto, reglas, setups, tamano
+from . import bybit, contexto, reglas, setups, tamano, volatilidad
 from .modelo import Signal
 
 logger = logging.getLogger(__name__)
@@ -142,6 +142,17 @@ def evaluar(symbol: str, sesgo_btc: Optional[str],
         s.context.setdefault("regimen_btc", sesgo_btc)
         s.context.setdefault("timeframe_niveles", niveles.get("timeframe_niveles"))
 
+        # El stop se corrige ANTES de evaluar las reglas: un stop que se aleja
+        # empeora el R:R, y juzgar la señal con el R:R viejo sería aprobarla
+        # por un número que ya no es el suyo.
+        s.context["volatilidad"] = volatilidad.ajustar_stop(s)
+
+        # Trazabilidad: todo lo que hace falta para entender la decisión sin
+        # tener que reconstruir el estado del mercado de ese momento.
+        s.context["regimen_informe"] = contexto.regimen_informe()
+        s.context["scorecard_setup"] = _estado_scorecard(s.setup)
+        s.context["correlacionado_btc"] = reglas.grupo_de(s.symbol) == "btc"
+
         reglas.aplicar_todas(
             s, sesgo_btc=sesgo_btc,
             posiciones_abiertas=posiciones_abiertas,
@@ -162,6 +173,31 @@ def evaluar(symbol: str, sesgo_btc: Optional[str],
     return señales
 
 
+def _estado_scorecard(setup: str) -> Optional[Dict]:
+    """
+    Qué dice el scorecard de este setup hoy.
+
+    Viaja en cada señal porque es lo que decide si el setup puede pasar a
+    LIVE, y porque al revisar una operación meses después hay que poder saber
+    con qué evidencia se tomó — no con la de hoy.
+    """
+    try:
+        d = json.loads((DATA_DIR / "paper_trades.json").read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return None
+
+    v = (d.get("veredictos") or {}).get(setup)
+    if not v:
+        return None
+    return {
+        "veredicto": v.get("veredicto"),
+        "n": v.get("n"),
+        "n_efectivo": v.get("n_efectivo"),
+        "acierto": v.get("acierto"),
+        "p_valor": v.get("p_valor"),
+    }
+
+
 def _version_modelo() -> Optional[str]:
     try:
         d = json.loads((DATA_DIR / "liq_levels.json").read_text(encoding="utf-8"))
@@ -171,19 +207,26 @@ def _version_modelo() -> Optional[str]:
 
 
 def correr(saltear_horario: bool = False,
-           symbols: Optional[List[str]] = None) -> Dict:
+           symbols: Optional[List[str]] = None,
+           posiciones: Optional[List[Dict]] = None) -> Dict:
     """
     Una pasada completa. Devuelve el resumen que se publica.
 
     `saltear_horario` existe para poder probar el motor fuera de la ventana
     operativa sin desactivar la regla en producción.
+
+    `posiciones` son las abiertas de verdad, que aporta `execution.ciclo`. Sin
+    ellas los límites de exposición y correlación sólo ven las señales de esta
+    misma corrida, y el bot puede abrir una tercera posición correlacionada
+    porque las dos anteriores son de hace una hora. Correr el motor suelto
+    (sin execution) deja la lista vacía a propósito: ahí no se ejecuta nada.
     """
     t0 = time.time()
     sesgo = contexto.sesgo_btc_4h()
     permitidas = contexto.direcciones_permitidas(sesgo)
 
     universo = symbols or _universo()
-    posiciones: List[Dict] = []   # las abiertas las aporta execution/ en Fase 4
+    posiciones = list(posiciones or [])
 
     validas: List[Dict] = []
     rechazadas: List[Dict] = []

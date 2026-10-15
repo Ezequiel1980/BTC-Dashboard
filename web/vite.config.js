@@ -116,6 +116,9 @@ export default defineConfig(() => {
           // como redirect (ver nginx) para no romper links guardados.
           'smart-money': fileURLToPath(new URL('./smart-money/index.html', import.meta.url)),
           contexto: fileURLToPath(new URL('./contexto/index.html', import.meta.url)),
+          // Estado del LIQ-Bot. Página de sólo lectura: no tiene controles
+          // para frenar ni reanudar, eso se hace desde la VM a propósito.
+          bot: fileURLToPath(new URL('./bot/index.html', import.meta.url)),
         },
       },
     },

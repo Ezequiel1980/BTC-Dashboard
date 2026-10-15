@@ -52,7 +52,10 @@ const MODULES = [
     id: 'journal',
     label: 'Operativa propia',
     icon: 'gamma',
-    items: [{ label: 'Trading Journal', href: '/journal/' }],
+    items: [
+      { label: 'Trading Journal', href: '/journal/' },
+      { label: 'LIQ-Bot', href: '/bot/' },
+    ],
   },
 ];
 
