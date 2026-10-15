@@ -145,18 +145,50 @@ LEVERAGES = [10, 25, 50, 100]
 # cuando se muestran juntos: filtrando por un nivel solo, el peso se cancela.
 LEVERAGE_WEIGHTS = {10: 0.30, 25: 0.30, 50: 0.25, 100: 0.15}
 
-# 50 bps: fees + maintenance margin aproximado. Mismo valor que collector.py.
-SAFETY_MARGIN = 0.005
+# Tasa de margen de mantenimiento (MMR), que es lo que define a qué distancia
+# del precio de entrada se liquida una posición:
+#
+#   liq_long  = entrada × (1 − 1/apalancamiento + MMR)
+#   liq_short = entrada × (1 + 1/apalancamiento − MMR)
+#
+# El valor correcto depende del TIER de notional de cada símbolo, y Binance lo
+# publica en /fapi/v1/leverageBracket — que **exige API key** (devuelve 401 sin
+# firma, verificado 2026-10-15). El `maintMarginPercent` de /fapi/v1/exchangeInfo
+# SÍ es público pero devuelve 2,5% genérico para todos los símbolos: usarlo
+# sería peor que esto, porque a x100 daría una distancia negativa.
+#
+# Sin la key, 0,4% es el valor correcto del tier 1 de BTCUSDT (notional hasta
+# 50.000 USDT) según la tabla pública de Binance, y es el tier donde cae el
+# apalancamiento alto, que es el que este mapa dibuja. El 0,5% que había antes
+# no salía de ninguna tabla.
+#
+# Impacto medido del cambio: ~0,1% del precio, menos de una fila del mapa.
+MAINTENANCE_MARGIN_RATE = 0.004
+
+# Nombre viejo, mantenido para no romper nada que lo importe.
+SAFETY_MARGIN = MAINTENANCE_MARGIN_RATE
 
 # Media vida del decay, en días. No se aplica acá (ver docstring): viaja en el
 # JSON para que el frontend lo aplique al expandir los segmentos.
 DECAY_HALF_LIFE_DAYS = 7
 
 # Filas de precio. Más filas NO engordan el JSON — el formato es sparse y los
-# segmentos son los mismos —, sólo dan más resolución vertical al dibujar. 120
-# filas hacen que los niveles de x100 (a ±1% del precio) ocupen una banda
-# visible en vez de aplastarse todos contra la misma fila.
-ROWS = 120
+# segmentos son los mismos —, sólo dan más resolución vertical.
+#
+# ES LA FUENTE DE ERROR DOMINANTE DEL MAPA, por lejos. Cada nivel calculado se
+# redondea a la fila que le toca, así que el alto de la fila es la precisión
+# real con la que se puede ubicar un pool. Medido sobre BTCUSDT:
+#
+#   fuente de error            magnitud
+#   fila del mapa (120 filas)  0,58% del precio en 4h   <- dominante
+#   margen de mantenimiento    0,10%
+#   precio de entrada (hlc3)   0,015% mediana, 0,14% peor caso
+#
+# Con 200 filas la fila pasa a 0,35% en 4h y a 0,06% en 5m, y el error de
+# discretización deja de ser el que manda. El costo es un ~60% más de trabajo
+# al expandir en el browser, que el renderer ya absorbe porque agrupa por
+# píxel antes de dibujar.
+ROWS = 200
 
 # Ventana vertical por timeframe, como fracción del precio. Acompaña a la
 # escala temporal: en 1.7 días el precio no se mueve ±35%, y usar ese rango
@@ -271,12 +303,26 @@ def fetch_klines(symbol: str, interval: str) -> Optional[pd.DataFrame]:
     ])
     df["timestamp"] = pd.to_datetime(df["timestamp"], unit="ms", utc=True)
     df["close_time"] = pd.to_datetime(df["close_time"], unit="ms", utc=True)
-    for c in ("open", "high", "low", "close", "volume"):
+    for c in ("open", "high", "low", "close", "volume", "quote_volume"):
         df[c] = df[c].astype(float)
-    # Precio típico: proxy del precio medio de entrada durante la vela.
+
+    # Precio de entrada = VWAP REAL de la vela, no hlc3.
+    #
+    # hlc3 es una construcción geométrica: el promedio de tres puntos del
+    # rango. El VWAP es el precio al que de verdad se operó, ponderado por
+    # volumen, y las klines de Binance lo dan gratis (quote_volume / volume).
+    # Si el grueso del volumen se hizo en una punta de la vela, hlc3 apunta al
+    # medio y el VWAP apunta donde estuvo el dinero.
+    #
+    # Medido sobre 200 velas de 5m de BTCUSDT: difieren 0,015% en la mediana
+    # y hasta 0,14% en el peor caso — más de una fila del mapa.
     df["hlc3"] = (df["high"] + df["low"] + df["close"]) / 3
+    vwap = df["quote_volume"] / df["volume"].replace(0, pd.NA)
+    # Sin volumen no hay VWAP (vela vacía): ahí hlc3 sigue siendo lo mejor.
+    df["entry_price"] = vwap.fillna(df["hlc3"]).astype(float)
     df["is_closed"] = df["close_time"] <= pd.Timestamp(utc_now())
-    cols = ["timestamp", "high", "low", "close", "volume", "hlc3", "is_closed"]
+    cols = ["timestamp", "high", "low", "close", "volume", "hlc3",
+            "entry_price", "is_closed"]
     return df[cols].sort_values("timestamp")
 
 
@@ -309,8 +355,8 @@ def liquidation_price(entry: np.ndarray, leverage: int, is_long: bool) -> np.nda
     directorios y se adueña del logging.
     """
     if is_long:
-        return entry * (1 - 1 / leverage + SAFETY_MARGIN)
-    return entry * (1 + 1 / leverage - SAFETY_MARGIN)
+        return entry * (1 - 1 / leverage + MAINTENANCE_MARGIN_RATE)
+    return entry * (1 + 1 / leverage - MAINTENANCE_MARGIN_RATE)
 
 
 def build_timeframe(symbol: str, period: str) -> Optional[Dict]:
@@ -361,7 +407,8 @@ def build_timeframe(symbol: str, period: str) -> Optional[Dict]:
 
     highs = df["high"].to_numpy()
     lows = df["low"].to_numpy()
-    hlc3 = df["hlc3"].to_numpy()
+    # El precio al que se supone que se abrieron las posiciones de cada vela.
+    hlc3 = df["entry_price"].to_numpy()
     long_share = df["long_share"].to_numpy()
     closed = df["is_closed"].to_numpy()
     volume = df["volume"].to_numpy()

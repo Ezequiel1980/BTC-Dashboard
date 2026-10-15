@@ -94,6 +94,9 @@ export function LiquidationMap() {
   const [denseLeverage, setDenseLeverage] = useState(DENSE_LEVERAGES);
   const [minIntensity, setMinIntensity] = useState(MIN_INTENSITY_DEFAULT);
   const [heatOpacity, setHeatOpacity] = useState(1);
+  // Mostrar sólo el tramo con interés abierto medido, sin la estimación por
+  // volumen. Es el modo "nada de esto es un supuesto".
+  const [soloReal, setSoloReal] = useState(false);
   const [timeframe, setTimeframe] = useState('4h');
 
   // Array estable: se pasa como dependencia de useMemo en el chart, y uno
@@ -268,6 +271,10 @@ export function LiquidationMap() {
         loading={denseLoading || chartLoading}
         onRefresh={() => setReloadToken((t) => t + 1)}
         totales={totales}
+        soloReal={soloReal}
+        onSoloReal={setSoloReal}
+        columnasEstimadas={dense?.timeframes?.[timeframe]?.oi_from_col ?? 0}
+        columnasTotales={dense?.timeframes?.[timeframe]?.times?.length ?? 0}
         leverage={denseLeverage}
         onLeverage={setDenseLeverage}
         minIntensity={minIntensity}
@@ -287,6 +294,7 @@ export function LiquidationMap() {
           onTimeframeChange={setTimeframe}
           reloadToken={reloadToken}
           onLoadingChange={setChartLoading}
+          soloReal={soloReal}
           pools={data.pools}
           priceBucket={data.metadata.price_bucket}
           // La línea de "spot" tiene que ser del activo que se está mirando.
@@ -877,6 +885,10 @@ function DenseControls({
   loading,
   onRefresh,
   totales,
+  soloReal,
+  onSoloReal,
+  columnasEstimadas = 0,
+  columnasTotales = 0,
 }) {
   if (!available) return null;
 
@@ -965,6 +977,24 @@ function DenseControls({
           {Math.round(opacity * 100)}%
         </span>
       </label>
+
+      {columnasEstimadas > 0 && (
+        <label
+          className="flex cursor-pointer items-center gap-1.5 text-[11px] text-gray-500"
+          title={`${Math.round((100 * columnasEstimadas) / Math.max(1, columnasTotales))}% del mapa está estimado desde el volumen porque Binance no da interés abierto de más de 30 días atrás`}
+        >
+          <input
+            type="checkbox"
+            checked={Boolean(soloReal)}
+            onChange={(e) => onSoloReal(e.target.checked)}
+            className="accent-[#26a69a]"
+          />
+          Sólo dato medido
+          <span className="text-faint">
+            ({Math.round((100 * columnasEstimadas) / Math.max(1, columnasTotales))}% hoy es estimado)
+          </span>
+        </label>
+      )}
 
       <div className="ml-auto flex items-center gap-2.5">
         {generatedAt && (

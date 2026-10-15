@@ -88,13 +88,18 @@ function resolveLevels(tf, leverage) {
  * filtro de visualización y reconstruir 180.000 celdas cada vez que el slider
  * se mueve un píxel congelaba la página.
  */
-export function expandDenseHeatmap(tf, { leverage, sides, halfLifeDays }) {
+export function expandDenseHeatmap(tf, { leverage, sides, halfLifeDays, soloReal = false }) {
   if (!tf?.segments || !tf.times?.length || !tf.prices?.length) return null;
 
   const nCols = tf.times.length;
   const nRows = tf.prices.length;
   const levels = resolveLevels(tf, leverage);
   if (!levels.length) return null;
+
+  // `soloReal` descarta el tramo estimado desde el volumen y deja únicamente
+  // las columnas con interés abierto medido. El mapa queda más corto —en 4h,
+  // 30 días en vez de 250— y todo lo que muestra es dato, no supuesto.
+  const desde = soloReal ? (tf.oi_from_col ?? 0) : 0;
 
   // Tiempos en segundos: los usa el primitive para ubicar cada columna, y acá
   // para calcular la edad de cada celda.
@@ -121,13 +126,15 @@ export function expandDenseHeatmap(tf, { leverage, sides, halfLifeDays }) {
 
       for (const [r, c0, c1, v] of segs) {
         if (r < 0 || r >= nRows) continue;
+        if (c1 <= desde) continue; // segmento enteramente en el tramo estimado
         const row = z[r];
         const hasta = c1 < nCols ? c1 : nCols;
+        const inicio = c0 > desde ? c0 : desde;
 
         if (decay) {
-          for (let c = c0; c < hasta; c++) row[c] += v * decay[c - c0];
+          for (let c = inicio; c < hasta; c++) row[c] += v * decay[c - c0];
         } else {
-          for (let c = c0; c < hasta; c++) row[c] += v;
+          for (let c = inicio; c < hasta; c++) row[c] += v;
         }
       }
     }
@@ -165,7 +172,8 @@ export function expandDenseHeatmap(tf, { leverage, sides, halfLifeDays }) {
     // El renderer lo aplica antes de buscar el color (ver heatmapPrimitive).
     gamma,
     // Columna donde termina la estimación por volumen: el renderer la marca.
-    oiFromCol: tf.oi_from_col ?? 0,
+    // En modo sólo-real no hay frontera que marcar: todo es real.
+    oiFromCol: soloReal ? 0 : (tf.oi_from_col ?? 0),
   };
 }
 

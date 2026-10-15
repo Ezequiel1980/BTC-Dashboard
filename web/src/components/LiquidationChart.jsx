@@ -122,6 +122,7 @@ export default function LiquidationChart({
   dense,
   denseLeverage = 'all',   // 'all' o lista de niveles — ver denseHeatmap.js
   minIntensity = 0,  // ver MIN_INTENSITY_DEFAULT en LiquidationMap
+  soloReal = false,
   heatOpacity = 1,
   pools,
   priceBucket,
@@ -232,12 +233,13 @@ export default function LiquidationChart({
         leverage: denseLeverage,
         sides,
         halfLifeDays: dense?.half_life_days ?? 0,
+        soloReal,
       });
     }
     return prepareHeatmap(heatmap, selectedLeverage, sides);
     // minIntensity NO está en las dependencias a propósito: lo aplica el
     // renderer, así arrastrar el slider no recalcula la grilla.
-  }, [denseTf, denseLeverage, dense, heatmap, selectedLeverage, sides]);
+  }, [denseTf, denseLeverage, dense, heatmap, selectedLeverage, sides, soloReal]);
 
   useEffect(() => {
     primitiveRef.current?.setData(prepared);
@@ -455,9 +457,11 @@ export default function LiquidationChart({
         <span className="text-[11px] text-gray-600">
           {denseTf
             ? `celdas de ${timeframe}` +
-              (denseTf.oi_from_col > 0
-                ? ' · los últimos ~30 días con interés abierto real, antes estimado por volumen'
-                : ' · interés abierto real')
+              (soloReal
+                ? ' · sólo interés abierto medido, sin estimación'
+                : denseTf.oi_from_col > 0
+                  ? ' · los últimos ~30 días con interés abierto real, antes estimado por volumen'
+                  : ' · interés abierto real')
             : 'celdas de 4h · x3 a x25 · sólo aperturas de OI en el top 30%'}
         </span>
 
