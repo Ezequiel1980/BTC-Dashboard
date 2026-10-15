@@ -37,10 +37,11 @@ SYMBOL = "BTCUSDT"
 # siguen calculando pero quedan OCULTOS por defecto en la UI (ver
 # LEVERAGE_LEVELS_DESTACADOS): sus niveles están a más del 10% del precio, o
 # sea fuera de cualquier operación intradiaria, y ensucian la lectura.
-LEVERAGE_LEVELS = [3, 5, 10, 25, 50, 100]
-
-# Los que la UI muestra sin que haya que pedirlos.
-LEVERAGE_LEVELS_DESTACADOS = [10, 25, 50, 100]
+# x3 y x5 se eliminaron del modelo, no sólo de la vista: sus niveles de
+# liquidación caen a más del 10% del precio, fuera de cualquier operación
+# intradiaria, y su volumen inflaba los percentiles con los que se decide qué
+# nivel es "mayor" — distorsionando la clasificación de los que sí importan.
+LEVERAGE_LEVELS = [10, 25, 50, 100]
 SAFETY_MARGIN = 0.005      # 50 bps: fees + maintenance margin aproximado
 DECAY_HALF_LIFE_DAYS = 7   # Media vida del volumen acumulado
 OI_PERCENTILE = 70         # Sólo períodos con apertura de OI en el top 30%
@@ -74,7 +75,9 @@ OI_RATIO_HISTORY_LIMIT = 500  # Techo real de Binance para estos dos endpoints
 # donde está el grueso del interés abierto retail, y los extremos pesan menos.
 # Los pesos suman 1 y son una suposición, no un dato — nadie publica el
 # reparto real de apalancamiento por posición.
-LEVERAGE_WEIGHTS = {3: 0.08, 5: 0.14, 10: 0.26, 25: 0.26, 50: 0.16, 100: 0.10}
+# Reparto del OI nuevo entre apalancamientos, renormalizado al sacar x3/x5.
+# Siguen siendo una suposición: nadie publica el reparto real por posición.
+LEVERAGE_WEIGHTS = {10: 0.33, 25: 0.33, 50: 0.21, 100: 0.13}
 
 # ── Reparto long/short ────────────────────────────────────────────────────
 #
@@ -187,6 +190,15 @@ CASCADE_MAX_DEPTH = 8       # tope de niveles por cadena, evita loops patológic
 # que el simulador de cascada lo viera, porque a esa distancia su propio
 # criterio de impacto no los encadenaba.
 CONCENTRATION_MAX_GAP_PCT = 0.015  # separación máx. entre niveles consecutivos, como % del precio
+
+# Ancho máximo de una zona completa, como % del precio.
+#
+# El agrupamiento sólo miraba la distancia entre niveles CONSECUTIVOS, así que
+# una cadena de niveles separados por 1,4% cada uno formaba una sola "zona" de
+# 10% de ancho. Eso no es una zona de concentración: es media pantalla pintada
+# de un color. Una zona tiene que ser algo a lo que se le pueda poner una
+# orden.
+CONCENTRATION_MAX_WIDTH_PCT = 0.015
 
 DATA_DIR = Path(os.path.expanduser(os.environ.get("LIQ_DATA_DIR", "~/liq-collector")))
 OUTPUT_PATH = DATA_DIR / "liq_levels.json"
@@ -1125,62 +1137,6 @@ def compute_sigma_daily_and_adv(klines_df: Optional[pd.DataFrame]) -> Tuple[Opti
     return sigma_daily, adv_btc
 
 
-def simulate_cascade(
-    pools: Dict[str, List[Dict]],
-    current_price: float,
-    direction: str,
-    sigma_daily: Optional[float],
-    adv_btc: Optional[float],
-) -> Optional[Dict]:
-    """
-    "Si se barre el pool más cercano en esta dirección, ¿el impacto de ese
-    volumen alcanza al siguiente? ¿Y al que sigue?" — la profundidad de
-    cascada: cuántos niveles caerían como fichas de dominó.
-
-    El primer nivel se asume barrido (es el disparador dado, no algo que el
-    modelo tenga que "alcanzar"). Desde ahí, cada nivel adicional que entra
-    en la cadena suma su volumen al acumulado, y el impacto de precio se
-    recalcula con TODO el volumen acumulado — así el modelo captura que una
-    cadena larga empuja más fuerte que la suma de sus partes por separado.
-
-    impacto_fraccional = CASCADE_IMPACT_K * sigma_daily * sqrt(vol_acum/ADV)
-
-    direction: 'up' (pools de shorts, arriba del precio) o 'down' (pools de
-    longs, abajo).
-    """
-    if sigma_daily is None or adv_btc is None or adv_btc <= 0:
-        return None
-
-    candidates = [
-        lvl for levels in pools.values() for lvl in levels
-        if (lvl["price"] > current_price) == (direction == "up")
-    ]
-    candidates.sort(key=lambda lvl: abs(lvl["price"] - current_price))
-
-    if not candidates:
-        return {"depth": 0, "swept": [], "cumulative_volume": 0.0, "reach_pct": 0.0}
-
-    cumulative_volume = 0.0
-    swept = []
-    reach = 0.0  # distancia alcanzada por el impacto, en fracción de precio
-
-    for i, lvl in enumerate(candidates[:CASCADE_MAX_DEPTH]):
-        dist_to_level = abs(lvl["price"] - current_price) / current_price
-        if i > 0 and reach < dist_to_level:
-            break  # el impacto acumulado no llega a este nivel: la cadena para acá
-
-        cumulative_volume += lvl["volume"]
-        swept.append({"price": lvl["price"], "volume": round(lvl["volume"], 4), "side": lvl["side"]})
-        reach = CASCADE_IMPACT_K * sigma_daily * (cumulative_volume / adv_btc) ** 0.5
-
-    return {
-        "depth": len(swept),
-        "swept": swept,
-        "cumulative_volume": round(cumulative_volume, 2),
-        "reach_pct": round(reach, 4),
-    }
-
-
 def detect_concentration_zones(
     pools: Dict[str, List[Dict]],
     current_price: float,
@@ -1191,7 +1147,9 @@ def detect_concentration_zones(
     Agrupa niveles consecutivos (ordenados por precio, cruzando todos los
     apalancamientos) en una misma zona cuando la distancia al siguiente es
     menor a `max_gap_pct` del precio actual. Ver el comentario de
-    CONCENTRATION_MAX_GAP_PCT para la diferencia con simulate_cascade.
+    Además del hueco entre niveles, se limita el ANCHO total de la zona a
+    CONCENTRATION_MAX_WIDTH_PCT: sin ese tope, una cadena de niveles separados
+    por poco menos del hueco máximo formaba una zona de medio gráfico.
 
     direction: 'up' (pools de shorts, arriba del precio — candidatas a short
     squeeze) o 'down' (pools de longs, abajo — candidatas a liquidación en
@@ -1212,9 +1170,14 @@ def detect_concentration_zones(
     zones: List[List[Dict]] = []
     current: List[Dict] = []
     for lvl in candidates:
-        if current and abs(lvl["price"] - current[-1]["price"]) / current_price > max_gap_pct:
-            zones.append(current)
-            current = []
+        if current:
+            hueco = abs(lvl["price"] - current[-1]["price"]) / current_price
+            ancho = abs(lvl["price"] - current[0]["price"]) / current_price
+            # Se corta por cualquiera de las dos: el nivel está lejos del
+            # anterior, o la zona ya es demasiado ancha para ser una zona.
+            if hueco > max_gap_pct or ancho > CONCENTRATION_MAX_WIDTH_PCT:
+                zones.append(current)
+                current = []
         current.append(lvl)
     if current:
         zones.append(current)
@@ -1585,21 +1548,6 @@ def collect_and_compute():
     # 7b. Score de imán: hacia dónde tira la liquidez cercana
     magnet = magnet_score(pools, current_price)
 
-    # 7c. Simulador de cascadas: si se barre el pool más cercano, ¿el
-    #     impacto de precio alcanza al siguiente? ¿Y al que sigue?
-    sigma_daily, adv_btc = compute_sigma_daily_and_adv(klines_df)
-    cascade = {
-        "up": simulate_cascade(pools, current_price, "up", sigma_daily, adv_btc),
-        "down": simulate_cascade(pools, current_price, "down", sigma_daily, adv_btc),
-    }
-    if sigma_daily is not None:
-        for d in ("up", "down"):
-            if cascade[d]:
-                logger.info(
-                    f"Cascada {d}: profundidad {cascade[d]['depth']} niveles, "
-                    f"alcance {cascade[d]['reach_pct']:.2%}"
-                )
-
     # 7d. Zonas de concentración: dónde se amontonan niveles de distinto
     #     apalancamiento, sin el modelo de impacto del simulador de cascada.
     concentration_zones = {
@@ -1648,7 +1596,6 @@ def collect_and_compute():
             "price_range": round(price_range, 4),
             "atr_4h": round(atr, 2) if atr else None,
             "magnet": magnet,
-            "cascade": cascade,
             "concentration_zones": concentration_zones,
             "active_cohorts": len(state["cohorts"]),
             "cohorts_crossed_last_run": stats["crossed"],

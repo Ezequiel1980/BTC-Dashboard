@@ -13,7 +13,8 @@ import {
 
 const POLL_MS = 30 * 60 * 1000;
 
-export default function InformePage() {
+/** Contenido sin shell, para montarlo como pestaña en /contexto/. */
+export function InformeContent() {
   useMarketSync();
   const [d, setD] = useState(null);
   const [err, setErr] = useState(null);
@@ -39,13 +40,13 @@ export default function InformePage() {
   }, []);
 
   if (loading && !d) {
-    return <AppShell title="Informe diario" activeHref="/informe/"><p className="p-8 text-center text-xs text-dim">cargando…</p></AppShell>;
+    return <p className="p-8 text-center text-xs text-dim">cargando…</p>;
   }
   if (!d) {
     return (
-      <AppShell title="Informe diario" activeHref="/informe/">
+      <>
         <Card title="Error"><p className="text-xs text-bear">No se pudo cargar data.json ({err}). El cron corre cada hora.</p></Card>
-      </AppShell>
+      </>
     );
   }
 
@@ -58,7 +59,7 @@ export default function InformePage() {
   const rpDist = realizedDistance(d.price, oc.realizedPrice);
 
   return (
-    <AppShell title="Informe diario" activeHref="/informe/">
+    <>
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-3">
           <span className="text-[11px] text-faint">
@@ -240,7 +241,7 @@ export default function InformePage() {
           )}
         </Card>
       </div>
-    </AppShell>
+    </>
   );
 }
 
@@ -263,5 +264,13 @@ function ChartBlock({ title, range, legend, children }) {
         </div>
       )}
     </div>
+  );
+}
+
+export default function InformePage() {
+  return (
+    <AppShell title="Informe diario" activeHref="/contexto/">
+      <InformeContent />
+    </AppShell>
   );
 }

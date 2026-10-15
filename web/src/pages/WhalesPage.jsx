@@ -16,7 +16,12 @@ const fmtM = (n) => (n == null ? '—' : `$${(n / 1e6).toFixed(1)}M`);
  * <details> plegado y a los tooltips de cada KPI: el dato queda arriba, la
  * teoría a un clic.
  */
-export default function WhalesPage() {
+/**
+ * El contenido sin el shell, para que /smart-money/ pueda montarlo como
+ * pestaña sin anidar dos sidebars. La página suelta sigue existiendo y sólo
+ * agrega el shell alrededor.
+ */
+export function WhalesContent() {
   useMarketSync();
   const { data, error, loading, stale, reload } = useWhaleBook();
 
@@ -41,7 +46,7 @@ export default function WhalesPage() {
   const noData = (m) => !m || !m.synced;
 
   return (
-    <AppShell title="Ballenas · Book en vivo" activeHref="/whales/">
+    <>
       {loading && !data ? (
         <p className="p-8 text-center text-xs text-dim">cargando el book…</p>
       ) : error && !data ? (
@@ -126,6 +131,14 @@ export default function WhalesPage() {
           </div>
         </div>
       )}
+    </>
+  );
+}
+
+export default function WhalesPage() {
+  return (
+    <AppShell title="Ballenas · Book en vivo" activeHref="/smart-money/">
+      <WhalesContent />
     </AppShell>
   );
 }

@@ -40,7 +40,8 @@ const fmtCompactUsd = (n) => {
   return `${sign}$${abs.toFixed(0)}`;
 };
 
-export default function CyclePage() {
+/** Contenido sin shell, para montarlo como pestaña en /contexto/. */
+export function CycleContent() {
   useMarketSync();
   const [d, setD] = useState(null);
   const [err, setErr] = useState(null);
@@ -91,13 +92,13 @@ export default function CyclePage() {
   }, [regime]);
 
   if (loading && !d) {
-    return <AppShell title="BTC Cycle Terminal" activeHref="/cycle/"><p className="p-8 text-center text-xs text-dim">cargando…</p></AppShell>;
+    return <p className="p-8 text-center text-xs text-dim">cargando…</p>;
   }
   if (!d) {
     return (
-      <AppShell title="BTC Cycle Terminal" activeHref="/cycle/">
+      <>
         <Card title="Error"><p className="text-xs text-bear">No se pudo cargar data.json ({err}).</p></Card>
-      </AppShell>
+      </>
     );
   }
 
@@ -109,7 +110,7 @@ export default function CyclePage() {
     oc.hashState === 'cross' ? '✚ Cruce alcista' : oc.hashState === 'above' ? 'SMA30 > SMA60 · sana' : 'Capitulación de mineros';
 
   return (
-    <AppShell title="BTC Cycle Terminal" activeHref="/cycle/">
+    <>
       <div className="space-y-4">
         <span className="text-[11px] text-faint">
           Actualizado {new Date(d.updatedAt).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}
@@ -275,6 +276,14 @@ export default function CyclePage() {
           </div>
         </Card>
       </div>
+    </>
+  );
+}
+
+export default function CyclePage() {
+  return (
+    <AppShell title="BTC Cycle Terminal" activeHref="/contexto/">
+      <CycleContent />
     </AppShell>
   );
 }

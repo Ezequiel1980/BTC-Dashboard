@@ -1,0 +1,10 @@
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import './index.css';
+import SmartMoneyPage from './pages/SmartMoneyPage.jsx';
+
+createRoot(document.getElementById('root')).render(
+  <StrictMode>
+    <SmartMoneyPage />
+  </StrictMode>
+);

@@ -79,7 +79,8 @@ function Skeleton() {
   );
 }
 
-export default function WhaleTrackerPage() {
+/** El contenido sin el shell, para montarlo como pestaña en /smart-money/. */
+export function WhaleTrackerContent() {
   useMarketSync();
   const [health, setHealth] = useState(null);
   const [walletsData, setWalletsData] = useState(null);
@@ -122,11 +123,7 @@ export default function WhaleTrackerPage() {
     return () => window.clearInterval(id);
   }, [load]);
 
-  const shell = (children) => (
-    <AppShell title="Whale Tracker · Hyperliquid" activeHref="/whale-tracker/">
-      {children}
-    </AppShell>
-  );
+  const shell = (children) => <>{children}</>;
 
   if (loading && !health) {
     return shell(<Skeleton />);
@@ -594,5 +591,13 @@ function StatusBar({ health }) {
         />
       </KpiGrid>
     </Card>
+  );
+}
+
+export default function WhaleTrackerPage() {
+  return (
+    <AppShell title="Whale Tracker · Hyperliquid" activeHref="/smart-money/">
+      <WhaleTrackerContent />
+    </AppShell>
   );
 }

@@ -33,12 +33,27 @@ nginx. **No hay router SPA**: cada sección es un documento y el sidebar navega 
 | Ruta | Entry de Vite | Página React |
 |---|---|---|
 | `/` | `main` | `components/LiquidationMap.jsx` |
-| `/whales/` | `whales` | `pages/WhalesPage.jsx` |
-| `/cycle/` | `cycle` | `pages/CyclePage.jsx` |
-| `/informe/` | `informe` | `pages/InformePage.jsx` |
+| `/smart-money/` | `smart-money` | `pages/SmartMoneyPage.jsx` |
+| `/contexto/` | `contexto` | `pages/ContextoPage.jsx` |
 | `/quant/` | `quant` | `pages/QuantPage.jsx` |
-| `/whale-tracker/` | `whale-tracker` | `pages/WhaleTrackerPage.jsx` |
 | `/journal/` | `journal` | `pages/JournalPage.jsx` |
+
+**Rutas fusionadas (2026-10-15).** `/whales/` + `/whale-tracker/` →
+`/smart-money/`, y `/cycle/` + `/informe/` → `/contexto/`, las dos con
+pestañas. Las cuatro rutas viejas devuelven **301** a la nueva; los JSON que
+cuelgan de ellas (`/cycle/data.json`, `/informe/data.json`,
+`/whales/whale_state.json`) **no** se redirigen, porque el `location` del
+redirect es exacto.
+
+Cada página fusionada exporta su contenido sin el `AppShell`
+(`WhalesContent`, `WhaleTrackerContent`, `CycleContent`, `InformeContent`)
+para que la página contenedora ponga un solo shell y no se aniden dos
+sidebars.
+
+**Rutas `/api/` inexistentes devuelven 404 con JSON.** Antes caían en el
+fallback del front y respondían el `index.html` con código 200: un cliente que
+pedía JSON recibía HTML y parecía funcionar. Eso ya engañó a una verificación
+de deploy.
 
 Deploy: `bash deploy/deploy.sh` (buildea y hace rsync a `/var/www/liq-terminal`).
 **Con `--nginx` si se agregó una `location`** — si no, no reinstala la config y el
@@ -107,11 +122,27 @@ Todos bindean `127.0.0.1`: al exterior sólo se llega por nginx.
 | `liq-listener.service` | WebSocket `forceOrder` de Binance → `liq_events.jsonl` | running |
 | `whale-listener.service` | Libro spot/futuros → `whale_state.json` | running |
 
-> **Dato para la Fase 2.2:** `liq-listener` está *running* pero
-> **`liq_events.jsonl` no existe**. El stream `@forceOrder` no entrega nada desde
-> esta red — ya estaba documentado antes de este relevamiento. Por eso
-> `liquidations_executed` viene siempre vacío. Las liquidaciones que sí se ven en
-> el mapa llegan por el stream `@trade` del browser, no por este daemon.
+### Liquidaciones ejecutadas: la fuente es OKX
+
+Binance **no sirve** este stream a esta red. Medido el 2026-10-15: ni
+`btcusdt@forceOrder` ni `!forceOrder@arr` (el agregado de TODO el mercado)
+entregaron un solo mensaje en 70 segundos.
+
+Alternativas probadas en la misma ventana:
+
+| fuente | resultado |
+|---|---|
+| OKX `liquidation-orders` (SWAP) | **8 eventos en 65 s** ✓ |
+| Bybit `allLiquidation.BTCUSDT` | 0 eventos en 65 s |
+
+`liq_listener.py` conecta a las dos: OKX como fuente real y Binance por si
+alguna vez vuelve. Cada evento guarda de qué `exchange` vino.
+
+Del canal de OKX se capturan **todos los símbolos del mapa**, no sólo BTC: en
+una ventana de 60 s aparecieron NEAR, ZEC, SOL y ETH, que son activos que se
+operan. El `sz` de OKX viene en **contratos** (un contrato de BTC-USDT-SWAP es
+0,01 BTC), así que se convierte antes de guardar — sin eso los volúmenes
+saldrían cien veces más grandes que los de Binance.
 
 ---
 
@@ -123,7 +154,7 @@ fácil de cometer en este repo.
 | | `collector.py` → pools | `liq_heatmap.py` → mapa denso |
 |---|---|---|
 | Qué publica | niveles con decay + scorecard + cascadas | grilla precio × tiempo |
-| Apalancamientos | 3, 5, 10, 25 | 10, 25, 50, 100 |
+| Apalancamientos | 10, 25, 50, 100 | 10, 25, 50, 100 |
 | Filtro | sólo ΔOI en el top 30% (percentil 70) | todas las velas con apertura |
 | Grano | 4 h | 5m / 15m / 1h / 4h |
 | Símbolos | **sólo BTCUSDT** | 22 |
@@ -184,6 +215,22 @@ el sync). El estado "pendiente de revisar" es *no tener fila* en `journal_notes`
 Las otras cuatro pérdidas mayores a 1R son todas de BTCUSDT y rondan −1,0R a
 −1,3R, lo que sugiere que ahí el stop sí se respetó y que el 8/10 es un evento
 aislado de disciplina, no un patrón de dimensionamiento.
+
+---
+
+## 7b. Eliminado en la Fase 0 de LIQ-Bot (2026-10-15)
+
+| Qué | Por qué |
+|---|---|
+| Simulador de cascadas (código y UI) | su modelo de impacto nunca se validó y reportaba casi siempre lo mismo |
+| x3 y x5 de `LEVERAGE_LEVELS` | sus niveles caen a más del 10% del precio y su volumen distorsionaba los percentiles con los que se decide qué nivel es "mayor" |
+| Link "Derivados y sentimiento" | apuntaba a un ancla dentro del informe, que ahora vive en `/contexto/` |
+| KPI "Cohortes activas" | número interno del modelo, sin lectura operativa |
+
+Las zonas de concentración además se acotaron a **1,5% de ancho**: el
+agrupamiento sólo miraba el hueco entre niveles consecutivos, así que una
+cadena de niveles separados por 1,4% formaba una sola "zona" de 10% de ancho.
+Una zona tiene que ser algo a lo que se le pueda poner una orden.
 
 ---
 

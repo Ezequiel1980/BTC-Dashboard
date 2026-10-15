@@ -115,6 +115,11 @@ export default defineConfig(() => {
           quant: fileURLToPath(new URL('./quant/index.html', import.meta.url)),
           'whale-tracker': fileURLToPath(new URL('./whale-tracker/index.html', import.meta.url)),
           journal: fileURLToPath(new URL('./journal/index.html', import.meta.url)),
+          // Páginas fusionadas: /whales/ + /whale-tracker/ -> /smart-money/,
+          // /cycle/ + /informe/ -> /contexto/. Las viejas siguen existiendo
+          // como redirect (ver nginx) para no romper links guardados.
+          'smart-money': fileURLToPath(new URL('./smart-money/index.html', import.meta.url)),
+          contexto: fileURLToPath(new URL('./contexto/index.html', import.meta.url)),
         },
       },
     },

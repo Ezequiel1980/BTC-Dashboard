@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { usePaperTrades } from '../hooks/usePaperTrades.js';
 import Icon from './ui/Icon.jsx';
 import Badge from './ui/Badge.jsx';
@@ -53,36 +52,19 @@ function BadgeVeredicto({ veredicto }) {
   );
 }
 
-export default function StrategyPanel({ scorecard, veredicto, cascade, concentrationZones, currentPrice }) {
+export default function StrategyPanel({ scorecard, veredicto, concentrationZones, currentPrice }) {
   const { data: paper, missing } = usePaperTrades();
 
-  // El simulador de cascadas está DETRÁS de un toggle hasta que esté
-  // calibrado. Su modelo de impacto (cuánto mueve el precio un volumen
-  // liquidado) no se validó contra nada: hoy reporta "profundidad 1 nivel,
-  // alcance 0,02%" de forma casi constante, lo que no es una lectura sino un
-  // número. Mostrarlo al mismo nivel que el scorecard le daba una autoridad
-  // que todavía no se ganó.
-  const [verCascadas, setVerCascadas] = useState(false);
-
+  // El simulador de cascadas se eliminó: su modelo de impacto nunca se validó
+  // contra nada y reportaba casi siempre lo mismo. Un panel que siempre dice
+  // el mismo número no es una lectura del mercado.
   return (
     <>
       <SqueezeAlertBanner zones={concentrationZones} currentPrice={currentPrice} />
-      <div className={`mt-4 grid grid-cols-1 gap-4 ${verCascadas ? 'lg:grid-cols-3' : 'lg:grid-cols-2'}`}>
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
         <ScorecardCard scorecard={scorecard} veredicto={veredicto} />
         <PaperTradingCard paper={paper} missing={missing} />
-        {verCascadas && <CascadeCard cascade={cascade} />}
       </div>
-
-      <button
-        onClick={() => setVerCascadas((v) => !v)}
-        className="mt-2 rounded border border-line px-2.5 py-1 text-[11px] text-gray-500 transition-colors hover:text-gray-300"
-      >
-        {verCascadas ? 'Ocultar' : 'Mostrar'} simulador de cascadas
-        <span className="ml-1.5 rounded bg-warn/15 px-1 py-0.5 text-[9px] uppercase tracking-wide text-warn">
-          experimental
-        </span>
-      </button>
-
       <TradeDetailCard paper={paper} />
     </>
   );
@@ -250,61 +232,6 @@ function ScorecardCard({ scorecard, veredicto }) {
  * real, que Binance no expone más allá de ±0.4% del precio.
  */
 const fmtBtc = (n) => n.toLocaleString('en-US', { maximumFractionDigits: 1 });
-
-function CascadeSide({ label, color, data }) {
-  if (!data) {
-    return (
-      <div>
-        <div className="text-[10px] uppercase tracking-wider text-gray-600">{label}</div>
-        <div className="text-xs text-gray-600">sin volatilidad/volumen suficiente</div>
-      </div>
-    );
-  }
-
-  const chain = data.depth > 1;
-
-  return (
-    <div>
-      <div className="flex items-baseline justify-between">
-        <span className="text-[10px] uppercase tracking-wider text-gray-600">{label}</span>
-        <span className="font-mono text-xs tabular-nums" style={{ color }}>
-          {data.depth === 0 ? 'sin niveles' : `${data.depth} nivel${data.depth > 1 ? 'es' : ''}`}
-        </span>
-      </div>
-      {data.depth > 0 && (
-        <div className="mt-0.5 text-[11px] text-gray-500">
-          {fmtBtc(data.cumulative_volume)} BTC · alcance {(data.reach_pct * 100).toFixed(2)}%
-          {chain && <span style={{ color }}> · en cadena</span>}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function CascadeCard({ cascade }) {
-  return (
-    <div className="rounded border border-[#272b38] bg-[#12141c] p-3">
-      <div className="flex items-baseline justify-between">
-        <h2 className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
-          Simulador de cascadas
-        </h2>
-        <span className="text-[10px] text-gray-600">sin calibrar</span>
-      </div>
-
-      <div className="mt-3 space-y-3">
-        <CascadeSide label="Hacia arriba (shorts)" color="#26a69a" data={cascade?.up} />
-        <CascadeSide label="Hacia abajo (longs)" color="#ef5350" data={cascade?.down} />
-      </div>
-
-      <p className="mt-3 text-[10px] text-gray-600">
-        "En cadena" = barrer el primer nivel movería el precio lo suficiente
-        para alcanzar al siguiente. El coeficiente de impacto es de la
-        literatura, no está calibrado contra este mercado — es una primera
-        aproximación.
-      </p>
-    </div>
-  );
-}
 
 function PaperTradingCard({ paper, missing }) {
   if (missing) {

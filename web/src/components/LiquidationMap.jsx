@@ -15,7 +15,6 @@ import { useLiveMarket } from '../hooks/useLiveMarket.js';
 // x3 y x5 quedan fuera porque sus niveles caen a más del 10% del precio: no
 // son alcanzables en una operación intradiaria y sólo ensucian la lectura.
 const LEVERAGES = ['x10', 'x25', 'x50', 'x100'];
-const LEVERAGES_TODOS = ['x3', 'x5', 'x10', 'x25', 'x50', 'x100'];
 
 const LEV_COLOR = {
   x3: '#5b8def',
@@ -343,7 +342,6 @@ export function LiquidationMap() {
         <StrategyPanel
           scorecard={data.metadata.scorecard}
           veredicto={data.metadata.veredicto}
-          cascade={data.metadata.cascade}
           concentrationZones={data.metadata.concentration_zones}
           currentPrice={live.price ?? data.price}
         />
@@ -597,11 +595,7 @@ function StatStrip({ data, pools, price }) {
       // sólo aparece si ese endpoint falló en la corrida del collector.
       hint: meta.long_share_source === 'position_ratio' ? 'dato real' : 'estimado (funding)',
     },
-    {
-      label: 'Cohortes activas',
-      value: meta.active_cohorts,
-      hint: `decay ${meta.decay_half_life_days}d`,
-    },
+
   ];
 
   return (
@@ -946,7 +940,7 @@ function DenseControls({
             >
               {lev}
               {vivo != null && vivo > 0 && (
-                <span className="ml-1 text-[9px] text-faint">{fmtCorto(vivo)}</span>
+                <span className="ml-1 text-[9px] text-faint">· {fmtCorto(vivo)}</span>
               )}
             </button>
           );

@@ -44,6 +44,23 @@ const PAGES = [
       '/api/journal/trades': 'dev-data/journal-trades.json',
       '/api/journal/filters': 'dev-data/journal-filters.json',
     } },
+  { entry: 'src/main-smart-money.jsx', label: 'Smart Money', fixtures: {
+      '/api/liq-levels.json': 'dev-data/liq-levels.json',
+      '/informe/data.json': 'dev-data/informe-data.json',
+      '/cycle/data.json': 'dev-data/cycle-data.json',
+      'whale_state.json': 'dev-data/whale_state.json',
+      '/api/hlwhale/health': 'dev-data/hlwhale-health.json',
+      '/api/hlwhale/wallets': 'dev-data/hlwhale-wallets.json',
+      '/api/hlwhale/alerts': 'dev-data/hlwhale-alerts.json',
+      '/api/hlwhale/fills': 'dev-data/hlwhale-fills.json',
+      '/api/hlwhale/consensus': 'dev-data/hlwhale-consensus.json',
+    } },
+  { entry: 'src/main-contexto.jsx', label: 'Contexto', fixtures: {
+      '/api/liq-levels.json': 'dev-data/liq-levels.json',
+      '/informe/data.json': 'dev-data/informe-data.json',
+      '/cycle/data.json': 'dev-data/cycle-data.json',
+      'data.json': 'dev-data/informe-data.json',
+    } },
   { entry: 'src/main-whales.jsx', label: 'Ballenas', fixtures: {
       '/api/liq-levels.json': 'dev-data/liq-levels.json',
       '/informe/data.json': 'dev-data/informe-data.json',

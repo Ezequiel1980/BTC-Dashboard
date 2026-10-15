@@ -158,6 +158,56 @@ def housekeeping_loop():
 
 STATUS_PATH = DATA_DIR / "liq_listener_status.json"
 
+# ── Fuentes de liquidaciones ──────────────────────────────────────────────
+#
+# Binance NO sirve este stream a esta red. Medido el 2026-10-15: ni
+# `btcusdt@forceOrder` ni `!forceOrder@arr` (el agregado de TODO el mercado)
+# entregaron un solo mensaje en 70 segundos. El agregado del mercado entero en
+# silencio no es un mercado tranquilo.
+#
+# Probadas las alternativas el mismo día, en la misma ventana:
+#
+#   OKX    liquidation-orders (SWAP)    8 eventos en 65 s   ✓
+#   Bybit  allLiquidation.BTCUSDT       0 eventos en 65 s
+#
+# OKX pasa a ser la fuente. Binance se mantiene conectado por si vuelve a
+# entregar: cada evento guarda de qué exchange vino, así que si algún día
+# aparecen los dos, la diferencia se ve en el dato y no hay que adivinar.
+OKX_WS = "wss://ws.okx.com:8443/ws/v5/public"
+
+# El canal manda las liquidaciones de TODOS los swaps. Se capturan las de los
+# símbolos del mapa y no sólo BTC: en una ventana de 60 s aparecieron NEAR,
+# ZEC, SOL y ETH, que son activos que se operan. Guardar sólo BTC sería tirar
+# datos que ya están llegando por la misma conexión.
+OKX_INST_PRINCIPAL = os.environ.get("LIQ_OKX_INST", "BTC-USDT-SWAP")
+
+# Tamaño de contrato por instrumento. OKX informa `sz` en CONTRATOS, no en la
+# moneda base: sin convertir, los volúmenes saldrían cien veces más grandes
+# que los de Binance y los dos no se podrían comparar.
+OKX_CONTRATO = {"BTC-USDT-SWAP": 0.01, "ETH-USDT-SWAP": 0.1}
+OKX_CONTRATO_DEFECTO = float(os.environ.get("LIQ_OKX_CONTRATO", "1"))
+
+
+def _simbolos_del_mapa() -> set:
+    """Los instrumentos a capturar, derivados del índice del mapa denso.
+
+    Se lee del índice y no de una lista fija para que agregar una moneda al
+    mapa la agregue también acá, sin tocar este archivo."""
+    indice = DATA_DIR / "liq_heatmap_index.json"
+    try:
+        if indice.exists():
+            datos = json.loads(indice.read_text(encoding="utf-8"))
+            instrumentos = set()
+            for s in datos.get("symbols", []):
+                sym = s.get("symbol", "")
+                if sym.endswith("USDT"):
+                    instrumentos.add(f"{sym[:-4]}-USDT-SWAP")
+            if instrumentos:
+                return instrumentos
+    except Exception as e:  # noqa: BLE001
+        logger.debug(f"índice del mapa ilegible: {e}")
+    return {OKX_INST_PRINCIPAL}
+
 # Contador acumulado desde que arrancó el proceso, para el panel.
 _events_total = 0
 _started_at = time.time()
@@ -198,10 +248,102 @@ def escribir_estado(conectado: bool, eventos_ventana: Optional[int] = None) -> N
         logger.debug(f"no se pudo escribir el estado: {e}")
 
 
+def _okx_on_open(ws) -> None:
+    ws.send(json.dumps({
+        "op": "subscribe",
+        "args": [{"channel": "liquidation-orders", "instType": "SWAP"}],
+    }))
+    instrumentos = _simbolos_del_mapa()
+    logger.info(f"OKX: suscripto a liquidation-orders, {len(instrumentos)} instrumentos")
+
+
+def _okx_on_message(ws, mensaje: str) -> None:
+    """
+    Normaliza un evento de OKX al mismo formato que el de Binance.
+
+    OKX manda las liquidaciones de TODOS los swaps en un solo canal, así que
+    hay que filtrar por instrumento. El campo `posSide` dice qué lado fue
+    liquidado, que es exactamente la semántica que usa el resto del proyecto:
+    `long` = se liquidaron posiciones largas (el precio cayó hasta ahí).
+    """
+    global _events_seen, _events_total
+
+    try:
+        datos = json.loads(mensaje)
+    except (ValueError, TypeError):
+        return
+
+    if (datos.get("arg") or {}).get("channel") != "liquidation-orders":
+        return
+
+    instrumentos = _simbolos_del_mapa()
+
+    for item in datos.get("data") or []:
+        inst = item.get("instId")
+        if inst not in instrumentos:
+            continue
+
+        for det in item.get("details") or []:
+            try:
+                precio = float(det["bkPx"])
+                cantidad = float(det["sz"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if precio <= 0 or cantidad <= 0:
+                continue
+
+            # OKX da el tamaño en CONTRATOS, no en la moneda base: un contrato
+            # de BTC-USDT-SWAP son 0,01 BTC. Sin esta conversión los volúmenes
+            # saldrían cien veces más grandes que los de Binance y los dos no
+            # se podrían comparar.
+            cantidad *= OKX_CONTRATO.get(inst, OKX_CONTRATO_DEFECTO)
+
+            evento = {
+                "timestamp": datetime.fromtimestamp(
+                    int(det.get("ts", 0)) / 1000, tz=timezone.utc
+                ).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "side": "long" if det.get("posSide") == "long" else "short",
+                "price": precio,
+                "quantity": round(cantidad, 6),
+                "exchange": "OKX",
+                # El símbolo en el formato del resto del proyecto (BTCUSDT),
+                # no en el de OKX.
+                "symbol": inst.replace("-USDT-SWAP", "USDT"),
+            }
+
+            append_event(evento)
+            _events_seen += 1
+            _events_total += 1
+            logger.info(
+                f"liquidación OKX {evento['symbol']}: {evento['side']} "
+                f"{evento['quantity']} @ {evento['price']}"
+            )
+
+
+def _okx_forever() -> None:
+    """Hilo propio para OKX, con su propio reconnect. Si OKX se cae, Binance
+    sigue escuchando y al revés: una fuente caída no silencia a la otra."""
+    espera = 5
+    while True:
+        try:
+            WebSocketApp(
+                OKX_WS,
+                on_open=_okx_on_open,
+                on_message=_okx_on_message,
+                on_error=lambda ws, e: logger.warning(f"OKX: {e}"),
+                on_close=lambda ws, *a: logger.info("OKX: conexión cerrada"),
+            ).run_forever(ping_interval=25, ping_timeout=10)
+        except Exception as e:  # noqa: BLE001
+            logger.error(f"OKX run_forever: {e}")
+        time.sleep(espera)
+        espera = min(espera * 2, 120)
+
+
 def run_forever_with_reconnect():
     """Reconecta con backoff si la conexión se cae."""
     backoff = 5
     threading.Thread(target=housekeeping_loop, daemon=True).start()
+    threading.Thread(target=_okx_forever, daemon=True).start()
     while True:
         ws = WebSocketApp(
             BINANCE_WS,

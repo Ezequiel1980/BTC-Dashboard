@@ -20,26 +20,13 @@ const MODULES = [
     icon: 'liquidity',
     items: [
       { label: 'Mapa de liquidaciones', href: '/' },
-      { label: 'Ballenas · Book', href: '/whales/' },
     ],
   },
   {
-    id: 'cycle',
-    label: 'On-Chain & Cycle',
+    id: 'contexto',
+    label: 'Contexto',
     icon: 'onchain',
-    items: [{ label: 'BTC Cycle Terminal', href: '/cycle/' }],
-  },
-  {
-    id: 'derivatives',
-    label: 'Derivatives & Sentiment',
-    icon: 'derivatives',
-    items: [{ label: 'Derivados y sentimiento', href: '/informe/#derivados' }],
-  },
-  {
-    id: 'macro',
-    label: 'Macro & ETF Flows',
-    icon: 'macro',
-    items: [{ label: 'Informe diario', href: '/informe/' }],
+    items: [{ label: 'Informe y ciclo', href: '/contexto/' }],
   },
   {
     // Quinto módulo, agregado al integrar el servicio de Hyperliquid. Va
@@ -54,10 +41,10 @@ const MODULES = [
   {
     // Sexto módulo, mismo motivo que Quant: es un dominio propio (traders
     // de Hyperliquid, no BTC/derivados), no una vista más del mercado.
-    id: 'whale-tracker',
+    id: 'smart-money',
     label: 'Smart Money',
     icon: 'flows',
-    items: [{ label: 'Whale Tracker', href: '/whale-tracker/' }],
+    items: [{ label: 'Book y ballenas', href: '/smart-money/' }],
   },
   {
     // Séptimo módulo. No es mercado ni validación de señales: es la operativa
