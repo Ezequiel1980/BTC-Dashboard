@@ -1,538 +1,538 @@
 {
-  "timestamp": "2026-10-15T17:52:11Z",
+  "timestamp": "2026-10-15T18:00:02Z",
   "model_version": "4babe026a8",
-  "price": 82417.6,
+  "price": 82394.7,
   "pools": {
     "x10": [
       {
         "price": 68687.5,
-        "volume": 9.6734,
+        "volume": 9.6682,
         "side": "long"
       },
       {
         "price": 68812.5,
-        "volume": 11.8449,
+        "volume": 11.8385,
         "side": "long"
       },
       {
         "price": 68937.5,
-        "volume": 33.4232,
+        "volume": 33.4051,
         "side": "long"
       },
       {
         "price": 69187.5,
-        "volume": 12.3987,
+        "volume": 12.392,
         "side": "long"
       },
       {
         "price": 69562.5,
-        "volume": 16.1403,
+        "volume": 16.1316,
         "side": "long"
       },
       {
         "price": 69687.5,
-        "volume": 8.7952,
+        "volume": 8.7905,
         "side": "long"
       },
       {
         "price": 69812.5,
-        "volume": 10.5472,
+        "volume": 10.5415,
         "side": "long"
       },
       {
         "price": 69937.5,
-        "volume": 10.7151,
+        "volume": 10.7093,
         "side": "long"
       },
       {
         "price": 70062.5,
-        "volume": 2.0023,
+        "volume": 2.0012,
         "side": "long"
       },
       {
         "price": 70312.5,
-        "volume": 13.79,
+        "volume": 13.7826,
         "side": "long"
       },
       {
         "price": 70937.5,
-        "volume": 2.8,
+        "volume": 2.7985,
         "side": "long"
       },
       {
         "price": 71062.5,
-        "volume": 10.1031,
+        "volume": 10.0977,
         "side": "long"
       },
       {
         "price": 71812.5,
-        "volume": 5.0764,
+        "volume": 5.0736,
         "side": "long"
       },
       {
         "price": 72687.5,
-        "volume": 28.8346,
+        "volume": 28.8191,
         "side": "long"
       },
       {
         "price": 73187.5,
-        "volume": 7.4317,
+        "volume": 7.4277,
         "side": "long"
       },
       {
         "price": 73312.5,
-        "volume": 29.5054,
+        "volume": 29.4895,
         "side": "long"
       },
       {
         "price": 73687.5,
-        "volume": 15.6233,
+        "volume": 15.6149,
         "side": "long"
       },
       {
         "price": 73812.5,
-        "volume": 913.239,
+        "volume": 912.7468,
         "side": "long"
       },
       {
         "price": 73937.5,
-        "volume": 324.0958,
+        "volume": 323.9211,
         "side": "long"
       },
       {
         "price": 74937.5,
-        "volume": 223.6204,
+        "volume": 223.4998,
         "side": "long"
       },
       {
         "price": 75187.5,
-        "volume": 69.7148,
+        "volume": 69.6772,
         "side": "long"
       },
       {
         "price": 75312.5,
-        "volume": 106.0255,
+        "volume": 105.9684,
         "side": "long"
       },
       {
         "price": 75562.5,
-        "volume": 315.335,
+        "volume": 315.1651,
         "side": "long"
       },
       {
         "price": 75687.5,
-        "volume": 39.2357,
+        "volume": 39.2145,
         "side": "long"
       },
       {
         "price": 75812.5,
-        "volume": 54.1374,
+        "volume": 54.1082,
         "side": "long"
       },
       {
         "price": 75937.5,
-        "volume": 171.3613,
+        "volume": 171.269,
         "side": "long"
       },
       {
         "price": 76062.5,
-        "volume": 21.458,
+        "volume": 21.4464,
         "side": "long"
       },
       {
         "price": 76187.5,
-        "volume": 93.0209,
+        "volume": 92.9707,
         "side": "long"
       },
       {
         "price": 76562.5,
-        "volume": 278.4272,
+        "volume": 278.2772,
         "side": "long"
       },
       {
         "price": 76687.5,
-        "volume": 84.07,
+        "volume": 84.0247,
         "side": "long"
       },
       {
         "price": 76812.5,
-        "volume": 21.0966,
+        "volume": 21.0852,
         "side": "long"
       },
       {
         "price": 77062.5,
-        "volume": 71.773,
+        "volume": 71.7343,
         "side": "long"
       },
       {
         "price": 77187.5,
-        "volume": 57.4394,
+        "volume": 57.4085,
         "side": "long"
       },
       {
         "price": 77312.5,
-        "volume": 16.9173,
+        "volume": 16.9082,
         "side": "long"
       },
       {
         "price": 77437.5,
-        "volume": 70.7775,
+        "volume": 70.7394,
         "side": "long"
       },
       {
         "price": 77812.5,
-        "volume": 94.9678,
+        "volume": 94.9167,
         "side": "long"
       },
       {
         "price": 77937.5,
-        "volume": 101.4848,
+        "volume": 101.4301,
         "side": "long"
       },
       {
         "price": 78187.5,
-        "volume": 64.4089,
+        "volume": 64.3742,
         "side": "long"
       },
       {
         "price": 87937.5,
-        "volume": 13.4387,
+        "volume": 13.4314,
         "side": "short"
       },
       {
         "price": 88437.5,
-        "volume": 1.4589,
+        "volume": 1.4581,
         "side": "short"
       },
       {
         "price": 88687.5,
-        "volume": 17.1764,
+        "volume": 17.1672,
         "side": "short"
       },
       {
         "price": 89062.5,
-        "volume": 7.1259,
+        "volume": 7.1221,
         "side": "short"
       },
       {
         "price": 89187.5,
-        "volume": 1.4019,
+        "volume": 1.4012,
         "side": "short"
       },
       {
         "price": 89312.5,
-        "volume": 913.239,
+        "volume": 912.7468,
         "side": "short"
       },
       {
         "price": 89562.5,
-        "volume": 212.2202,
+        "volume": 212.1058,
         "side": "short"
       },
       {
         "price": 90687.5,
-        "volume": 146.5922,
+        "volume": 146.5132,
         "side": "short"
       },
       {
         "price": 90937.5,
-        "volume": 36.8665,
+        "volume": 36.8466,
         "side": "short"
       },
       {
         "price": 91187.5,
-        "volume": 63.6153,
+        "volume": 63.581,
         "side": "short"
       },
       {
         "price": 91437.5,
-        "volume": 203.8207,
+        "volume": 203.7108,
         "side": "short"
       },
       {
         "price": 91562.5,
-        "volume": 18.8568,
+        "volume": 18.8467,
         "side": "short"
       },
       {
         "price": 91812.5,
-        "volume": 24.9184,
+        "volume": 24.9049,
         "side": "short"
       },
       {
         "price": 91937.5,
-        "volume": 117.316,
+        "volume": 117.2527,
         "side": "short"
       },
       {
         "price": 92187.5,
-        "volume": 57.889,
+        "volume": 57.8578,
         "side": "short"
       },
       {
         "price": 92562.5,
-        "volume": 82.6548,
+        "volume": 82.6102,
         "side": "short"
       },
       {
         "price": 92687.5,
-        "volume": 55.7028,
+        "volume": 55.6728,
         "side": "short"
       },
       {
         "price": 92812.5,
-        "volume": 45.4079,
+        "volume": 45.3834,
         "side": "short"
       },
       {
         "price": 92937.5,
-        "volume": 10.9602,
+        "volume": 10.9543,
         "side": "short"
       },
       {
         "price": 93312.5,
-        "volume": 71.7434,
+        "volume": 71.7047,
         "side": "short"
       },
       {
         "price": 93437.5,
-        "volume": 7.7831,
+        "volume": 7.7789,
         "side": "short"
       },
       {
         "price": 93687.5,
-        "volume": 43.2326,
+        "volume": 43.2093,
         "side": "short"
       },
       {
         "price": 94187.5,
-        "volume": 52.2235,
+        "volume": 52.1953,
         "side": "short"
       },
       {
         "price": 94312.5,
-        "volume": 52.9821,
+        "volume": 52.9536,
         "side": "short"
       },
       {
         "price": 94562.5,
-        "volume": 32.5632,
+        "volume": 32.5457,
         "side": "short"
       }
     ],
     "x25": [
       {
         "price": 73187.5,
-        "volume": 6.9096,
+        "volume": 6.9059,
         "side": "long"
       },
       {
         "price": 73437.5,
-        "volume": 32.3343,
+        "volume": 32.3169,
         "side": "long"
       },
       {
         "price": 73687.5,
-        "volume": 8.8562,
+        "volume": 8.8514,
         "side": "long"
       },
       {
         "price": 74187.5,
-        "volume": 11.5288,
+        "volume": 11.5226,
         "side": "long"
       },
       {
         "price": 74312.5,
-        "volume": 6.2823,
+        "volume": 6.2789,
         "side": "long"
       },
       {
         "price": 74437.5,
-        "volume": 7.5337,
+        "volume": 7.5297,
         "side": "long"
       },
       {
         "price": 74562.5,
-        "volume": 7.6536,
+        "volume": 7.6495,
         "side": "long"
       },
       {
         "price": 74812.5,
-        "volume": 1.4302,
+        "volume": 1.4294,
         "side": "long"
       },
       {
         "price": 77562.5,
-        "volume": 20.5961,
+        "volume": 20.585,
         "side": "long"
       },
       {
         "price": 78187.5,
-        "volume": 21.0753,
+        "volume": 21.064,
         "side": "long"
       },
       {
         "price": 78687.5,
-        "volume": 913.239,
+        "volume": 912.7468,
         "side": "long"
       },
       {
         "price": 78937.5,
-        "volume": 231.4969,
+        "volume": 231.3722,
         "side": "long"
       },
       {
         "price": 84437.5,
-        "volume": 913.239,
+        "volume": 912.7468,
         "side": "short"
       },
       {
         "price": 84687.5,
-        "volume": 151.5859,
+        "volume": 151.5042,
         "side": "short"
       },
       {
         "price": 85687.5,
-        "volume": 104.7087,
+        "volume": 104.6523,
         "side": "short"
       },
       {
         "price": 86187.5,
-        "volume": 45.4395,
+        "volume": 45.415,
         "side": "short"
       },
       {
         "price": 86437.5,
-        "volume": 145.5862,
+        "volume": 145.5078,
         "side": "short"
       },
       {
         "price": 86812.5,
-        "volume": 64.8269,
+        "volume": 64.792,
         "side": "short"
       },
       {
         "price": 87062.5,
-        "volume": 41.3493,
+        "volume": 41.327,
         "side": "short"
       },
       {
         "price": 87562.5,
-        "volume": 98.8269,
+        "volume": 98.7736,
         "side": "short"
       },
       {
         "price": 87687.5,
-        "volume": 32.4342,
+        "volume": 32.4167,
         "side": "short"
       },
       {
         "price": 87812.5,
-        "volume": 7.8287,
+        "volume": 7.8245,
         "side": "short"
       },
       {
         "price": 88187.5,
-        "volume": 51.2453,
+        "volume": 51.2177,
         "side": "short"
       },
       {
         "price": 88312.5,
-        "volume": 5.5594,
+        "volume": 5.5564,
         "side": "short"
       },
       {
         "price": 88562.5,
-        "volume": 30.8805,
+        "volume": 30.8638,
         "side": "short"
       },
       {
         "price": 89062.5,
-        "volume": 37.3025,
+        "volume": 37.2824,
         "side": "short"
       },
       {
         "price": 89187.5,
-        "volume": 37.8444,
+        "volume": 37.824,
         "side": "short"
       },
       {
         "price": 89312.5,
-        "volume": 23.2595,
+        "volume": 23.2469,
         "side": "short"
       }
     ],
     "x50": [
       {
         "price": 74937.5,
-        "volume": 5.4148,
+        "volume": 5.4119,
         "side": "long"
       },
       {
         "price": 79187.5,
-        "volume": 13.1815,
+        "volume": 13.1744,
         "side": "long"
       },
       {
         "price": 82812.5,
-        "volume": 561.9933,
+        "volume": 561.6903,
         "side": "short"
       },
       {
         "price": 82937.5,
-        "volume": 97.015,
+        "volume": 96.9627,
         "side": "short"
       },
       {
         "price": 84562.5,
-        "volume": 29.0813,
+        "volume": 29.0656,
         "side": "short"
       },
       {
         "price": 84812.5,
-        "volume": 93.1751,
+        "volume": 93.1249,
         "side": "short"
       },
       {
         "price": 85187.5,
-        "volume": 41.4893,
+        "volume": 41.4669,
         "side": "short"
       },
       {
         "price": 85437.5,
-        "volume": 26.4636,
+        "volume": 26.4493,
         "side": "short"
       },
       {
         "price": 86812.5,
-        "volume": 19.7635,
+        "volume": 19.7528,
         "side": "short"
       },
       {
         "price": 87312.5,
-        "volume": 23.8736,
+        "volume": 23.8607,
         "side": "short"
       },
       {
         "price": 87437.5,
-        "volume": 24.2204,
+        "volume": 24.2074,
         "side": "short"
       },
       {
         "price": 87687.5,
-        "volume": 14.8861,
+        "volume": 14.878,
         "side": "short"
       }
     ],
     "x100": [
       {
         "price": 84562.5,
-        "volume": 16.5397,
+        "volume": 16.5308,
         "side": "short"
       },
       {
         "price": 86062.5,
-        "volume": 12.3522,
+        "volume": 12.3455,
         "side": "short"
       }
     ]
@@ -716,56 +716,56 @@
       "2026-10-15T16:00:00Z"
     ],
     "prices": [
-      59006.35,
-      59956.35,
-      60906.35,
-      61856.35,
-      62806.35,
-      63756.35,
-      64706.35,
-      65656.35,
-      66606.35,
-      67556.35,
-      68506.35,
-      69456.35,
-      70406.35,
-      71356.35,
-      72306.35,
-      73256.35,
-      74206.35,
-      75156.35,
-      76106.35,
-      77056.35,
-      78006.35,
-      78956.35,
-      79906.35,
-      80856.35,
-      81806.35,
-      82756.35,
-      83706.35,
-      84656.35,
-      85606.35,
-      86556.35,
-      87506.35,
-      88456.35,
-      89406.35,
-      90356.35,
-      91306.35,
-      92256.35,
-      93206.35,
-      94156.35,
-      95106.35,
-      96056.35,
-      97006.35,
-      97956.35,
-      98906.35,
-      99856.35,
-      100806.35,
-      101756.35,
-      102706.35,
-      103656.35,
-      104606.35,
-      105556.35
+      58983.45,
+      59933.45,
+      60883.45,
+      61833.45,
+      62783.45,
+      63733.45,
+      64683.45,
+      65633.45,
+      66583.45,
+      67533.45,
+      68483.45,
+      69433.45,
+      70383.45,
+      71333.45,
+      72283.45,
+      73233.45,
+      74183.45,
+      75133.45,
+      76083.45,
+      77033.45,
+      77983.45,
+      78933.45,
+      79883.45,
+      80833.45,
+      81783.45,
+      82733.45,
+      83683.45,
+      84633.45,
+      85583.45,
+      86533.45,
+      87483.45,
+      88433.45,
+      89383.45,
+      90333.45,
+      91283.45,
+      92233.45,
+      93183.45,
+      94133.45,
+      95083.45,
+      96033.45,
+      96983.45,
+      97933.45,
+      98883.45,
+      99833.45,
+      100783.45,
+      101733.45,
+      102683.45,
+      103633.45,
+      104583.45,
+      105533.45
     ],
     "bucket": 950,
     "z_by_leverage": {
@@ -72411,51 +72411,44 @@
         "o": 82374.0,
         "h": 82639.2,
         "l": 81906.1,
-        "c": 82405.3
+        "c": 82394.4
       }
     ]
   },
   "liquidations_executed": [
     {
-      "timestamp": "2026-10-15T17:42:46Z",
-      "side": "short",
-      "price": 82496.3,
-      "quantity": 0.0987,
-      "exchange": "OKX"
-    },
-    {
-      "timestamp": "2026-10-15T17:46:23Z",
-      "side": "short",
-      "price": 5.251,
-      "quantity": 5.0,
+      "timestamp": "2026-10-15T17:56:29Z",
+      "side": "long",
+      "price": 82409.4,
+      "quantity": 0.0009,
       "exchange": "OKX",
-      "symbol": "NEARUSDT"
-    },
-    {
-      "timestamp": "2026-10-15T17:48:56Z",
-      "side": "short",
-      "price": 0.19283,
-      "quantity": 119.6,
-      "exchange": "OKX",
-      "symbol": "ARBUSDT"
-    },
-    {
-      "timestamp": "2026-10-15T17:49:47Z",
-      "side": "short",
-      "price": 5.266,
-      "quantity": 101.7,
-      "exchange": "OKX",
-      "symbol": "NEARUSDT"
+      "symbol": "BTCUSDT"
     }
   ],
   "listener_status": {
-    "actualizado": "2026-10-15T17:43:56Z",
+    "actualizado": "2026-10-15T17:59:31Z",
     "conectado": true,
-    "stream": "wss://fstream.binance.com/ws/btcusdt@forceOrder",
     "eventos_total": 0,
     "eventos_ultima_ventana": null,
     "ventana_min": 30,
     "corriendo_desde_min": 0,
+    "fuentes": {
+      "binance": {
+        "conectado": false,
+        "eventos_total": 0,
+        "eventos_ultima_ventana": 0,
+        "ultimo_evento": null,
+        "mudo": false
+      },
+      "okx": {
+        "conectado": false,
+        "eventos_total": 0,
+        "eventos_ultima_ventana": 0,
+        "ultimo_evento": null,
+        "mudo": false
+      }
+    },
+    "entregando": [],
     "mudo": false
   },
   "new_major_sweeps": [],
@@ -72494,12 +72487,12 @@
     "long_share": 0.5,
     "long_share_source": "neutral",
     "price_bucket": 125.0,
-    "price_range": 0.4637,
+    "price_range": 0.4638,
     "atr_4h": 1091.94,
     "magnet": {
-      "score": 0.5292,
-      "pull_up": 792.12,
-      "pull_down": 243.89
+      "score": 0.5207,
+      "pull_up": 778.55,
+      "pull_down": 245.38
     },
     "concentration_zones": {
       "up": [
@@ -72507,8 +72500,8 @@
           "price_low": 84437.5,
           "price_high": 85437.5,
           "mid_price": 84937.5,
-          "distance_pct": 3.06,
-          "total_volume": 1271.57,
+          "distance_pct": 3.09,
+          "total_volume": 1270.89,
           "leverages": [
             "x100",
             "x25",
@@ -72520,8 +72513,8 @@
           "price_low": 85687.5,
           "price_high": 86812.5,
           "mid_price": 86250.0,
-          "distance_pct": 4.65,
-          "total_volume": 392.68,
+          "distance_pct": 4.68,
+          "total_volume": 392.47,
           "leverages": [
             "x100",
             "x25",
@@ -72533,8 +72526,8 @@
           "price_low": 87062.5,
           "price_high": 88187.5,
           "mid_price": 87625.0,
-          "distance_pct": 6.32,
-          "total_volume": 308.1,
+          "distance_pct": 6.35,
+          "total_volume": 307.94,
           "leverages": [
             "x10",
             "x25",
@@ -72548,8 +72541,8 @@
           "price_low": 74437.5,
           "price_high": 75562.5,
           "mid_price": 75000.0,
-          "distance_pct": -9.0,
-          "total_volume": 736.73,
+          "distance_pct": -8.97,
+          "total_volume": 736.33,
           "leverages": [
             "x10",
             "x25",
@@ -72561,8 +72554,8 @@
           "price_low": 73187.5,
           "price_high": 74312.5,
           "mid_price": 73750.0,
-          "distance_pct": -10.52,
-          "total_volume": 1355.81,
+          "distance_pct": -10.49,
+          "total_volume": 1355.08,
           "leverages": [
             "x10",
             "x25"
@@ -72573,8 +72566,8 @@
           "price_low": 78687.5,
           "price_high": 79187.5,
           "mid_price": 78937.5,
-          "distance_pct": -4.22,
-          "total_volume": 1157.92,
+          "distance_pct": -4.2,
+          "total_volume": 1157.29,
           "leverages": [
             "x25",
             "x50"

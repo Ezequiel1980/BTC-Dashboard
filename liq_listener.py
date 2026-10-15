@@ -88,17 +88,29 @@ def on_message(ws, message):
         # llenada. El browser (binanceSocket.js) usa esos mismos campos; con
         # p/q acá, el mismo evento llegaba con números distintos por cada vía
         # y el dedup del frontend nunca lo reconocía como duplicado.
+        precio = float(order.get("ap") or order["p"])
+        cantidad = float(order.get("z") or order["q"])
         event = {
-            "price": float(order.get("ap") or order["p"]),
-            "quantity": float(order.get("z") or order["q"]),
+            "price": precio,
+            "quantity": cantidad,
+            "notional_usd": round(precio * cantidad, 2),
             "timestamp": datetime.fromtimestamp(data["E"] / 1000, timezone.utc)
                                  .strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "side": order["S"],  # BUY o SELL
+            # Binance manda BUY/SELL: una orden de VENTA forzada liquida a un
+            # LARGO. Se normaliza al mismo vocabulario que OKX para que los
+            # consumidores no tengan que saber de qué exchange vino.
+            "side": "long" if order["S"] == "SELL" else "short",
+            "exchange": "BINANCE",
+            # El símbolo viaja SIEMPRE, también en BTC: sin él, el JSON de un
+            # símbolo terminaba mostrando liquidaciones de otros.
+            "symbol": order.get("s", "BTCUSDT"),
         }
-        global _events_seen
-        _events_seen += 1
         append_event(event)
-        logger.info(f"Liquidación: {event['side']} {event['quantity']} BTC @ {event['price']}")
+        _registrar("binance", event)
+        logger.info(
+            f"liquidación Binance {event['symbol']}: {event['side']} "
+            f"{event['quantity']} @ {event['price']}"
+        )
     except Exception as e:
         logger.error(f"Error parseando mensaje: {e}")
 
@@ -112,6 +124,7 @@ def on_close(ws, close_status_code, close_msg):
 
 
 def on_open(ws):
+    _fuentes["binance"]["conectado"] = True
     logger.info("WebSocket conectado a forceOrder stream")
 
 
@@ -138,10 +151,19 @@ def housekeeping_loop():
 
     escribir_estado(conectado=True, eventos_ventana=None)
 
-    while True:
-        time.sleep(SILENCE_WARN_S)
+    # El estado se refresca cada ESTADO_CADA_S y el aviso de silencio sigue
+    # siendo cada SILENCE_WARN_S. Antes compartían el mismo ciclo de 30
+    # minutos y el panel mostraba ceros durante media hora después de cada
+    # reinicio — justo cuando uno mira si el listener arrancó bien.
+    ultimo_aviso = time.time()
 
+    while True:
+        time.sleep(ESTADO_CADA_S)
         escribir_estado(conectado=True, eventos_ventana=_events_seen)
+
+        if time.time() - ultimo_aviso < SILENCE_WARN_S:
+            continue
+        ultimo_aviso = time.time()
 
         if _events_seen == 0:
             logger.warning(
@@ -150,6 +172,8 @@ def housekeeping_loop():
                 f"esta red. Verificalo con: python3 check_streams.py 60"
             )
         _events_seen = 0
+        for f in _fuentes.values():
+            f["eventos_ventana"] = 0
 
         if time.time() - last_trim >= TRIM_EVERY_S:
             trim_old_events()
@@ -173,6 +197,10 @@ STATUS_PATH = DATA_DIR / "liq_listener_status.json"
 # OKX pasa a ser la fuente. Binance se mantiene conectado por si vuelve a
 # entregar: cada evento guarda de qué exchange vino, así que si algún día
 # aparecen los dos, la diferencia se ve en el dato y no hay que adivinar.
+# Cada cuánto se reescribe el archivo de estado. Es barato (un JSON chico) y
+# es lo que hace que el panel diga la verdad al minuto de un reinicio.
+ESTADO_CADA_S = int(os.environ.get("LIQ_ESTADO_CADA_S", "60"))
+
 OKX_WS = "wss://ws.okx.com:8443/ws/v5/public"
 
 # El canal manda las liquidaciones de TODOS los swaps. Se capturan las de los
@@ -212,6 +240,27 @@ def _simbolos_del_mapa() -> set:
 _events_total = 0
 _started_at = time.time()
 
+# Estado POR FUENTE. Con un solo contador global no se podía contestar la
+# pregunta que importa —¿quién está entregando datos?— y un feed caído se
+# confundía con un mercado tranquilo mientras el otro seguía andando.
+_fuentes = {
+    "binance": {"conectado": False, "eventos_total": 0, "eventos_ventana": 0, "ultimo": None},
+    "okx": {"conectado": False, "eventos_total": 0, "eventos_ventana": 0, "ultimo": None},
+}
+
+
+def _registrar(fuente: str, evento: dict) -> None:
+    """Contabiliza un evento en su fuente y en el total."""
+    global _events_seen, _events_total
+    f = _fuentes.setdefault(
+        fuente, {"conectado": True, "eventos_total": 0, "eventos_ventana": 0, "ultimo": None}
+    )
+    f["eventos_total"] += 1
+    f["eventos_ventana"] += 1
+    f["ultimo"] = evento.get("timestamp")
+    _events_seen += 1
+    _events_total += 1
+
 
 def escribir_estado(conectado: bool, eventos_ventana: Optional[int] = None) -> None:
     """
@@ -228,16 +277,33 @@ def escribir_estado(conectado: bool, eventos_ventana: Optional[int] = None) -> N
     que Binance no sirve ese stream a esta red.
     """
     try:
+        fuentes = {}
+        for nombre, f in _fuentes.items():
+            fuentes[nombre] = {
+                "conectado": f["conectado"],
+                "eventos_total": f["eventos_total"],
+                "eventos_ultima_ventana": f["eventos_ventana"],
+                "ultimo_evento": f["ultimo"],
+                # Conectado y sin recibir nada en toda su vida. Es el estado
+                # de Binance desde siempre en esta red, y el que no hay que
+                # confundir con un mercado tranquilo.
+                "mudo": bool(f["conectado"] and f["eventos_total"] == 0
+                             and (time.time() - _started_at) > SILENCE_WARN_S),
+            }
+
+        entregando = [n for n, f in fuentes.items() if f["eventos_total"] > 0]
+
         estado = {
             "actualizado": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "conectado": conectado,
-            "stream": BINANCE_WS,
             "eventos_total": _events_total,
             "eventos_ultima_ventana": eventos_ventana,
             "ventana_min": SILENCE_WARN_S // 60,
             "corriendo_desde_min": int((time.time() - _started_at) / 60),
-            # Conectado pero sin recibir nada en toda su vida: el caso que hay
-            # que poder distinguir de "mercado tranquilo".
+            "fuentes": fuentes,
+            # Quién está entregando datos de verdad. Es lo primero que hay que
+            # poder contestar cuando la lista aparece vacía.
+            "entregando": entregando,
             "mudo": bool(conectado and _events_total == 0
                          and (time.time() - _started_at) > SILENCE_WARN_S),
         }
@@ -254,6 +320,7 @@ def _okx_on_open(ws) -> None:
         "args": [{"channel": "liquidation-orders", "instType": "SWAP"}],
     }))
     instrumentos = _simbolos_del_mapa()
+    _fuentes["okx"]["conectado"] = True
     logger.info(f"OKX: suscripto a liquidation-orders, {len(instrumentos)} instrumentos")
 
 
@@ -305,6 +372,9 @@ def _okx_on_message(ws, mensaje: str) -> None:
                 "side": "long" if det.get("posSide") == "long" else "short",
                 "price": precio,
                 "quantity": round(cantidad, 6),
+                # En USD, que es la única unidad en la que se pueden comparar
+                # una liquidación de BTC con una de NEAR.
+                "notional_usd": round(precio * cantidad, 2),
                 "exchange": "OKX",
                 # El símbolo en el formato del resto del proyecto (BTCUSDT),
                 # no en el de OKX.
@@ -312,8 +382,7 @@ def _okx_on_message(ws, mensaje: str) -> None:
             }
 
             append_event(evento)
-            _events_seen += 1
-            _events_total += 1
+            _registrar("okx", evento)
             logger.info(
                 f"liquidación OKX {evento['symbol']}: {evento['side']} "
                 f"{evento['quantity']} @ {evento['price']}"
@@ -331,7 +400,10 @@ def _okx_forever() -> None:
                 on_open=_okx_on_open,
                 on_message=_okx_on_message,
                 on_error=lambda ws, e: logger.warning(f"OKX: {e}"),
-                on_close=lambda ws, *a: logger.info("OKX: conexión cerrada"),
+                on_close=lambda ws, *a: (
+                    _fuentes["okx"].update(conectado=False),
+                    logger.info("OKX: conexión cerrada"),
+                ),
             ).run_forever(ping_interval=25, ping_timeout=10)
         except Exception as e:  # noqa: BLE001
             logger.error(f"OKX run_forever: {e}")

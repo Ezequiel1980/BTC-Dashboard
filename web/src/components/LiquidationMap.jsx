@@ -786,9 +786,14 @@ function liqKey(l) {
 
 function RecentLiquidations({ live = [], fromCollector = [], listenerStatus = null }) {
 
-  // El daemon puede estar conectado y aun así no recibir nada. Decirlo evita
-  // leer una falla de red como un mercado tranquilo (ver liq_listener.py).
-  const mudo = listenerStatus?.conectado && listenerStatus?.eventos_total === 0;
+  // Qué fuente está entregando. Con varias fuentes conectadas, "no hay
+  // liquidaciones" y "la fuente que miro está muda" son cosas distintas, y
+  // sin decir cuál es cuál las dos se ven igual: una lista vacía.
+  const fuentes = listenerStatus?.fuentes ?? {};
+  const entregando = listenerStatus?.entregando ?? [];
+  const mudas = Object.entries(fuentes)
+    .filter(([, f]) => f.conectado && f.eventos_total === 0)
+    .map(([n]) => n);
 
   const rows = useMemo(() => {
     const normalized = fromCollector.map((l) => ({
@@ -811,11 +816,27 @@ function RecentLiquidations({ live = [], fromCollector = [], listenerStatus = nu
         Liquidaciones ejecutadas
       </h2>
 
-      {mudo && (
-        <p className="mb-2 rounded border border-warn/30 bg-warn/5 p-2 text-[11px] leading-relaxed text-dim">
-          El daemon está conectado pero Binance no le entrega liquidaciones desde esta red
-          (verificado: tampoco el stream agregado de todo el mercado). Las que ves abajo
-          llegan por el stream de operaciones del browser, no por él.
+      {listenerStatus && (
+        <p className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-faint">
+          <span>fuente:</span>
+          {entregando.length > 0 ? (
+            entregando.map((n) => (
+              <span key={n} className="rounded bg-bull/15 px-1.5 py-0.5 text-bull">
+                {n.toUpperCase()} · {fuentes[n]?.eventos_total ?? 0} eventos
+              </span>
+            ))
+          ) : (
+            <span className="rounded bg-warn/15 px-1.5 py-0.5 text-warn">ninguna entregando</span>
+          )}
+          {mudas.map((n) => (
+            <span
+              key={n}
+              className="rounded bg-surface-3 px-1.5 py-0.5"
+              title="Conectada pero sin entregar un solo evento: no es que el mercado esté tranquilo."
+            >
+              {n.toUpperCase()} muda
+            </span>
+          ))}
         </p>
       )}
 

@@ -272,6 +272,8 @@ def construir(symbol: str, btc: Optional[Dict]) -> Optional[Dict]:
 
     salida = {
         "symbol": symbol,
+        # Las liquidaciones ejecutadas de ESTE símbolo, no las de todos.
+        "liquidaciones_recientes": liquidaciones_de(symbol),
         "generado_at": iso_z(datetime.now(timezone.utc)),
         "generado_local": ahora_local().strftime("%Y-%m-%d %H:%M:%S %Z"),
         "timeframe_niveles": TIMEFRAME,
@@ -290,6 +292,47 @@ def construir(symbol: str, btc: Optional[Dict]) -> Optional[Dict]:
         }
 
     return salida
+
+
+def liquidaciones_de(symbol: str, minutos: int = 60, tope: int = 20) -> List[Dict]:
+    """
+    Liquidaciones ejecutadas del símbolo en la última hora.
+
+    El feed de OKX trae todos los instrumentos del mapa en un solo archivo;
+    acá se filtra para que el JSON de cada símbolo muestre sólo lo suyo. Los
+    eventos sin `symbol` son previos a que el campo existiera y se descartan
+    en vez de asignarlos a alguien.
+    """
+    ruta = DATA_DIR / "liq_events.jsonl"
+    if not ruta.exists():
+        return []
+
+    corte = datetime.now(timezone.utc) - timedelta(minutes=minutos)
+    out = []
+    try:
+        for linea in ruta.read_text(encoding="utf-8").splitlines():
+            linea = linea.strip()
+            if not linea:
+                continue
+            try:
+                ev = json.loads(linea)
+            except ValueError:
+                continue
+            if ev.get("symbol") != symbol:
+                continue
+            try:
+                cuando = datetime.strptime(ev["timestamp"], "%Y-%m-%dT%H:%M:%SZ").replace(
+                    tzinfo=timezone.utc
+                )
+            except (KeyError, ValueError):
+                continue
+            if cuando >= corte:
+                out.append(ev)
+    except Exception as e:  # noqa: BLE001
+        logger.debug(f"liq_events ilegible: {e}")
+        return []
+
+    return out[-tope:]
 
 
 def guardar(path: Path, data: Dict) -> None:

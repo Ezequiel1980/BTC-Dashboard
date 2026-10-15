@@ -1393,7 +1393,7 @@ def leer_estado_listener() -> Optional[Dict]:
     return None
 
 
-def get_recent_liquidations(minutes: int = 15) -> List[Dict]:
+def get_recent_liquidations(minutes: int = 15, symbol: str = None) -> List[Dict]:
     """
     Lee liq_events.jsonl (escrito continuamente por liq_listener.py, que sí
     mantiene la conexión WebSocket forceOrder abierta) y retorna las
@@ -1412,8 +1412,16 @@ def get_recent_liquidations(minutes: int = 15) -> List[Dict]:
                     continue
                 try:
                     event = json.loads(line)
-                    if parse_iso(event["timestamp"]) >= cutoff:
-                        recent.append(event)
+                    if parse_iso(event["timestamp"]) < cutoff:
+                        continue
+                    # Cada archivo publica SOLO las liquidaciones de su
+                    # símbolo: el feed de OKX trae todas las del mapa, y sin
+                    # filtrar aparecían NEAR y ARB dentro del JSON de BTC.
+                    # Los eventos viejos sin `symbol` se asumen del principal,
+                    # que es de donde venían cuando no existía el campo.
+                    if symbol and event.get("symbol", SYMBOL) != symbol:
+                        continue
+                    recent.append(event)
                 except Exception:
                     continue
     except Exception as e:
@@ -1598,7 +1606,7 @@ def collect_and_compute():
     heatmap = build_heatmap(new_cohorts, klines_df, current_price, price_bucket, price_range)
 
     # 9. Liquidaciones reales del WebSocket
-    liquidations = get_recent_liquidations(minutes=15)
+    liquidations = get_recent_liquidations(minutes=15, symbol=SYMBOL)
 
     # 10. Output
     output = {

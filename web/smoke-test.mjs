@@ -61,24 +61,6 @@ const PAGES = [
       '/cycle/data.json': 'dev-data/cycle-data.json',
       'data.json': 'dev-data/informe-data.json',
     } },
-  { entry: 'src/main-whales.jsx', label: 'Ballenas', fixtures: {
-      '/api/liq-levels.json': 'dev-data/liq-levels.json',
-      '/informe/data.json': 'dev-data/informe-data.json',
-      '/cycle/data.json': 'dev-data/cycle-data.json',
-      'whale_state.json': 'dev-data/whale_state.json',
-    } },
-  { entry: 'src/main-informe.jsx', label: 'Informe diario', fixtures: {
-      '/api/liq-levels.json': 'dev-data/liq-levels.json',
-      '/informe/data.json': 'dev-data/informe-data.json',
-      '/cycle/data.json': 'dev-data/cycle-data.json',
-      'data.json': 'dev-data/informe-data.json',
-    } },
-  { entry: 'src/main-cycle.jsx', label: 'BTC Cycle', fixtures: {
-      '/api/liq-levels.json': 'dev-data/liq-levels.json',
-      '/informe/data.json': 'dev-data/informe-data.json',
-      '/cycle/data.json': 'dev-data/cycle-data.json',
-      'data.json': 'dev-data/cycle-data.json',
-    } },
   // El fixture de quant va POBLADO, no vacío: el estado vacío es el camino
   // trivial y no ejercita el render de la tabla ni los tres estados de celda,
   // que es justo donde se puede romper.
@@ -94,16 +76,6 @@ const PAGES = [
       // (sin_evidencia / sin_muestra) para que el render de ambos estados se
       // ejercite, no sólo el camino feliz.
       '/api/hlpaper/significance': 'dev-data/hlpaper-significance.json',
-    } },
-  { entry: 'src/main-whale-tracker.jsx', label: 'Whale Tracker', fixtures: {
-      '/api/liq-levels.json': 'dev-data/liq-levels.json',
-      '/informe/data.json': 'dev-data/informe-data.json',
-      '/cycle/data.json': 'dev-data/cycle-data.json',
-      '/api/hlwhale/health': 'dev-data/hlwhale-health.json',
-      '/api/hlwhale/wallets': 'dev-data/hlwhale-wallets.json',
-      '/api/hlwhale/alerts': 'dev-data/hlwhale-alerts.json',
-      '/api/hlwhale/fills': 'dev-data/hlwhale-fills.json',
-      '/api/hlwhale/consensus': 'dev-data/hlwhale-consensus.json',
     } },
 ];
 
