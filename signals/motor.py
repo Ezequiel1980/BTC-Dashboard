@@ -25,7 +25,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from . import bybit, contexto, reglas, setups
+from . import bybit, contexto, reglas, setups, tamano
 from .modelo import Signal
 
 logger = logging.getLogger(__name__)
@@ -147,6 +147,12 @@ def evaluar(symbol: str, sesgo_btc: Optional[str],
             posiciones_abiertas=posiciones_abiertas,
             saltear_horario=saltear_horario,
         )
+
+        # El tamaño y la distancia a liquidación se calculan DESPUÉS de las
+        # reglas pero sobre todas las señales, incluidas las ya rechazadas:
+        # saber que además el mínimo del exchange no entraba es información
+        # útil para el log, no ruido.
+        tamano.dimensionar(s)
 
         # Las confluencias se buscan sólo en las que pasaron: consultarlas
         # para una señal ya rechazada gasta tres requests por nada.

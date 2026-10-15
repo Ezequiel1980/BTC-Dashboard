@@ -143,23 +143,102 @@ Resultado del 2026-10-15, con la key cargada:
 La cuenta demo viene con saldo de arranque en cuatro monedas: 50.000 USDT,
 50.000 USDC, 1 BTC y 1 ETH.
 
-### Dos cosas a ajustar antes de operar
+### Margen: el modo es a nivel CUENTA
 
-**1. El margen está en CRUZADO, no aislado.** La cuenta reporta
-`marginMode: ISOLATED_MARGIN` a nivel cuenta, pero BTCUSDT tiene
-`tradeMode: 0`, que es cruzado. El plan pide **aislado**, así que hay que
-fijarlo por símbolo con `POST /v5/position/switch-isolated` antes de la
-primera orden. Con cruzado, una posición que se va en contra puede consumir
-el margen de las demás.
+`/v5/account/info` devuelve **`marginMode: ISOLATED_MARGIN`**, que es la
+fuente válida en Unified Trading Account. **Ya está como el plan pide.**
 
-**2. El apalancamiento está en 20x.** El plan pide **2–3x**. Se fija con
-`POST /v5/position/set-leverage` por símbolo. Con 20x y el mismo tamaño
-nominal, el margen comprometido es diez veces menor — pero la distancia a
-liquidación también, y un stop de 0,7% queda peligrosamente cerca de ella.
+En una primera lectura tomé el `tradeMode: 0` de la posición como "cruzado" y
+reporté que había que cambiarlo. Estaba mal: en UTA ese campo está deprecado
+y devuelve 0 siempre, sin significar nada. No hay nada que cambiar acá.
 
-Ninguna de las dos se cambió todavía: cambiar el modo de margen o el
-apalancamiento afecta a las posiciones existentes, y eso es configuración de
-ejecución, no verificación. Van en la Fase 4, con sus tests.
+### Apalancamiento: fijado en 3x
+
+`reconciliacion.configurar_apalancamiento()` lo setea por símbolo con
+`POST /v5/position/set-leverage`, **sólo donde no hay posición abierta** —
+cambiarlo con una posición corriendo recalcula su margen y mueve su precio de
+liquidación.
+
+Aplicado el 2026-10-15 a BTCUSDT, ETHUSDT y SOLUSDT: 3x. El código trata el
+`retCode 110043` ("leverage not modified") como éxito: significa que ya
+estaba en ese valor.
+
+---
+
+## Tamaño: independiente del saldo de la cuenta
+
+El tamaño se calcula **siempre** con estos dos valores, nunca con el equity:
+
+| variable | valor | qué es |
+|---|---|---|
+| `BOT_CAPITAL_USD` | 200 | capital de referencia |
+| `BOT_RIESGO_POR_TRADE_USD` | 2 | 1R |
+| `BOT_APALANCAMIENTO` | 3 | define la distancia a liquidación |
+
+La cuenta demo tiene 184.533 USD de equity. Dimensionar con eso daría
+posiciones cien veces más grandes que las reales, y el paper estaría midiendo
+una estrategia que nadie va a ejecutar. Vale al revés también: el día que la
+cuenta real crezca, el tamaño sube cuando se decide que suba, no porque el
+saldo creció solo.
+
+### El mínimo del exchange puede rechazar la señal
+
+El notional sale de `riesgo / distancia_al_stop`, y después hay que redondear
+a `qtyStep` **hacia abajo** — redondear hacia arriba arriesgaría más de lo
+decidido. Si al redondear la cantidad cae por debajo de `minOrderQty`, la
+señal **se rechaza con el motivo**, no se resuelve recortando el stop ni
+aceptando el riesgo extra:
+
+```
+stop 0,7%  ->  0.003 BTC · notional 246,00 · riesgo real 1,72 USD   OK
+stop 1,5%  ->  0.001 BTC · notional  82,00 · riesgo real 1,23 USD   OK
+stop 3,0%  ->  RECHAZADA: el mínimo (0.001 BTC) arriesga 2,46 USD
+               y el plan permite 2,00
+```
+
+## Liquidación: la segunda red
+
+Antes de cada orden se estima el precio de liquidación y se exige que esté al
+menos **3 veces más lejos que el stop**. Un stop no sirve si la liquidación
+llega antes, y una liquidación cuesta la posición entera, no 1R.
+
+Con 3x, la liquidación cae a ~32,9% del precio:
+
+```
+stop  0,7%  ->  múltiplo 47,0x   OK
+stop  5,0%  ->  múltiplo  6,6x   OK
+stop 12,0%  ->  múltiplo  2,7x   RECHAZA
+```
+
+Es una estimación: el margen de mantenimiento real depende del tier de
+notional y el exchange lo informa recién al abrir. Para decidir si un stop
+entra cómodo alcanza — la diferencia entre 0,4% y 0,5% de MMR mueve la
+liquidación mucho menos que el apalancamiento.
+
+---
+
+## Reconciliación
+
+Corre al arrancar y tras cada reconexión, **antes** de operar. Compara lo que
+el bot cree tener contra lo que Bybit dice que hay, y busca cuatro
+desacuerdos:
+
+| tipo | qué es |
+|---|---|
+| `huerfana` | posición en el exchange que el bot no conoce |
+| `fantasma` | posición que el bot cree abierta y no existe |
+| `desajustada` | existe en los dos lados con tamaño o lado distinto |
+| **`sin_proteger`** | **posición abierta sin stop loss** |
+
+El más peligroso no es el que parece: una huérfana es incómoda pero visible.
+`sin_proteger` es el que arruina una cuenta — una posición sin stop que nadie
+está mirando porque el bot no la tiene en su estado. Por eso se revisa
+siempre, la conozca el bot o no.
+
+**No corrige nada por su cuenta: reporta y pausa.** Cerrar una posición que
+el bot no entiende puede realizar una pérdida que iba a recuperarse, o
+cancelar la cobertura de algo que estaba bien. Si no se pudo consultar el
+exchange, tampoco opera: no saber qué hay abierto es razón suficiente.
 
 ### Sobre el nombre de la key
 
