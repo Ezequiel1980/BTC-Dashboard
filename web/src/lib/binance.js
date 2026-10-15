@@ -23,6 +23,7 @@ const MAX_LIMIT_PER_REQUEST = 1500;
 const TOTAL_HISTORY_DAYS = 250;
 
 const INTERVAL_MS = {
+  '5m': 5 * 60_000,
   '15m': 15 * 60_000,
   '1h': 60 * 60_000,
   '4h': 4 * 60 * 60_000,
@@ -30,12 +31,14 @@ const INTERVAL_MS = {
   '1w': 7 * 24 * 60 * 60_000,
 };
 
+// 1D y 1W salieron del selector: a esa escala el rango de precios es tan
+// amplio que las 120 filas del mapa no distinguen niveles útiles, y el
+// interés abierto real (30 días) ocupaba una franja mínima del ancho.
 export const INTERVALS = [
+  { id: '5m', label: '5m' },
   { id: '15m', label: '15m' },
   { id: '1h', label: '1H' },
   { id: '4h', label: '4H' },
-  { id: '1d', label: '1D' },
-  { id: '1w', label: '1W' },
 ];
 
 function toCandle(k) {

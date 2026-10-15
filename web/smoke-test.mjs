@@ -27,10 +27,22 @@ import react from '@vitejs/plugin-react';
 const PAGES = [
   { entry: 'src/main.jsx', label: 'Mapa de liquidaciones', fixtures: {
       '/api/liq-levels.json': 'dev-data/liq-levels.json',
+      '/api/liq-heatmap.json': 'dev-data/liq-heatmap.json',
+      '/api/liq-heatmap-index.json': 'dev-data/liq-heatmap-index.json',
+      '/api/liq-heatmap-BTCUSDT.json': 'dev-data/liq-heatmap-BTCUSDT.json',
       '/informe/data.json': 'dev-data/informe-data.json',
       '/cycle/data.json': 'dev-data/cycle-data.json',
       'paper-trades.json': 'dev-data/paper-trades.json',
       'liq-levels.json': 'dev-data/liq-levels.json',
+    } },
+  { entry: 'src/main-journal.jsx', label: 'Trading Journal', fixtures: {
+      '/api/liq-levels.json': 'dev-data/liq-levels.json',
+      '/informe/data.json': 'dev-data/informe-data.json',
+      '/cycle/data.json': 'dev-data/cycle-data.json',
+      '/api/journal/health': 'dev-data/journal-health.json',
+      '/api/journal/summary': 'dev-data/journal-summary.json',
+      '/api/journal/trades': 'dev-data/journal-trades.json',
+      '/api/journal/filters': 'dev-data/journal-filters.json',
     } },
   { entry: 'src/main-whales.jsx', label: 'Ballenas', fixtures: {
       '/api/liq-levels.json': 'dev-data/liq-levels.json',
@@ -65,6 +77,16 @@ const PAGES = [
       // (sin_evidencia / sin_muestra) para que el render de ambos estados se
       // ejercite, no sólo el camino feliz.
       '/api/hlpaper/significance': 'dev-data/hlpaper-significance.json',
+    } },
+  { entry: 'src/main-whale-tracker.jsx', label: 'Whale Tracker', fixtures: {
+      '/api/liq-levels.json': 'dev-data/liq-levels.json',
+      '/informe/data.json': 'dev-data/informe-data.json',
+      '/cycle/data.json': 'dev-data/cycle-data.json',
+      '/api/hlwhale/health': 'dev-data/hlwhale-health.json',
+      '/api/hlwhale/wallets': 'dev-data/hlwhale-wallets.json',
+      '/api/hlwhale/alerts': 'dev-data/hlwhale-alerts.json',
+      '/api/hlwhale/fills': 'dev-data/hlwhale-fills.json',
+      '/api/hlwhale/consensus': 'dev-data/hlwhale-consensus.json',
     } },
 ];
 

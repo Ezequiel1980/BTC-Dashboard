@@ -8,11 +8,31 @@ import {
 import { HeatmapPrimitive } from '../lib/heatmapPrimitive.js';
 import { ProfilePrimitive } from '../lib/profilePrimitive.js';
 import { fetchKlines, INTERVALS } from '../lib/binance.js';
+import { denseProfile, expandDenseHeatmap } from '../lib/denseHeatmap.js';
 
 const LEVERAGES = ['x3', 'x5', 'x10', 'x25'];
 
 /** Segundos que dura una vela de cada timeframe. */
-const TF_SECONDS = { '15m': 900, '1h': 3600, '4h': 14400, '1d': 86400, '1w': 604800 };
+const TF_SECONDS = { '5m': 300, '15m': 900, '1h': 3600, '4h': 14400 };
+
+/**
+ * Cuántos días de velas pedir por timeframe.
+ *
+ * Cada valor es la ventana del heatmap denso de ese timeframe más un ~30% de
+ * margen a la izquierda, para ver de dónde viene el precio sin que el mapa
+ * quede nadando en velas vacías.
+ *
+ * Tienen que coincidir con el ancho del mapa (CANDLES en liq_heatmap.py), ni
+ * más ni menos: de menos, el mapa queda cortado a la izquierda; de más, el
+ * mapa ocupa una fracción del gráfico y parece que faltaran datos.
+ *
+ *   timeframe   velas del mapa   cubre
+ *   5m          1500              5.2 días
+ *   15m         1500             15.6 días
+ *   1h          1500             62.5 días
+ *   4h          1500            250.0 días
+ */
+const TF_DAYS = { '5m': 5.2, '15m': 15.6, '1h': 62.5, '4h': 250 };
 
 /** Cuántas liquidaciones se marcan en el chart. Más satura el gráfico. */
 const MAX_MARKERS = 40;
@@ -97,7 +117,12 @@ function prepareProfile(pools, selectedLeverage, sides, priceBucket) {
 }
 
 export default function LiquidationChart({
+  symbol = 'BTCUSDT',
   heatmap,
+  dense,
+  denseLeverage = 'all',   // 'all' o lista de niveles — ver denseHeatmap.js
+  minIntensity = 0,  // ver MIN_INTENSITY_DEFAULT en LiquidationMap
+  heatOpacity = 1,
   pools,
   priceBucket,
   currentPrice,
@@ -105,6 +130,9 @@ export default function LiquidationChart({
   sides,
   livePrice,
   liquidations = [],
+  onTimeframeChange,
+  reloadToken = 0,
+  onLoadingChange,
 }) {
   const containerRef = useRef(null);
   const chartRef = useRef(null);
@@ -118,6 +146,10 @@ export default function LiquidationChart({
   const candlesRef = useRef(null);
   const heatmapRef = useRef(null);
   const framedRef = useRef(false);
+  // Qué símbolo/timeframe tienen DE VERDAD las velas que están en la serie.
+  // No alcanza con la prop `symbol`: entre que cambia y que llegan las velas
+  // nuevas hay medio segundo en el que la serie todavía tiene las viejas.
+  const loadedRef = useRef(null);
 
   const [timeframe, setTimeframe] = useState('4h');
   const [candleError, setCandleError] = useState(null);
@@ -179,6 +211,43 @@ export default function LiquidationChart({
     };
   }, []);
 
+  // --- Heatmap --------------------------------------------------------------
+  // Dos fuentes, y gana la densa cuando existe para este timeframe:
+  //
+  //   dense (liq_heatmap.py)  -> celdas del timeframe que se está mirando,
+  //                              x10/x25/x50/x100, sin filtro de percentil
+  //   heatmap (collector.py)  -> celdas de 4h, x3/x5/x10/x25, sólo el top 30%
+  //                              de aperturas de OI
+  //
+  // El fallback no es decorativo: 1D y 1W no tienen mapa denso (el OI de
+  // Binance no llega tan atrás), y ahí el de collector sigue siendo el único.
+  const denseTf = dense?.timeframes?.[timeframe] ?? null;
+
+  const prepared = useMemo(() => {
+    if (denseTf) {
+      return expandDenseHeatmap(denseTf, {
+        leverage: denseLeverage,
+        sides,
+        halfLifeDays: dense?.half_life_days ?? 0,
+      });
+    }
+    return prepareHeatmap(heatmap, selectedLeverage, sides);
+    // minIntensity NO está en las dependencias a propósito: lo aplica el
+    // renderer, así arrastrar el slider no recalcula la grilla.
+  }, [denseTf, denseLeverage, dense, heatmap, selectedLeverage, sides]);
+
+  useEffect(() => {
+    primitiveRef.current?.setData(prepared);
+  }, [prepared]);
+
+  useEffect(() => {
+    primitiveRef.current?.setOpacity(heatOpacity);
+  }, [heatOpacity]);
+
+  useEffect(() => {
+    primitiveRef.current?.setMinIntensity(minIntensity);
+  }, [minIntensity]);
+
   // --- Encuadre inicial: cubrir el heatmap completo, no un número fijo ------
   // El heatmap ya NO tiene un largo fijo (antes eran siempre 30 columnas =
   // 5 días): ahora arranca en el pool vivo más viejo y puede ser de días o de
@@ -193,8 +262,9 @@ export default function LiquidationChart({
     let fromIdx;
     if (hm?.times?.length) {
       // Índice de la vela cargada más cercana al comienzo real del heatmap.
-      const oldestHeatmapSec = new Date(hm.times[0]).getTime() / 1000;
-      const i = candles.findIndex((c) => c.time >= oldestHeatmapSec);
+      // `times` acá ya está en segundos: lo preparan prepareHeatmap y
+      // expandDenseHeatmap, no es el ISO crudo del JSON.
+      const i = candles.findIndex((c) => c.time >= hm.times[0]);
       fromIdx = i === -1 ? 0 : i;
     } else {
       // El heatmap todavía no llegó (primera carga): se aproxima con 30 días
@@ -214,50 +284,69 @@ export default function LiquidationChart({
   // encuadró con datos reales: los refrescos de heatmap son cada 15 min y no
   // tienen que pisarle el zoom/pan a alguien que ya está mirando el gráfico.
   useEffect(() => {
-    heatmapRef.current = heatmap;
+    heatmapRef.current = prepared;
     if (!framedRef.current) frameToHeatmap();
-  }, [heatmap]);
+  }, [prepared]);
 
   // --- Velas: se recargan al cambiar el timeframe ---------------------------
   useEffect(() => {
     let cancelled = false;
     framedRef.current = false;
 
-    // Sin tercer argumento: cubre la misma profundidad calendario (250 días)
-    // en cualquier timeframe, paginando Binance si hace falta. Ver binance.js.
-    fetchKlines('BTCUSDT', timeframe)
+    // Se vacía la serie ANTES de pedir las velas nuevas.
+    //
+    // Sin esto, al cambiar de activo quedaban en pantalla las velas del
+    // anterior mientras el WebSocket del nuevo ya mandaba precios, y el
+    // efecto de "vela en vivo" los aplicaba sobre la última vela vieja. Con
+    // monedas de escalas distintas (BTC a 81.700, NEAR a 4,81) eso creaba una
+    // vela con low 4,81 y high 81.700: el eje de precios se estiraba para
+    // cubrir las dos y el gráfico entero se aplastaba en una línea. Eso era
+    // "se cuelga al cambiar de activo".
+    loadedRef.current = null;
+    lastBarRef.current = null;
+    candlesRef.current = null;
+    markersRef.current?.setMarkers([]);
+    seriesRef.current?.setData([]);
+    // El eje puede haber quedado con el rango de la moneda anterior.
+    chartRef.current?.priceScale('right').applyOptions({ autoScale: true });
+
+    onLoadingChange?.(true);
+
+    fetchKlines(symbol, timeframe, TF_DAYS[timeframe])
       .then((candles) => {
         if (cancelled || !seriesRef.current) return;
         seriesRef.current.setData(candles);
         lastBarRef.current = candles[candles.length - 1] ?? null;
         candlesRef.current = candles;
+        loadedRef.current = `${symbol}|${timeframe}`;
         setCandleError(null);
         frameToHeatmap();
       })
       .catch((err) => {
         if (!cancelled) setCandleError(err.message);
+      })
+      .finally(() => {
+        if (!cancelled) onLoadingChange?.(false);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [timeframe]);
-
-  // --- Heatmap --------------------------------------------------------------
-  const prepared = useMemo(
-    () => prepareHeatmap(heatmap, selectedLeverage, sides),
-    [heatmap, selectedLeverage, sides]
-  );
-
-  useEffect(() => {
-    primitiveRef.current?.setData(prepared);
-  }, [prepared]);
+  }, [symbol, timeframe, reloadToken]);
 
   // --- Perfil de liquidez lateral -------------------------------------------
-  const profile = useMemo(
-    () => prepareProfile(pools, selectedLeverage, sides, priceBucket),
-    [pools, selectedLeverage, sides, priceBucket]
-  );
+  // Del mapa denso cuando hay (misma resolución y mismos datos que el heatmap);
+  // de los pools del collector sólo en los timeframes que no tienen mapa denso.
+  const profile = useMemo(() => {
+    if (denseTf) {
+      return denseProfile(denseTf, {
+        leverage: denseLeverage,
+        sides,
+        halfLifeDays: dense?.half_life_days ?? 0,
+      });
+    }
+    return prepareProfile(pools, selectedLeverage, sides, priceBucket);
+  }, [denseTf, denseLeverage, dense, pools, selectedLeverage, sides, priceBucket]);
 
   useEffect(() => {
     profileRef.current?.setData(profile);
@@ -270,6 +359,10 @@ export default function LiquidationChart({
     const series = seriesRef.current;
     const bar = lastBarRef.current;
     if (!series || !bar || !livePrice) return;
+    // El tick tiene que ser del mismo símbolo que las velas que están en la
+    // serie. Al cambiar de activo, el stream nuevo arranca antes que la
+    // descarga de velas, y aplicar ese precio a la vela vieja rompe la escala.
+    if (loadedRef.current !== `${symbol}|${timeframe}`) return;
 
     const step = TF_SECONDS[timeframe];
     const barStart = Math.floor(Date.now() / 1000 / step) * step;
@@ -288,11 +381,15 @@ export default function LiquidationChart({
 
     lastBarRef.current = next;
     series.update(next);
-  }, [livePrice, timeframe]);
+  }, [livePrice, timeframe, symbol]);
 
   // --- Liquidaciones: marcadores y destello ---------------------------------
   useEffect(() => {
     if (!markersRef.current) return;
+
+    // Mismo motivo que el precio: las liquidaciones del stream nuevo no se
+    // dibujan sobre las velas del anterior.
+    if (loadedRef.current !== `${symbol}|${timeframe}`) return;
 
     markersRef.current.setMarkers(
       liquidations.slice(-MAX_MARKERS).map((liq) => ({
@@ -312,7 +409,7 @@ export default function LiquidationChart({
     for (const liq of fresh) {
       primitiveRef.current?.flash(liq.price, liq.side);
     }
-  }, [liquidations]);
+  }, [liquidations, symbol, timeframe]);
 
   // --- Línea de precio actual -----------------------------------------------
   useEffect(() => {
@@ -337,7 +434,10 @@ export default function LiquidationChart({
           {INTERVALS.map((iv) => (
             <button
               key={iv.id}
-              onClick={() => setTimeframe(iv.id)}
+              onClick={() => {
+                setTimeframe(iv.id);
+                onTimeframeChange?.(iv.id);
+              }}
               className={`px-2.5 py-1 text-xs font-medium transition-colors ${
                 timeframe === iv.id
                   ? 'bg-[#2a2f3e] text-gray-100'
@@ -350,7 +450,12 @@ export default function LiquidationChart({
         </div>
 
         <span className="text-[11px] text-gray-600">
-          celdas de 4h · el heatmap no cambia con el timeframe
+          {denseTf
+            ? `celdas de ${timeframe}` +
+              (denseTf.oi_from_col > 0
+                ? ' · los últimos ~30 días con interés abierto real, antes estimado por volumen'
+                : ' · interés abierto real')
+            : 'celdas de 4h · x3 a x25 · sólo aperturas de OI en el top 30%'}
         </span>
 
         <div className="ml-auto flex items-center gap-2 text-[11px] text-gray-500">

@@ -51,6 +51,22 @@ const MODULES = [
     icon: 'gamma',
     items: [{ label: 'Retorno forward', href: '/quant/' }],
   },
+  {
+    // Sexto módulo, mismo motivo que Quant: es un dominio propio (traders
+    // de Hyperliquid, no BTC/derivados), no una vista más del mercado.
+    id: 'whale-tracker',
+    label: 'Smart Money',
+    icon: 'flows',
+    items: [{ label: 'Whale Tracker', href: '/whale-tracker/' }],
+  },
+  {
+    // Séptimo módulo. No es mercado ni validación de señales: es la operativa
+    // propia. Va último porque se mira después de operar, no antes.
+    id: 'journal',
+    label: 'Operativa propia',
+    icon: 'gamma',
+    items: [{ label: 'Trading Journal', href: '/journal/' }],
+  },
 ];
 
 export default function Sidebar({ activeHref = '/' }) {

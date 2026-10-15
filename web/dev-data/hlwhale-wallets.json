@@ -1,0 +1,9 @@
+{
+  "wallets": [
+    {"address": "0x4ec8fe22a531a96c8a846aaf5cbef73202649a80", "rank": 1, "pnl_alltime": 445038906.38, "account_value": 224997151.57, "month_turnover": 0.0, "trading_style": "normal"},
+    {"address": "0xecb63caa47c7c4e77f60f1ce858cf28dc2b82b00", "rank": 4, "pnl_alltime": 207059405.27, "account_value": 94790189.28, "month_turnover": 168.42, "trading_style": "high_frequency"},
+    {"address": "0x7fdafde5cfb5465924316eced2d3715494c517d1", "rank": 8, "pnl_alltime": 137452098.08, "account_value": 55313084.24, "month_turnover": 32.64, "trading_style": "normal"},
+    {"address": "0x5b5d51203a0f9079f8aeb098a6523a13f298c060", "rank": 9, "pnl_alltime": 132141688.94, "account_value": 207676339.10, "month_turnover": 3.54, "trading_style": "normal"},
+    {"address": "0x87f9cd15f5050a9283b8896300f7c8cf69ece2cf", "rank": 30, "pnl_alltime": 58447210.11, "account_value": 106181142.44, "month_turnover": 199.60, "trading_style": "high_frequency"}
+  ]
+}

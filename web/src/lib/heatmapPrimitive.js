@@ -24,25 +24,15 @@ class HeatmapPaneRenderer {
     const { times, prices, z, bucket, max } = data;
     if (!max || !times.length || !prices.length) return;
 
+    // Cada mapa trae su propio exponente, calculado para que su mediana caiga
+    // siempre en el mismo punto de la rampa (ver denseHeatmap.js). El valor
+    // fijo es el fallback del heatmap viejo del collector, que no lo calcula.
+    const gamma = data.gamma ?? INTENSITY_GAMMA;
+
     const series = src._series;
     const timeScale = src._chart.timeScale();
-
-    // Coordenada X de cada columna. timeToCoordinate devuelve null para
-    // tiempos fuera del rango cargado; esas columnas se saltean.
-    const xs = times.map((t) => timeScale.timeToCoordinate(t));
-
-    // Ancho de cada celda: hasta donde empieza la siguiente. Para la última
-    // se reusa el ancho de la anterior.
-    const widths = xs.map((x, i) => {
-      if (x === null) return null;
-      for (let j = i + 1; j < xs.length; j++) {
-        if (xs[j] !== null) return (xs[j] - x) / (j - i);
-      }
-      for (let j = i - 1; j >= 0; j--) {
-        if (xs[j] !== null) return (x - xs[j]) / (i - j);
-      }
-      return null;
-    });
+    const nCols = times.length;
+    const nRows = prices.length;
 
     // Alto de una banda de precio. Se mide una sola vez: la escala puede ser
     // logarítmica, pero en el rango de un heatmap la diferencia es despreciable
@@ -57,25 +47,110 @@ class HeatmapPaneRenderer {
 
       this._drawFlashes(ctx, mediaSize, series, bandH);
 
-      for (let r = 0; r < prices.length; r++) {
+      ctx.globalAlpha = src._opacity;
+
+      const W = mediaSize.width;
+
+      // ── 1. Coordenadas y recorte al viewport ───────────────────────────
+      // Antes se dibujaban las 1500 columnas estuvieran o no en pantalla.
+      // Acá se acota al tramo visible: en un zoom normal eso ya descarta la
+      // mayor parte del trabajo.
+      const xs = new Float64Array(nCols);
+      let first = -1;
+      let last = -1;
+      for (let c = 0; c < nCols; c++) {
+        const x = timeScale.timeToCoordinate(times[c]);
+        xs[c] = x === null ? NaN : x;
+        if (x !== null && x >= -MARGIN_PX && x <= W + MARGIN_PX) {
+          if (first < 0) first = c;
+          last = c;
+        }
+      }
+      if (first < 0) {
+        ctx.restore();
+        return;
+      }
+
+      // Ancho de columna: se mide una vez con dos columnas visibles en vez de
+      // buscar la siguiente válida para cada una de las 1500.
+      let colW = 0;
+      for (let c = first; c < last; c++) {
+        if (!Number.isNaN(xs[c]) && !Number.isNaN(xs[c + 1])) {
+          colW = xs[c + 1] - xs[c];
+          if (colW > 0) break;
+        }
+      }
+      if (!(colW > 0)) colW = W / Math.max(1, last - first + 1);
+
+      // ── 2. Cuántas columnas entran en un píxel ─────────────────────────
+      // Con 1500 columnas en ~1100 px hay más datos que píxeles. Dibujar cada
+      // columna es trabajo que el monitor no puede mostrar: se agrupan tomando
+      // el MÁXIMO del grupo, que es lo que conserva los niveles cargados (un
+      // promedio los diluiría justo donde importan).
+      const step = Math.max(1, Math.floor(1 / Math.max(colW, 0.0001)));
+      const cellW = Math.max(1, colW * step) + 1;
+
+      // El umbral se compara contra el valor crudo una sola vez por frame, en
+      // vez de normalizar celda por celda.
+      const floor = src._minIntensity > 0 ? src._minIntensity * max : 0;
+
+      // ── 3. Una pasada por fila, agrupando tramos del mismo color ───────
+      for (let r = 0; r < nRows; r++) {
         const row = z[r];
         if (!row) continue;
 
         const yc = series.priceToCoordinate(prices[r]);
         if (yc === null) continue;
         const y = yc - bandH / 2;
+        if (y + bandH < 0 || y > mediaSize.height) continue; // fila fuera de pantalla
 
-        for (let c = 0; c < row.length; c++) {
-          const v = row[c];
-          if (!v) continue;
+        // Altura de la banda al dibujar. Cuando hay lugar se deja un píxel
+        // libre entre filas: sin eso las bandas contiguas se funden en un
+        // bloque y se pierde la noción de que cada una es un nivel de precio
+        // distinto. Si la fila ya es finita, se solapa un píxel para que no
+        // queden costuras.
+        const drawH = bandH > 4 ? bandH - 1 : bandH + 1;
+
+        let runQ = 0;
+        let runX = 0;
+        let runEnd = 0;
+
+        for (let c = first; c <= last; c += step) {
+          // Máximo del grupo de columnas que cae en este píxel.
+          let v = 0;
+          const hasta = Math.min(c + step, last + 1);
+          for (let k = c; k < hasta; k++) {
+            const vk = row[k];
+            if (vk > v) v = vk;
+          }
+          if (v <= floor) v = 0;
+
+          // Color cuantizado a LEVELS niveles: permite comparar tramos
+          // consecutivos por un entero y pintarlos de una sola vez. A simple
+          // vista no se distingue de la rampa continua.
+          const q = v > 0 ? 1 + ((Math.pow(Math.min(1, v / max), gamma) * (LEVELS - 1)) | 0) : 0;
 
           const x = xs[c];
-          const w = widths[c];
-          if (x === null || w === null) continue;
+          if (Number.isNaN(x)) continue;
 
-          ctx.fillStyle = heatColor(v / max);
-          // +1 de ancho evita costuras de subpíxel entre columnas contiguas
-          ctx.fillRect(x, y, w + 1, bandH + 1);
+          if (q === runQ && runQ > 0 && Math.abs(x - runEnd) < colW * step + 1) {
+            runEnd = x + cellW; // el tramo sigue
+            continue;
+          }
+
+          if (runQ > 0) {
+            ctx.fillStyle = COLOR_LUT[runQ];
+            ctx.fillRect(runX, y, runEnd - runX, drawH);
+          }
+
+          runQ = q;
+          runX = x;
+          runEnd = x + cellW;
+        }
+
+        if (runQ > 0) {
+          ctx.fillStyle = COLOR_LUT[runQ];
+          ctx.fillRect(runX, y, runEnd - runX, drawH);
         }
       }
 
@@ -115,6 +190,56 @@ class HeatmapPaneRenderer {
 
 const FLASH_MS = 2600;
 
+/**
+ * Exponente de la curva de intensidad, aplicado antes de buscar el color.
+ *
+ * Mayor que 1 EXPANDE las diferencias en el tope y manda la masa al fondo
+ * oscuro. Es lo contrario de lo que parece necesario, y es lo correcto acá:
+ * la liquidez acumulada no es escasa sino omnipresente — en 15m el 83% de las
+ * celdas tiene algo — y lo que interesa no es "¿hay liquidez?" sino "¿dónde
+ * hay MUCHO MÁS que en el resto".
+ *
+ * Medido sobre BTCUSDT en 15m, con p99 como referencia:
+ *
+ *   percentil   lineal   con 0.55 (antes)   con 1.6 (ahora)
+ *   p10         0.070    0.231  visible     0.017  fondo
+ *   p50         0.291    0.508  rosa medio  0.141  azul tenue
+ *   p90         0.677    0.807  casi tope   0.536  verde
+ *
+ * Con 0.55 la mediana caía en el medio de la rampa y el mapa entero quedaba
+ * del mismo color. Con 1.6 la mitad de las celdas pasa a fondo tenue y el
+ * tercio superior se despliega sobre el verde-amarillo-rojo, que es donde
+ * está la información.
+ *
+ * No toca los datos: es sólo cómo se mapea valor -> color, igual que la escala
+ * logarítmica de un gráfico de volumen. El orden entre niveles se conserva.
+ *
+ * Este valor es sólo el FALLBACK. El mapa denso calcula el suyo según su
+ * propia distribución (ver TARGET_MEDIAN en denseHeatmap.js), porque la forma
+ * cambia bastante entre timeframes: con 1.6 fijo, 4h quedaba 88% en fondo.
+ */
+const INTENSITY_GAMMA = 1.6;
+
+/**
+ * Niveles de color de la tabla precalculada.
+ *
+ * `heatColor()` interpola entre los stops de la rampa: barato una vez, caro
+ * 150.000 veces por frame. Con 48 niveles la rampa sigue viéndose continua y
+ * el color de cada celda pasa a ser un acceso a un array.
+ *
+ * Cuantizar también es lo que permite agrupar: dos celdas vecinas con el mismo
+ * nivel se pintan con un solo fillRect en vez de dos.
+ */
+const LEVELS = 48;
+
+const COLOR_LUT = Array.from({ length: LEVELS + 1 }, (_, i) =>
+  i === 0 ? 'rgba(0,0,0,0)' : heatColor((i - 1) / (LEVELS - 1))
+);
+
+/** Margen fuera del panel que igual se dibuja, para que al arrastrar no se vea
+ *  aparecer el borde del mapa. */
+const MARGIN_PX = 40;
+
 class HeatmapPaneView {
   constructor(source) {
     this._renderer = new HeatmapPaneRenderer(source);
@@ -137,6 +262,8 @@ export class HeatmapPrimitive {
     this._requestUpdate = null;
     this._flashes = [];
     this._raf = null;
+    this._opacity = 1;
+    this._minIntensity = 0;
     this._views = [new HeatmapPaneView(this)];
   }
 
@@ -193,6 +320,28 @@ export class HeatmapPrimitive {
    */
   setData(data) {
     this._data = data;
+    this._requestUpdate?.();
+  }
+
+  /**
+   * Opacidad global del mapa, 0..1. Va por su propio setter y no dentro de
+   * `data` a propósito: mover el slider sólo tiene que repintar, no volver a
+   * expandir los segmentos a grilla.
+   */
+  setOpacity(opacity) {
+    this._opacity = Math.max(0, Math.min(1, opacity));
+    this._requestUpdate?.();
+  }
+
+  /**
+   * Umbral de intensidad, 0..1: debajo de eso la celda no se dibuja.
+   *
+   * Va acá y no en la expansión de segmentos porque es una decisión de
+   * visualización, no de datos: moverlo tiene que costar un repintado (~3 ms),
+   * no reconstruir la grilla entera (~160 ms en 15m).
+   */
+  setMinIntensity(value) {
+    this._minIntensity = Math.max(0, Math.min(1, value));
     this._requestUpdate?.();
   }
 }

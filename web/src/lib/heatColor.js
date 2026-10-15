@@ -1,19 +1,34 @@
 /**
  * Rampa de color del heatmap de liquidaciones.
  *
- * Va de transparente (sin pool) a blanco caliente (concentración máxima),
- * pasando por índigo, magenta y ámbar. Está pensada para fondo oscuro: el
- * extremo frío es transparente, así que las zonas vacías dejan ver la grilla
- * en vez de pintarse con un color que sugiera liquidez donde no hay.
+ * Va de transparente (sin liquidez) a rojo (concentración máxima), pasando por
+ * azul, turquesa, verde y amarillo. Está pensada para fondo oscuro: el extremo
+ * frío es transparente, así que las zonas vacías dejan ver la grilla en vez de
+ * pintarse con un color que sugiera liquidez donde no hay.
+ *
+ * POR QUÉ NO ES UN DEGRADÉ DE UN SOLO TONO
+ * ----------------------------------------
+ * La anterior iba de violeta a ámbar, todo dentro de la misma familia. Con una
+ * distribución de liquidez plana — en 15m la mediana y el percentil 90 se
+ * separan por menos de un factor 3 — la mayoría de las celdas caía en el mismo
+ * rosa y el mapa se leía como una mancha uniforme: imposible distinguir un
+ * nivel cargado de uno cualquiera.
+ *
+ * Esta rampa cambia de TONO, no sólo de brillo: azul, verde, amarillo y rojo
+ * se distinguen entre sí aunque estén al lado, que es lo que hace legible un
+ * mapa denso. Es la familia que usan los mapas de liquidez conocidos y la
+ * razón por la que funcionan.
  */
 
 const STOPS = [
-  { at: 0.0, c: [46, 26, 84], a: 0.0 },
-  { at: 0.12, c: [61, 42, 107], a: 0.55 },
-  { at: 0.35, c: [142, 45, 124], a: 0.78 },
-  { at: 0.6, c: [224, 65, 125], a: 0.86 },
-  { at: 0.82, c: [255, 158, 44], a: 0.92 },
-  { at: 1.0, c: [255, 233, 168], a: 0.97 },
+  { at: 0.0, c: [20, 30, 70], a: 0.0 },
+  { at: 0.08, c: [28, 62, 140], a: 0.42 },
+  { at: 0.28, c: [0, 135, 200], a: 0.68 },
+  { at: 0.45, c: [0, 185, 165], a: 0.78 },
+  { at: 0.6, c: [70, 205, 70], a: 0.84 },
+  { at: 0.76, c: [215, 225, 45], a: 0.9 },
+  { at: 0.88, c: [250, 150, 25], a: 0.93 },
+  { at: 1.0, c: [240, 45, 45], a: 0.97 },
 ];
 
 const lerp = (a, b, t) => a + (b - a) * t;

@@ -1,0 +1,24 @@
+{
+  "alerts": [
+    {
+      "id": 1,
+      "wallet": "0xecb63caa47c7c4e77f60f1ce858cf28dc2b82b00",
+      "coin": "xyz:SKHX",
+      "tx_hash": "0xb05ed724f371bc4ab1d80443fe1aeb020150000a8e74db1c54278277b2759635",
+      "reason": "cambio de sesgo",
+      "notional_usd": 2588.641,
+      "sent_ok": 1,
+      "sent_at": "2026-09-09 02:18:43"
+    },
+    {
+      "id": 2,
+      "wallet": "0x7fdafde5cfb5465924316eced2d3715494c517d1",
+      "coin": "BTC",
+      "tx_hash": "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcd",
+      "reason": "movimiento grande",
+      "notional_usd": 612000.0,
+      "sent_ok": 1,
+      "sent_at": "2026-09-09 02:30:12"
+    }
+  ]
+}

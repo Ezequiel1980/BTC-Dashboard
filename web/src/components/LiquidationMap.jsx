@@ -30,12 +30,57 @@ const fmtBtc = (n) =>
 const fmtQty = (n) =>
   n.toLocaleString('en-US', { maximumFractionDigits: 3 });
 
+/** Apalancamientos del mapa denso (liq_heatmap.py), distintos de los pools. */
+const DENSE_LEVERAGES = ['x10', 'x25', 'x50', 'x100'];
+
+/**
+ * Umbral de intensidad con el que arranca el mapa.
+ *
+ * Era 0.1 y escondía la mayor parte de la liquidez: medido sobre los 22
+ * símbolos en 4h, dejaba 8-26% de celdas pintadas cuando sin filtro hay
+ * 27-44%. En los pares menos líquidos (XPL, BCH, UNI) borraba más del 70% del
+ * mapa, que es de donde salía la sensación de que "casi no muestra nada".
+ *
+ * El default es no esconder nada. El slider sigue ahí para limpiar el ruido
+ * cuando molesta, pero eso es una decisión de quien mira, no del arranque.
+ */
+const MIN_INTENSITY_DEFAULT = 0;
+
 export function LiquidationMap() {
   const [data, setData] = useState(null);
+  const [dense, setDense] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [selectedLeverage, setSelectedLeverage] = useState('all');
   const [sideFilter, setSideFilter] = useState('both');
+
+  // Símbolo del mapa. Sólo BTCUSDT tiene pools, scorecard y cascadas (los
+  // calcula collector.py, que es BTC-only); el resto de las monedas tiene
+  // mapa denso y nada más. Lo que no aplica se oculta en vez de mostrar datos
+  // de BTC bajo el nombre de otra moneda.
+  const [symbol, setSymbol] = useState(() => {
+    try {
+      return window.localStorage.getItem('liqmap.symbol') || 'BTCUSDT';
+    } catch {
+      return 'BTCUSDT';
+    }
+  });
+  const [symbolIndex, setSymbolIndex] = useState(null);
+  const isPrimary = symbol === 'BTCUSDT';
+
+  // Token de recarga: al incrementarse, el chart vuelve a pedir las velas y la
+  // página vuelve a pedir el mapa. Es lo que dispara el botón de refrescar.
+  const [reloadToken, setReloadToken] = useState(0);
+  const [chartLoading, setChartLoading] = useState(false);
+  const [denseLoading, setDenseLoading] = useState(false);
+
+  // Controles del mapa denso. Viven acá y no en el chart porque son de la
+  // página: el chart ya tiene bastante con dibujar.
+  // Lista, no un valor: se pueden mirar varios apalancamientos a la vez.
+  const [denseLeverage, setDenseLeverage] = useState(DENSE_LEVERAGES);
+  const [minIntensity, setMinIntensity] = useState(MIN_INTENSITY_DEFAULT);
+  const [heatOpacity, setHeatOpacity] = useState(1);
+  const [timeframe, setTimeframe] = useState('4h');
 
   // Array estable: se pasa como dependencia de useMemo en el chart, y uno
   // nuevo en cada render recalcularía el heatmap sin necesidad.
@@ -44,8 +89,30 @@ export function LiquidationMap() {
     [sideFilter]
   );
 
+  // Qué apalancamientos tienen niveles DENTRO de la ventana de este timeframe.
+  // No es cosmético: en 5m la ventana es ±6% del precio y los niveles de x10
+  // caen a ±10%, o sea fuera del mapa. Sin esto, elegir x10 en 5m apagaba el
+  // heatmap entero sin decir por qué.
+  const denseLevels = useMemo(() => {
+    const segs = dense?.timeframes?.[timeframe]?.segments;
+    if (!segs) return DENSE_LEVERAGES;
+    return DENSE_LEVERAGES.filter(
+      (lev) => (segs[lev]?.long?.length ?? 0) + (segs[lev]?.short?.length ?? 0) > 0
+    );
+  }, [dense, timeframe]);
+
+  // Al cambiar de timeframe o de moneda, los niveles disponibles cambian (en
+  // 5m los de x10 caen fuera de la ventana). Se conserva la intersección, y si
+  // queda vacía se vuelve a todos en vez de dejar el mapa en blanco.
+  useEffect(() => {
+    const validos = denseLeverage.filter((l) => denseLevels.includes(l));
+    if (validos.length !== denseLeverage.length) {
+      setDenseLeverage(validos.length ? validos : denseLevels);
+    }
+  }, [denseLevels, denseLeverage]);
+
   // Precio y liquidaciones vienen directo de Binance, sin pasar por la VM
-  const live = useLiveMarket('btcusdt');
+  const live = useLiveMarket(symbol.toLowerCase());
 
   useEffect(() => {
     let cancelled = false;
@@ -75,6 +142,67 @@ export function LiquidationMap() {
     };
   }, []);
 
+  // Qué símbolos hay. Sale del índice que escribe liq_heatmap.py y no de una
+  // lista acá, que se desincronizaría apenas se agregue o saque una moneda.
+  useEffect(() => {
+    let cancelled = false;
+
+    fetch('/api/liq-heatmap-index.json')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (!cancelled && json?.symbols?.length) setSymbolIndex(json);
+      })
+      .catch(() => {
+        /* sin índice, el selector no aparece y queda BTCUSDT */
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Heatmap denso del símbolo elegido: archivo aparte, cron aparte
+  // (liq_heatmap.py, cada 5 min). Si falta no se muestra ningún error: el
+  // chart cae solo al heatmap de 4h del collector.
+  useEffect(() => {
+    let cancelled = false;
+    setDense(null); // que no se vea el mapa de la moneda anterior mientras carga
+    setDenseLoading(true);
+
+    const fetchDense = async () => {
+      try {
+        // cache: 'no-store' para que el botón de refrescar traiga de verdad el
+        // archivo nuevo y no el que el browser ya tiene guardado.
+        const response = await fetch(`/api/liq-heatmap-${symbol}.json`, { cache: 'no-store' });
+        if (!response.ok) return;
+        const json = await response.json();
+        if (!cancelled) setDense(json);
+      } catch {
+        /* sin mapa denso se sigue con el de 4h */
+      } finally {
+        if (!cancelled) setDenseLoading(false);
+      }
+    };
+
+    fetchDense();
+    const id = window.setInterval(fetchDense, 300000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [symbol, reloadToken]);
+
+  // Recordar la última moneda mirada: volver siempre a BTC al recargar es
+  // molesto si estás siguiendo otra.
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('liqmap.symbol', symbol);
+    } catch {
+      /* sin localStorage se pierde la preferencia, nada más */
+    }
+  }, [symbol]);
+
   if (loading) {
     return <div className="p-8 text-center text-gray-500">Cargando pools de liquidación…</div>;
   }
@@ -94,46 +222,86 @@ export function LiquidationMap() {
         onSelectLeverage={setSelectedLeverage}
         sideFilter={sideFilter}
         onSelectSide={setSideFilter}
+        symbol={symbol}
+        onSelectSymbol={setSymbol}
+        symbolIndex={symbolIndex}
+        isPrimary={isPrimary}
       />
 
-      <StatStrip data={data} pools={data.pools} price={live.price ?? data.price} />
+      {isPrimary && (
+        <StatStrip data={data} pools={data.pools} price={live.price ?? data.price} />
+      )}
+
+      <DenseControls
+        available={Boolean(dense?.timeframes?.[timeframe])}
+        levels={denseLevels}
+        generatedAt={dense?.generated_at}
+        loading={denseLoading || chartLoading}
+        onRefresh={() => setReloadToken((t) => t + 1)}
+        leverage={denseLeverage}
+        onLeverage={setDenseLeverage}
+        minIntensity={minIntensity}
+        onMinIntensity={setMinIntensity}
+        opacity={heatOpacity}
+        onOpacity={setHeatOpacity}
+      />
 
       <div className="mt-3 grid grid-cols-1 gap-4 xl:grid-cols-[1fr_260px]">
         <LiquidationChart
-          heatmap={data.heatmap}
+          symbol={symbol}
+          heatmap={isPrimary ? data.heatmap : null}
+          dense={dense}
+          denseLeverage={denseLeverage}
+          minIntensity={minIntensity}
+          heatOpacity={heatOpacity}
+          onTimeframeChange={setTimeframe}
+          reloadToken={reloadToken}
+          onLoadingChange={setChartLoading}
           pools={data.pools}
           priceBucket={data.metadata.price_bucket}
-          currentPrice={data.price}
+          // La línea de "spot" tiene que ser del activo que se está mirando.
+          // `data.price` es siempre BTC (lo escribe el collector), así que
+          // fuera de BTC dibujaba una línea en 81.700 sobre un gráfico de
+          // NEAR a 4,81 y estiraba el eje.
+          currentPrice={isPrimary ? live.price ?? data.price : live.price}
           selectedLeverage={selectedLeverage}
           sides={sides}
           livePrice={live.price}
           liquidations={live.liquidations}
         />
-        <SideProfile
-          pools={data.pools}
+        {isPrimary ? (
+          <SideProfile pools={data.pools} currentPrice={live.price ?? data.price} />
+        ) : (
+          <OtherSymbolNote symbol={symbol} />
+        )}
+      </div>
+
+      {isPrimary && (
+        <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {LEVERAGES.map((lev) => (
+            <LeverageStats
+              key={lev}
+              leverage={lev}
+              pool={data.pools[lev]}
+              currentPrice={data.price}
+            />
+          ))}
+        </div>
+      )}
+
+      <RecentLiquidations
+        live={live.liquidations}
+        fromCollector={isPrimary ? data.liquidations_executed : []}
+      />
+
+      {isPrimary && (
+        <StrategyPanel
+          scorecard={data.metadata.scorecard}
+          cascade={data.metadata.cascade}
+          concentrationZones={data.metadata.concentration_zones}
           currentPrice={live.price ?? data.price}
         />
-      </div>
-
-      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {LEVERAGES.map((lev) => (
-          <LeverageStats
-            key={lev}
-            leverage={lev}
-            pool={data.pools[lev]}
-            currentPrice={data.price}
-          />
-        ))}
-      </div>
-
-      <RecentLiquidations live={live.liquidations} fromCollector={data.liquidations_executed} />
-
-      <StrategyPanel
-        scorecard={data.metadata.scorecard}
-        cascade={data.metadata.cascade}
-        concentrationZones={data.metadata.concentration_zones}
-        currentPrice={live.price ?? data.price}
-      />
+      )}
     </div>
   );
 }
@@ -190,6 +358,10 @@ function Header({
   onSelectLeverage,
   sideFilter,
   onSelectSide,
+  symbol,
+  onSelectSymbol,
+  symbolIndex,
+  isPrimary,
 }) {
   const status = STATUS_STYLE[live.status] ?? STATUS_STYLE.connecting;
   const price = live.price ?? data.price;
@@ -199,21 +371,45 @@ function Header({
   return (
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div>
-        <h1 className="text-xl font-semibold text-gray-100">
-          BTC/USDT · Liquidation Pools
-        </h1>
-        <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-gray-500">
-          <span>pools de {new Date(data.timestamp).toLocaleTimeString()}</span>
-          {data.stale && (
-            <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-amber-400">
-              datos cacheados — Binance no respondió
-            </span>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="text-xl font-semibold text-gray-100">
+            {isPrimary ? 'BTC/USDT · Liquidation Pools' : symbol + ' · Mapa de liquidaciones'}
+          </h1>
+
+          {symbolIndex?.symbols?.length > 1 && (
+            <select
+              value={symbol}
+              onChange={(e) => onSelectSymbol(e.target.value)}
+              className="rounded border border-line bg-surface-2 px-2 py-1 text-xs text-gray-200"
+              title="Mercado"
+            >
+              {symbolIndex.symbols.map((s) => (
+                <option key={s.symbol} value={s.symbol}>
+                  {s.symbol}
+                </option>
+              ))}
+            </select>
           )}
-          <StaleWarning timestamp={data.timestamp} />
+        </div>
+
+        <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-gray-500">
+          {isPrimary ? (
+            <>
+              <span>pools de {new Date(data.timestamp).toLocaleTimeString()}</span>
+              {data.stale && (
+                <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-amber-400">
+                  datos cacheados — Binance no respondió
+                </span>
+              )}
+              <StaleWarning timestamp={data.timestamp} />
+            </>
+          ) : (
+            <span>mapa de calor y precio en vivo · sin pools ni señales</span>
+          )}
         </p>
 
         <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          {['all', ...LEVERAGES].map((lev) => (
+          {isPrimary && ['all', ...LEVERAGES].map((lev) => (
             <button
               key={lev}
               onClick={() => onSelectLeverage(lev)}
@@ -232,7 +428,7 @@ function Header({
             </button>
           ))}
 
-          <span className="mx-1 h-4 w-px bg-line" />
+          {isPrimary && <span className="mx-1 h-4 w-px bg-line" />}
 
           {SIDE_OPTIONS.map((opt) => (
             <button
@@ -605,6 +801,148 @@ function RecentLiquidations({ live = [], fromCollector = [] }) {
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+
+/**
+ * Qué falta cuando el símbolo no es BTCUSDT. Se dice en vez de dejar el hueco:
+ * nadie tiene por qué deducir que los pools, el scorecard y el simulador de
+ * cascadas son BTC-only.
+ */
+function OtherSymbolNote({ symbol }) {
+  return (
+    <div className="rounded-lg border border-line bg-surface-2 p-3.5 text-xs leading-relaxed text-gray-500">
+      <p className="mb-1.5 font-medium text-gray-300">Sólo mapa de calor en {symbol}</p>
+      <p>
+        El mapa de calor, el perfil lateral y el precio en vivo son de {symbol}. Los pools con
+        decay, el scorecard, el simulador de cascadas y las zonas de concentración los calcula
+        el collector, que hoy sigue sólo a BTCUSDT: no se muestran acá en vez de enseñar
+        números de Bitcoin con otro nombre arriba.
+      </p>
+    </div>
+  );
+}
+
+/**
+ * Controles del mapa denso. Sólo aparecen cuando hay mapa denso para el
+ * timeframe que se está mirando: en 1D/1W no existe (el OI de Binance no llega
+ * tan atrás) y mostrar sliders que no mueven nada sería peor que no mostrarlos.
+ *
+ * El apalancamiento es un filtro aparte del de los pools a propósito. Son dos
+ * universos distintos: los pools razonan en x3-x25 sobre aperturas grandes de
+ * OI, el mapa denso en x10-x100 sobre todas. Un solo selector obligaría a
+ * inventar una equivalencia entre niveles que no se corresponden.
+ */
+function DenseControls({
+  available,
+  levels = DENSE_LEVERAGES,
+  generatedAt,
+  leverage,
+  onLeverage,
+  minIntensity,
+  onMinIntensity,
+  opacity,
+  onOpacity,
+  loading,
+  onRefresh,
+}) {
+  if (!available) return null;
+
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 rounded border border-line bg-surface-3/40 px-3 py-2">
+      <div className="flex items-center gap-1.5">
+        <span className="text-[10px] uppercase tracking-wide text-gray-600">
+          Apalancamiento estimado
+        </span>
+
+        <button
+          onClick={() => onLeverage(levels)}
+          className={`rounded border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+            leverage.length === levels.length
+              ? 'border-transparent bg-surface-3 text-gray-100'
+              : 'border-line text-gray-500 hover:text-gray-300'
+          }`}
+        >
+          Todos
+        </button>
+
+        {levels.map((lev) => {
+          const activo = leverage.includes(lev);
+          return (
+            <button
+              key={lev}
+              onClick={() => {
+                // El último no se puede apagar: un mapa sin ningún nivel es
+                // una pantalla vacía sin nada que explique por qué.
+                if (activo && leverage.length === 1) return;
+                onLeverage(
+                  activo ? leverage.filter((l) => l !== lev) : [...leverage, lev]
+                );
+              }}
+              className={`rounded border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                activo
+                  ? 'border-transparent bg-surface-3 text-gray-100'
+                  : 'border-line text-gray-600 hover:text-gray-400'
+              }`}
+              title={activo ? `Quitar ${lev}` : `Agregar ${lev}`}
+            >
+              {lev}
+            </button>
+          );
+        })}
+      </div>
+
+      <label className="flex items-center gap-2 text-[11px] text-gray-500">
+        Intensidad mínima
+        <input
+          type="range"
+          min="0"
+          max="0.6"
+          step="0.02"
+          value={minIntensity}
+          onChange={(e) => onMinIntensity(Number(e.target.value))}
+          className="h-1 w-28 accent-[#e0417d]"
+        />
+        <span className="w-8 font-mono tabular-nums text-gray-400">
+          {Math.round(minIntensity * 100)}%
+        </span>
+      </label>
+
+      <label className="flex items-center gap-2 text-[11px] text-gray-500">
+        Opacidad
+        <input
+          type="range"
+          min="0.2"
+          max="1"
+          step="0.05"
+          value={opacity}
+          onChange={(e) => onOpacity(Number(e.target.value))}
+          className="h-1 w-28 accent-[#e0417d]"
+        />
+        <span className="w-8 font-mono tabular-nums text-gray-400">
+          {Math.round(opacity * 100)}%
+        </span>
+      </label>
+
+      <div className="ml-auto flex items-center gap-2.5">
+        {generatedAt && (
+          <span className="text-[11px] text-gray-600">
+            mapa de {new Date(generatedAt).toLocaleTimeString()}
+          </span>
+        )}
+
+        <button
+          onClick={onRefresh}
+          disabled={loading}
+          title="Volver a pedir el mapa y las velas"
+          className="flex items-center gap-1.5 rounded border border-line px-2 py-0.5 text-[11px] font-medium text-gray-400 transition-colors hover:text-gray-200 disabled:opacity-50"
+        >
+          <span className={loading ? 'inline-block animate-spin' : 'inline-block'}>↻</span>
+          {loading ? 'Actualizando…' : 'Actualizar'}
+        </button>
+      </div>
     </div>
   );
 }

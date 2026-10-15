@@ -1,0 +1,40 @@
+{
+  "fills": [
+    {
+      "id": 9783,
+      "wallet": "0x7fdafde5cfb5465924316eced2d3715494c517d1",
+      "coin": "BTC",
+      "side": "A",
+      "sz": 7.8,
+      "px": 78475.0,
+      "dir": "Open Short",
+      "closed_pnl": 0.0,
+      "start_position": -18.2,
+      "fee": 34.8,
+      "fill_time": 1788921835789,
+      "tx_hash": "0x94ddf5ab402dc42396570443ff2c980202320090db20e2f538a6a0fdff219e0e",
+      "is_large": 1,
+      "is_bias_flip": 0,
+      "notional_usd": 612105.0,
+      "received_at": "2026-09-09 02:44:02"
+    },
+    {
+      "id": 9782,
+      "wallet": "0xecb63caa47c7c4e77f60f1ce858cf28dc2b82b00",
+      "coin": "xyz:SKHX",
+      "side": "A",
+      "sz": 12.5,
+      "px": 207.09,
+      "dir": "Open Short",
+      "closed_pnl": 0.0,
+      "start_position": 5.2,
+      "fee": -0.12,
+      "fill_time": 1788920323401,
+      "tx_hash": "0xb05ed724f371bc4ab1d80443fe1aeb020150000a8e74db1c54278277b2759635",
+      "is_large": 0,
+      "is_bias_flip": 1,
+      "notional_usd": 2588.641,
+      "received_at": "2026-09-09 02:18:42"
+    }
+  ]
+}

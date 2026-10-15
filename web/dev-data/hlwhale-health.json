@@ -1,0 +1,18 @@
+{
+  "ok": true,
+  "recent_runs": [
+    {"ts": "2026-09-09 02:44:00", "job": "fills_poll", "ok": 1, "detail": "125 fills nuevos de 28 wallets", "error": null},
+    {"ts": "2026-09-09 02:36:07", "job": "leaderboard_refresh", "ok": 1, "detail": "30 wallets activas (2 de alta frecuencia, excluidas del polling), 0 desactivadas (de 44912 traders en el leaderboard)", "error": null}
+  ],
+  "wallets": {"total": 30, "active": 30, "high_frequency_excluded": 2},
+  "last_fills": [],
+  "config": {
+    "top_n": 30,
+    "min_account_value_usd": 1000000.0,
+    "leaderboard_refresh_hours": 6,
+    "fills_poll_minutes": 2,
+    "min_notional_usd": 500000.0,
+    "min_notional_pct_of_account": 0.05,
+    "algo_turnover_threshold": 50.0
+  }
+}

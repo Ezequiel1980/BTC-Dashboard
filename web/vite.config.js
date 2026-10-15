@@ -38,6 +38,22 @@ function devApi() {
     apply: 'serve',
     configureServer(server) {
       serveDevDataFile(server, '/api/liq-levels.json', 'liq-levels.json', 'Generalo con: python collector.py');
+      serveDevDataFile(server, '/api/liq-heatmap.json', 'liq-heatmap.json', 'Generalo con: python liq_heatmap.py');
+      // Mapa denso por símbolo. En producción lo resuelve un location regex de
+      // nginx; acá hace falta un middleware porque el nombre es variable.
+      server.middlewares.use((req, res, next) => {
+        const m = /^\/api\/liq-heatmap-([A-Za-z0-9]+)\.json$/.exec((req.url || '').split('?')[0]);
+        if (!m) return next();
+        const file = path.resolve(import.meta.dirname, 'dev-data', `liq-heatmap-${m[1]}.json`);
+        if (!fs.existsSync(file)) {
+          res.statusCode = 404;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ error: `Falta web/dev-data/liq-heatmap-${m[1]}.json. Generalo con: python liq_heatmap.py` }));
+          return;
+        }
+        res.setHeader('Content-Type', 'application/json');
+        res.end(fs.readFileSync(file));
+      });
       serveDevDataFile(server, '/api/paper-trades.json', 'paper-trades.json', 'Generalo con: python signal_tracker.py');
       serveDevDataFile(server, '/whales/whale_state.json', 'whale_state.json', 'Copialo de la VM: scp openclaw-vm2:/home/ubuntu/liq-collector/whale_state.json web/dev-data/');
       serveDevDataFile(server, '/informe/data.json', 'informe-data.json', 'Copialo de la VM: curl http://172.29.28.8/informe/data.json -o web/dev-data/informe-data.json');
@@ -51,6 +67,19 @@ function devApi() {
       serveDevDataFile(server, '/api/hlpaper/summary', 'hlpaper-summary.json', 'Copialo de la VM: curl http://127.0.0.1:8089/api/summary');
       serveDevDataFile(server, '/api/hlpaper/positions', 'hlpaper-positions.json', 'Copialo de la VM: curl http://127.0.0.1:8089/api/positions');
       serveDevDataFile(server, '/api/hlpaper/significance', 'hlpaper-significance.json', 'Copialo de la VM: curl http://127.0.0.1:8089/api/significance');
+      // hyperliquid-whale-tracker corre en su propio contenedor Docker
+      // aislado; en producción nginx proxea /api/hlwhale/* a 127.0.0.1:8090/api/*.
+      serveDevDataFile(server, '/api/hlwhale/health', 'hlwhale-health.json', 'Copialo de la VM: curl http://127.0.0.1:8090/api/health');
+      serveDevDataFile(server, '/api/hlwhale/wallets', 'hlwhale-wallets.json', 'Copialo de la VM: curl http://127.0.0.1:8090/api/wallets');
+      serveDevDataFile(server, '/api/hlwhale/alerts', 'hlwhale-alerts.json', 'Copialo de la VM: curl http://127.0.0.1:8090/api/alerts');
+      serveDevDataFile(server, '/api/hlwhale/fills', 'hlwhale-fills.json', 'Copialo de la VM: curl http://127.0.0.1:8090/api/fills');
+      serveDevDataFile(server, '/api/hlwhale/consensus', 'hlwhale-consensus.json', 'Copialo de la VM: curl http://127.0.0.1:8090/api/consensus');
+      // trading-journal, mismo patrón: en producción nginx proxea
+      // /api/journal/* a 127.0.0.1:8091/api/*.
+      serveDevDataFile(server, '/api/journal/health', 'journal-health.json', 'Copialo de la VM: curl http://127.0.0.1:8091/api/health');
+      serveDevDataFile(server, '/api/journal/summary', 'journal-summary.json', 'Copialo de la VM: curl http://127.0.0.1:8091/api/summary');
+      serveDevDataFile(server, '/api/journal/trades', 'journal-trades.json', 'Copialo de la VM: curl http://127.0.0.1:8091/api/trades');
+      serveDevDataFile(server, '/api/journal/filters', 'journal-filters.json', 'Copialo de la VM: curl http://127.0.0.1:8091/api/filters');
     },
   };
 }
@@ -84,6 +113,8 @@ export default defineConfig(() => {
           informe: fileURLToPath(new URL('./informe/index.html', import.meta.url)),
           cycle: fileURLToPath(new URL('./cycle/index.html', import.meta.url)),
           quant: fileURLToPath(new URL('./quant/index.html', import.meta.url)),
+          'whale-tracker': fileURLToPath(new URL('./whale-tracker/index.html', import.meta.url)),
+          journal: fileURLToPath(new URL('./journal/index.html', import.meta.url)),
         },
       },
     },
