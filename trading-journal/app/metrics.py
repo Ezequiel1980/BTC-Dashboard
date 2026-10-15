@@ -30,6 +30,8 @@ eso están escritos:
 from __future__ import annotations
 
 from collections import defaultdict
+
+from . import estadistica
 from datetime import datetime, timedelta, timezone
 from typing import Iterable, Optional
 
@@ -200,6 +202,7 @@ def summarize(trades: list[dict], tz: Optional[str] = None, settings=None) -> di
         # Disciplina: cuántas veces se rompió cada regla y qué costó.
         **_resumen_disciplina(chrono, settings),
         **_resumen_fees(chrono),
+        **_resumen_estadistico(chrono, settings),
         "avg_duration_sec": total_duration // len(chrono),
         "total_duration_sec": total_duration,
         "top_symbol": {
@@ -253,6 +256,35 @@ def _resumen_en_r(chrono: list[dict], settings) -> dict:
         "r_value": settings.r_value,
         "r_worst": round(min(rs), 2),
         "r_best": round(max(rs), 2),
+    }
+
+
+def _resumen_estadistico(chrono: list[dict], settings) -> dict:
+    """
+    Expectativa con incertidumbre, curva de equity y distribución.
+
+    La comparación cumple/no cumple es la que contesta la pregunta de fondo del
+    journal: ¿el plan sirve, o las operaciones que lo respetan andan igual de
+    mal que las otras? Si los intervalos se solapan, todavía no se puede
+    afirmar ni una cosa ni la otra, y el panel lo dice en vez de elegir.
+    """
+    if settings is None:
+        return {}
+
+    rs = [t["r_real"] for t in chrono if t.get("r_real") is not None]
+    if not rs:
+        return {}
+
+    cumple = [t["r_real"] for t in chrono
+              if t.get("cumple_plan") is True and t.get("r_real") is not None]
+    no_cumple = [t["r_real"] for t in chrono
+                 if t.get("cumple_plan") is False and t.get("r_real") is not None]
+
+    return {
+        "expectativa": estadistica.expectativa_r(rs),
+        "equity_r": estadistica.curva_equity(chrono),
+        "histograma_r": estadistica.histograma_r(rs),
+        "plan_vs_no_plan": estadistica.comparar(cumple, no_cumple),
     }
 
 

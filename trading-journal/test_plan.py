@@ -16,7 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from app import metrics, plan  # noqa: E402
+from app import estadistica, metrics, plan  # noqa: E402
 
 fallos: list[str] = []
 
@@ -177,11 +177,60 @@ def test_zona_horaria() -> None:
           ar["by_hour"][0]["label"] == "22:00", f"-> {ar['by_hour'][0]['label']}")
 
 
+def test_estadistica() -> None:
+    print("")
+    print("ESTADÍSTICA")
+
+    # Una muestra claramente ganadora y grande: el intervalo no cruza el cero.
+    buena = [1.0, 2.0, 1.5, 3.0, 1.0, 2.5] * 10
+    e = estadistica.expectativa_r(buena)
+    check("expectativa de una muestra ganadora", e["media"] > 0)
+    check("y es afirmable", e["significativo"] is True, f"-> {e['ic95']}")
+    check("con 60 operaciones hay muestra", e["suficiente_muestra"] is True)
+
+    # Mezcla simétrica: no se puede afirmar nada.
+    nula = [1.0, -1.0] * 25
+    n = estadistica.expectativa_r(nula)
+    check("una muestra simétrica no es afirmable", n["significativo"] is False,
+          f"-> {n['ic95']}")
+
+    # Pocas operaciones: se avisa que la muestra no alcanza.
+    pocas = estadistica.expectativa_r([1.0, 2.0, 3.0])
+    check("con 3 operaciones se marca muestra insuficiente",
+          pocas["suficiente_muestra"] is False)
+    check("una sola operación no rompe",
+          estadistica.expectativa_r([1.0])["ic95"] is None)
+    check("sin operaciones tampoco", estadistica.expectativa_r([])["n"] == 0)
+
+    # Equity y drawdown: +2, -1, +1 -> pico 2, final 2, drawdown 1.
+    eq = estadistica.curva_equity([
+        {"r_real": 2.0, "closed_at": "2026-01-01 10:00:00", "symbol": "BTCUSDT"},
+        {"r_real": -1.0, "closed_at": "2026-01-01 11:00:00", "symbol": "BTCUSDT"},
+        {"r_real": 1.0, "closed_at": "2026-01-01 12:00:00", "symbol": "BTCUSDT"},
+    ])
+    check("equity final", eq["r_final"] == 2.0, f"-> {eq['r_final']}")
+    check("drawdown máximo", eq["drawdown_max_r"] == 1.0, f"-> {eq['drawdown_max_r']}")
+    check("la curva tiene un punto por operación", len(eq["puntos"]) == 3)
+
+    # Histograma: la cola izquierda es lo que importa mirar.
+    h = estadistica.histograma_r([-11.26, -1.0, -1.0, 0.5, 3.0])
+    check("el histograma cubre desde la peor pérdida",
+          h["cubetas"][0]["desde"] <= -11.26, f"-> {h['cubetas'][0]}")
+    check("y cuenta todas las operaciones",
+          sum(c["n"] for c in h["cubetas"]) == 5)
+
+    # Comparación de grupos solapados: no se puede afirmar la diferencia.
+    comp = estadistica.comparar([1.0, -1.0] * 10, [0.9, -0.9] * 10)
+    check("grupos parecidos no son distinguibles",
+          comp["diferencia_afirmable"] is False, f"-> {comp['intervalos_se_solapan']}")
+
+
 if __name__ == "__main__":
     test_r()
     test_rr()
     test_alertas()
     test_resumen()
+    test_estadistica()
     test_zona_horaria()
 
     print()
