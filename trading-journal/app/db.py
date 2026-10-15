@@ -81,6 +81,13 @@ CREATE TABLE IF NOT EXISTS journal_notes (
     confidence  INTEGER,                     -- 1..5, NULL = sin valor
     mindset     TEXT,
     strategy    TEXT,
+    -- El PLAN con el que se entró. Son datos que el exchange no tiene: sin
+    -- esto no hay forma de saber si una operación respetó su propio stop, ni
+    -- de distinguir una pérdida planificada de una que se dejó correr.
+    stop_planeado    REAL,
+    target_planeado  REAL,
+    setup            TEXT,
+    checklist_btc    INTEGER,                -- 1 = se revisó BTC antes de entrar
     updated_at  TEXT NOT NULL
 );
 
@@ -110,6 +117,20 @@ class Database:
         cols = {r["name"] for r in conn.execute("PRAGMA table_info(journal_trades)")}
         if "gross_pnl" not in cols:
             conn.execute("ALTER TABLE journal_trades ADD COLUMN gross_pnl REAL")
+        # Comisiones separadas por rol real (ver bitunix.clasificar_fee).
+        for col in ("fee_maker", "fee_taker"):
+            if col not in cols:
+                conn.execute(f"ALTER TABLE journal_trades ADD COLUMN {col} REAL")
+
+        ncols = {r["name"] for r in conn.execute("PRAGMA table_info(journal_notes)")}
+        for col, tipo in (
+            ("stop_planeado", "REAL"),
+            ("target_planeado", "REAL"),
+            ("setup", "TEXT"),
+            ("checklist_btc", "INTEGER"),
+        ):
+            if col not in ncols:
+                conn.execute(f"ALTER TABLE journal_notes ADD COLUMN {col} {tipo}")
 
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:
@@ -259,6 +280,9 @@ class Database:
         if filters.get("mindset"):
             where.append("n.mindset = :mindset")
             params["mindset"] = filters["mindset"]
+        if filters.get("setup"):
+            where.append("n.setup = :setup")
+            params["setup"] = filters["setup"]
         if filters.get("confidence"):
             where.append("n.confidence = :confidence")
             params["confidence"] = filters["confidence"]
@@ -278,7 +302,9 @@ class Database:
 
         sql = """
             SELECT t.*,
-                   n.notes, n.confidence, n.mindset, n.strategy, n.updated_at AS reviewed_at,
+                   n.notes, n.confidence, n.mindset, n.strategy,
+                   n.stop_planeado, n.target_planeado, n.setup, n.checklist_btc,
+                   n.updated_at AS reviewed_at,
                    (SELECT GROUP_CONCAT(tag, '|') FROM journal_tags g WHERE g.trade_id = t.id) AS tags
               FROM journal_trades t
               LEFT JOIN journal_notes n ON n.trade_id = t.id
@@ -306,7 +332,8 @@ class Database:
     def save_note(self, trade_id: str, payload: dict) -> Optional[dict]:
         """Guarda la anotación. Si queda TODO vacío, borra la fila y la
         operación vuelve a estar pendiente — es lo que promete la UI."""
-        fields = ("notes", "confidence", "mindset", "strategy")
+        fields = ("notes", "confidence", "mindset", "strategy",
+                  "stop_planeado", "target_planeado", "setup", "checklist_btc")
         values = {k: payload.get(k) for k in fields}
         tags = [t.strip() for t in (payload.get("tags") or []) if t and t.strip()]
 
@@ -326,14 +353,25 @@ class Database:
             else:
                 conn.execute(
                     """
-                    INSERT INTO journal_notes (trade_id, notes, confidence, mindset, strategy, updated_at)
-                    VALUES (:trade_id, :notes, :confidence, :mindset, :strategy, datetime('now'))
+                    INSERT INTO journal_notes (
+                        trade_id, notes, confidence, mindset, strategy,
+                        stop_planeado, target_planeado, setup, checklist_btc, updated_at
+                    )
+                    VALUES (
+                        :trade_id, :notes, :confidence, :mindset, :strategy,
+                        :stop_planeado, :target_planeado, :setup, :checklist_btc,
+                        datetime('now')
+                    )
                     ON CONFLICT(trade_id) DO UPDATE SET
-                        notes      = excluded.notes,
-                        confidence = excluded.confidence,
-                        mindset    = excluded.mindset,
-                        strategy   = excluded.strategy,
-                        updated_at = datetime('now')
+                        notes           = excluded.notes,
+                        confidence      = excluded.confidence,
+                        mindset         = excluded.mindset,
+                        strategy        = excluded.strategy,
+                        stop_planeado   = excluded.stop_planeado,
+                        target_planeado = excluded.target_planeado,
+                        setup           = excluded.setup,
+                        checklist_btc   = excluded.checklist_btc,
+                        updated_at      = datetime('now')
                     """,
                     {"trade_id": trade_id, **values},
                 )
@@ -348,6 +386,7 @@ class Database:
             row = conn.execute(
                 """
                 SELECT t.*, n.notes, n.confidence, n.mindset, n.strategy,
+                       n.stop_planeado, n.target_planeado, n.setup, n.checklist_btc,
                        n.updated_at AS reviewed_at,
                        (SELECT GROUP_CONCAT(tag, '|') FROM journal_tags g WHERE g.trade_id = t.id) AS tags
                   FROM journal_trades t
@@ -388,6 +427,7 @@ class Database:
             return {
                 "strategies": col("strategy"),
                 "mindsets": col("mindset"),
+                "setups": col("setup"),
                 "tags": tags,
                 "symbols": symbols,
             }

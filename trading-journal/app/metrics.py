@@ -102,8 +102,13 @@ def streaks(pnls: Iterable[float]) -> dict:
     }
 
 
-def summarize(trades: list[dict], tz: Optional[str] = None) -> dict:
-    """Todo el panel de resumen de una sola pasada."""
+def summarize(trades: list[dict], tz: Optional[str] = None, settings=None) -> dict:
+    """Todo el panel de resumen de una sola pasada.
+
+    `settings` trae el plan (valor de R y umbrales). Si no viene, el resumen
+    sale igual pero sin la parte de disciplina: las métricas de resultado no
+    dependen del plan.
+    """
     if not trades:
         return {"trades": 0, "empty": True}
 
@@ -189,6 +194,9 @@ def summarize(trades: list[dict], tz: Optional[str] = None) -> dict:
         "funding_total": round(funding_total, 2),
         "flipped_by_fees": flipped_by_fees,
         "wins_gross": sum(1 for t in chrono if (t.get("gross_pnl") or 0) > 0),
+        # Resultado en R: la única unidad que permite comparar operaciones de
+        # tamaño distinto, y la que usa el plan.
+        **_resumen_en_r(chrono, settings),
         "avg_duration_sec": total_duration // len(chrono),
         "total_duration_sec": total_duration,
         "top_symbol": {
@@ -224,6 +232,24 @@ def summarize(trades: list[dict], tz: Optional[str] = None) -> dict:
             _bucket({"date": day}, by_day[day]) for day in sorted(by_day)
         ],
         "timezone": tz,
+    }
+
+
+def _resumen_en_r(chrono: list[dict], settings) -> dict:
+    """Resultado expresado en R. Sin plan configurado no hay R que calcular."""
+    if settings is None or not getattr(settings, "r_value", 0):
+        return {"r_total": None, "r_avg": None, "r_value": None}
+
+    rs = [t["r_real"] for t in chrono if t.get("r_real") is not None]
+    if not rs:
+        return {"r_total": None, "r_avg": None, "r_value": settings.r_value}
+
+    return {
+        "r_total": round(sum(rs), 2),
+        "r_avg": round(sum(rs) / len(rs), 3),
+        "r_value": settings.r_value,
+        "r_worst": round(min(rs), 2),
+        "r_best": round(max(rs), 2),
     }
 
 

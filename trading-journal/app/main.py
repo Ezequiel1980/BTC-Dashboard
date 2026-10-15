@@ -23,7 +23,7 @@ from apscheduler.triggers.interval import IntervalTrigger
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from . import metrics, sync
+from . import metrics, plan, sync
 from .config import settings
 from .db import Database
 
@@ -81,6 +81,12 @@ class NotePayload(BaseModel):
     mindset: Optional[str] = Field(default=None, max_length=120)
     strategy: Optional[str] = Field(default=None, max_length=120)
     tags: Optional[list[str]] = None
+    # El plan con el que se entró. Son los datos que el exchange no tiene y
+    # sin los cuales no se puede evaluar la disciplina (ver plan.py).
+    stop_planeado: Optional[float] = Field(default=None, gt=0)
+    target_planeado: Optional[float] = Field(default=None, gt=0)
+    setup: Optional[str] = Field(default=None, max_length=120)
+    checklist_btc: Optional[bool] = None
 
 
 # ── endpoints ──────────────────────────────────────────────────────────────
@@ -91,7 +97,9 @@ def health() -> dict:
     return {
         "ok": True,
         "credentials": settings.has_bitunix_credentials,
+        "telegram": settings.has_telegram,
         "timezone": settings.tz,
+        "plan": settings.as_plan(),
         "sync_minutes": settings.sync_minutes,
         "accounts": accounts,
         "trades": sum(a["trades"] for a in accounts),
@@ -113,7 +121,9 @@ def trades(
     status: Optional[str] = None,
     strategy: Optional[str] = None,
     mindset: Optional[str] = None,
+    setup: Optional[str] = None,
     confidence: Optional[int] = None,
+    alerta: Optional[str] = Query(default=None, description="clave de alerta de plan.py"),
     tags: Optional[str] = Query(default=None, description="separadas por coma; se exigen todas"),
     limit: int = Query(default=500, le=5000),
 ) -> dict:
@@ -121,9 +131,17 @@ def trades(
     rows = db.trades(
         account_id=account_id, symbol=symbol, side=(side or "").upper() or None,
         outcome=outcome, status=status, strategy=strategy, mindset=mindset,
-        confidence=confidence, tags=(tags or "").split(",") if tags else None,
+        setup=setup, confidence=confidence,
+        tags=(tags or "").split(",") if tags else None,
         since=since, until=until, limit=limit,
     )
+    plan.aplicar(rows, settings)
+
+    # El filtro por alerta se aplica después de evaluar: las alertas no viven
+    # en la base, se derivan del plan y de los parámetros, que pueden cambiar.
+    if alerta:
+        rows = [r for r in rows if alerta in r["alertas"]]
+
     pending = sum(1 for r in rows if not r["reviewed"])
     return {
         "trades": rows,
@@ -131,6 +149,8 @@ def trades(
         "pending_review": pending,
         "reviewed": len(rows) - pending,
         "timezone": settings.tz,
+        "plan": settings.as_plan(),
+        "etiquetas_alertas": plan.ETIQUETAS,
     }
 
 
@@ -146,7 +166,8 @@ def summary(
         account_id=account_id, symbol=symbol, side=(side or "").upper() or None,
         since=since, until=until,
     )
-    return metrics.summarize(rows, settings.tz)
+    plan.aplicar(rows, settings)
+    return metrics.summarize(rows, settings.tz, settings)
 
 
 @app.get("/api/filters")
