@@ -154,8 +154,47 @@ class HeatmapPaneRenderer {
         }
       }
 
+      this._dibujarFrontera(ctx, mediaSize, xs, data);
+
       ctx.restore();
     });
+  }
+
+  /**
+   * Marca dónde termina la estimación por volumen y empieza el interés
+   * abierto real.
+   *
+   * No es un detalle: a la izquierda de esa línea el mapa supone que el
+   * volumen de cada vela es proporcional a las posiciones que se abrieron
+   * —lo mismo que hacen Coinglass y parecidos—, y a la derecha hay ΔOI
+   * medido. Son dos calidades de dato distintas y el que mira tiene derecho
+   * a saber cuál está leyendo.
+   */
+  _dibujarFrontera(ctx, mediaSize, xs, data) {
+    const col = data.oiFromCol;
+    if (!col || col <= 0 || col >= xs.length) return;
+
+    const x = xs[col];
+    if (Number.isNaN(x) || x < 0 || x > mediaSize.width) return;
+
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = 'rgba(160,170,200,0.45)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, mediaSize.height);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // La etiqueta va del lado estimado, que es el que necesita la aclaración.
+    const texto = 'estimado ←';
+    ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
+    const ancho = ctx.measureText(texto).width;
+    if (x - ancho - 8 > 0) {
+      ctx.fillStyle = 'rgba(160,170,200,0.75)';
+      ctx.fillText(texto, x - ancho - 5, 12);
+    }
   }
 
   /**

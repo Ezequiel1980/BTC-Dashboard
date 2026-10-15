@@ -51,6 +51,11 @@ export function LiquidationMap() {
   const [dense, setDense] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  // Los pools del collector existen en x3/x5/x10/x25 y el mapa denso en
+  // x10/x25/x50/x100. Con un solo control, los pools muestran la intersección
+  // de lo elegido; si no hay ninguno en común (por ejemplo, sólo x50 y x100),
+  // se muestran todos en vez de dejar el panel vacío — los pools son otra
+  // lectura, no una versión filtrada del mapa.
   const [selectedLeverage, setSelectedLeverage] = useState('all');
   const [sideFilter, setSideFilter] = useState('both');
 
@@ -88,6 +93,13 @@ export function LiquidationMap() {
     () => (sideFilter === 'both' ? ['long', 'short'] : [sideFilter]),
     [sideFilter]
   );
+
+  // El filtro del mapa manda también sobre los pools, en los niveles que
+  // existen en los dos lados.
+  useEffect(() => {
+    const comunes = denseLeverage.filter((l) => LEVERAGES.includes(l));
+    setSelectedLeverage(comunes.length === 1 ? comunes[0] : 'all');
+  }, [denseLeverage]);
 
   // Qué apalancamientos tienen niveles DENTRO de la ventana de este timeframe.
   // No es cosmético: en 5m la ventana es ±6% del precio y los niveles de x10
@@ -292,6 +304,7 @@ export function LiquidationMap() {
       <RecentLiquidations
         live={live.liquidations}
         fromCollector={isPrimary ? data.liquidations_executed : []}
+        listenerStatus={isPrimary ? data.listener_status : null}
       />
 
       {isPrimary && (
@@ -408,28 +421,13 @@ function Header({
           )}
         </p>
 
+        {/* El filtro de apalancamiento de los pools vivía acá y había OTRO en
+            la barra del mapa, con niveles distintos (x3-x25 contra x10-x100).
+            Dos controles que se parecen y no hacen lo mismo es peor que uno
+            solo: quedó únicamente el de la barra del mapa, que además filtra
+            el perfil lateral. Los pools se filtran desde ahí (ver
+            LEVERAGE_EQUIVALENTE en DenseControls). */}
         <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          {isPrimary && ['all', ...LEVERAGES].map((lev) => (
-            <button
-              key={lev}
-              onClick={() => onSelectLeverage(lev)}
-              className={`rounded border px-2.5 py-1 text-xs font-medium transition-colors ${
-                selectedLeverage === lev
-                  ? 'border-transparent bg-surface-3 text-gray-100'
-                  : 'border-line text-gray-500 hover:text-gray-300'
-              }`}
-              style={
-                selectedLeverage === lev && lev !== 'all'
-                  ? { color: LEV_COLOR[lev] }
-                  : undefined
-              }
-            >
-              {lev === 'all' ? 'Todos' : lev}
-            </button>
-          ))}
-
-          {isPrimary && <span className="mx-1 h-4 w-px bg-line" />}
-
           {SIDE_OPTIONS.map((opt) => (
             <button
               key={opt.id}
@@ -758,7 +756,12 @@ function liqKey(l) {
   return `${t}|${Math.round(l.price * 100)}|${Math.round(l.quantity * 1000)}`;
 }
 
-function RecentLiquidations({ live = [], fromCollector = [] }) {
+function RecentLiquidations({ live = [], fromCollector = [], listenerStatus = null }) {
+
+  // El daemon puede estar conectado y aun así no recibir nada. Decirlo evita
+  // leer una falla de red como un mercado tranquilo (ver liq_listener.py).
+  const mudo = listenerStatus?.conectado && listenerStatus?.eventos_total === 0;
+
   const rows = useMemo(() => {
     const normalized = fromCollector.map((l) => ({
       ...l,
@@ -779,6 +782,14 @@ function RecentLiquidations({ live = [], fromCollector = [] }) {
       <h2 className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
         Liquidaciones ejecutadas
       </h2>
+
+      {mudo && (
+        <p className="mb-2 rounded border border-warn/30 bg-warn/5 p-2 text-[11px] leading-relaxed text-dim">
+          El daemon está conectado pero Binance no le entrega liquidaciones desde esta red
+          (verificado: tampoco el stream agregado de todo el mercado). Las que ves abajo
+          llegan por el stream de operaciones del browser, no por él.
+        </p>
+      )}
 
       {rows.length === 0 ? (
         <p className="mt-2 text-xs text-gray-600">

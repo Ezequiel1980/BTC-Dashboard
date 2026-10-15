@@ -164,6 +164,8 @@ export function expandDenseHeatmap(tf, { leverage, sides, halfLifeDays }) {
     max,
     // El renderer lo aplica antes de buscar el color (ver heatmapPrimitive).
     gamma,
+    // Columna donde termina la estimación por volumen: el renderer la marca.
+    oiFromCol: tf.oi_from_col ?? 0,
   };
 }
 

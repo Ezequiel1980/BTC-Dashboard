@@ -47,7 +47,15 @@ function readBool(key, fallback) {
  */
 export const useMarketStore = create((set, get) => ({
   // ── Mercado en vivo ──────────────────────────────────────────────────────
-  price: null,
+  // Arranca con el último precio conocido de la sesión anterior, no en null.
+  //
+  // Son páginas servidas como documentos separados: cada navegación recarga
+  // todo y el WebSocket vuelve a abrirse desde cero, así que el header pasaba
+  // uno o dos segundos en "$—" y "conectando" en CADA cambio de página. El
+  // precio de hace unos segundos no es el actual, pero es muchísimo más
+  // informativo que un guión, y el punto de conexión al lado ya avisa que
+  // todavía no es en vivo.
+  price: readJson('mkt.lastPrice', null),
   /** +1 subió, -1 bajó, 0 sin cambio: para el color del tick, no para lógica. */
   tick: 0,
   chg24h: null,
@@ -57,6 +65,7 @@ export const useMarketStore = create((set, get) => ({
   connection: 'connecting',
 
   setPrice: (price) => {
+    writeJson('mkt.lastPrice', price);
     const prev = get().price;
     if (price === prev) return; // corta el re-render si el valor no cambió
     set({ price, tick: prev == null ? 0 : Math.sign(price - prev) });
