@@ -201,6 +201,30 @@ STATUS_PATH = DATA_DIR / "liq_listener_status.json"
 # es lo que hace que el panel diga la verdad al minuto de un reinicio.
 ESTADO_CADA_S = int(os.environ.get("LIQ_ESTADO_CADA_S", "60"))
 
+# ── Bybit ─────────────────────────────────────────────────────────────────
+#
+# SÍ ENTREGA. Las dos primeras pruebas (65 s y 90 s) dieron cero y la
+# conclusión fue que el stream estaba mudo: estaban demasiado cortas. Con 10
+# minutos llegaron 14 eventos (9 BTCUSDT, 4 ETHUSDT, 1 SOLUSDT), o sea
+# aproximadamente uno por minuto en BTC — una ventana de un minuto podía caer
+# perfectamente en un hueco.
+#
+# Payload de suscripción y respuesta, documentados porque costó llegar acá:
+#
+#   -> {"op":"subscribe","args":["allLiquidation.BTCUSDT", ...]}
+#   <- {"success":true,"ret_msg":"","conn_id":"db293t...","op":"subscribe"}
+#   <- evento: {"T":1792087834746,"s":"BTCUSDT","S":"Buy","v":"0.056",
+#               "p":"81935.70"}
+#
+# `S` es la dirección de la POSICIÓN liquidada, no la de la orden: "Buy"
+# significa que se liquidó un largo. Se verifica con los datos: los eventos
+# llegaron con el precio cayendo (81.935 -> 81.921) y todos marcados "Buy",
+# que es lo que pasa cuando una caída barre longs.
+#
+# Requiere ping cada 20 s o el servidor corta la conexión.
+BYBIT_WS = "wss://stream.bybit.com/v5/public/linear"
+BYBIT_PING_S = 20
+
 OKX_WS = "wss://ws.okx.com:8443/ws/v5/public"
 
 # El canal manda las liquidaciones de TODOS los swaps. Se capturan las de los
@@ -246,6 +270,7 @@ _started_at = time.time()
 _fuentes = {
     "binance": {"conectado": False, "eventos_total": 0, "eventos_ventana": 0, "ultimo": None},
     "okx": {"conectado": False, "eventos_total": 0, "eventos_ventana": 0, "ultimo": None},
+    "bybit": {"conectado": False, "eventos_total": 0, "eventos_ventana": 0, "ultimo": None},
 }
 
 
@@ -312,6 +337,101 @@ def escribir_estado(conectado: bool, eventos_ventana: Optional[int] = None) -> N
         os.replace(tmp, STATUS_PATH)
     except Exception as e:  # noqa: BLE001 — el estado nunca tumba el listener
         logger.debug(f"no se pudo escribir el estado: {e}")
+
+
+def _bybit_simbolos() -> list:
+    """Los del mapa que además existen en Bybit linear. Se suscribe por
+    símbolo: el canal agregado de Bybit no existe como en OKX."""
+    return [f"allLiquidation.{s}" for s in sorted(_simbolos_mapa_binance())][:20]
+
+
+def _simbolos_mapa_binance() -> set:
+    """Los símbolos del índice del mapa, en formato Binance (BTCUSDT)."""
+    indice = DATA_DIR / "liq_heatmap_index.json"
+    try:
+        if indice.exists():
+            datos = json.loads(indice.read_text(encoding="utf-8"))
+            return {s["symbol"] for s in datos.get("symbols", []) if s.get("symbol")}
+    except Exception as e:  # noqa: BLE001
+        logger.debug(f"índice del mapa ilegible: {e}")
+    return {"BTCUSDT"}
+
+
+def _bybit_on_open(ws) -> None:
+    topics = _bybit_simbolos()
+    ws.send(json.dumps({"op": "subscribe", "args": topics}))
+    _fuentes.setdefault("bybit", {"conectado": False, "eventos_total": 0,
+                                  "eventos_ventana": 0, "ultimo": None})
+    _fuentes["bybit"]["conectado"] = True
+    logger.info(f"Bybit: suscripto a {len(topics)} topics de liquidación")
+
+
+def _bybit_on_message(ws, mensaje: str) -> None:
+    """Normaliza un evento de Bybit al formato común."""
+    try:
+        datos = json.loads(mensaje)
+    except (ValueError, TypeError):
+        return
+
+    topic = datos.get("topic", "")
+    if not topic.startswith("allLiquidation"):
+        return
+
+    items = datos.get("data")
+    items = items if isinstance(items, list) else [items]
+
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        try:
+            precio = float(it["p"])
+            cantidad = float(it["v"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if precio <= 0 or cantidad <= 0:
+            continue
+
+        evento = {
+            "timestamp": datetime.fromtimestamp(
+                int(it.get("T", 0)) / 1000, tz=timezone.utc
+            ).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            # "Buy" = se liquidó una posición LARGA.
+            "side": "long" if it.get("S") == "Buy" else "short",
+            "price": precio,
+            "quantity": cantidad,
+            "notional_usd": round(precio * cantidad, 2),
+            "exchange": "BYBIT",
+            "symbol": it.get("s", "?"),
+        }
+
+        append_event(evento)
+        _registrar("bybit", evento)
+        logger.info(
+            f"liquidación Bybit {evento['symbol']}: {evento['side']} "
+            f"{evento['quantity']} @ {evento['price']}"
+        )
+
+
+def _bybit_forever() -> None:
+    """Hilo propio con reconnect y ping. Sin el ping cada 20 s, el servidor
+    corta la conexión y el stream queda mudo sin avisar."""
+    espera = 5
+    while True:
+        try:
+            WebSocketApp(
+                BYBIT_WS,
+                on_open=_bybit_on_open,
+                on_message=_bybit_on_message,
+                on_error=lambda ws, e: logger.warning(f"Bybit: {e}"),
+                on_close=lambda ws, *a: (
+                    _fuentes.get("bybit", {}).update(conectado=False),
+                    logger.info("Bybit: conexión cerrada"),
+                ),
+            ).run_forever(ping_interval=BYBIT_PING_S, ping_timeout=10)
+        except Exception as e:  # noqa: BLE001
+            logger.error(f"Bybit run_forever: {e}")
+        time.sleep(espera)
+        espera = min(espera * 2, 120)
 
 
 def _okx_on_open(ws) -> None:
@@ -416,6 +536,7 @@ def run_forever_with_reconnect():
     backoff = 5
     threading.Thread(target=housekeeping_loop, daemon=True).start()
     threading.Thread(target=_okx_forever, daemon=True).start()
+    threading.Thread(target=_bybit_forever, daemon=True).start()
     while True:
         ws = WebSocketApp(
             BINANCE_WS,
