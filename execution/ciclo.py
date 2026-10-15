@@ -281,6 +281,38 @@ def correr(*, saltear_horario: bool = False,
         else:
             logger.error(f"{señal.get('symbol')}: no se colocó · {r.get('motivo')}")
 
+    # Las rechazadas SÓLO por la variante activa se registran como
+    # virtuales: pasaron todas las reglas duras, así que son operaciones que
+    # el bot habría podido tomar y que otra variante habría tomado.
+    #
+    # Las que fallaron una regla dura (R:R, liquidez, horario, exposición) no
+    # entran: esas no son una decisión de la variante y meterlas mediría la
+    # variante contra señales que ninguna configuración habría operado.
+    # El aviso de los 50 va acá, después de que el seguimiento cerró lo que
+    # tenia que cerrar en este ciclo.
+    try:
+        from . import variantes as mod_variantes
+        nuevos = mod_variantes.revisar_avisos()
+        if nuevos:
+            out["avisos_variantes"] = nuevos
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"aviso de variantes: {e!r}")
+
+    virtuales = []
+    for señal in resultado.get("rechazadas") or []:
+        rechazos = señal.get("rechazos") or []
+        solo_variante = rechazos and all(
+            r.startswith(("V1:", "V2:", "V3:", "V4:")) for r in rechazos)
+        if not solo_variante:
+            continue
+        r = ordenes.registrar_virtual(señal, motivo_rechazo="; ".join(rechazos))
+        if r.get("ok"):
+            virtuales.append({"symbol": señal.get("symbol"),
+                              "setup": señal.get("setup"),
+                              "side": señal.get("side"),
+                              "variantes": r.get("variantes_que_entran")})
+    out["virtuales"] = virtuales
+
     out["colocadas"] = colocadas
     out["ejecutado"] = True
     out["segundos"] = round(time.time() - t0, 1)
@@ -291,6 +323,39 @@ def correr(*, saltear_horario: bool = False,
 
     publicar_estado(out)
     return out
+
+
+def _tabla_variantes() -> Dict:
+    try:
+        from . import variantes
+        return variantes.tabla()
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"tabla de variantes: {e!r}")
+        return {"error": str(e)}
+
+
+def _resumen_sesgo() -> Dict:
+    try:
+        from signals import sesgo
+        return sesgo.resumen_estado()
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"resumen de sesgo: {e!r}")
+        return {"error": str(e)}
+
+
+def _panel_whitelist() -> Dict:
+    """
+    El estado de los doce símbolos. Consulta el libro de cada uno, así que
+    sale una vez por ciclo —no por señal— y con el nocional del ciclo.
+    """
+    try:
+        from signals import universo
+        cap = capital_completo()
+        return universo.panel(cap.get("nocional_por_trade") if cap.get("ok")
+                              else None)
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"panel de whitelist: {e!r}")
+        return {"error": str(e)}
 
 
 def capital_completo() -> Dict:
@@ -380,6 +445,9 @@ def publicar_estado(ultima: Optional[Dict] = None) -> Dict:
         "abiertos": abiertos,
         "rechazos_24h": [{"motivo": m, "n": n} for m, n in (d.get("rechazos") or [])],
         "scorecard": d.get("scorecard"),
+        "variantes": _tabla_variantes(),
+        "sesgo": _resumen_sesgo(),
+        "whitelist": _panel_whitelist(),
         "sesgo_direccional": d.get("sesgo"),
         "ultima_corrida": {
             "at": (ultima or {}).get("corrida_at"),

@@ -25,7 +25,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from . import bybit, contexto, reglas, setups, tamano, volatilidad
+from . import bybit, contexto, reglas, sesgo as mod_sesgo, setups, tamano, volatilidad
 from .modelo import Signal
 
 logger = logging.getLogger(__name__)
@@ -250,6 +250,9 @@ def correr(saltear_horario: bool = False,
     # salir aunque el motor se corra solo (sin el ciclo de ejecución).
     if not permitidas:
         logger.error(f"régimen de BTC {sesgo}: NO se abren operaciones nuevas")
+        # Este corte sigue existiendo por encima de las variantes: si no se
+        # puede calcular el sesgo de BTC, ninguna variante tiene insumos
+        # confiables y no tiene sentido evaluar símbolo por símbolo.
         try:
             from execution import avisos
             avisos.alarma(
@@ -276,13 +279,25 @@ def correr(saltear_horario: bool = False,
             for s in evaluar(symbol, sesgo, posiciones, saltear_horario):
                 # El régimen filtra antes que nada: si la dirección no está
                 # permitida, la señal ni se considera.
-                if s.side not in permitidas:
-                    if not permitidas:
-                        s.rechazar("régimen de BTC DESCONOCIDO: no se abren "
-                                   "operaciones nuevas hasta poder calcularlo")
-                    else:
-                        s.rechazar(f"régimen: con BTC {sesgo} sólo se opera "
-                                   f"{', '.join(permitidas)}")
+                # El filtro de dirección es la variante activa, que se
+                # evalúa por señal y no una vez por corrida: depende del
+                # sesgo DEL SÍMBOLO, no sólo del de BTC.
+                #
+                # Las cuatro variantes se guardan siempre. Las que no
+                # ejecutan se resuelven igual como trades virtuales, así que
+                # al final hay cuatro estrategias medidas sobre la MISMA
+                # muestra — que es la única forma de compararlas sin que la
+                # diferencia venga de haber visto mercados distintos.
+                ctx_sesgo = mod_sesgo.contexto_de(s.symbol, s.side)
+                s.context["sesgo"] = ctx_sesgo
+                s.context["variantes"] = {
+                    v: d["pasa"] for v, d in ctx_sesgo["variantes"].items()
+                }
+
+                if not ctx_sesgo["pasa_activa"]:
+                    activa = ctx_sesgo["activa"]
+                    motivo = ctx_sesgo["variantes"][activa]["motivo"]
+                    s.rechazar(f"{activa}: {motivo}")
 
                 d = s.to_dict()
                 decisiones.append(d)

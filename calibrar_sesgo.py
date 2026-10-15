@@ -273,6 +273,159 @@ def distribucion_atr(filas: List[Dict], multiplo: float) -> Dict[str, float]:
     return {k: round(100 * v / n, 1) for k, v in conteo.items()}
 
 
+def con_histeresis(filas: List[Dict], entrada: float = 1.0,
+                   salida: float = 0.7) -> Dict:
+    """
+    Clasifica con histéresis: entra con `entrada` ATR, vuelve con `salida`.
+
+    El problema que resuelve: con un único umbral, una distancia que oscila
+    alrededor de 1,0 ATR hace que el sesgo cambie de estado en cada vela. Eso
+    no es información, es ruido con nombre — y en un filtro de dirección se
+    traduce en señales que se habilitan y se bloquean alternadamente sin que
+    el mercado haya hecho nada.
+
+    La histéresis es path-dependent: el estado de esta vela depende del de la
+    anterior, así que no se puede calcular con un percentil. Hay que recorrer
+    la serie.
+
+    La banda entre 0,7 y 1,0 ATR es "sostener lo que había": no confirma un
+    sesgo nuevo ni cancela el viejo.
+    """
+    usables = [f for f in filas if f.get("atr_pct")]
+    if not usables:
+        return {}
+
+    estado = "lateral"
+    conteo = {"alcista": 0, "bajista": 0, "lateral": 0}
+    cambios = 0
+    historia = []
+
+    for f in usables:
+        atr_pct = f["atr_pct"]
+        dist = f["dist_pct"]
+        u_entrada, u_salida = entrada * atr_pct, salida * atr_pct
+
+        anterior = estado
+        if estado == "lateral":
+            if dist >= u_entrada:
+                estado = "alcista"
+            elif dist <= -u_entrada:
+                estado = "bajista"
+        elif estado == "alcista":
+            # Vuelve a lateral sólo por debajo del umbral de salida. Y puede
+            # cruzar directo a bajista si el movimiento es grande: pasar por
+            # lateral primero retrasaría el cambio una vela sin motivo.
+            if dist <= -u_entrada:
+                estado = "bajista"
+            elif dist < u_salida:
+                estado = "lateral"
+        else:  # bajista
+            if dist >= u_entrada:
+                estado = "alcista"
+            elif dist > -u_salida:
+                estado = "lateral"
+
+        if estado != anterior:
+            cambios += 1
+        conteo[estado] += 1
+        historia.append({"t": f["t"], "estado": estado, "dist_atr": dist / atr_pct})
+
+    n = len(usables)
+    dias = (usables[-1]["t"] - usables[0]["t"]).total_seconds() / 86400
+    semanas = max(dias / 7, 0.01)
+
+    return {
+        "distribucion": {k: round(100 * v / n, 1) for k, v in conteo.items()},
+        "cambios": cambios,
+        "cambios_por_semana": round(cambios / semanas, 1),
+        "historia": historia,
+    }
+
+
+def sin_histeresis(filas: List[Dict], multiplo: float = 1.0) -> Dict:
+    """Lo mismo con un solo umbral, para comparar los cambios de estado."""
+    usables = [f for f in filas if f.get("atr_pct")]
+    if not usables:
+        return {}
+
+    conteo = {"alcista": 0, "bajista": 0, "lateral": 0}
+    cambios = 0
+    anterior = None
+
+    for f in usables:
+        estado = clasificar(f["dist_pct"], multiplo * f["atr_pct"])
+        if anterior is not None and estado != anterior:
+            cambios += 1
+        anterior = estado
+        conteo[estado] += 1
+
+    n = len(usables)
+    dias = (usables[-1]["t"] - usables[0]["t"]).total_seconds() / 86400
+    semanas = max(dias / 7, 0.01)
+
+    return {
+        "distribucion": {k: round(100 * v / n, 1) for k, v in conteo.items()},
+        "cambios": cambios,
+        "cambios_por_semana": round(cambios / semanas, 1),
+    }
+
+
+def fuerte_con_histeresis(filas: List[Dict], entrada: float = 1.0,
+                          salida: float = 0.8) -> Dict:
+    """Tendencia fuerte con histéresis, sobre la pendiente normalizada."""
+    usables = [f for f in filas if f.get("pendiente_atr") is not None]
+    if not usables:
+        return {}
+
+    fuerte = False
+    n_fuerte = 0
+    cambios = 0
+    for f in usables:
+        v = abs(f["pendiente_atr"])
+        antes = fuerte
+        if fuerte:
+            if v < salida:
+                fuerte = False
+        else:
+            if v >= entrada:
+                fuerte = True
+        if fuerte != antes:
+            cambios += 1
+        if fuerte:
+            n_fuerte += 1
+
+    n = len(usables)
+    dias = (usables[-1]["t"] - usables[0]["t"]).total_seconds() / 86400
+    semanas = max(dias / 7, 0.01)
+    return {
+        "pct_tiempo": round(100 * n_fuerte / n, 1),
+        "cambios": cambios,
+        "cambios_por_semana": round(cambios / semanas, 1),
+    }
+
+
+def fuerte_sin_histeresis(filas: List[Dict], umbral: float = 1.0) -> Dict:
+    usables = [f for f in filas if f.get("pendiente_atr") is not None]
+    if not usables:
+        return {}
+    cambios, anterior, n_fuerte = 0, None, 0
+    for f in usables:
+        est = abs(f["pendiente_atr"]) >= umbral
+        if anterior is not None and est != anterior:
+            cambios += 1
+        anterior = est
+        if est:
+            n_fuerte += 1
+    n = len(usables)
+    dias = (usables[-1]["t"] - usables[0]["t"]).total_seconds() / 86400
+    semanas = max(dias / 7, 0.01)
+    return {
+        "pct_tiempo": round(100 * n_fuerte / n, 1),
+        "cambios": cambios,
+        "cambios_por_semana": round(cambios / semanas, 1),
+    }
+
+
 def distribucion(filas: List[Dict], umbral: float) -> Dict[str, float]:
     n = len(filas)
     if not n:
@@ -429,6 +582,40 @@ def main() -> int:
                     print(f"     {m}x ATR   alcista {dd['alcista']:>5.1f}%  "
                           f"bajista {dd['bajista']:>5.1f}%  "
                           f"LATERAL {dd['lateral']:>5.1f}%")
+
+            # Histéresis: lo aprobado es 1,0 ATR de entrada y 0,7 de salida.
+            sin_h = sin_histeresis(filas, 1.0)
+            con_h = con_histeresis(filas, 1.0, 0.7)
+            if sin_h and con_h:
+                salida["resultados"][clave]["histeresis"] = {
+                    "sin": {k: v for k, v in sin_h.items()},
+                    "con": {k: v for k, v in con_h.items() if k != "historia"},
+                }
+                ds, dc = sin_h["distribucion"], con_h["distribucion"]
+                print("   histéresis del sesgo (entra 1.0 ATR, vuelve 0.7):")
+                print(f"     sin  alcista {ds['alcista']:>5.1f}%  "
+                      f"bajista {ds['bajista']:>5.1f}%  "
+                      f"LATERAL {ds['lateral']:>5.1f}%   "
+                      f"cambios/sem {sin_h['cambios_por_semana']:>5.1f}")
+                print(f"     con  alcista {dc['alcista']:>5.1f}%  "
+                      f"bajista {dc['bajista']:>5.1f}%  "
+                      f"LATERAL {dc['lateral']:>5.1f}%   "
+                      f"cambios/sem {con_h['cambios_por_semana']:>5.1f}"
+                      f"   (-{100 * (1 - con_h['cambios_por_semana'] / max(sin_h['cambios_por_semana'], 0.01)):.0f}%)")
+
+            if intervalo == "4h":
+                fs = fuerte_sin_histeresis(filas, 1.0)
+                fc = fuerte_con_histeresis(filas, 1.0, 0.8)
+                if fs and fc:
+                    salida["resultados"][clave]["histeresis_fuerte"] = {
+                        "sin": fs, "con": fc}
+                    print("   histéresis de tendencia fuerte "
+                          "(entra 1.0, sale 0.8):")
+                    print(f"     sin  {fs['pct_tiempo']:>5.1f}% del tiempo   "
+                          f"cambios/sem {fs['cambios_por_semana']:>5.1f}")
+                    print(f"     con  {fc['pct_tiempo']:>5.1f}% del tiempo   "
+                          f"cambios/sem {fc['cambios_por_semana']:>5.1f}"
+                          f"   (-{100 * (1 - fc['cambios_por_semana'] / max(fs['cambios_por_semana'], 0.01)):.0f}%)")
 
             ejemplos = ejemplos_que_cambian(filas, UMBRAL_ACTUAL, u_nuevo)
             if ejemplos:

@@ -98,7 +98,13 @@ def _ya_registrada(order_link_id: str) -> bool:
 def _registro_base(señal: Dict, modo: str, order_link_id: str) -> Dict:
     ctx = señal.get("context") or {}
     tam = ctx.get("tamaño") or {}
+    sesgo = ctx.get("sesgo") or {}
     return {
+        # Qué variantes habrían tomado esta operación. Se guarda en cada
+        # trade —real o virtual— porque es la clave con la que el scorecard
+        # arma las cuatro curvas sobre la misma muestra.
+        "variantes": ctx.get("variantes") or {},
+        "variante_activa": sesgo.get("activa"),
         "order_link_id": order_link_id,
         "modo": modo,
         "entorno": os.environ.get("BYBIT_ENV", "demo"),
@@ -131,6 +137,44 @@ def _registro_base(señal: Dict, modo: str, order_link_id: str) -> Dict:
             "confluencias": señal.get("confluences"),
         },
     }
+
+
+def registrar_virtual(señal: Dict, motivo_rechazo: Optional[str] = None) -> Dict:
+    """
+    Registra una señal que NO se ejecuta, para medirla igual.
+
+    Son las que la variante activa rechazó pero alguna otra habría tomado.
+    Se guardan con `modo: VIRTUAL` y las resuelve el mismo seguimiento que a
+    las de paper, con las velas de 15m.
+
+    Sin esto, comparar V1 contra V3 sería comparar dos períodos distintos: la
+    que ejecuta acumula resultados y la otra no acumula nada. Medir las
+    cuatro sobre la misma muestra es lo único que hace la comparación
+    honesta.
+
+    Una señal que ninguna variante habría tomado no se registra: no aporta a
+    ninguna curva y sólo haría crecer el archivo.
+    """
+    variantes = (señal.get("context") or {}).get("variantes") or {}
+    if not any(variantes.values()):
+        return {"ok": False, "motivo": "ninguna variante la habría tomado"}
+
+    olid = _id_orden(señal) + "v"
+    if _ya_registrada(olid):
+        return {"ok": False, "duplicada": True,
+                "motivo": "ya registrada en esta vela"}
+
+    registro = _registro_base(señal, "VIRTUAL", olid)
+    registro["estado"] = "abierto_paper"
+    registro["virtual"] = True
+    registro["motivo_no_ejecutada"] = motivo_rechazo
+    _guardar_trade(registro)
+
+    tomadas = [v for v, p in variantes.items() if p]
+    logger.info(f"VIRTUAL · {señal.get('symbol')} {señal.get('side')} "
+                f"· la habrían tomado: {', '.join(tomadas)}")
+    return {"ok": True, "modo": "VIRTUAL", "orden_id": olid,
+            "variantes_que_entran": tomadas}
 
 
 def colocar(señal: Dict, permiso: Dict) -> Dict:
