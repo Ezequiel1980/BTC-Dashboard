@@ -137,74 +137,133 @@ class EventosRenderer {
       const ultima = times.length - 1;
       const zona = zonaExtension(mediaSize.width, xs[ultima] || W, anchoCol);
 
-      // ── Celdas visibles ──────────────────────────────────────────────
-      // Se recorren las celdas una vez para quedarse con las que entran en
-      // pantalla, y de esas se sacan los percentiles. El orden importa: si
-      // los percentiles salieran de TODAS las celdas, un pool enorme fuera
-      // del viewport seguiría definiendo la escala y apagaría a los de
-      // adentro — que es justo lo que hay que evitar.
-      const visibles = [];
-      const valores = [];
+      // --- Intensidad por apalancamiento -------------------------------
+      //
+      // Cada apalancamiento se normaliza contra SUS propias celdas visibles.
+      // Un x100 grande para x100 sale amarillo aunque haya x25 con mas
+      // notional absoluto, que es lo que corrige el problema medido: con la
+      // escala global el mapa lo dominaban bandas de x25 en el borde del
+      // rango (maximo global a +3,8% del precio) y el bloque de x100 cercano
+      // salia azul, 17 de 48.
+      //
+      // La intensidad final de una celda es el MAXIMO de las intensidades
+      // normalizadas de los apalancamientos que la ocupan. Maximo y no suma:
+      // la pregunta es "hay algo grande aca?", y dos cosas medianas de
+      // apalancamientos distintos no hacen una grande.
+      const nCols = data.nCols;
+      const nRows = data.nRows;
+      const tGrid = new Float32Array(nRows * nCols);
+      const porNivelPct = {};
 
-      for (const cel of celdas) {
-        const x0 = xs[cel.c0];
-        if (Number.isNaN(x0)) continue;
+      const niveles = Object.keys(data.porNivel);
+      const global = src._escalaGlobal;
 
-        const xFin = cel.vivo
-          ? Math.max(xs[Math.min(cel.c1, ultima)] || x0, zona.hasta)
-          : xs[Math.min(cel.c1, ultima)];
-        if (Number.isNaN(xFin)) continue;
-        if (xFin < 0 || x0 > W) continue;
+      // Con escala global, una sola muestra; por apalancamiento, una por nivel.
+      const muestras = global
+        ? { todos: [] }
+        : Object.fromEntries(niveles.map((l) => [l, []]));
 
-        const yc = series.priceToCoordinate(cel.precio);
+      const visiblesPorNivel = {};
+      for (const lev of niveles) {
+        const lista = [];
+        for (const cel of data.porNivel[lev]) {
+          const x0 = xs[cel.c0];
+          if (Number.isNaN(x0)) continue;
+          const xFin = cel.vivo
+            ? Math.max(xs[Math.min(cel.c1, ultima)] || x0, zona.hasta)
+            : xs[Math.min(cel.c1, ultima)];
+          if (Number.isNaN(xFin) || xFin < 0 || x0 > W) continue;
+
+          const yc = series.priceToCoordinate(cel.precio);
+          if (yc === null) continue;
+          const y = yc - altoCelda / 2;
+          if (y + altoCelda < 0 || y > H) continue;
+
+          lista.push(cel);
+          (global ? muestras.todos : muestras[lev]).push(cel.v);
+        }
+        visiblesPorNivel[lev] = lista;
+      }
+
+      const cortes = {};
+      for (const clave of Object.keys(muestras)) {
+        const vals = muestras[clave];
+        if (!vals.length) continue;
+        vals.sort((a, b) => a - b);
+        const q = (pp) => vals[Math.min(
+          Math.floor(vals.length * pp), vals.length - 1)];
+        const piso = q(src._umbralQ ?? 0.50);
+        const techo = q(0.97);
+        cortes[clave] = {
+          piso,
+          // Si el rango es casi plano, techo - piso tiende a cero y todo
+          // saldria del mismo color; ahi manda el maximo.
+          rango: Math.max(techo - piso, vals[vals.length - 1] - piso, 1),
+          p50: q(0.50), p75: q(0.75), p90: q(0.90), p97: techo,
+          max: vals[vals.length - 1], n: vals.length,
+        };
+      }
+
+      for (const lev of niveles) {
+        const corte = cortes[global ? 'todos' : lev];
+        if (!corte) continue;
+        porNivelPct[lev] = corte;
+
+        for (const cel of visiblesPorNivel[lev]) {
+          if (cel.v < corte.piso) continue;
+          const t = Math.min(1, (cel.v - corte.piso) / corte.rango);
+          const base = cel.fila * nCols;
+          const hasta = Math.min(cel.c1, nCols - 1);
+          for (let c = cel.c0; c <= hasta; c++) {
+            if (t > tGrid[base + c]) tGrid[base + c] = t;
+          }
+        }
+      }
+
+      src._percentilesVisibles = global
+        ? { global: cortes.todos }
+        : porNivelPct;
+
+      // --- Bloques solidos, desde la grilla de intensidad --------------
+      //
+      // Altura COMPLETA de la celda, sin el pixel de separacion que usa el
+      // mapa de cohortes: cuatro celdas contiguas tienen que leerse como un
+      // bloque, no como cuatro lineas.
+      const lut = construirLUT(src._opacity ?? 1);
+      const alto = Math.max(altoCelda, 1.5);
+      const ultimaX = Number.isNaN(xs[ultima]) ? W : xs[ultima];
+
+      for (let f = 0; f < nRows; f++) {
+        const yc = series.priceToCoordinate(data.prices[f]);
         if (yc === null) continue;
         const y = yc - altoCelda / 2;
-        if (y + altoCelda < 0 || y > H) continue;
+        if (y + alto < 0 || y > H) continue;
 
-        visibles.push({ x0, xFin, y, v: cel.v });
-        valores.push(cel.v);
-      }
+        const base = f * nCols;
+        let c = 0;
+        while (c < nCols) {
+          const t = tGrid[base + c];
+          if (t <= 0) { c++; continue; }
+          // Run-length sobre la intensidad: un bloque de 150 columnas con el
+          // mismo color es UN fillRect.
+          let c1 = c;
+          while (c1 + 1 < nCols && tGrid[base + c1 + 1] === t) c1++;
 
-      if (!valores.length) {
-        ctx.restore();
-        return;
-      }
+          const x0 = xs[c];
+          let x1 = c1 >= nCols - 1
+            ? Math.max(ultimaX, zona.hasta)
+            : xs[c1 + 1];
+          if (Number.isNaN(x0)) { c = c1 + 1; continue; }
+          if (Number.isNaN(x1)) x1 = Math.min(x0 + anchoCol, W);
 
-      valores.sort((a, b) => a - b);
-      const q = (p) => valores[Math.min(
-        Math.floor(valores.length * p), valores.length - 1)];
-
-      const piso = q(src._umbralQ ?? 0.50);
-      const techo = q(0.97);
-      // Si el rango visible es casi plano, `techo - piso` tiende a cero y
-      // todo saldría del mismo color. Ahí se usa el máximo como techo.
-      const rango = Math.max(techo - piso, valores[valores.length - 1] - piso, 1);
-
-      const lut = construirLUT(src._opacity ?? 1);
-      src._percentilesVisibles = {
-        p50: q(0.50), p75: q(0.75), p90: q(0.90), p97: q(0.97),
-        max: valores[valores.length - 1], n: valores.length,
-        piso,
-      };
-
-      // ── Bloques sólidos ──────────────────────────────────────────────
-      // Altura COMPLETA de la celda, sin el pixel de separación que usa el
-      // mapa de cohortes: cuatro celdas contiguas tienen que leerse como un
-      // bloque, no como cuatro líneas.
-      //
-      // Se dibuja de menor a mayor para que los valores altos queden arriba
-      // cuando dos celdas se solapan por redondeo de pixel.
-      visibles.sort((a, b) => a.v - b.v);
-
-      const alto = Math.max(altoCelda, 1.5);
-      for (const cel of visibles) {
-        if (cel.v < piso) continue;
-        const t = Math.min(1, (cel.v - piso) / rango);
-        ctx.fillStyle = lut[(t * NIVELES) | 0];
-        const x0 = Math.max(cel.x0, 0);
-        const x1 = Math.min(cel.xFin, W);
-        if (x1 <= x0) continue;
-        ctx.fillRect(x0, cel.y, x1 - x0, alto);
+          const xa = Math.max(x0, 0);
+          const xb = Math.min(x1, W);
+          if (xb > xa) {
+            ctx.fillStyle = lut[(t * NIVELES) | 0];
+            ctx.fillRect(xa, y, xb - xa, alto);
+          }
+          c = c1 + 1;
+        }
       }
 
       ctx.restore();
@@ -233,6 +292,7 @@ export class EventosPrimitive {
     this._paneViews = [new EventosPaneView(this)];
     this._opacity = 1;
     this._umbralQ = 0.50;
+    this._escalaGlobal = false;
     this._percentilesVisibles = null;
   }
 
@@ -269,6 +329,15 @@ export class EventosPrimitive {
 
   setOpacity(o) {
     this._opacity = o;
+    this._requestUpdate?.();
+  }
+
+  /**
+   * `true` normaliza el color contra todas las celdas visibles juntas;
+   * `false` (el default) contra las de cada apalancamiento por separado.
+   */
+  setEscalaGlobal(v) {
+    this._escalaGlobal = !!v;
     this._requestUpdate?.();
   }
 

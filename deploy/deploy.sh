@@ -68,6 +68,19 @@ fi
 # por un motivo más específico: si una capa del heatmap volvió a dibujar
 # dentro del carril del perfil, el smoke test no lo vería (la página monta
 # igual, sólo se ve mal).
+# El test del mapa por eventos: verifica que el bloque de la prueba de
+# aceptacion alcance amarillo con la escala por apalancamiento. Si una
+# regresion vuelve a la escala global, el bloque cae a verde y esto lo corta.
+echo "      test del mapa por eventos..."
+if node test-eventos.mjs > /tmp/eventos.log 2>&1; then
+    grep -E "^  OK:" /tmp/eventos.log | sed 's/^/      /'
+else
+    echo ""
+    echo "      ✗ el mapa por eventos no destaca el bloque de la prueba"
+    grep -E "FALLA" /tmp/eventos.log | head -5 | sed 's/^/        /'
+    exit 1
+fi
+
 echo "      test del carril del perfil..."
 if node test-carril.mjs > /tmp/carril.log 2>&1; then
     tail -1 /tmp/carril.log | sed 's/^/      /'

@@ -48,6 +48,7 @@ const PAGES = [
       '/api/liq-heatmap.json': 'dev-data/liq-heatmap.json',
       '/api/liq-heatmap-index.json': 'dev-data/liq-heatmap-index.json',
       '/api/liq-heatmap-BTCUSDT.json': 'dev-data/liq-heatmap-BTCUSDT.json',
+      '/api/liq-eventos-BTCUSDT.json': 'dev-data/liq-eventos-BTCUSDT.json',
       '/api/informe.json': 'dev-data/informe-data.json',
       '/api/ciclo.json': 'dev-data/cycle-data.json',
       '/api/paper-trades.json': 'dev-data/paper-trades.json',

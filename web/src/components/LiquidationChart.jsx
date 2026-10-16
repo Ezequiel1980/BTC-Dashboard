@@ -8,6 +8,8 @@ import {
 import { HeatmapPrimitive } from '../lib/heatmapPrimitive.js';
 import { ProfilePrimitive } from '../lib/profilePrimitive.js';
 import { carrilPerfil, offsetDerechoSugerido } from '../lib/layoutDerecha.js';
+import { EventosPrimitive } from '../lib/eventosPrimitive.js';
+import { expandirEventos } from '../lib/eventosMapa.js';
 import { fetchKlines, INTERVALS } from '../lib/binance.js';
 import { denseProfile, expandDenseHeatmap } from '../lib/denseHeatmap.js';
 
@@ -139,6 +141,7 @@ export default function LiquidationChart({
   onLoadingChange,
 }) {
   const containerRef = useRef(null);
+  const eventosPrimRef = useRef(null);
   const chartRef = useRef(null);
   const seriesRef = useRef(null);
   const primitiveRef = useRef(null);
@@ -154,6 +157,28 @@ export default function LiquidationChart({
   // No alcanza con la prop `symbol`: entre que cambia y que llegan las velas
   // nuevas hay medio segundo en el que la serie todavía tiene las viejas.
   const loadedRef = useRef(null);
+
+  // ── Mapa por eventos ────────────────────────────────────────────────
+  //
+  // El modelo por eventos es el default: los pools nacen con el OI y mueren
+  // cuando el precio los cruza, así que un bloque en el mapa es "esta
+  // liquidez sigue en pie", no "había liquidez acá y se está desvaneciendo".
+  const [modelo, setModelo] = useState('eventos');
+  const [eventos, setEventos] = useState(null);
+
+  // Los cuatro apalancamientos marcados por defecto. Con la escala por
+  // apalancamiento eso ya no hunde a los cercanos: cada nivel se normaliza
+  // contra el suyo. El preset Scalping deja x50+x100, que son los que se
+  // liquidan a 1-2% del precio.
+  const [nivelesEv, setNivelesEv] = useState(['x10', 'x25', 'x50', 'x100']);
+  const [ladosEv, setLadosEv] = useState(['long', 'short']);
+  const [umbralEv, setUmbralEv] = useState(0.50);
+
+  // `false` = cada apalancamiento contra su propia distribución. Es el
+  // default porque con escala global el mapa lo dominan bandas de x25 en el
+  // borde del rango —se liquidan a ~4% de la entrada y acumulan ahí— y los
+  // bloques de x100 cercanos al precio quedan en azul.
+  const [escalaGlobal, setEscalaGlobal] = useState(false);
 
   // El perfil se puede ocultar: en pantallas angostas el carril se come un
   // 25% del ancho, y a veces lo que se quiere mirar es el mapa.
@@ -211,6 +236,13 @@ export default function LiquidationChart({
 
     const profile = new ProfilePrimitive();
     series.attachPrimitive(profile);
+
+    // El de eventos va primero para quedar DEBAJO del de cohortes: cuando se
+    // alternan sólo uno tiene datos, así que el orden no se nota, pero si
+    // algún día se superponen el de cohortes queda arriba.
+    const eventosPrim = new EventosPrimitive();
+    series.attachPrimitive(eventosPrim);
+    eventosPrimRef.current = eventosPrim;
 
     // Tooltip del perfil, por hit-test contra las cajas que la primitive
     // dejó en el último draw.
@@ -273,6 +305,7 @@ export default function LiquidationChart({
       profileRef.current = null;
       priceLineRef.current = null;
       markersRef.current = null;
+      eventosPrimRef.current = null;
       lastBarRef.current = null;
     };
   }, []);
@@ -438,6 +471,58 @@ export default function LiquidationChart({
     profileRef.current?.setData(mostrarPerfil ? profile : null);
   }, [profile, mostrarPerfil]);
 
+  // --- Mapa por eventos: datos ----------------------------------------------
+  //
+  // Se pide aparte del heatmap de cohortes y no se cachea entre símbolos: son
+  // 90-135 KB por símbolo y el cron lo reescribe cada 5 minutos, así que
+  // guardarlos obligaría a invalidar por tiempo para ganar muy poco.
+  useEffect(() => {
+    if (modelo !== 'eventos' || !symbol) return;
+    let vivo = true;
+
+    (async () => {
+      try {
+        const r = await fetch(`/api/liq-eventos-${symbol}.json`,
+                              { cache: 'no-store' });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const j = await r.json();
+        if (vivo) setEventos(j);
+      } catch {
+        // Sin mapa de eventos para este símbolo se deja el canvas vacío: el
+        // toggle sigue disponible y cohortes funciona igual.
+        if (vivo) setEventos(null);
+      }
+    })();
+
+    return () => { vivo = false; };
+  }, [modelo, symbol]);
+
+  // --- Mapa por eventos: expansión y render ---------------------------------
+  const mapaEventos = useMemo(() => {
+    if (modelo !== 'eventos') return null;
+    const tf = eventos?.timeframes?.[timeframe];
+    if (!tf) return null;
+    return expandirEventos(tf, {
+      niveles: nivelesEv,
+      sides: ladosEv,
+      clusters: true,
+    });
+  }, [modelo, eventos, timeframe, nivelesEv, ladosEv]);
+
+  useEffect(() => {
+    const prim = eventosPrimRef.current;
+    if (!prim) return;
+    prim.setEscalaGlobal(escalaGlobal);
+    prim.setUmbral(umbralEv);
+    prim.setData(mapaEventos);
+  }, [mapaEventos, escalaGlobal, umbralEv]);
+
+  // El mapa de cohortes se apaga cuando manda eventos, y al revés: dos capas
+  // de pools superpuestas no se pueden leer.
+  useEffect(() => {
+    primitiveRef.current?.setOpacity?.(modelo === 'cohortes' ? 1 : 0);
+  }, [modelo]);
+
   // --- Vela en vivo ---------------------------------------------------------
   // Cada tick del WebSocket extiende la última vela. Cuando el precio cruza al
   // siguiente período, se abre una vela nueva sin volver a pedir el histórico.
@@ -545,6 +630,123 @@ export default function LiquidationChart({
                   : ' · interés abierto real')
             : 'celdas de 4h · x3 a x25 · sólo aperturas de OI en el top 30%'}
         </span>
+
+        {/* Modelo. Eventos por defecto: un bloque significa "esta liquidez
+            sigue en pie", no "habia liquidez y se desvanece". */}
+        <div className="flex overflow-hidden rounded border border-[#272b38]">
+          {[['eventos', 'Eventos'], ['cohortes', 'Cohortes']].map(([id, lbl]) => (
+            <button
+              key={id}
+              onClick={() => setModelo(id)}
+              title={id === 'eventos'
+                ? 'pools que nacen con el OI y mueren cuando el precio los cruza'
+                : 'pools con decay exponencial de 7 dias, sin muerte'}
+              className={`px-2.5 py-1 text-xs font-medium transition-colors ${
+                modelo === id
+                  ? 'bg-[#2a2f3e] text-gray-100'
+                  : 'text-gray-500 hover:text-gray-300'
+              }`}
+            >
+              {lbl}
+            </button>
+          ))}
+        </div>
+
+        {modelo === 'eventos' && (
+          <>
+            {/* Apalancamientos, con el total de cada uno. */}
+            <div className="flex items-center gap-1.5 rounded border border-[#272b38] px-2 py-1">
+              {['x10', 'x25', 'x50', 'x100'].map((lev) => {
+                const total = eventos?.timeframes?.[timeframe]
+                  ?.totales_por_nivel?.[lev];
+                const activo = nivelesEv.includes(lev);
+                return (
+                  <button
+                    key={lev}
+                    onClick={() => setNivelesEv((prev) => prev.includes(lev)
+                      ? prev.filter((x) => x !== lev)
+                      : [...prev, lev])}
+                    title={total
+                      ? `${(total / 1e6).toFixed(0)}M de nocional`
+                      : 'sin pools en el rango visible'}
+                    className={`text-[11px] font-medium transition-colors ${
+                      activo ? 'text-gray-100' : 'text-gray-600 line-through'
+                    } ${total ? '' : 'opacity-40'}`}
+                  >
+                    {lev.replace('x', '') + 'X'}
+                    {total ? (
+                      <span className="ml-0.5 text-gray-500">
+                        {(total / 1e6).toFixed(0)}M
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Presets. Scalping deja los que se liquidan a 1-2% del precio. */}
+            <div className="flex overflow-hidden rounded border border-[#272b38]">
+              <button
+                onClick={() => setNivelesEv(['x50', 'x100'])}
+                title="x50 + x100: los que se liquidan a 1-2% del precio"
+                className="px-2 py-1 text-[11px] text-gray-500 transition-colors hover:text-gray-200"
+              >
+                Scalping
+              </button>
+              <button
+                onClick={() => setNivelesEv(['x10', 'x25', 'x50', 'x100'])}
+                className="px-2 py-1 text-[11px] text-gray-500 transition-colors hover:text-gray-200"
+              >
+                Todos
+              </button>
+            </div>
+
+            {/* Lado. */}
+            <div className="flex overflow-hidden rounded border border-[#272b38]">
+              {[[['long', 'short'], 'Ambos'], [['long'], 'Longs'],
+                [['short'], 'Shorts']].map(([val, lbl]) => (
+                <button
+                  key={lbl}
+                  onClick={() => setLadosEv(val)}
+                  className={`px-2 py-1 text-[11px] font-medium transition-colors ${
+                    ladosEv.length === val.length && ladosEv[0] === val[0]
+                      ? 'bg-[#2a2f3e] text-gray-100'
+                      : 'text-gray-500 hover:text-gray-300'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+
+            {/* Escala del color. Por apalancamiento por defecto. */}
+            <button
+              onClick={() => setEscalaGlobal((v) => !v)}
+              title={escalaGlobal
+                ? 'color normalizado contra TODAS las celdas visibles juntas'
+                : 'cada apalancamiento normalizado contra su propia distribucion'}
+              className={`rounded border px-2 py-1 text-[11px] font-medium transition-colors ${
+                escalaGlobal
+                  ? 'border-[#272b38] text-gray-500 hover:text-gray-300'
+                  : 'border-[#2a2f3e] bg-[#2a2f3e] text-gray-100'
+              }`}
+            >
+              {escalaGlobal ? 'Escala global' : 'Escala x apal.'}
+            </button>
+
+            {/* Umbral, como percentil de lo visible. */}
+            <label className="flex items-center gap-1.5 text-[11px] text-gray-500">
+              <span>Umbral p{Math.round(umbralEv * 100)}</span>
+              <input
+                type="range" min="0" max="0.9" step="0.05"
+                value={umbralEv}
+                onChange={(e) => setUmbralEv(Number(e.target.value))}
+                title="esconde las celdas por debajo de este percentil de lo visible"
+                className="w-20 accent-[#5b6478]"
+              />
+            </label>
+          </>
+        )}
 
         <button
           onClick={() => setMostrarPerfil((v) => !v)}
