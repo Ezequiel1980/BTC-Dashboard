@@ -52,6 +52,22 @@ echo "  collector     ${COLLECTOR_DIR}"
 echo "=========================================="
 
 # --- 1. Build -----------------------------------------------------------------
+# Test de píxeles con Chromium real, al final del deploy.
+#
+# Existe porque los tests de datos daban verde con la pantalla vacía: ninguno
+# mira si el canvas tiene un píxel pintado. Encontró dos bugs que nada más
+# podía ver — un autoscale apagado que rompía priceToCoordinate, y un encuadre
+# temporal que dejaba el mapa entero fuera del área dibujable.
+#
+# Va DESPUÉS del despliegue porque necesita el sitio servido, así que no puede
+# bloquearlo: avisa fuerte y deja las capturas en la VM.
+verificar_pixeles() {
+    $SSH "test -f ${COLLECTOR_DIR}/qa/captura.py" 2>/dev/null || return 0
+    echo ""
+    echo "[6/6] Test de píxeles del heatmap (Chromium headless)..."
+    $SSH "cd ${COLLECTOR_DIR} && ./venv/bin/python3 qa/captura.py --etiqueta deploy 2>&1 | grep -E '^  (OK|FALLA)|heatmap'"         | sed 's/^/      /'         || echo "      ⚠ el test de píxeles no pudo correr"
+}
+
 echo ""
 echo "[1/5] Build del front..."
 cd "${WEB_DIR}"
