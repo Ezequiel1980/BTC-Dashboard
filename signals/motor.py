@@ -36,6 +36,10 @@ DECISIONES = DATA_DIR / "bot_decisiones.jsonl"
 
 TESTNET = os.environ.get("BOT_TESTNET", "1") not in ("0", "false", "no")
 
+# Setup B apagado por default. Ver el comentario en `evaluar`.
+SETUP_B_ACTIVO = os.environ.get("BOT_SETUP_B", "off").lower() in (
+    "1", "on", "true", "yes", "si")
+
 # Cuántas decisiones se conservan en el archivo de log. A 4 corridas por hora
 # y ~20 símbolos, 5.000 líneas son algo más de dos días: suficiente para
 # revisar qué pasó sin que el archivo crezca sin control.
@@ -206,10 +210,23 @@ def evaluar(symbol: str, sesgo_btc: Optional[str],
 
     señales: List[Signal] = []
 
-    # El B va primero: una reversión confirmada es mejor señal que una deriva
-    # al imán, y si el mismo símbolo da las dos, se prefiere la de mayor R:R.
-    señales += setups.detectar_b(symbol, niveles, basis,
-                                 _barridos_recientes(symbol, niveles), TESTNET)
+    # El B va primero cuando está prendido: una reversión confirmada es mejor
+    # señal que una deriva al imán, y si el mismo símbolo da las dos, se
+    # prefiere la de mayor R:R.
+    #
+    # Apagado por default desde el 2026-10-16. El scorecard con modelo nulo lo
+    # midió en 72 configuraciones —12 símbolos × 2 modelos de pools × 3
+    # percentiles, 28 días— y dio expectativa NEGATIVA en las 72, mediana
+    # -0,59R, con el IC 95% enteramente por debajo de cero en todas. El
+    # acierto va de 5,4% a 23,2% cuando el equilibrio con R:R 3 está en 25%.
+    #
+    # No se borra el código: la tesis puede volver con otro objetivo —el
+    # problema medido es el T1 a 3R en 24 horas, no el modelo de pools— y
+    # borrarlo obligaría a reescribirlo para probar eso.
+    if SETUP_B_ACTIVO:
+        señales += setups.detectar_b(symbol, niveles, basis,
+                                     _barridos_recientes(symbol, niveles),
+                                     TESTNET)
     señales += setups.detectar_a(symbol, niveles, basis, TESTNET)
 
     for s in señales:

@@ -60,7 +60,10 @@ HISTORIAL_PATH = DATA_DIR / "bot_config_versions.json"
 #   2  Setup B: filtro de apalancamiento x25/x50/x100 y percentil 80 real
 #      (antes no filtraba por apalancamiento y el percentil era
 #      "tiene volumen > 0"), más liq_confirmada como confluencia
-LOGICA_VERSION = "2"
+#   3  Setup B APAGADO. El scorecard con modelo nulo lo midió en 72
+#      configuraciones y dio expectativa negativa en las 72, con IC 95% < 0
+#      en todas. El código queda; sólo deja de generar señales.
+LOGICA_VERSION = "3"
 
 PARAMETROS = {
     # La versión de la lógica entra al hash como un parámetro más.
@@ -71,6 +74,8 @@ PARAMETROS = {
     "BOT_MARGEN_POR_TRADE_PCT": "0.05",
     "BOT_APALANCAMIENTO": "3",
     "BOT_MULTIPLO_LIQUIDACION": "3",
+    # Qué setups operan
+    "BOT_SETUP_B": "off",
     # Reglas duras
     "BOT_MIN_RR": "3.0",
     "BOT_VETO_DESDE": "17",
