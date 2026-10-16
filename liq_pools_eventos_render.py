@@ -25,6 +25,14 @@ cruzó. Si nunca lo cruzó, llega al presente.
 Por eso el bloque se ve como bloque: un pool que vivió seis horas ocupa 72
 columnas de 5m con el mismo valor, en vez de un punto que se desvanece.
 
+SEGMENTOS POR APALANCAMIENTO, NO SÓLO POR LADO
+----------------------------------------------
+La estructura es `segments[x10|x25|x50|x100][long|short]`, la misma que lee
+`resolveLevels` en denseHeatmap.js. Emitirla así da gratis dos cosas que
+Ezequiel pidió: los checkboxes por apalancamiento con su total, y el filtro
+Longs/Shorts/Ambos. Agrupar sólo por lado habría obligado a reimplementar los
+dos en el front.
+
 CELDAS DE 0,1%, NO DE UN MONTO FIJO
 -----------------------------------
 El mapa de cohortes usa celdas de precio absoluto (125 USD en BTC). Eso hace
@@ -126,6 +134,150 @@ def _pools_con_vida(d: Dict) -> List[Dict]:
     return out
 
 
+def _acumulados(acum: Dict, prices: List[float], precio: float) -> Dict:
+    """
+    Notional por nivel y acumulado desde el precio, por lado.
+
+    El acumulado es "cuánto se liquida si el precio llega hasta acá": para los
+    shorts se suma de abajo hacia arriba desde el precio actual, y para los
+    longs de arriba hacia abajo. Es la curva que convierte el perfil en algo
+    que se lee como presión.
+
+    Se usa el valor MÁXIMO de cada celda a lo largo del tiempo, no la suma de
+    columnas: una celda encendida durante 100 velas no tiene 100 veces más
+    liquidez, tiene la misma durante 100 velas.
+    """
+    por_fila: Dict[Tuple[int, str], float] = defaultdict(float)
+    for (nivel, lado, f, c), v in acum.items():
+        clave = (f, lado)
+        por_fila[clave] = max(por_fila[clave], v)
+
+    out: Dict[str, List[Dict]] = {"long": [], "short": []}
+
+    # Shorts: por encima del precio, acumulando hacia arriba.
+    filas_arriba = sorted(
+        [(f, v) for (f, lado), v in por_fila.items()
+         if lado == "short" and prices[f] >= precio])
+    acumulado = 0.0
+    for f, v in filas_arriba:
+        acumulado += v
+        out["short"].append({"precio": prices[f], "notional": round(v, 2),
+                             "acumulado": round(acumulado, 2)})
+
+    # Longs: por debajo, acumulando hacia abajo.
+    filas_abajo = sorted(
+        [(f, v) for (f, lado), v in por_fila.items()
+         if lado == "long" and prices[f] <= precio], reverse=True)
+    acumulado = 0.0
+    for f, v in filas_abajo:
+        acumulado += v
+        out["long"].append({"precio": prices[f], "notional": round(v, 2),
+                            "acumulado": round(acumulado, 2)})
+
+    return out
+
+
+def _detectar_paredes(acumulados: Dict, precio: float,
+                      por_nivel_celda: Dict, prices: List[float],
+                      salto_min: float = 3.0,
+                      ancho_max_pct: float = 0.005) -> Dict:
+    """
+    Las zonas donde el acumulado salta de golpe: las paredes.
+
+    Una pared es un tramo de precio de a lo sumo `ancho_max_pct` donde el
+    acumulado desde el precio se multiplica por `salto_min` o más. Eso es
+    exactamente lo que un trader ve como muro: no el nivel más grande del
+    mapa, sino el primer lugar donde la liquidez se amontona.
+
+    Es la medida que explica la diferencia con Trading Different. En BTC, el
+    acumulado de shorts pasa de 1,6M en 82.650 a 18,4M en 82.800 y 29,1M en
+    83.000 — un salto de 18x en 350 USD. Por notional POR NIVEL esa zona es
+    una banda del medio; por salto del acumulado es la primera pared.
+
+    Devuelve las dos primeras de cada lado: la primera es la que importa y la
+    segunda es a dónde va el precio si rompe la primera.
+    """
+    def buscar(curva: List[Dict], hacia_arriba: bool) -> List[Dict]:
+        if len(curva) < 3:
+            return []
+        hallazgos = []
+        i = 0
+        while i < len(curva) - 1:
+            base = curva[i]["acumulado"]
+            if base <= 0:
+                i += 1
+                continue
+
+            p0 = curva[i]["precio"]
+            # Hasta dónde llega la ventana de ancho_max_pct.
+            j = i + 1
+            mejor = None
+            while j < len(curva):
+                if abs(curva[j]["precio"] - p0) / precio > ancho_max_pct:
+                    break
+                ratio = curva[j]["acumulado"] / base
+                if ratio >= salto_min:
+                    mejor = (j, ratio)
+                    break
+                j += 1
+
+            if mejor:
+                j, ratio = mejor
+                # La pared es la ZONA de acumulación, no el punto donde se
+                # cruzó el umbral. Encontrado el salto, se extiende mientras
+                # siga dentro de la ventana de ancho_max_pct y el acumulado
+                # siga creciendo: así "Pared ↑ 82.653–83.000" abarca el bloque
+                # entero en vez de cortarlo en 82.735, donde el ratio llegó a
+                # 3 por primera vez.
+                k = j
+                while k + 1 < len(curva):
+                    if abs(curva[k + 1]["precio"] - p0) / precio > ancho_max_pct:
+                        break
+                    # Se extiende sólo si el tramo siguiente agrega algo: un
+                    # nivel con notional despreciable no es parte de la pared.
+                    if curva[k + 1]["notional"] < curva[j]["notional"] * 0.05:
+                        break
+                    k += 1
+                j = k
+                ratio = curva[j]["acumulado"] / base
+                # Los apalancamientos que componen la pared.
+                piso = min(p0, curva[j]["precio"])
+                techo = max(p0, curva[j]["precio"])
+                mix: Dict[str, float] = defaultdict(float)
+                for (nivel, lado, f, c), v in por_nivel_celda.items():
+                    if piso <= prices[f] <= techo:
+                        mix[nivel] = max(mix[nivel], v)
+                top = sorted(mix.items(), key=lambda kv: -kv[1])[:2]
+
+                hallazgos.append({
+                    "desde": round(piso, 8),
+                    "hasta": round(techo, 8),
+                    "notional": round(curva[j]["acumulado"], 2),
+                    "salto": round(ratio, 2),
+                    "ancho_pct": round(100 * (techo - piso) / precio, 3),
+                    "niveles": [k for k, _ in top],
+                    "etiqueta": (
+                        f"Pared {'↑' if hacia_arriba else '↓'} "
+                        f"{piso:,.0f}–{techo:,.0f} · "
+                        f"{curva[j]['acumulado'] / 1e6:.1f}M · "
+                        f"{'/'.join(k for k, _ in top)}"
+                    ),
+                })
+                if len(hallazgos) >= 2:
+                    break
+                i = j + 1
+                continue
+            i += 1
+        return hallazgos
+
+    return {
+        "arriba": buscar(acumulados.get("short") or [], True),
+        "abajo": buscar(acumulados.get("long") or [], False),
+        "umbrales": {"salto_min": salto_min,
+                     "ancho_max_pct": ancho_max_pct * 100},
+    }
+
+
 def construir(symbol: str, timeframe: str) -> Optional[Dict]:
     """
     El mapa de un timeframe: precios, tiempos y segmentos por lado.
@@ -172,10 +324,17 @@ def construir(symbol: str, timeframe: str) -> Optional[Dict]:
     # Acumulador por (lado, fila, columna). Un dict y no una matriz densa:
     # con 480 columnas × 80 filas × 2 lados la matriz son 76.800 celdas y la
     # mayoría quedan en cero.
-    acum: Dict[Tuple[str, int, int], float] = defaultdict(float)
+    # Clave (nivel, lado, fila, columna). El nivel entra en la clave para que
+    # los segmentos salgan separados por apalancamiento: así el front filtra
+    # con el código que ya tiene.
+    acum: Dict[Tuple[str, str, int, int], float] = defaultdict(float)
     dentro = 0
     fuera_rango = 0
     fuera_ventana = 0
+    # Totales por apalancamiento, para los checkboxes.
+    por_nivel: Dict[str, float] = defaultdict(float)
+    # Metadata por celda para el tooltip: de qué pool viene y si vive.
+    meta: Dict[Tuple[int, str], Dict] = {}
 
     for p in _pools_con_vida(d):
         f = fila_de(p["precio"])
@@ -197,9 +356,28 @@ def construir(symbol: str, timeframe: str) -> Optional[Dict]:
         if c1 < c0:
             continue
 
+        nivel = p["nivel"]
         for c in range(c0, c1 + 1):
-            acum[(p["lado"], f, c)] += p["notional"]
+            acum[(nivel, p["lado"], f, c)] += p["notional"]
+        por_nivel[nivel] += p["notional"]
         dentro += 1
+
+        # El tooltip muestra el pool MÁS GRANDE de la celda: con cuatro
+        # apalancamientos y cientos de velas, listar todos sería ilegible, y
+        # el mayor es el que explica por qué la celda está encendida.
+        clave = (f, p["lado"])
+        previo = meta.get(clave)
+        if not previo or p["notional"] > previo["notional"]:
+            meta[clave] = {
+                "notional": round(p["notional"], 2),
+                "nivel": nivel,
+                "nacio": datetime.fromtimestamp(nace / 1000, tz=timezone.utc)
+                         .strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "liquidado_at": (
+                    datetime.fromtimestamp(p["muere"] / 1000, tz=timezone.utc)
+                    .strftime("%Y-%m-%dT%H:%M:%SZ") if p["muere"] else None),
+                "vivo": p["muere"] is None,
+            }
 
     if not acum:
         logger.warning(f"{symbol} {timeframe}: sin pools en la ventana "
@@ -209,22 +387,23 @@ def construir(symbol: str, timeframe: str) -> Optional[Dict]:
 
     # De celdas a segmentos: se juntan las columnas contiguas con el mismo
     # valor. Es lo que hace que un pool de seis horas sea un segmento y no 72.
-    segments: Dict[str, List[List]] = {"long": [], "short": []}
-    por_lado_fila: Dict[Tuple[str, int], List[Tuple[int, float]]] = defaultdict(list)
-    for (lado, f, c), v in acum.items():
-        por_lado_fila[(lado, f)].append((c, v))
+    segments: Dict[str, Dict[str, List[List]]] = {}
+    por_clave: Dict[Tuple[str, str, int], List[Tuple[int, float]]] = defaultdict(list)
+    for (nivel, lado, f, c), v in acum.items():
+        por_clave[(nivel, lado, f)].append((c, v))
 
-    for (lado, f), celdas in por_lado_fila.items():
+    for (nivel, lado, f), celdas in por_clave.items():
         celdas.sort()
+        destino = segments.setdefault(nivel, {"long": [], "short": []})[lado]
         c_ini, valor = celdas[0]
         c_prev = c_ini
         for c, v in celdas[1:]:
-            if c == c_prev + 1 and abs(v - valor) < valor * 1e-9:
+            if c == c_prev + 1 and abs(v - valor) < max(valor, 1) * 1e-9:
                 c_prev = c
                 continue
-            segments[lado].append([f, c_ini, c_prev, round(valor, 2)])
+            destino.append([f, c_ini, c_prev, round(valor, 2)])
             c_ini, c_prev, valor = c, c, v
-        segments[lado].append([f, c_ini, c_prev, round(valor, 2)])
+        destino.append([f, c_ini, c_prev, round(valor, 2)])
 
     times = [
         datetime.fromtimestamp((inicio + i * paso_ms) / 1000, tz=timezone.utc)
@@ -232,7 +411,8 @@ def construir(symbol: str, timeframe: str) -> Optional[Dict]:
         for i in range(n_cols)
     ]
 
-    valores = [s[3] for lado in segments for s in segments[lado]]
+    valores = [x[3] for nivel in segments for lado in segments[nivel]
+               for x in segments[nivel][lado]]
     valores.sort()
 
     def pct(q: float) -> float:
@@ -240,10 +420,25 @@ def construir(symbol: str, timeframe: str) -> Optional[Dict]:
             return 0.0
         return valores[min(int(len(valores) * q), len(valores) - 1)]
 
+    acumulados = _acumulados(acum, prices, precio)
+    paredes = _detectar_paredes(acumulados, precio, por_nivel_celda=acum,
+                                prices=prices)
+
     return {
         "timeframe": timeframe,
         "times": times,
         "prices": prices,
+        # El front lo necesita para el decay: en este modelo no hay, así que
+        # va en 0 y `buildDecayLUT` devuelve pesos de 1.
+        "half_life_days": 0,
+        # Todo es medido: no hay tramo estimado desde volumen, así que la
+        # frontera está en la columna 0 y la línea no se dibuja.
+        "oi_from_col": 0,
+        "totales_por_nivel": {k: round(v, 2) for k, v in
+                              sorted(por_nivel.items())},
+        "meta": {f"{f}|{lado}": m for (f, lado), m in meta.items()},
+        "acumulados": acumulados,
+        "paredes": paredes,
         "bucket": round(alto_celda, 8),
         "bucket_pct": CELDA_PCT * 100,
         "price": precio,
@@ -303,9 +498,13 @@ def correr(symbol: str) -> Optional[Dict]:
     except Exception as e:  # noqa: BLE001
         logger.warning(f"no se pudo guardar {ruta.name}: {e}")
 
+    def n_seg(m):
+        return sum(len(v) for nivel in m["segments"]
+                   for v in m["segments"][nivel].values())
+
     resumen = " · ".join(
-        f"{tf}: {m['pools_en_ventana']} pools, "
-        f"{sum(len(v) for v in m['segments'].values())} segmentos"
+        f"{tf}: {m['pools_en_ventana']} pools, {n_seg(m)} segmentos, "
+        f"{len(m['paredes']['arriba'])}↑/{len(m['paredes']['abajo'])}↓ paredes"
         for tf, m in tfs.items()
     )
     logger.info(f"{symbol} -> {resumen}")
