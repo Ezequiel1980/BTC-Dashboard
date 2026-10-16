@@ -106,6 +106,11 @@ export function LiquidationMap() {
 
   // Array estable: se pasa como dependencia de useMemo en el chart, y uno
   // nuevo en cada render recalcularía el heatmap sin necesidad.
+  // Qué modelo está mostrando el gráfico. Lo reporta el hijo: la barra de
+  // controles es una sola y vive ahí, pero este componente necesita saberlo
+  // para esconder sus propios controles de cohortes.
+  const [modeloGrafico, setModeloGrafico] = useState('eventos');
+
   const sides = useMemo(
     () => (sideFilter === 'both' ? ['long', 'short'] : [sideFilter]),
     [sideFilter]
@@ -263,13 +268,18 @@ export function LiquidationMap() {
         onSelectSymbol={setSymbol}
         symbolIndex={symbolIndex}
         isPrimary={isPrimary}
+        modeloGrafico={modeloGrafico}
       />
 
       {isPrimary && (
         <StatStrip data={data} pools={data.pools} price={live.price ?? data.price} />
       )}
 
-      <DenseControls
+      {/* Los controles de cohortes sólo cuando manda cohortes: en modo
+          Eventos sus apalancamientos, su intensidad mínima y su "sólo dato
+          medido" no aplican —el modelo por eventos es todo dato medido— y
+          tener dos barras para lo mismo fue lo que hizo ilegible la pantalla. */}
+      {modeloGrafico !== 'eventos' && <DenseControls
         available={Boolean(dense?.timeframes?.[timeframe])}
         levels={denseLevels}
         generatedAt={dense?.generated_at}
@@ -286,7 +296,7 @@ export function LiquidationMap() {
         onMinIntensity={setMinIntensity}
         opacity={heatOpacity}
         onOpacity={setHeatOpacity}
-      />
+      />}
 
       <div className="mt-3 grid grid-cols-1 gap-4 xl:grid-cols-[1fr_260px]">
         <LiquidationChart
@@ -309,6 +319,7 @@ export function LiquidationMap() {
           currentPrice={isPrimary ? live.price ?? data.price : live.price}
           selectedLeverage={selectedLeverage}
           sides={sides}
+          onModeloChange={setModeloGrafico}
           livePrice={live.price}
           liquidations={live.liquidations}
         />
@@ -407,6 +418,10 @@ function Header({
   onSelectSymbol,
   symbolIndex,
   isPrimary,
+  // Qué modelo muestra el gráfico. El filtro de lado de acá es el de
+  // cohortes; en modo Eventos el lado se elige en la barra del gráfico y
+  // tener los dos visibles es lo que confundía.
+  modeloGrafico = 'cohortes',
 }) {
   const status = STATUS_STYLE[live.status] ?? STATUS_STYLE.connecting;
   const price = live.price ?? data.price;
@@ -459,7 +474,9 @@ function Header({
             solo: quedó únicamente el de la barra del mapa, que además filtra
             el perfil lateral. Los pools se filtran desde ahí (ver
             LEVERAGE_EQUIVALENTE en DenseControls). */}
-        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+        <div className={`mt-3 flex flex-wrap items-center gap-1.5 ${
+          modeloGrafico === 'eventos' ? 'hidden' : ''
+        }`}>
           {SIDE_OPTIONS.map((opt) => (
             <button
               key={opt.id}

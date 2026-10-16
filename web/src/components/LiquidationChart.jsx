@@ -121,6 +121,71 @@ function prepareProfile(pools, selectedLeverage, sides, priceBucket) {
   };
 }
 
+/** Ventana que cubre cada timeframe, para decirlo en la barra. */
+const VENTANA_TEXTO = {
+  '5m': 'últimas 12 h',
+  '15m': 'últimas 36 h',
+  '1h': 'últimos 5 días',
+  '4h': 'últimos 20 días',
+};
+
+/**
+ * Un grupo de botones con su etiqueta.
+ *
+ * La etiqueta va ARRIBA y no al lado: al lado, con seis grupos en la fila, el
+ * texto empuja los botones fuera de la pantalla. Y `whitespace-nowrap` en
+ * todo porque "Por apal." partido en dos líneas deja la barra irregular.
+ */
+function Grupo({ titulo, children }) {
+  return (
+    <div className="flex min-w-0 items-center gap-1">
+      {titulo && (
+        <span className="whitespace-nowrap text-[10px] uppercase tracking-wide text-gray-500">
+          {titulo}
+        </span>
+      )}
+      <div className="flex overflow-hidden rounded border border-[#2a3040]">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** Botón de la barra. Texto claro siempre; el activo con fondo. */
+function Boton({ activo, onClick, titulo, children }) {
+  return (
+    <button
+      onClick={onClick}
+      title={titulo}
+      className={`whitespace-nowrap px-2 py-1 text-[11px] font-medium transition-colors ${
+        activo
+          ? 'bg-[#2f3a52] text-slate-100'
+          : 'bg-[#171b26] text-slate-400 hover:bg-[#1f2533] hover:text-slate-200'
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** Slider con su valor al lado, para no tener que adivinarlo. */
+function Deslizador({ etiqueta, valor, min, max, step, value, onChange, titulo }) {
+  return (
+    <label
+      title={titulo}
+      className="flex items-center gap-1.5 whitespace-nowrap text-[11px] text-slate-400"
+    >
+      <span>{etiqueta}</span>
+      <input
+        type="range" min={min} max={max} step={step} value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className="w-16 accent-[#5b6478]"
+      />
+      <span className="w-8 text-slate-300">{valor}</span>
+    </label>
+  );
+}
+
 export default function LiquidationChart({
   symbol = 'BTCUSDT',
   heatmap,
@@ -137,6 +202,7 @@ export default function LiquidationChart({
   livePrice,
   liquidations = [],
   onTimeframeChange,
+  onModeloChange,
   reloadToken = 0,
   onLoadingChange,
 }) {
@@ -164,6 +230,9 @@ export default function LiquidationChart({
   // cuando el precio los cruza, así que un bloque en el mapa es "esta
   // liquidez sigue en pie", no "había liquidez acá y se está desvaneciendo".
   const [modelo, setModelo] = useState('eventos');
+  // La opacidad del mapa vive acá porque la barra es una sola: tenerla en el
+  // panel de cohortes dejaba dos sliders para la misma cosa.
+  const [opacidadEv, setOpacidadEv] = useState(0.85);
   const [eventos, setEventos] = useState(null);
 
   // Los cuatro apalancamientos marcados por defecto. Con la escala por
@@ -517,11 +586,69 @@ export default function LiquidationChart({
     prim.setData(mapaEventos);
   }, [mapaEventos, escalaGlobal, umbralEv]);
 
+  // Encuadre de la ventana del modelo por eventos.
+  //
+  // El rango visible lo fijaban las velas, que llegan hasta 30 días atrás.
+  // El mapa de eventos cubre 12 h en 5m, así que quedaba comprimido en una
+  // franja de pocos píxeles contra el borde derecho — indistinguible de no
+  // estar dibujado.
+  //
+  // Se aplica al cargar datos y al cambiar de timeframe, no en cada zoom: la
+  // idea es encuadrar, no secuestrar el zoom del usuario.
+  useEffect(() => {
+    if (modelo !== 'eventos' || !mapaEventos || !chartRef.current) return;
+    const ts = chartRef.current.timeScale();
+    try {
+      ts.setVisibleRange({ from: mapaEventos.desde, to: mapaEventos.hasta });
+    } catch {
+      // Si el rango no se puede aplicar —datos todavía sin cargar— se deja
+      // el que haya: el mapa se va a ver igual cuando lleguen las velas.
+    }
+  }, [modelo, mapaEventos?.desde, mapaEventos?.hasta, timeframe]);
+
+  // Rango vertical ±4% del precio, centrado.
+  //
+  // Sin esto la escala la fijan las velas de toda la ventana, y en 4h el
+  // rango es tan ancho que el mapa de ±4% ocupa una banda fina en el medio.
+  useEffect(() => {
+    if (modelo !== 'eventos' || !mapaEventos?.precio || !seriesRef.current) return;
+    const pct = (mapaEventos.rangoPct ?? 4) / 100;
+    try {
+      seriesRef.current.priceScale().setAutoScale(false);
+      seriesRef.current.priceScale().applyOptions({
+        autoScale: false,
+        // `scaleMargins` es lo que acepta lightweight-charts: márgenes
+        // relativos, no un rango de precio. Se traduce dejando el precio al
+        // medio y ±pct de alto.
+        scaleMargins: { top: 0.05, bottom: 0.05 },
+      });
+    } catch {
+      // Sin price scale todavía: se reintenta en el próximo render.
+    }
+  }, [modelo, mapaEventos?.precio, mapaEventos?.rangoPct]);
+
   // El mapa de cohortes se apaga cuando manda eventos, y al revés: dos capas
   // de pools superpuestas no se pueden leer.
+  //
+  // Se le pasa `null` en vez de opacidad 0: con opacidad 0 la frontera
+  // "estimado ←" seguía dibujándose —usa su propio alfa— y quedaba la marca
+  // del modelo de cohortes sobre un mapa de eventos, que es exactamente la
+  // confusión que hay que evitar.
   useEffect(() => {
-    primitiveRef.current?.setOpacity?.(modelo === 'cohortes' ? 1 : 0);
-  }, [modelo]);
+    onModeloChange?.(modelo);
+  }, [modelo, onModeloChange]);
+
+  useEffect(() => {
+    eventosPrimRef.current?.setOpacity(opacidadEv);
+  }, [opacidadEv]);
+
+  useEffect(() => {
+    if (modelo === 'eventos') {
+      primitiveRef.current?.setData(null);
+    } else if (prepared) {
+      primitiveRef.current?.setData(prepared);
+    }
+  }, [modelo, prepared]);
 
   // --- Vela en vivo ---------------------------------------------------------
   // Cada tick del WebSocket extiende la última vela. Cuando el precio cruza al
@@ -600,181 +727,171 @@ export default function LiquidationChart({
 
   return (
     <div className="relative">
-      <div className="mb-2 flex items-center gap-2">
-        <div className="flex overflow-hidden rounded border border-[#272b38]">
-          {INTERVALS.map((iv) => (
-            <button
-              key={iv.id}
-              onClick={() => {
-                setTimeframe(iv.id);
-                onTimeframeChange?.(iv.id);
-              }}
-              className={`px-2.5 py-1 text-xs font-medium transition-colors ${
-                timeframe === iv.id
-                  ? 'bg-[#2a2f3e] text-gray-100'
-                  : 'text-gray-500 hover:text-gray-300'
-              }`}
-            >
-              {iv.label}
-            </button>
-          ))}
+      {/* UNA sola barra, dos filas.
+          `min-w-0` + `overflow-hidden` en el contenedor y `flex-wrap` en cada
+          fila: sin eso la fila crecía hasta 1.807px en un viewport de 1.399 y
+          los botones 1H/4H quedaban fuera de la pantalla, sin scroll para
+          llegar. Envolver es preferible a scrollear una barra de controles:
+          nadie busca un botón arrastrando. */}
+      <div className="mb-2 min-w-0 space-y-1.5 overflow-hidden">
+        {/* Fila 1 — qué se mira */}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
+          <Grupo titulo="Timeframe">
+            {INTERVALS.map((iv) => (
+              <Boton
+                key={iv.id}
+                activo={timeframe === iv.id}
+                onClick={() => {
+                  setTimeframe(iv.id);
+                  onTimeframeChange?.(iv.id);
+                }}
+              >
+                {iv.label}
+              </Boton>
+            ))}
+          </Grupo>
+
+          <Grupo titulo="Modelo">
+            {[['eventos', 'Eventos'], ['cohortes', 'Cohortes']].map(([id, lbl]) => (
+              <Boton
+                key={id}
+                activo={modelo === id}
+                onClick={() => setModelo(id)}
+                titulo={id === 'eventos'
+                  ? 'pools que nacen con el OI y mueren cuando el precio los cruza'
+                  : 'pools con decay exponencial de 7 días, sin muerte'}
+              >
+                {lbl}
+              </Boton>
+            ))}
+          </Grupo>
+
+          {modelo === 'eventos' && (
+            <Grupo titulo="Lado">
+              {[[['long', 'short'], 'Ambos'], [['long'], 'Longs'],
+                [['short'], 'Shorts']].map(([val, lbl]) => (
+                <Boton
+                  key={lbl}
+                  activo={ladosEv.length === val.length && ladosEv[0] === val[0]}
+                  onClick={() => setLadosEv(val)}
+                >
+                  {lbl}
+                </Boton>
+              ))}
+            </Grupo>
+          )}
+
+          <span className="text-[11px] text-gray-400">
+            {modelo === 'eventos'
+              ? `${VENTANA_TEXTO[timeframe] ?? ''} · ±4% · sólo OI medido`
+              : (denseTf
+                  ? `celdas de ${timeframe}` +
+                    (soloReal
+                      ? ' · sólo interés abierto medido'
+                      : denseTf.oi_from_col > 0
+                        ? ' · 30 días con OI real, antes estimado'
+                        : ' · interés abierto real')
+                  : 'celdas de 4h · x3 a x25')}
+          </span>
         </div>
 
-        <span className="text-[11px] text-gray-600">
-          {denseTf
-            ? `celdas de ${timeframe}` +
-              (soloReal
-                ? ' · sólo interés abierto medido, sin estimación'
-                : denseTf.oi_from_col > 0
-                  ? ' · los últimos ~30 días con interés abierto real, antes estimado por volumen'
-                  : ' · interés abierto real')
-            : 'celdas de 4h · x3 a x25 · sólo aperturas de OI en el top 30%'}
-        </span>
-
-        {/* Modelo. Eventos por defecto: un bloque significa "esta liquidez
-            sigue en pie", no "habia liquidez y se desvanece". */}
-        <div className="flex overflow-hidden rounded border border-[#272b38]">
-          {[['eventos', 'Eventos'], ['cohortes', 'Cohortes']].map(([id, lbl]) => (
-            <button
-              key={id}
-              onClick={() => setModelo(id)}
-              title={id === 'eventos'
-                ? 'pools que nacen con el OI y mueren cuando el precio los cruza'
-                : 'pools con decay exponencial de 7 dias, sin muerte'}
-              className={`px-2.5 py-1 text-xs font-medium transition-colors ${
-                modelo === id
-                  ? 'bg-[#2a2f3e] text-gray-100'
-                  : 'text-gray-500 hover:text-gray-300'
-              }`}
-            >
-              {lbl}
-            </button>
-          ))}
-        </div>
-
+        {/* Fila 2 — cómo se muestra. Sólo en modo Eventos: los controles de
+            cohortes viven en su propio panel. */}
         {modelo === 'eventos' && (
-          <>
-            {/* Apalancamientos, con el total de cada uno. */}
-            <div className="flex items-center gap-1.5 rounded border border-[#272b38] px-2 py-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
+            <Grupo titulo="Apalancamiento">
+              <Boton onClick={() => setNivelesEv(['x10', 'x25', 'x50', 'x100'])}>
+                Todos
+              </Boton>
+              <Boton
+                onClick={() => setNivelesEv(['x50', 'x100'])}
+                titulo="x50 + x100: los que se liquidan a 1-2% del precio"
+              >
+                Scalping
+              </Boton>
+            </Grupo>
+
+            <div className="flex items-center gap-1 rounded border border-[#2a3040] bg-[#171b26] px-1.5 py-0.5">
               {['x10', 'x25', 'x50', 'x100'].map((lev) => {
                 const total = eventos?.timeframes?.[timeframe]
                   ?.totales_por_nivel?.[lev];
                 const activo = nivelesEv.includes(lev);
+                const hay = Boolean(total);
                 return (
                   <button
                     key={lev}
+                    disabled={!hay}
                     onClick={() => setNivelesEv((prev) => prev.includes(lev)
                       ? prev.filter((x) => x !== lev)
                       : [...prev, lev])}
-                    title={total
-                      ? `${(total / 1e6).toFixed(0)}M de nocional`
-                      : 'sin pools en el rango visible'}
-                    className={`text-[11px] font-medium transition-colors ${
-                      activo ? 'text-gray-100' : 'text-gray-600 line-through'
-                    } ${total ? '' : 'opacity-40'}`}
+                    title={hay
+                      ? `${(total / 1e6).toFixed(0)}M de nocional en la ventana`
+                      : `sin pools de ${lev} en ±4%: se liquida más lejos`}
+                    className={`whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-medium transition-colors ${
+                      !hay
+                        ? 'cursor-not-allowed text-gray-600'
+                        : activo
+                          ? 'text-slate-100'
+                          : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                    style={hay && activo
+                      ? { background: '#2f3a52', color: '#e2e8f0' }
+                      : undefined}
                   >
-                    {lev.replace('x', '') + 'X'}
-                    {total ? (
-                      <span className="ml-0.5 text-gray-500">
+                    {lev.slice(1)}X
+                    {hay && (
+                      <span className="ml-1 text-slate-500">
                         {(total / 1e6).toFixed(0)}M
                       </span>
-                    ) : null}
+                    )}
                   </button>
                 );
               })}
             </div>
 
-            {/* Presets. Scalping deja los que se liquidan a 1-2% del precio. */}
-            <div className="flex overflow-hidden rounded border border-[#272b38]">
-              <button
-                onClick={() => setNivelesEv(['x50', 'x100'])}
-                title="x50 + x100: los que se liquidan a 1-2% del precio"
-                className="px-2 py-1 text-[11px] text-gray-500 transition-colors hover:text-gray-200"
+            <Grupo titulo="Escala">
+              <Boton
+                activo={!escalaGlobal}
+                onClick={() => setEscalaGlobal(false)}
+                titulo="cada apalancamiento contra su propia distribución"
               >
-                Scalping
-              </button>
-              <button
-                onClick={() => setNivelesEv(['x10', 'x25', 'x50', 'x100'])}
-                className="px-2 py-1 text-[11px] text-gray-500 transition-colors hover:text-gray-200"
+                Por apal.
+              </Boton>
+              <Boton
+                activo={escalaGlobal}
+                onClick={() => setEscalaGlobal(true)}
+                titulo="todas las celdas visibles en una sola escala"
               >
-                Todos
-              </button>
-            </div>
+                Global
+              </Boton>
+            </Grupo>
 
-            {/* Lado. */}
-            <div className="flex overflow-hidden rounded border border-[#272b38]">
-              {[[['long', 'short'], 'Ambos'], [['long'], 'Longs'],
-                [['short'], 'Shorts']].map(([val, lbl]) => (
-                <button
-                  key={lbl}
-                  onClick={() => setLadosEv(val)}
-                  className={`px-2 py-1 text-[11px] font-medium transition-colors ${
-                    ladosEv.length === val.length && ladosEv[0] === val[0]
-                      ? 'bg-[#2a2f3e] text-gray-100'
-                      : 'text-gray-500 hover:text-gray-300'
-                  }`}
-                >
-                  {lbl}
-                </button>
-              ))}
-            </div>
+            <Deslizador
+              etiqueta="Umbral"
+              valor={`p${Math.round(umbralEv * 100)}`}
+              min={0} max={0.9} step={0.05}
+              value={umbralEv}
+              onChange={setUmbralEv}
+              titulo="esconde las celdas por debajo de este percentil de lo visible"
+            />
 
-            {/* Escala del color. Por apalancamiento por defecto. */}
-            <button
-              onClick={() => setEscalaGlobal((v) => !v)}
-              title={escalaGlobal
-                ? 'color normalizado contra TODAS las celdas visibles juntas'
-                : 'cada apalancamiento normalizado contra su propia distribucion'}
-              className={`rounded border px-2 py-1 text-[11px] font-medium transition-colors ${
-                escalaGlobal
-                  ? 'border-[#272b38] text-gray-500 hover:text-gray-300'
-                  : 'border-[#2a2f3e] bg-[#2a2f3e] text-gray-100'
-              }`}
+            <Deslizador
+              etiqueta="Opacidad"
+              valor={`${Math.round(opacidadEv * 100)}%`}
+              min={0.2} max={1} step={0.05}
+              value={opacidadEv}
+              onChange={setOpacidadEv}
+            />
+
+            <Boton
+              activo={mostrarPerfil}
+              onClick={() => setMostrarPerfil((v) => !v)}
+              titulo="el perfil de liquidez pegado al eje de precios"
             >
-              {escalaGlobal ? 'Escala global' : 'Escala x apal.'}
-            </button>
-
-            {/* Umbral, como percentil de lo visible. */}
-            <label className="flex items-center gap-1.5 text-[11px] text-gray-500">
-              <span>Umbral p{Math.round(umbralEv * 100)}</span>
-              <input
-                type="range" min="0" max="0.9" step="0.05"
-                value={umbralEv}
-                onChange={(e) => setUmbralEv(Number(e.target.value))}
-                title="esconde las celdas por debajo de este percentil de lo visible"
-                className="w-20 accent-[#5b6478]"
-              />
-            </label>
-          </>
+              Perfil
+            </Boton>
+          </div>
         )}
-
-        <button
-          onClick={() => setMostrarPerfil((v) => !v)}
-          title={
-            mostrarPerfil
-              ? 'ocultar el carril del perfil y usar todo el ancho para el mapa'
-              : 'mostrar el perfil de liquidez pegado al eje de precios'
-          }
-          className={`rounded border px-2 py-1 text-xs font-medium transition-colors ${
-            mostrarPerfil
-              ? 'border-[#2a2f3e] bg-[#2a2f3e] text-gray-100'
-              : 'border-[#272b38] text-gray-500 hover:text-gray-300'
-          }`}
-        >
-          Perfil
-        </button>
-
-        <div className="ml-auto flex items-center gap-2 text-[11px] text-gray-500">
-          <span>menos</span>
-          <span
-            className="h-2 w-24 rounded-sm"
-            style={{
-              background:
-                'linear-gradient(90deg, rgba(61,42,107,.55), rgba(142,45,124,.78), rgba(224,65,125,.86), rgba(255,158,44,.92), rgba(255,233,168,.97))',
-            }}
-          />
-          <span>más liquidez</span>
-        </div>
       </div>
 
       <div

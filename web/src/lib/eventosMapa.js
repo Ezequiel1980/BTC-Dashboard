@@ -118,8 +118,26 @@ export function expandirEventos(tf, {
   if (!Object.keys(porNivel).length) return null;
 
   return {
-    times: tf.times, prices: tf.prices, bucket: tf.bucket,
+    // SEGUNDOS, no los strings ISO del JSON.
+    //
+    // `timeScale.timeToCoordinate()` compara contra el tipo con el que se
+    // alimentó la serie, que son segundos. Pasarle "2026-10-16T01:50:00Z"
+    // devuelve null para TODAS las columnas, y el mapa se dibuja vacío sin
+    // un solo error en consola — el primitive recorre sus celdas, descarta
+    // cada una por coordenada NaN y termina sin pintar nada.
+    //
+    // Es el mismo paso que hace denseHeatmap.js en su línea 106; acá
+    // faltaba.
+    times: tf.times.map((t) => Date.parse(t) / 1000),
+    prices: tf.prices,
+    bucket: tf.bucket,
     nCols, nRows, porNivel,
+    // El rango temporal del mapa, para que el gráfico se encuadre en la
+    // ventana del modelo en vez de quedarse en los 30 días de cohortes.
+    desde: Date.parse(tf.times[0]) / 1000,
+    hasta: Date.parse(tf.times[tf.times.length - 1]) / 1000,
+    precio: tf.price,
+    rangoPct: tf.rango_pct,
   };
 }
 

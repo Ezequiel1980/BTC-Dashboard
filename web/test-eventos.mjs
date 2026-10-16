@@ -93,8 +93,29 @@ for (const caso of CASOS) {
   const mapa = expandirEventos(tf, { clusters: true });
   if (!mapa) { console.log('  expandirEventos devolvió null'); fallas++; continue; }
 
+  // Los tiempos TIENEN que ser números (segundos), no strings ISO.
+  //
+  // `timeScale.timeToCoordinate()` compara contra el tipo con el que se
+  // alimentó la serie. Con strings devuelve null en todas las columnas y el
+  // mapa se dibuja vacío SIN UN SOLO ERROR en consola: el primitive recorre
+  // sus celdas, las descarta por coordenada NaN y termina sin pintar. Es el
+  // bug que dejó el modo Eventos en blanco, y es invisible salvo que se
+  // chequee el tipo.
+  if (typeof mapa.times?.[0] !== 'number') {
+    console.log(`  FALLA: times[0] es ${typeof mapa.times?.[0]} ` +
+      `(${JSON.stringify(mapa.times?.[0])}), tiene que ser number en segundos`);
+    fallas++;
+  }
+  if (!Number.isFinite(mapa.desde) || !Number.isFinite(mapa.hasta)
+      || mapa.hasta <= mapa.desde) {
+    console.log('  FALLA: la ventana (desde/hasta) no es un rango válido');
+    fallas++;
+  }
+
   console.log(`${caso.symbol} ${caso.tf} · precio ${tf.price.toFixed(0)} · ` +
     `${caso.nombre}`);
+  console.log(`  ventana ${((mapa.hasta - mapa.desde) / 3600).toFixed(1)} h · ` +
+    `times[0]=${mapa.times[0]} (${typeof mapa.times[0]})`);
   console.log(`  niveles: ` + Object.keys(mapa.porNivel)
     .map((k) => `${k}=${mapa.porNivel[k].length} celdas`).join('  '));
   console.log('');
