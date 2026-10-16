@@ -10,7 +10,11 @@
  * se desalinearía apenas el usuario hace zoom vertical.
  */
 
-const MAX_WIDTH_RATIO = 0.16; // parte del ancho del panel que ocupa la barra más larga
+import { carrilPerfil } from './layoutDerecha.js';
+
+// El ancho de la barra más larga ya no es un ratio propio: es el carril que
+// reparte layoutDerecha.js. Tenerlo acá además del ratio del heatmap era
+// cómo las dos capas terminaban dibujando sobre el mismo espacio.
 const MIN_BAR_H = 1.5;
 
 const COLOR = {
@@ -46,8 +50,25 @@ class ProfileRenderer {
     const barH = Math.max(MIN_BAR_H, Math.abs(yA - yB));
 
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
-      const maxW = mediaSize.width * MAX_WIDTH_RATIO;
+      const carril = carrilPerfil(mediaSize.width);
+      const maxW = carril.ancho;
       ctx.save();
+
+      // Fondo tenue del carril: marca que ese espacio es del perfil y no un
+      // pedazo de gráfico vacío. Sin él, con pocos niveles el carril parece
+      // un margen de más.
+      ctx.fillStyle = 'rgba(255,255,255,0.02)';
+      ctx.fillRect(carril.inicio, 0, carril.ancho, mediaSize.height);
+
+      // Y el borde izquierdo del carril, que es la frontera que ninguna otra
+      // capa cruza.
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      ctx.fillRect(carril.inicio, 0, 1, mediaSize.height);
+
+      // Las barras se guardan para el tooltip: el hit-test necesita saber
+      // dónde quedó cada una, y recalcularlo en el handler del mouse
+      // duplicaría la conversión precio→pixel con riesgo de desfase.
+      const cajas = [];
 
       for (const lvl of levels) {
         const y = series.priceToCoordinate(lvl.price);
@@ -56,7 +77,10 @@ class ProfileRenderer {
         const w = (lvl.volume / max) * maxW;
         if (w < 0.5) continue;
 
-        const x = mediaSize.width - w;
+        // Crece de izquierda a derecha DESDE el inicio del carril, no desde
+        // el borde del panel: así todas las barras arrancan alineadas y el
+        // largo se compara de un vistazo.
+        const x = carril.inicio;
 
         ctx.fillStyle = COLOR[lvl.side];
         ctx.fillRect(x, y - barH / 2, w, barH);
@@ -64,7 +88,18 @@ class ProfileRenderer {
         // Filo del lado interno: da definición cuando las barras son finitas
         ctx.fillStyle = EDGE[lvl.side];
         ctx.fillRect(x, y - barH / 2, 1, barH);
+
+        cajas.push({
+          y0: y - barH / 2,
+          y1: y + barH / 2,
+          price: lvl.price,
+          volume: lvl.volume,
+          side: lvl.side,
+        });
       }
+
+      this._source._cajas = cajas;
+      this._source._carril = carril;
 
       ctx.restore();
     });
@@ -115,6 +150,12 @@ export class ProfilePrimitive {
    */
   setData(data) {
     this._data = data;
+    if (!data) {
+      // Con el perfil oculto hay que borrar las cajas del hit-test, o el
+      // tooltip sigue apareciendo sobre un carril que ya no se dibuja.
+      this._cajas = null;
+      this._carril = null;
+    }
     this._requestUpdate?.();
   }
 }

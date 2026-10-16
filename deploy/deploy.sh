@@ -64,6 +64,20 @@ fi
 # `npm run build` en verde no prueba que la app arranque (TDZ en el store,
 # 2026-08-30) ni que pida los JSON en la ruta correcta (/contexto/,
 # 2026-10-15).
+# El test del carril corre antes del smoke test porque es más rápido y falla
+# por un motivo más específico: si una capa del heatmap volvió a dibujar
+# dentro del carril del perfil, el smoke test no lo vería (la página monta
+# igual, sólo se ve mal).
+echo "      test del carril del perfil..."
+if node test-carril.mjs > /tmp/carril.log 2>&1; then
+    tail -1 /tmp/carril.log | sed 's/^/      /'
+else
+    echo ""
+    echo "      ✗ alguna capa del heatmap entra al carril del perfil"
+    grep -E "FALLA" /tmp/carril.log | head -8 | sed 's/^/        /'
+    exit 1
+fi
+
 echo "      smoke test de montaje..."
 if node smoke-test.mjs; then
     echo "      smoke test OK"

@@ -7,6 +7,7 @@ import {
 } from 'lightweight-charts';
 import { HeatmapPrimitive } from '../lib/heatmapPrimitive.js';
 import { ProfilePrimitive } from '../lib/profilePrimitive.js';
+import { carrilPerfil, offsetDerechoSugerido } from '../lib/layoutDerecha.js';
 import { fetchKlines, INTERVALS } from '../lib/binance.js';
 import { denseProfile, expandDenseHeatmap } from '../lib/denseHeatmap.js';
 
@@ -154,12 +155,22 @@ export default function LiquidationChart({
   // nuevas hay medio segundo en el que la serie todavía tiene las viejas.
   const loadedRef = useRef(null);
 
+  // El perfil se puede ocultar: en pantallas angostas el carril se come un
+  // 25% del ancho, y a veces lo que se quiere mirar es el mapa.
+  const [mostrarPerfil, setMostrarPerfil] = useState(true);
+
+  // Tooltip del perfil. Se guarda en estado y no se dibuja en el canvas para
+  // que el texto sea seleccionable y use la misma tipografía que el resto de
+  // la UI; dibujarlo en canvas obligaría a reimplementar el ajuste de línea.
+  const [tipPerfil, setTipPerfil] = useState(null);
+
   const [timeframe, setTimeframe] = useState('4h');
   const [candleError, setCandleError] = useState(null);
 
   // --- Crear el chart una sola vez -----------------------------------------
   useEffect(() => {
-    const chart = createChart(containerRef.current, {
+    const container = containerRef.current;
+    const chart = createChart(container, {
       autoSize: true,
       layout: {
         background: { color: THEME.bg },
@@ -173,9 +184,11 @@ export default function LiquidationChart({
         horzLines: { color: THEME.grid },
       },
       rightPriceScale: { borderColor: THEME.border },
-      // rightOffset generoso: ahí se dibuja la liquidez que todavía no fue
-      // barrida, proyectada más allá de la última vela. Con 6 velas de
-      // margen esa franja quedaba de unos pocos píxeles.
+      // El rightOffset se recalcula cuando hay datos y se conoce el ancho
+      // real del panel (ver el efecto de abajo): tiene que dejar lugar para
+      // las 6 columnas de extensión, la separación y el carril del perfil.
+      // Acá sólo hace falta un valor inicial para que el primer frame no
+      // quede pegado al borde.
       timeScale: { borderColor: THEME.border, timeVisible: true, rightOffset: 28 },
       crosshair: {
         mode: 0, // libre, como en TradingView
@@ -199,6 +212,51 @@ export default function LiquidationChart({
     const profile = new ProfilePrimitive();
     series.attachPrimitive(profile);
 
+    // Tooltip del perfil, por hit-test contra las cajas que la primitive
+    // dejó en el último draw.
+    //
+    // Se usa el evento del contenedor y no `subscribeCrosshairMove` del
+    // chart: el crosshair sólo reporta coordenadas cuando cae sobre una
+    // vela, y el carril del perfil está a la derecha de la última — justo
+    // donde no hay velas. Con el evento del DOM se cubre todo el panel.
+    const onMove = (ev) => {
+      const cajas = profile._cajas;
+      const carril = profile._carril;
+      if (!cajas || !carril) {
+        setTipPerfil(null);
+        return;
+      }
+
+      const rect = ev.currentTarget.getBoundingClientRect();
+      const x = ev.clientX - rect.left;
+      const y = ev.clientY - rect.top;
+
+      if (x < carril.inicio) {
+        setTipPerfil(null);
+        return;
+      }
+
+      // La caja cuyo rango vertical contiene el cursor. Con dos lados en el
+      // mismo nivel puede haber dos; se juntan las dos para que el tooltip
+      // diga longs Y shorts en vez de la que casualmente vino primero.
+      const tocadas = cajas.filter((c) => y >= c.y0 && y <= c.y1);
+      if (!tocadas.length) {
+        setTipPerfil(null);
+        return;
+      }
+
+      setTipPerfil({
+        x: carril.inicio,
+        y,
+        price: tocadas[0].price,
+        lados: tocadas.map((c) => ({ side: c.side, volume: c.volume })),
+      });
+    };
+
+    const onLeave = () => setTipPerfil(null);
+    container.addEventListener('mousemove', onMove);
+    container.addEventListener('mouseleave', onLeave);
+
     chartRef.current = chart;
     seriesRef.current = series;
     primitiveRef.current = primitive;
@@ -206,6 +264,8 @@ export default function LiquidationChart({
     markersRef.current = createSeriesMarkers(series, []);
 
     return () => {
+      container.removeEventListener('mousemove', onMove);
+      container.removeEventListener('mouseleave', onLeave);
       chart.remove();
       chartRef.current = null;
       seriesRef.current = null;
@@ -278,6 +338,22 @@ export default function LiquidationChart({
       // a este timeframe, se corrige solo apenas heatmap esté disponible.
       const perDay = 86400 / TF_SECONDS[timeframe];
       fromIdx = candles.length - 30 * perDay;
+    }
+
+    // El margen derecho se recalcula acá, con datos y ancho real, para que
+    // el carril del perfil quede justo después de la extensión más la
+    // separación y no sobre un hueco vacío.
+    //
+    // No se recalcula durante el zoom a propósito: cambiar el offset mueve el
+    // rango visible, lo que volvería a disparar el handler del zoom, en un
+    // lazo. Y no hace falta — el carril se respeta igual a cualquier zoom
+    // porque las primitivas lo recortan; lo único que cambia con el zoom es
+    // el tamaño del hueco entre la extensión y el carril.
+    const ts = chartRef.current.timeScale();
+    const ancho = containerRef.current?.clientWidth || 0;
+    if (ancho > 0) {
+      const paso = ts.options().barSpacing || 6;
+      ts.applyOptions({ rightOffset: offsetDerechoSugerido(ancho, paso) });
     }
 
     chartRef.current.timeScale().setVisibleLogicalRange({
@@ -356,8 +432,11 @@ export default function LiquidationChart({
   }, [denseTf, denseLeverage, dense, pools, selectedLeverage, sides, priceBucket]);
 
   useEffect(() => {
-    profileRef.current?.setData(profile);
-  }, [profile]);
+    // Con el perfil oculto se le pasa null en vez de no llamar: así la
+    // primitive limpia sus cajas y el tooltip no sigue respondiendo a un
+    // carril que ya no se dibuja.
+    profileRef.current?.setData(mostrarPerfil ? profile : null);
+  }, [profile, mostrarPerfil]);
 
   // --- Vela en vivo ---------------------------------------------------------
   // Cada tick del WebSocket extiende la última vela. Cuando el precio cruza al
@@ -467,6 +546,22 @@ export default function LiquidationChart({
             : 'celdas de 4h · x3 a x25 · sólo aperturas de OI en el top 30%'}
         </span>
 
+        <button
+          onClick={() => setMostrarPerfil((v) => !v)}
+          title={
+            mostrarPerfil
+              ? 'ocultar el carril del perfil y usar todo el ancho para el mapa'
+              : 'mostrar el perfil de liquidez pegado al eje de precios'
+          }
+          className={`rounded border px-2 py-1 text-xs font-medium transition-colors ${
+            mostrarPerfil
+              ? 'border-[#2a2f3e] bg-[#2a2f3e] text-gray-100'
+              : 'border-[#272b38] text-gray-500 hover:text-gray-300'
+          }`}
+        >
+          Perfil
+        </button>
+
         <div className="ml-auto flex items-center gap-2 text-[11px] text-gray-500">
           <span>menos</span>
           <span
@@ -484,6 +579,49 @@ export default function LiquidationChart({
         ref={containerRef}
         className="h-[560px] w-full overflow-hidden rounded border border-[#272b38]"
       />
+
+      {/* Tooltip del perfil. Posicionado en el DOM y no dibujado en el canvas
+          para que use la tipografía del resto de la UI: hacerlo en canvas
+          obligaría a reimplementar el ajuste de línea y el antialiasing del
+          texto. */}
+      {tipPerfil && mostrarPerfil && (
+        <div
+          className="pointer-events-none absolute z-10 rounded border border-[#2a2f3e] bg-[#12151c]/95 px-2 py-1.5 text-[11px] shadow-lg"
+          style={{
+            right: 8,
+            top: Math.max(4, tipPerfil.y - 28),
+          }}
+        >
+          <div className="font-medium text-gray-200">
+            {tipPerfil.price.toLocaleString('es-AR', {
+              maximumFractionDigits: 8,
+            })}
+          </div>
+          {tipPerfil.lados.map((l) => (
+            <div key={l.side} className="flex items-center gap-2">
+              <span
+                className="inline-block h-2 w-2 rounded-sm"
+                style={{
+                  background:
+                    l.side === 'long'
+                      ? 'rgba(239,83,80,0.9)'
+                      : 'rgba(38,166,154,0.9)',
+                }}
+              />
+              <span className="text-gray-400">
+                {l.side === 'long' ? 'longs' : 'shorts'}
+              </span>
+              <span className="ml-auto font-mono text-gray-200">
+                {l.volume >= 1e6
+                  ? `${(l.volume / 1e6).toFixed(2)}M`
+                  : l.volume >= 1e3
+                    ? `${(l.volume / 1e3).toFixed(1)}k`
+                    : l.volume.toFixed(2)}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
 
       {candleError && (
         <div className="absolute inset-x-0 top-1/2 text-center text-sm text-red-400">

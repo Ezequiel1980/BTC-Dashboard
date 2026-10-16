@@ -1,4 +1,5 @@
 import { heatColor } from './heatColor.js';
+import { limiteDibujo, zonaExtension, FADE_PX } from './layoutDerecha.js';
 
 /**
  * HeatmapPrimitive — dibuja los pools de liquidación debajo de las velas.
@@ -45,11 +46,27 @@ class HeatmapPaneRenderer {
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
       ctx.save();
 
+      // UN clip para todas las capas del heatmap: celdas, flashes, frontera y
+      // proyección. Es la forma de hacer cumplir la invariante "nada del
+      // heatmap entra al carril del perfil" sin que cada capa tenga que
+      // acordarse — y había cuatro, dibujando a anchos distintos.
+      //
+      // El perfil es otra primitive con su propio useMediaCoordinateSpace,
+      // así que este clip no lo afecta: dibuja en su carril con libertad.
+      ctx.beginPath();
+      ctx.rect(0, 0, limiteDibujo(mediaSize.width), mediaSize.height);
+      ctx.clip();
+
       this._drawFlashes(ctx, mediaSize, series, bandH);
 
       ctx.globalAlpha = src._opacity;
 
-      const W = mediaSize.width;
+      // El ancho útil para el heatmap NO es el del panel: termina donde
+      // empieza el carril del perfil. Recortar acá, al principio, hace que el
+      // viewport culling de más abajo descarte solo las columnas del carril
+      // — y que ninguna celda pueda pintarse encima de las barras del perfil
+      // por más zoom que se haga.
+      const W = limiteDibujo(mediaSize.width);
 
       // ── 1. Coordenadas y recorte al viewport ───────────────────────────
       // Antes se dibujaban las 1500 columnas estuvieran o no en pantalla.
@@ -183,10 +200,30 @@ class HeatmapPaneRenderer {
     const xFin = xs[ultima];
     if (Number.isNaN(xFin) || xFin >= mediaSize.width) return;
 
-    const ancho = mediaSize.width - xFin;
-    if (ancho <= 2) return;
+    // La extensión ya no llega al borde: ocupa N columnas y se detiene antes
+    // del carril del perfil. Antes dibujaba hasta `mediaSize.width` y tapaba
+    // las barras del perfil, que es justo el dato que uno va a mirar ahí.
+    //
+    // El paso de columna sale de la distancia entre las dos últimas velas.
+    // Se mide en vez de leerlo de las opciones del timeScale porque acá ya
+    // están las coordenadas resueltas: si el usuario hizo zoom, esta resta
+    // es el ancho real de una columna en pixeles y la opción podría no
+    // estar actualizada todavía.
+    const paso = ultima > 0 ? Math.abs(xs[ultima] - xs[ultima - 1]) : 6;
+    const zona = zonaExtension(mediaSize.width, xFin, paso);
+    if (!zona.ancho) return;
 
     const drawH = bandH > 4 ? bandH - 1 : bandH + 1;
+    const alfa = (this._source._opacity ?? 1) * PROYECCION_ALPHA;
+
+    // El degradado del final: la extensión es una proyección, no un dato, y
+    // un corte recto a mitad del panel se lee como "acá termina la
+    // información". El fade dice "esto se va desvaneciendo".
+    //
+    // Se arma UNA vez fuera del loop: un createLinearGradient por fila son
+    // 200 objetos de gradiente por frame, y el perfil denso tiene 200 filas.
+    const fade = Math.min(FADE_PX, zona.ancho * 0.4);
+    const xFade = zona.hasta - fade;
 
     for (let r = 0; r < prices.length; r++) {
       const v = z[r]?.[ultima];
@@ -199,8 +236,20 @@ class HeatmapPaneRenderer {
 
       const q = 1 + ((Math.pow(Math.min(1, v / max), gamma) * (LEVELS - 1)) | 0);
       ctx.fillStyle = COLOR_LUT[q];
-      ctx.globalAlpha = (this._source._opacity ?? 1) * PROYECCION_ALPHA;
-      ctx.fillRect(xFin, y, ancho, drawH);
+      ctx.globalAlpha = alfa;
+      ctx.fillRect(zona.desde, y, zona.ancho - fade, drawH);
+
+      // El tramo del fade, con alfa decreciente en pocos pasos. Un gradiente
+      // real por fila costaría más que esto y la diferencia no se ve con
+      // bandas de 2px de alto.
+      if (fade > 1) {
+        const pasos = 4;
+        const w = fade / pasos;
+        for (let i = 0; i < pasos; i++) {
+          ctx.globalAlpha = alfa * (1 - (i + 1) / (pasos + 1));
+          ctx.fillRect(xFade + i * w, y, w + 0.5, drawH);
+        }
+      }
     }
 
     ctx.globalAlpha = this._source._opacity ?? 1;
