@@ -56,29 +56,84 @@ def _barridos_recientes(symbol: str, niveles: Dict) -> List[Dict]:
     """
     Niveles que el precio cruzó hace poco y son candidatos a reversión.
 
-    Se arma desde los pools del día: los que quedaron del lado por el que el
-    precio ya pasó. No se usan los `new_major_sweeps` del collector porque
-    esos son sólo de BTCUSDT y el motor trabaja sobre todo el universo.
+    Se arma desde los pools del día por POSICIÓN DE PRECIO: los que quedaron a
+    menos de 0,25% del precio actual son los que la vela que acaba de cerrar
+    pudo haber barrido. No se usan eventos de liquidación ejecutada en ningún
+    momento — ni acá ni en `setups.detectar_b`, que confirma el barrido con la
+    mecha y el cierre de la vela de Bybit.
+
+    Eso tiene una consecuencia que conviene tener clara: un símbolo sin
+    liquidaciones observadas en el feed (BNB, LTC y AVAX no tienen ninguna,
+    porque sólo OKX entrega y ahí casi no se liquidan) es igual de operable
+    para el Setup B que BTC. El barrido es un hecho del precio, no del feed.
+
+    DOS FILTROS QUE EL DOCSTRING DEL SETUP PROMETÍA Y NO ESTABAN
+    -----------------------------------------------------------
+    `detectar_b` dice "un nivel medido x25/x50/x100 del percentil 80+" y hasta
+    ahora no se cumplía ninguna de las dos cosas:
+
+      - El apalancamiento no se filtraba. `NIVELES_SETUP_B` existe en
+        setups.py pero sólo lo usa `_niveles_vivos`, que es del Setup A. Un
+        pool x10 a 0,2% del precio generaba señal de reversión.
+
+      - El percentil era `100 if volumen_btc > 0 else 0`, o sea "tiene algún
+        volumen". Eso no es un percentil 80: con pools de volumen muy
+        desparejo —y lo son, el mayor de BNB tiene 237 y el menor 42— dejaba
+        pasar el más chico del día igual que el más grande.
+
+    Las dos cosas cambian QUÉ señales se toman, así que esto es
+    config_version v2.
     """
     precio = niveles.get("precio")
     if not precio:
         return []
 
-    fuera = []
+    from .setups import NIVELES_SETUP_B, PERCENTIL_MINIMO
+
+    # El percentil se calcula sobre los pools del símbolo que califican por
+    # apalancamiento, no sobre todos: mezclar x10 —que son muchos y chicos—
+    # bajaría el umbral y volvería a dejar pasar pools menores.
+    candidatos = []
     for lado, items in (niveles.get("pools") or {}).items():
         for p in items:
-            d = p.get("distancia_pct", 0)
-            # Un nivel a menos de 0,25% ya fue tocado o está por tocarse: es
-            # el que puede haberse barrido en la vela que acaba de cerrar.
-            if abs(d) <= 0.25:
-                fuera.append({
-                    "precio": p["precio"],
-                    "lado": p["lado"],
-                    "nivel": p["nivel"],
-                    "medido": p.get("medido", True),
-                    "percentil": 100 if p.get("volumen_btc", 0) > 0 else 0,
-                    "volumen_btc": p.get("volumen_btc"),
-                })
+            if p.get("medido") is False:
+                continue
+            if p.get("nivel") not in NIVELES_SETUP_B:
+                continue
+            candidatos.append(p)
+
+    if not candidatos:
+        return []
+
+    volumenes = sorted(float(p.get("volumen_btc") or 0) for p in candidatos)
+    n = len(volumenes)
+
+    def percentil_de(v: float) -> float:
+        """Qué percentil ocupa un volumen entre los pools del símbolo."""
+        menores = sum(1 for x in volumenes if x < v)
+        return 100.0 * menores / n if n else 0.0
+
+    fuera = []
+    for p in candidatos:
+        d = p.get("distancia_pct", 0)
+        # Un nivel a menos de 0,25% ya fue tocado o está por tocarse: es el
+        # que puede haberse barrido en la vela que acaba de cerrar.
+        if abs(d) > 0.25:
+            continue
+
+        vol = float(p.get("volumen_btc") or 0)
+        pct = percentil_de(vol)
+
+        fuera.append({
+            "precio": p["precio"],
+            "lado": p["lado"],
+            "nivel": p["nivel"],
+            "medido": p.get("medido", True),
+            "percentil": round(pct, 1),
+            "volumen_btc": vol,
+            "pools_del_simbolo": n,
+            "umbral_percentil": PERCENTIL_MINIMO,
+        })
     return fuera
 
 

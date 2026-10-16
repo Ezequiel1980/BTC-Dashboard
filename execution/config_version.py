@@ -45,7 +45,27 @@ HISTORIAL_PATH = DATA_DIR / "bot_config_versions.json"
 # Los parámetros que definen la estrategia, con su default. El default está
 # acá y no sólo en cada módulo a propósito: si el hash leyera el valor
 # efectivo de cada módulo, un cambio de default pasaría desapercibido.
+# La versión de la LÓGICA, que se sube a mano cuando cambia el código de
+# decisión sin que cambie ningún parámetro.
+#
+# Sin esto el hash no detectaba este tipo de cambio, y es el más peligroso de
+# los dos: un parámetro distinto se ve en el .env, pero una regla reescrita no
+# se ve en ninguna parte. El 2026-10-16 se arreglaron dos filtros del Setup B
+# que el docstring prometía y el código no aplicaba —apalancamiento x25+ y
+# percentil 80 real— y el hash de parámetros habría seguido diciendo v1
+# mientras el bot tomaba otras operaciones.
+#
+# Historial:
+#   1  Fase 4 inicial
+#   2  Setup B: filtro de apalancamiento x25/x50/x100 y percentil 80 real
+#      (antes no filtraba por apalancamiento y el percentil era
+#      "tiene volumen > 0"), más liq_confirmada como confluencia
+LOGICA_VERSION = "2"
+
 PARAMETROS = {
+    # La versión de la lógica entra al hash como un parámetro más.
+    "__logica__": LOGICA_VERSION,
+
     # Sizing
     "BOT_CAPITAL_PCT": "0.50",
     "BOT_MARGEN_POR_TRADE_PCT": "0.05",
@@ -96,6 +116,10 @@ def valores() -> Dict[str, str]:
     """Los valores efectivos de cada parámetro, ordenados."""
     out = {}
     for clave, defecto in sorted(PARAMETROS.items()):
+        if clave == "__logica__":
+            # No sale del entorno: es una constante del código.
+            out[clave] = LOGICA_VERSION
+            continue
         if clave == "BOT_SYMBOLS":
             try:
                 from signals.universo import WHITELIST

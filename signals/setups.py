@@ -20,6 +20,8 @@ algo que no pasó.
 
 from __future__ import annotations
 
+import os
+
 import logging
 from typing import Dict, List, Optional
 
@@ -65,6 +67,50 @@ def _niveles_vivos(niveles: Dict, lado: str, solo_medidos: bool = True) -> List[
     return out
 
 
+# Cuánto puede estar una liquidación ejecutada del nivel para contar como
+# confirmación. 0,15% es medio paso de la banda de proximidad del barrido:
+# más lejos y podría ser una liquidación de otro nivel.
+DIST_LIQ_CONFIRMA = float(os.environ.get("BOT_DIST_LIQ_CONFIRMA", "0.0015"))
+
+
+def _liquidaciones_cerca(niveles: Dict, nivel_precio: float,
+                         lado: str) -> Dict:
+    """
+    Liquidaciones ejecutadas cerca del nivel, del lado que corresponde.
+
+    Es información, no una condición. Un pool de longs se barre con
+    liquidaciones de longs: si el feed vio alguna cerca del nivel, el barrido
+    quedó confirmado por ejecuciones además de por precio.
+
+    Devuelve `confirmada: False` tanto cuando no hubo liquidaciones como
+    cuando el feed no entrega nada para ese símbolo. Los dos casos son
+    "sin confirmación", pero se distinguen con `feed_con_datos` — si no, un
+    símbolo sin feed parecería un símbolo donde nunca se confirma nada.
+    """
+    recientes = niveles.get("liquidaciones_recientes") or []
+    cerca = []
+    for ev in recientes:
+        if ev.get("side") != lado:
+            continue
+        try:
+            p = float(ev.get("price") or 0)
+        except (TypeError, ValueError):
+            continue
+        if not p:
+            continue
+        if abs(p - nivel_precio) / nivel_precio <= DIST_LIQ_CONFIRMA:
+            cerca.append(ev)
+
+    notional = sum(float(e.get("notional_usd") or 0) for e in cerca)
+    return {
+        "confirmada": bool(cerca),
+        "n": len(cerca),
+        "notional_usd": round(notional, 2),
+        "feed_con_datos": bool(recientes),
+        "dist_maxima_pct": DIST_LIQ_CONFIRMA * 100,
+    }
+
+
 # ── Setup B · reversión post-barrido ───────────────────────────────────────
 
 def detectar_b(symbol: str, niveles: Dict, basis: Dict, barridos: List[Dict],
@@ -82,6 +128,18 @@ def detectar_b(symbol: str, niveles: Dict, basis: Dict, barridos: List[Dict],
     La condición 2 es la que separa un barrido de una ruptura. Sin ella, cada
     nivel roto generaría una señal de reversión justo cuando el precio se está
     yendo en contra.
+
+    EL BARRIDO ES UN HECHO DEL PRECIO, NO DEL FEED
+    ---------------------------------------------
+    Ninguna de las tres condiciones mira liquidaciones ejecutadas. Se definen
+    con la mecha y el cierre de la vela de Bybit, que es donde se opera. Un
+    símbolo del que el feed no entrega liquidaciones es igual de operable.
+
+    Las liquidaciones observadas se registran como `liq_confirmada`: es una
+    confluencia, no un requisito. Sirve para poder preguntar después si los
+    barridos confirmados por ejecuciones reales funcionaron mejor que los que
+    sólo se vieron en el precio — y para eso hay que registrar los dos casos,
+    no filtrar por uno.
     """
     señales: List[Signal] = []
     if not barridos:
@@ -123,6 +181,10 @@ def detectar_b(symbol: str, niveles: Dict, basis: Dict, barridos: List[Dict],
         if lejos > MAX_DISTANCIA_REGRESO:
             continue
 
+        # ¿Hubo liquidaciones ejecutadas cerca de este nivel? Confluencia,
+        # no requisito: se anota y se sigue en los dos casos.
+        liq = _liquidaciones_cerca(niveles, nivel_precio, lado)
+
         # Entrada STOP del lado del regreso: se entra cuando el movimiento
         # confirma, no antes. El stop va del otro lado del extremo de la vela
         # que barrió — si el precio vuelve a pasar por ahí, la tesis murió.
@@ -147,6 +209,8 @@ def detectar_b(symbol: str, niveles: Dict, basis: Dict, barridos: List[Dict],
             targets=objetivos, rr=rr or 0.0,
             context={
                 "nivel_barrido": nivel_precio,
+                "liq_confirmada": liq["confirmada"],
+                "liq_detalle": liq,
                 "nivel_apalancamiento": b.get("nivel"),
                 "nivel_medido": b.get("medido", True),
                 "percentil": b.get("percentil"),
