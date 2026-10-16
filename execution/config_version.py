@@ -1,0 +1,238 @@
+"""
+La versión de la configuración: un hash de todo lo que cambia los resultados.
+
+PARA QUÉ SIRVE
+--------------
+Dentro de tres semanas va a haber ~80 operaciones cerradas y la pregunta va a
+ser "¿esto funciona?". Esa pregunta sólo tiene respuesta si las 80 salieron
+de la misma configuración. Si en el medio se tocó el umbral del sesgo, o el
+margen por trade, o el mínimo de liquidez, entonces no hay 80 operaciones de
+una estrategia: hay 30 de una y 50 de otra, y promediarlas no mide ninguna
+de las dos.
+
+El hash hace eso detectable sin confiar en la memoria de nadie. Cada trade
+guarda la versión con la que se tomó, y el scorecard puede separar por
+versión en vez de mezclar.
+
+QUÉ ENTRA EN EL HASH
+--------------------
+Todo parámetro que puede cambiar qué operaciones se toman o de qué tamaño.
+NO entran las credenciales, ni las rutas, ni el chat de Telegram: cambiar el
+chat no cambia ninguna decisión, y meterlo haría que la versión salte por
+motivos que no afectan a los resultados.
+
+Tampoco entra `BOT_VARIANTE_ACTIVA`. Es deliberado: las cuatro variantes se
+miden siempre sobre la misma muestra, así que cambiar cuál ejecuta no cambia
+qué señales se registran ni cómo se resuelven. Lo que cambiaría los
+resultados es tocar los umbrales del sesgo, y esos sí están.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Dict, Optional
+
+logger = logging.getLogger(__name__)
+
+DATA_DIR = Path(os.path.expanduser(os.environ.get("LIQ_DATA_DIR", "~/liq-collector")))
+HISTORIAL_PATH = DATA_DIR / "bot_config_versions.json"
+
+# Los parámetros que definen la estrategia, con su default. El default está
+# acá y no sólo en cada módulo a propósito: si el hash leyera el valor
+# efectivo de cada módulo, un cambio de default pasaría desapercibido.
+PARAMETROS = {
+    # Sizing
+    "BOT_CAPITAL_PCT": "0.50",
+    "BOT_MARGEN_POR_TRADE_PCT": "0.05",
+    "BOT_APALANCAMIENTO": "3",
+    "BOT_MULTIPLO_LIQUIDACION": "3",
+    # Reglas duras
+    "BOT_MIN_RR": "3.0",
+    "BOT_VETO_DESDE": "17",
+    "BOT_VETO_HASTA": "21",
+    "BOT_MAX_CORRELACIONADAS": "2",
+    "BOT_MAX_POSICIONES": "2",
+    "BOT_CORRELACION_UMBRAL": "0.5",
+    # Volatilidad y stop
+    "BOT_MIN_ATR_STOP": "1.0",
+    "BOT_BUFFER_ATR": "0.25",
+    # Sesgo
+    "BOT_SESGO_ENTRADA_ATR": "1.0",
+    "BOT_SESGO_SALIDA_ATR": "0.7",
+    "BOT_FUERTE_ENTRADA": "1.0",
+    "BOT_FUERTE_SALIDA": "0.8",
+    "BOT_PERIODOS_MEDIA": "50",
+    "BOT_BARRAS_PENDIENTE": "10",
+    # Universo y liquidez
+    "BOT_SYMBOLS": None,          # se resuelve de universo.WHITELIST
+    "BOT_DIAS_OI_MINIMOS": "7",
+    "BOT_VOLUMEN_24H_MIN_USD": "20000000",
+    "BOT_SPREAD_MAX": "0.0005",
+    "BOT_BANDA_PROFUNDIDAD": "0.005",
+    "BOT_MULTIPLO_PROFUNDIDAD": "5",
+    "BOT_VENTANA_LIQUIDEZ_MIN": "15",
+    "BOT_MUESTRAS_MINIMAS": "5",
+    # Salidas
+    "BOT_HORAS_VALIDEZ_ENTRADA": "4",
+    "BOT_HORAS_MAX_POSICION": "24",
+    # Frenos
+    "BOT_MAX_PERDIDA_DIARIA_R": "3.0",
+    "BOT_MAX_PERDIDA_SEMANAL_R": "8.0",
+    "BOT_MAX_PERDIDA_DIARIA_PCT": "2.0",
+    "BOT_MAX_PERDIDA_SEMANAL_PCT": "5.0",
+    "BOT_MAX_DRAWDOWN_PCT": "10.0",
+    "BOT_ETAPA_MICRO_PISO_USD": "30",
+    "BOT_MAX_FEED_SEGUNDOS": "300",
+    "BOT_MAX_ERRORES_SEGUIDOS": "3",
+}
+
+
+def valores() -> Dict[str, str]:
+    """Los valores efectivos de cada parámetro, ordenados."""
+    out = {}
+    for clave, defecto in sorted(PARAMETROS.items()):
+        if clave == "BOT_SYMBOLS":
+            try:
+                from signals.universo import WHITELIST
+                out[clave] = ",".join(sorted(WHITELIST))
+            except Exception:  # noqa: BLE001
+                out[clave] = os.environ.get(clave, "") or ""
+            continue
+        out[clave] = os.environ.get(clave, defecto if defecto is not None else "")
+    return out
+
+
+def hash_actual() -> str:
+    """
+    Los primeros 10 caracteres del SHA-256 de los parámetros.
+
+    Diez caracteres son 40 bits: suficiente para que dos configuraciones
+    distintas no choquen en la vida de este proyecto, y corto para leerlo en
+    una pantalla.
+    """
+    crudo = json.dumps(valores(), sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(crudo.encode()).hexdigest()[:10]
+
+
+def _leer_historial() -> Dict:
+    try:
+        if HISTORIAL_PATH.exists():
+            return json.loads(HISTORIAL_PATH.read_text(encoding="utf-8"))
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"historial de versiones ilegible: {e}")
+    return {"versiones": []}
+
+
+def _guardar(d: Dict) -> None:
+    try:
+        tmp = HISTORIAL_PATH.with_suffix(".tmp")
+        tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1),
+                       encoding="utf-8")
+        os.replace(tmp, HISTORIAL_PATH)
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"no se pudo guardar el historial de versiones: {e}")
+
+
+def congelar(nota: str = "") -> Dict:
+    """
+    Registra la configuración actual como una versión, si cambió.
+
+    Idempotente: llamarla con la misma configuración no crea una versión
+    nueva. Eso permite ponerla en cada ciclo sin que el historial crezca, y
+    convierte al historial en exactamente la lista de cambios reales.
+    """
+    h = hash_actual()
+    d = _leer_historial()
+    versiones = d.setdefault("versiones", [])
+
+    if versiones and versiones[-1].get("hash") == h:
+        return {"nueva": False, "hash": h,
+                "desde": versiones[-1].get("congelada_at"),
+                "n_version": len(versiones)}
+
+    vals = valores()
+    diff = {}
+    if versiones:
+        antes = versiones[-1].get("valores") or {}
+        for k, v in vals.items():
+            if antes.get(k) != v:
+                diff[k] = {"antes": antes.get(k), "ahora": v}
+
+    entrada = {
+        "hash": h,
+        "n_version": len(versiones) + 1,
+        "congelada_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "nota": nota,
+        "valores": vals,
+        "cambios_vs_anterior": diff or None,
+    }
+    versiones.append(entrada)
+    d["versiones"] = versiones[-30:]
+    d["actual"] = h
+    _guardar(d)
+
+    logger.warning(f"config_version {h} (v{entrada['n_version']})"
+                   + (f" · {len(diff)} parámetros cambiaron" if diff else ""))
+    return {"nueva": True, **entrada}
+
+
+def estado() -> Dict:
+    """Para /bot/: la versión activa, desde cuándo, y qué cambió la última vez."""
+    h = hash_actual()
+    d = _leer_historial()
+    versiones = d.get("versiones") or []
+
+    actual = next((v for v in reversed(versiones) if v.get("hash") == h), None)
+    return {
+        "hash": h,
+        "n_version": actual.get("n_version") if actual else None,
+        "congelada_at": actual.get("congelada_at") if actual else None,
+        "nota": actual.get("nota") if actual else None,
+        # True si los parámetros de ahora no coinciden con ninguna versión
+        # registrada: alguien cambió algo y no se congeló todavía.
+        "sin_congelar": actual is None,
+        "cambios_ultima": actual.get("cambios_vs_anterior") if actual else None,
+        "total_versiones": len(versiones),
+        "parametros": valores(),
+    }
+
+
+def avisar_cambio() -> Optional[Dict]:
+    """
+    Congela y avisa si la configuración cambió.
+
+    Se corre en cada ciclo. Un cambio de parámetros en medio de una ventana
+    de medición es exactamente lo que invalida el scorecard, así que tiene
+    que generar un aviso y no un renglón en un log.
+    """
+    from . import avisos
+
+    r = congelar()
+    if not r.get("nueva"):
+        return None
+
+    diff = r.get("cambios_vs_anterior") or {}
+    cuerpo = [
+        f"Versión <b>{r['hash']}</b> (v{r['n_version']}).",
+    ]
+    if diff:
+        cuerpo += ["", "Cambió:"]
+        cuerpo += [f"• {k}: {v['antes']} → {v['ahora']}" for k, v in diff.items()]
+        cuerpo += ["", "El scorecard separa los resultados por versión: las "
+                       "operaciones de antes y después de este cambio NO se "
+                       "promedian entre sí."]
+    else:
+        cuerpo.append("Primera versión registrada.")
+
+    avisos.alarma("Configuración del bot congelada", "\n".join(cuerpo))
+    return r
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    print(json.dumps(estado(), ensure_ascii=False, indent=2))

@@ -166,9 +166,15 @@ def panel(nocional_usd: Optional[float] = None) -> Dict:
             "en_bybit": bybit.existe(s),
             "volumen_24h_usd": liq.get("volumen_24h_usd"),
             "spread_pct": liq.get("spread_pct"),
-            "profundidad_usd": liq.get("profundidad_usd"),
+            # Las dos profundidades por separado: el requisito se exige al
+            # lado más flaco, así que mostrar sólo el total escondería el
+            # motivo del rechazo.
+            "profundidad_bids_usd": liq.get("profundidad_bids_usd"),
+            "profundidad_asks_usd": liq.get("profundidad_asks_usd"),
+            "profundidad_usd": liq.get("profundidad_peor_lado_usd"),
             "profundidad_requerida_usd": liq.get("profundidad_requerida_usd"),
             "sesgo_libro": liq.get("sesgo_libro"),
+            "muestras": liq.get("muestras"),
         })
 
     conteo: Dict[str, int] = {}
@@ -183,7 +189,7 @@ def panel(nocional_usd: Optional[float] = None) -> Dict:
         "simbolos": filas,
         "topes_liquidez": {
             "volumen_min_usd": float(os.environ.get(
-                "BOT_VOLUMEN_24H_MIN_USD", "100000000")),
+                "BOT_VOLUMEN_24H_MIN_USD", "20000000")),
             "spread_max_pct": float(os.environ.get("BOT_SPREAD_MAX", "0.0005")) * 100,
             "multiplo_profundidad": float(os.environ.get(
                 "BOT_MULTIPLO_PROFUNDIDAD", "5")),

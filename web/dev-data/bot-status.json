@@ -1,5 +1,5 @@
 {
- "generado_at": "2026-10-15T23:46:56Z",
+ "generado_at": "2026-10-16T00:03:46Z",
  "entorno": "demo",
  "frenado": false,
  "motivo_freno": null,
@@ -47,15 +47,34 @@
    "drawdown_pct": 10.0
   }
  },
- "abiertos": [],
+ "abiertos": [
+  {
+   "symbol": "LTCUSDT",
+   "setup": "A",
+   "side": "short",
+   "modo": "VIRTUAL",
+   "estado": "abierto_paper",
+   "abierto_at": "2026-10-16T00:01:58Z",
+   "rr_planeado": 7.95
+  },
+  {
+   "symbol": "ADAUSDT",
+   "setup": "B",
+   "side": "short",
+   "modo": "VIRTUAL",
+   "estado": "abierto_paper",
+   "abierto_at": "2026-10-16T00:01:58Z",
+   "rr_planeado": 10.56
+  }
+ ],
  "rechazos_24h": [
   {
    "motivo": "R:R por debajo del mínimo",
-   "n": 188
+   "n": 201
   },
   {
    "motivo": "fuera de la ventana operativa",
-   "n": 185
+   "n": 189
   },
   {
    "motivo": "tope de posiciones simultáneas",
@@ -63,15 +82,15 @@
   },
   {
    "motivo": "no se pudo dimensionar",
-   "n": 22
+   "n": 29
+  },
+  {
+   "motivo": "V3: 1h lateral, no a favor de short",
+   "n": 14
   },
   {
    "motivo": "tope de correlacionadas",
    "n": 11
-  },
-  {
-   "motivo": "basis Binance-Bybit demasiado grande",
-   "n": 6
   }
  ],
  "scorecard": {
@@ -136,7 +155,7 @@
   }
  },
  "variantes": {
-  "generado_at": "2026-10-15T23:46:57Z",
+  "generado_at": "2026-10-16T00:03:46Z",
   "umbral_aviso": 50,
   "total_resueltos": 0,
   "sin_campo_variantes": 0,
@@ -167,7 +186,7 @@
    }
   },
   "pendientes": {
-   "V1": 0,
+   "V1": 2,
    "V2": 0,
    "V3": 0,
    "V4": 0
@@ -188,14 +207,14 @@
    "BTCUSDT|1h": {
     "sesgo": "lateral",
     "fuerte": false,
-    "dist_atr": 0.124,
-    "visto_at": "2026-10-15T23:46:31Z"
+    "dist_atr": 0.181,
+    "visto_at": "2026-10-16T00:01:58Z"
    },
    "BTCUSDT|4h": {
     "sesgo": "lateral",
     "fuerte": false,
-    "dist_atr": -0.821,
-    "visto_at": "2026-10-15T23:46:31Z"
+    "dist_atr": -0.787,
+    "visto_at": "2026-10-16T00:01:58Z"
    },
    "SOLUSDT|1h": {
     "sesgo": "lateral",
@@ -212,38 +231,98 @@
    "ETHUSDT|1h": {
     "sesgo": "lateral",
     "fuerte": false,
-    "dist_atr": 0.139,
-    "visto_at": "2026-10-15T23:46:13Z"
+    "dist_atr": 0.155,
+    "visto_at": "2026-10-16T00:01:08Z"
    },
    "ETHUSDT|4h": {
     "sesgo": "bajista",
     "fuerte": false,
-    "dist_atr": -1.434,
-    "visto_at": "2026-10-15T23:46:13Z"
+    "dist_atr": -1.427,
+    "visto_at": "2026-10-16T00:01:09Z"
    },
    "ZECUSDT|1h": {
     "sesgo": "alcista",
     "fuerte": false,
-    "dist_atr": 1.538,
-    "visto_at": "2026-10-15T23:46:22Z"
+    "dist_atr": 1.652,
+    "visto_at": "2026-10-16T00:01:17Z"
    },
    "ZECUSDT|4h": {
     "sesgo": "lateral",
     "fuerte": false,
-    "dist_atr": -0.156,
-    "visto_at": "2026-10-15T23:46:23Z"
+    "dist_atr": -0.144,
+    "visto_at": "2026-10-16T00:01:18Z"
    },
    "DOGEUSDT|1h": {
     "sesgo": "lateral",
     "fuerte": false,
-    "dist_atr": -0.719,
-    "visto_at": "2026-10-15T23:46:30Z"
+    "dist_atr": -0.734,
+    "visto_at": "2026-10-16T00:01:57Z"
    },
    "DOGEUSDT|4h": {
     "sesgo": "bajista",
     "fuerte": true,
-    "dist_atr": -2.362,
-    "visto_at": "2026-10-15T23:46:31Z"
+    "dist_atr": -2.375,
+    "visto_at": "2026-10-16T00:01:57Z"
+   },
+   "ADAUSDT|1h": {
+    "sesgo": "lateral",
+    "fuerte": false,
+    "dist_atr": 0.183,
+    "visto_at": "2026-10-16T00:01:44Z"
+   },
+   "ADAUSDT|4h": {
+    "sesgo": "bajista",
+    "fuerte": true,
+    "dist_atr": -1.67,
+    "visto_at": "2026-10-16T00:01:45Z"
+   },
+   "AVAXUSDT|1h": {
+    "sesgo": "lateral",
+    "fuerte": false,
+    "dist_atr": 0.59,
+    "visto_at": "2026-10-16T00:01:51Z"
+   },
+   "AVAXUSDT|4h": {
+    "sesgo": "bajista",
+    "fuerte": false,
+    "dist_atr": -1.285,
+    "visto_at": "2026-10-16T00:01:52Z"
+   },
+   "LTCUSDT|1h": {
+    "sesgo": "alcista",
+    "fuerte": false,
+    "dist_atr": 1.556,
+    "visto_at": "2026-10-16T00:01:23Z"
+   },
+   "LTCUSDT|4h": {
+    "sesgo": "bajista",
+    "fuerte": true,
+    "dist_atr": -1.539,
+    "visto_at": "2026-10-16T00:01:24Z"
+   },
+   "LINKUSDT|1h": {
+    "sesgo": "lateral",
+    "fuerte": false,
+    "dist_atr": -0.227,
+    "visto_at": "2026-10-16T00:01:28Z"
+   },
+   "LINKUSDT|4h": {
+    "sesgo": "bajista",
+    "fuerte": false,
+    "dist_atr": -1.607,
+    "visto_at": "2026-10-16T00:01:29Z"
+   },
+   "BCHUSDT|1h": {
+    "sesgo": "alcista",
+    "fuerte": false,
+    "dist_atr": 1.975,
+    "visto_at": "2026-10-16T00:01:33Z"
+   },
+   "BCHUSDT|4h": {
+    "sesgo": "lateral",
+    "fuerte": false,
+    "dist_atr": -0.557,
+    "visto_at": "2026-10-16T00:01:35Z"
    }
   },
   "ultimos_cambios": [
@@ -274,9 +353,51 @@
     "a": "bajista",
     "dist_atr": -2.362,
     "cuando": "2026-10-15T23:46:31Z"
+   },
+   {
+    "clave": "ADAUSDT|4h",
+    "de": "lateral",
+    "a": "bajista",
+    "dist_atr": -1.67,
+    "cuando": "2026-10-16T00:00:25Z"
+   },
+   {
+    "clave": "AVAXUSDT|4h",
+    "de": "lateral",
+    "a": "bajista",
+    "dist_atr": -1.296,
+    "cuando": "2026-10-16T00:00:35Z"
+   },
+   {
+    "clave": "LTCUSDT|1h",
+    "de": "lateral",
+    "a": "alcista",
+    "dist_atr": 1.556,
+    "cuando": "2026-10-16T00:01:23Z"
+   },
+   {
+    "clave": "LTCUSDT|4h",
+    "de": "lateral",
+    "a": "bajista",
+    "dist_atr": -1.539,
+    "cuando": "2026-10-16T00:01:24Z"
+   },
+   {
+    "clave": "LINKUSDT|4h",
+    "de": "lateral",
+    "a": "bajista",
+    "dist_atr": -1.607,
+    "cuando": "2026-10-16T00:01:29Z"
+   },
+   {
+    "clave": "BCHUSDT|1h",
+    "de": "lateral",
+    "a": "alcista",
+    "dist_atr": 1.975,
+    "cuando": "2026-10-16T00:01:33Z"
    }
   ],
-  "actualizado_at": "2026-10-15T23:46:31Z"
+  "actualizado_at": "2026-10-16T00:01:58Z"
  },
  "whitelist": {
   "whitelist": [
@@ -296,57 +417,68 @@
   "nocional_usado": 13857.56,
   "dias_oi_minimos": 7.0,
   "conteo": {
-   "operable": 6,
-   "sin_liquidez": 6
+   "operable": 12
   },
   "simbolos": [
    {
     "symbol": "BTCUSDT",
     "estado": "operable",
     "motivo": null,
-    "dias_oi": 29.83,
+    "dias_oi": 30.0,
     "en_bybit": true,
-    "volumen_24h_usd": 6504678121.5,
+    "volumen_24h_usd": 6499700098.75,
     "spread_pct": 0.00012,
-    "profundidad_usd": 55521225.95,
+    "profundidad_bids_usd": 26300261.6,
+    "profundidad_asks_usd": 24840248.84,
+    "profundidad_usd": 24840248.84,
     "profundidad_requerida_usd": 69287.8,
-    "sesgo_libro": 0.516
+    "sesgo_libro": 0.514,
+    "muestras": 12
    },
    {
     "symbol": "ETHUSDT",
     "estado": "operable",
     "motivo": null,
-    "dias_oi": 29.83,
+    "dias_oi": 30.0,
     "en_bybit": true,
-    "volumen_24h_usd": 4238130320.74,
+    "volumen_24h_usd": 4239285698.66,
     "spread_pct": 0.00041,
-    "profundidad_usd": 79843121.41,
+    "profundidad_bids_usd": 38658242.39,
+    "profundidad_asks_usd": 40207158.12,
+    "profundidad_usd": 38658242.39,
     "profundidad_requerida_usd": 69287.8,
-    "sesgo_libro": 0.512
+    "sesgo_libro": 0.51,
+    "muestras": 12
    },
    {
     "symbol": "SOLUSDT",
     "estado": "operable",
     "motivo": null,
-    "dias_oi": 29.83,
+    "dias_oi": 30.0,
     "en_bybit": true,
-    "volumen_24h_usd": 824592825.33,
+    "volumen_24h_usd": 824625854.01,
     "spread_pct": 0.00949,
-    "profundidad_usd": 29406151.33,
+    "profundidad_bids_usd": 15038229.48,
+    "profundidad_asks_usd": 13212244.16,
+    "profundidad_usd": 13212244.16,
     "profundidad_requerida_usd": 69287.8,
-    "sesgo_libro": 0.542
+    "sesgo_libro": 0.532,
+    "muestras": 12
    },
    {
     "symbol": "BNBUSDT",
-    "estado": "sin_liquidez",
-    "motivo": "volumen 24h 36.6M USD < 100M",
-    "dias_oi": 29.83,
+    "estado": "operable",
+    "motivo": null,
+    "dias_oi": 30.0,
     "en_bybit": true,
-    "volumen_24h_usd": 36568259.88,
+    "volumen_24h_usd": 36549076.91,
     "spread_pct": 0.00137,
-    "profundidad_usd": 3094802.77,
+    "profundidad_bids_usd": 1552242.98,
+    "profundidad_asks_usd": 1539862.19,
+    "profundidad_usd": 1539862.19,
     "profundidad_requerida_usd": 69287.8,
-    "sesgo_libro": 0.515
+    "sesgo_libro": 0.502,
+    "muestras": 12
    },
    {
     "symbol": "XRPUSDT",
@@ -354,11 +486,14 @@
     "motivo": null,
     "dias_oi": 29.83,
     "en_bybit": true,
-    "volumen_24h_usd": 368606025.12,
-    "spread_pct": 0.0075,
-    "profundidad_usd": 17835791.79,
+    "volumen_24h_usd": 368771913.65,
+    "spread_pct": 0.00749,
+    "profundidad_bids_usd": 9411609.63,
+    "profundidad_asks_usd": 8470682.27,
+    "profundidad_usd": 8470682.27,
     "profundidad_requerida_usd": 69287.8,
-    "sesgo_libro": 0.554
+    "sesgo_libro": 0.526,
+    "muestras": 12
    },
    {
     "symbol": "ZECUSDT",
@@ -366,71 +501,89 @@
     "motivo": null,
     "dias_oi": 29.83,
     "en_bybit": true,
-    "volumen_24h_usd": 549686549.9,
+    "volumen_24h_usd": 548432763.82,
     "spread_pct": 0.00082,
-    "profundidad_usd": 4785115.44,
+    "profundidad_bids_usd": 2367505.96,
+    "profundidad_asks_usd": 2315235.18,
+    "profundidad_usd": 2315235.18,
     "profundidad_requerida_usd": 69287.8,
-    "sesgo_libro": 0.525
+    "sesgo_libro": 0.506,
+    "muestras": 12
    },
    {
     "symbol": "LTCUSDT",
-    "estado": "sin_liquidez",
-    "motivo": "volumen 24h 22.9M USD < 100M",
-    "dias_oi": 29.83,
+    "estado": "operable",
+    "motivo": null,
+    "dias_oi": 30.0,
     "en_bybit": true,
-    "volumen_24h_usd": 22945131.25,
-    "spread_pct": 0.01644,
-    "profundidad_usd": 1641493.34,
+    "volumen_24h_usd": 22993285.76,
+    "spread_pct": 0.01641,
+    "profundidad_bids_usd": 1107155.0,
+    "profundidad_asks_usd": 642268.59,
+    "profundidad_usd": 642268.59,
     "profundidad_requerida_usd": 69287.8,
-    "sesgo_libro": 0.614
+    "sesgo_libro": 0.633,
+    "muestras": 12
    },
    {
     "symbol": "LINKUSDT",
-    "estado": "sin_liquidez",
-    "motivo": "volumen 24h 48.4M USD < 100M",
+    "estado": "operable",
+    "motivo": null,
     "dias_oi": 29.83,
     "en_bybit": true,
-    "volumen_24h_usd": 48384100.76,
+    "volumen_24h_usd": 48714557.89,
     "spread_pct": 0.00803,
-    "profundidad_usd": 1844931.26,
+    "profundidad_bids_usd": 1139958.22,
+    "profundidad_asks_usd": 887394.36,
+    "profundidad_usd": 887394.36,
     "profundidad_requerida_usd": 69287.8,
-    "sesgo_libro": 0.56
+    "sesgo_libro": 0.562,
+    "muestras": 12
    },
    {
     "symbol": "BCHUSDT",
-    "estado": "sin_liquidez",
-    "motivo": "volumen 24h 20.9M USD < 100M",
-    "dias_oi": 29.83,
+    "estado": "operable",
+    "motivo": null,
+    "dias_oi": 30.0,
     "en_bybit": true,
-    "volumen_24h_usd": 20888667.17,
+    "volumen_24h_usd": 20927945.95,
     "spread_pct": 0.0036,
-    "profundidad_usd": 787874.97,
+    "profundidad_bids_usd": 471021.4,
+    "profundidad_asks_usd": 481263.51,
+    "profundidad_usd": 471021.4,
     "profundidad_requerida_usd": 69287.8,
-    "sesgo_libro": 0.575
+    "sesgo_libro": 0.505,
+    "muestras": 12
    },
    {
     "symbol": "ADAUSDT",
-    "estado": "sin_liquidez",
-    "motivo": "volumen 24h 93.0M USD < 100M",
-    "dias_oi": 29.83,
+    "estado": "operable",
+    "motivo": null,
+    "dias_oi": 30.0,
     "en_bybit": true,
-    "volumen_24h_usd": 93045743.98,
+    "volumen_24h_usd": 93011991.62,
     "spread_pct": 0.04351,
-    "profundidad_usd": 2554735.88,
+    "profundidad_bids_usd": 1216223.15,
+    "profundidad_asks_usd": 1040557.03,
+    "profundidad_usd": 1040557.03,
     "profundidad_requerida_usd": 69287.8,
-    "sesgo_libro": 0.563
+    "sesgo_libro": 0.539,
+    "muestras": 12
    },
    {
     "symbol": "AVAXUSDT",
-    "estado": "sin_liquidez",
-    "motivo": "volumen 24h 46.4M USD < 100M",
-    "dias_oi": 29.83,
+    "estado": "operable",
+    "motivo": null,
+    "dias_oi": 30.0,
     "en_bybit": true,
-    "volumen_24h_usd": 46359458.7,
+    "volumen_24h_usd": 46273356.85,
     "spread_pct": 0.00996,
-    "profundidad_usd": 3173729.69,
+    "profundidad_bids_usd": 1527437.98,
+    "profundidad_asks_usd": 1622760.93,
+    "profundidad_usd": 1527437.98,
     "profundidad_requerida_usd": 69287.8,
-    "sesgo_libro": 0.508
+    "sesgo_libro": 0.515,
+    "muestras": 12
    },
    {
     "symbol": "DOGEUSDT",
@@ -438,19 +591,257 @@
     "motivo": null,
     "dias_oi": 29.83,
     "en_bybit": true,
-    "volumen_24h_usd": 132839257.37,
+    "volumen_24h_usd": 132619576.43,
     "spread_pct": 0.01233,
-    "profundidad_usd": 9722723.01,
+    "profundidad_bids_usd": 4989568.88,
+    "profundidad_asks_usd": 4562967.85,
+    "profundidad_usd": 4562967.85,
     "profundidad_requerida_usd": 69287.8,
-    "sesgo_libro": 0.503
+    "sesgo_libro": 0.522,
+    "muestras": 12
    }
   ],
   "topes_liquidez": {
-   "volumen_min_usd": 100000000.0,
+   "volumen_min_usd": 20000000.0,
    "spread_max_pct": 0.05,
    "multiplo_profundidad": 5.0,
    "banda_pct": 0.5
   }
+ },
+ "config_version": {
+  "hash": "2283635e49",
+  "n_version": 1,
+  "congelada_at": "2026-10-15T23:57:51Z",
+  "nota": "Fase 4 en demo: sesgo 1.0 ATR con histeresis, V3 activa, whitelist de 12, liquidez por mediana de 15 min",
+  "sin_congelar": false,
+  "cambios_ultima": null,
+  "total_versiones": 1,
+  "parametros": {
+   "BOT_APALANCAMIENTO": "3",
+   "BOT_BANDA_PROFUNDIDAD": "0.005",
+   "BOT_BARRAS_PENDIENTE": "10",
+   "BOT_BUFFER_ATR": "0.25",
+   "BOT_CAPITAL_PCT": "0.50",
+   "BOT_CORRELACION_UMBRAL": "0.5",
+   "BOT_DIAS_OI_MINIMOS": "7",
+   "BOT_ETAPA_MICRO_PISO_USD": "30",
+   "BOT_FUERTE_ENTRADA": "1.0",
+   "BOT_FUERTE_SALIDA": "0.8",
+   "BOT_HORAS_MAX_POSICION": "24",
+   "BOT_HORAS_VALIDEZ_ENTRADA": "4",
+   "BOT_MARGEN_POR_TRADE_PCT": "0.05",
+   "BOT_MAX_CORRELACIONADAS": "2",
+   "BOT_MAX_DRAWDOWN_PCT": "10.0",
+   "BOT_MAX_ERRORES_SEGUIDOS": "3",
+   "BOT_MAX_FEED_SEGUNDOS": "300",
+   "BOT_MAX_PERDIDA_DIARIA_PCT": "2.0",
+   "BOT_MAX_PERDIDA_DIARIA_R": "3.0",
+   "BOT_MAX_PERDIDA_SEMANAL_PCT": "5.0",
+   "BOT_MAX_PERDIDA_SEMANAL_R": "8.0",
+   "BOT_MAX_POSICIONES": "2",
+   "BOT_MIN_ATR_STOP": "1.0",
+   "BOT_MIN_RR": "3.0",
+   "BOT_MUESTRAS_MINIMAS": "5",
+   "BOT_MULTIPLO_LIQUIDACION": "3",
+   "BOT_MULTIPLO_PROFUNDIDAD": "5",
+   "BOT_PERIODOS_MEDIA": "50",
+   "BOT_SESGO_ENTRADA_ATR": "1.0",
+   "BOT_SESGO_SALIDA_ATR": "0.7",
+   "BOT_SPREAD_MAX": "0.0005",
+   "BOT_SYMBOLS": "ADAUSDT,AVAXUSDT,BCHUSDT,BNBUSDT,BTCUSDT,DOGEUSDT,ETHUSDT,LINKUSDT,LTCUSDT,SOLUSDT,XRPUSDT,ZECUSDT",
+   "BOT_VENTANA_LIQUIDEZ_MIN": "15",
+   "BOT_VETO_DESDE": "17",
+   "BOT_VETO_HASTA": "21",
+   "BOT_VOLUMEN_24H_MIN_USD": "20000000"
+  }
+ },
+ "publico": false,
+ "resumen": {
+  "capital": {
+   "ok": true,
+   "equity_total": 184767.42,
+   "capital_pct": 0.5,
+   "capital_bot": 92383.71,
+   "margen_pct": 0.05,
+   "margen_por_trade": 4619.19,
+   "nocional_por_trade": 13857.56,
+   "apalancamiento": 3.0
+  },
+  "pausa": {
+   "pausado": false,
+   "motivos": [],
+   "capital_actual": 92383.71,
+   "maximo_capital": 92383.71,
+   "drawdown_pct": 0.0,
+   "topes": {
+    "diaria_pct": 2.0,
+    "semanal_pct": 5.0,
+    "drawdown_pct": 10.0
+   }
+  },
+  "pnl": {
+   "hoy": {
+    "n": 0,
+    "r": 0.0,
+    "usd": 0.0
+   },
+   "semana": {
+    "n": 0,
+    "r": 0.0,
+    "usd": 0.0
+   },
+   "mes": {
+    "n": 0,
+    "r": 0.0,
+    "usd": 0.0
+   },
+   "total": {
+    "n": 0,
+    "r": 0.0,
+    "usd": 0.0
+   }
+  },
+  "estadisticas": {
+   "trades": 0,
+   "ganadores": 0,
+   "perdedores": 0,
+   "acierto_pct": null,
+   "expectativa_r": null,
+   "profit_factor": null,
+   "mejor_r": null,
+   "peor_r": null,
+   "drawdown": null
+  },
+  "costos": {
+   "ok": true,
+   "comisiones_usd": -0.0,
+   "funding_usd": 0.0,
+   "n_comisiones": 0,
+   "n_funding": 0,
+   "pct_del_pnl": null
+  },
+  "publico": false
+ },
+ "posiciones": [],
+ "pendientes": [],
+ "historial": [
+  {
+   "id": "liq9fe4db16c3a1236c657522c0",
+   "abierto": "2026-10-15 19:46",
+   "cerrado": null,
+   "symbol": "BTCUSDT",
+   "setup": "A",
+   "side": "short",
+   "modo": "PAPER",
+   "virtual": false,
+   "variantes": {},
+   "entrada_planeada": 82535.2,
+   "entrada_real": 82535.2,
+   "slippage_pct": null,
+   "salida": null,
+   "motivo_cierre": "prueba de circuito del 2026-10-15: se colocó con --saltear-horario dentro de la ventana vetada, así que no mide el setup y no entra al scorecard",
+   "rr_planeado": 4.728937728937761,
+   "r_multiple": null,
+   "pnl_usd": null,
+   "riesgo_usd": 1.97,
+   "duracion_horas": null,
+   "detalle": {
+    "atr": {
+     "ok": true,
+     "atr": 167.47857143,
+     "atr_pct": 0.203,
+     "stop_original": 82780.9,
+     "stop_en_atr": 1.47,
+     "ajustado": false,
+     "rr_final": 4.728937728937761
+    },
+    "sesgo": null,
+    "sesgo_btc": null,
+    "regimen_informe": null,
+    "nivel": 81124.96,
+    "nivel_medido": true,
+    "basis": 6.1e-05,
+    "correlacion_btc": null,
+    "scorecard": null,
+    "confluencias": [],
+    "liquidez": null,
+    "libro_en_entrada": null
+   }
+  },
+  {
+   "id": "liq0484df69f12487310dada231",
+   "abierto": "2026-10-15 19:46",
+   "cerrado": null,
+   "symbol": "WLDUSDT",
+   "setup": "A",
+   "side": "short",
+   "modo": "PAPER",
+   "virtual": false,
+   "variantes": {},
+   "entrada_planeada": 0.5076,
+   "entrada_real": 0.5076,
+   "slippage_pct": null,
+   "salida": null,
+   "motivo_cierre": "prueba de circuito del 2026-10-15: se colocó con --saltear-horario dentro de la ventana vetada, así que no mide el setup y no entra al scorecard",
+   "rr_planeado": 4.7352941176471335,
+   "r_multiple": null,
+   "pnl_usd": null,
+   "riesgo_usd": 2.0,
+   "duracion_horas": null,
+   "detalle": {
+    "atr": {
+     "ok": true,
+     "atr": 0.00313571,
+     "atr_pct": 0.618,
+     "stop_original": 0.511,
+     "stop_en_atr": 1.08,
+     "ajustado": false,
+     "rr_final": 4.7352941176471335
+    },
+    "sesgo": null,
+    "sesgo_btc": null,
+    "regimen_informe": null,
+    "nivel": 0.49,
+    "nivel_medido": true,
+    "basis": 0.0,
+    "correlacion_btc": null,
+    "scorecard": null,
+    "confluencias": [
+     {
+      "nombre": "divergence",
+      "detalle": "score +1.00 en contra",
+      "estado": "sin_validar",
+      "suma": false
+     }
+    ],
+    "liquidez": null,
+    "libro_en_entrada": null
+   }
+  }
+ ],
+ "series": {
+  "curva": [],
+  "histograma": {},
+  "por_setup": {},
+  "por_symbol": {},
+  "por_lado": {},
+  "por_variante": {}
+ },
+ "calidad": {
+  "slippage_entrada_pct": {
+   "mediana": null,
+   "n": 0
+  },
+  "ordenes_limite": {
+   "llenadas": 0,
+   "vencidas": 0,
+   "pct_llenadas": null
+  },
+  "fallidas": 0,
+  "latencia_ms": 536,
+  "sin_sl_nativo": 0,
+  "sin_sl_nativo_symbols": [],
+  "alerta_sl": false
  },
  "sesgo_direccional": null,
  "ultima_corrida": null

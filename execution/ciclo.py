@@ -220,6 +220,17 @@ def correr(*, saltear_horario: bool = False,
     if pausa.get("pausado"):
         avisos.pausa_por_perdida(pausa)
 
+    # La configuración se congela en cada ciclo. Es idempotente: sólo crea
+    # una versión nueva si algún parámetro cambió, y entonces avisa.
+    try:
+        from . import config_version
+        cv = config_version.avisar_cambio()
+        if cv:
+            out["config_version_nueva"] = {"hash": cv["hash"],
+                                           "n": cv["n_version"]}
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"config_version: {e!r}")
+
     cambios = modos.revisar_degradacion()
     if cambios:
         avisos.degradacion(cambios)
@@ -323,6 +334,24 @@ def correr(*, saltear_horario: bool = False,
 
     publicar_estado(out)
     return out
+
+
+def _version_config() -> Dict:
+    try:
+        from . import config_version
+        return config_version.estado()
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"config_version: {e!r}")
+        return {"error": str(e)}
+
+
+def _reporte_completo() -> Dict:
+    try:
+        from . import reporte
+        return reporte.completo()
+    except Exception as e:  # noqa: BLE001
+        logger.error(f"reporte completo: {e!r}")
+        return {"reporte_error": str(e)}
 
 
 def _tabla_variantes() -> Dict:
@@ -448,6 +477,12 @@ def publicar_estado(ultima: Optional[Dict] = None) -> Dict:
         "variantes": _tabla_variantes(),
         "sesgo": _resumen_sesgo(),
         "whitelist": _panel_whitelist(),
+        "config_version": _version_config(),
+        # El reporte completo: resumen, posiciones vivas, pendientes,
+        # historial, series y calidad de ejecución. Va en el mismo archivo
+        # para que /bot/ se arme con una sola petición y siga funcionando
+        # aunque el bot esté frenado.
+        **(_reporte_completo() or {}),
         "sesgo_direccional": d.get("sesgo"),
         "ultima_corrida": {
             "at": (ultima or {}).get("corrida_at"),

@@ -72,6 +72,14 @@ def _id_orden(señal: Dict) -> str:
     return "liq" + hashlib.sha1(crudo.encode()).hexdigest()[:24]
 
 
+def _version_config() -> Optional[str]:
+    try:
+        from . import config_version
+        return config_version.hash_actual()
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def _leer_trades() -> Dict:
     try:
         if TRADES.exists():
@@ -124,6 +132,10 @@ def _registro_base(señal: Dict, modo: str, order_link_id: str) -> Dict:
         "notional_usd": tam.get("notional_usd"),
         "margen_usd": tam.get("margen_usd"),
         "model_version": señal.get("model_version"),
+        # La versión de config con la que se tomó. Sin esto, un cambio de
+        # parámetros en medio de una ventana de medición mezcla dos
+        # estrategias en el mismo promedio y nadie se entera.
+        "config_version": _version_config(),
         # Trazabilidad: por qué se tomó ESTA señal, no una parecida.
         "trazabilidad": {
             "atr": ctx.get("volatilidad"),
@@ -135,6 +147,12 @@ def _registro_base(señal: Dict, modo: str, order_link_id: str) -> Dict:
             "correlacion_btc": ctx.get("correlacion_btc"),
             "scorecard": ctx.get("scorecard"),
             "confluencias": señal.get("confluences"),
+            # Liquidez mediana (la que decidió) y foto del libro en el
+            # instante de la entrada (la que explica el slippage después).
+            # Las dos, porque contestan preguntas distintas: una es "¿se
+            # podía operar?" y la otra "¿por qué entró a ese precio?".
+            "liquidez": ctx.get("liquidez"),
+            "libro_en_entrada": ctx.get("libro_en_entrada"),
         },
     }
 

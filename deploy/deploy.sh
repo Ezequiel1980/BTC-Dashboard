@@ -265,6 +265,19 @@ scp -q "${REPO_DIR}/tests/test_bot.py" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/t
 scp -q "${REPO_DIR}/correr_bot.sh" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/"
 $SSH "chmod +x ${COLLECTOR_DIR}/correr_bot.sh"
 
+# El muestreador del libro va en cron cada minuto, SIEMPRE: no ejecuta nada,
+# sólo junta datos, y sin él la liquidez no se puede medir por mediana y todas
+# las señales se rechazan con "sólo N muestras de libro". A diferencia del
+# ciclo del bot, habilitarlo no tiene consecuencias.
+scp -q "${REPO_DIR}/muestreador_libro.py" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/"
+MUESTREADOR_CRON="* * * * * cd ${COLLECTOR_DIR} && ${COLLECTOR_DIR}/venv/bin/python3 muestreador_libro.py >> ${COLLECTOR_DIR}/muestreador.log 2>&1"
+$SSH "
+    crontab -l 2>/dev/null | grep -v 'muestreador_libro.py' > /tmp/cm.txt || true
+    echo '${MUESTREADOR_CRON}' >> /tmp/cm.txt
+    crontab /tmp/cm.txt && rm -f /tmp/cm.txt
+"
+echo "      muestreador del libro en cron (cada minuto)"
+
 # Los tests corren EN LA VM y con el mismo Python que va a correr el bot. Que
 # pasen en Windows no dice nada sobre la versión de requests o el zoneinfo que
 # hay allá.
