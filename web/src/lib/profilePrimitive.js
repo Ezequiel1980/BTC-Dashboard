@@ -51,7 +51,17 @@ class ProfileRenderer {
 
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
       const carril = carrilPerfil(mediaSize.width);
-      const maxW = carril.ancho;
+
+      // La barra más larga ocupa el 90% del carril, no el 100%: el 10% que
+      // queda es el aire entre la punta de la barra más larga y el borde
+      // izquierdo del carril. Sin él, la barra máxima toca la frontera y se
+      // lee como si siguiera hacia las velas.
+      const maxW = carril.ancho * 0.90;
+
+      // El borde derecho del carril, al que se ancla cada barra: pegado al
+      // eje de precios, que es contra lo que se lee el perfil.
+      const xAncla = carril.inicio + carril.ancho;
+
       ctx.save();
 
       // Fondo tenue del carril: marca que ese espacio es del perfil y no un
@@ -60,8 +70,8 @@ class ProfileRenderer {
       ctx.fillStyle = 'rgba(255,255,255,0.02)';
       ctx.fillRect(carril.inicio, 0, carril.ancho, mediaSize.height);
 
-      // Y el borde izquierdo del carril, que es la frontera que ninguna otra
-      // capa cruza.
+      // El borde IZQUIERDO del carril: es la frontera que ninguna otra capa
+      // cruza. No es el ancla de las barras — ésas se anclan a la derecha.
       ctx.fillStyle = 'rgba(255,255,255,0.06)';
       ctx.fillRect(carril.inicio, 0, 1, mediaSize.height);
 
@@ -77,19 +87,24 @@ class ProfileRenderer {
         const w = (lvl.volume / max) * maxW;
         if (w < 0.5) continue;
 
-        // Crece de izquierda a derecha DESDE el inicio del carril, no desde
-        // el borde del panel: así todas las barras arrancan alineadas y el
-        // largo se compara de un vistazo.
-        const x = carril.inicio;
+        // Ancladas al borde DERECHO del carril, creciendo hacia la izquierda
+        // —hacia las velas—, que es cómo se lee un volume profile: el nivel
+        // de precio está en el eje de la derecha y la barra se extiende desde
+        // ahí. Al mover el perfil a su carril lo había anclado al borde
+        // izquierdo, y quedaban todas las barras creciendo al revés.
+        const x = xAncla - w;
 
         ctx.fillStyle = COLOR[lvl.side];
         ctx.fillRect(x, y - barH / 2, w, barH);
 
-        // Filo del lado interno: da definición cuando las barras son finitas
+        // Filo del extremo interno —la punta, del lado de las velas—: da
+        // definición cuando las barras son finitas.
         ctx.fillStyle = EDGE[lvl.side];
         ctx.fillRect(x, y - barH / 2, 1, barH);
 
         cajas.push({
+          x0: x,
+          x1: xAncla,
           y0: y - barH / 2,
           y1: y + barH / 2,
           price: lvl.price,

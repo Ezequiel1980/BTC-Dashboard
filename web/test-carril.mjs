@@ -333,6 +333,123 @@ for (const sym of ['BTCUSDT', 'ETHUSDT']) {
   }
 }
 
+// ── 5. El perfil: anclado a la derecha, creciendo hacia la izquierda ─────
+console.log('');
+console.log('PERFIL: anclaje y direccion de crecimiento');
+console.log('');
+
+const { ProfilePrimitive } = await import('./src/lib/profilePrimitive.js');
+const { denseProfile } = await import('./src/lib/denseHeatmap.js');
+
+for (const sym of ['BTCUSDT', 'ETHUSDT']) {
+  let crudo;
+  try {
+    crudo = JSON.parse(readFileSync(`dev-data/liq-heatmap-${sym}.json`, 'utf8'));
+  } catch {
+    continue;
+  }
+
+  for (const tf of ['5m', '1h']) {
+    if (!crudo.timeframes?.[tf]) continue;
+
+    const perfil = denseProfile(crudo.timeframes[tf], {
+      leverage: 'all',
+      sides: ['long', 'short'],
+      halfLifeDays: crudo.half_life_days ?? 0,
+    });
+    if (!perfil?.levels?.length) {
+      console.log(`  (${sym} ${tf}: denseProfile sin niveles)`);
+      continue;
+    }
+
+    for (const W of [640, 1280]) {
+      const H = 400;
+      const carril = carrilPerfil(W);
+      const xAncla = carril.inicio + carril.ancho;
+
+      const prim = new ProfilePrimitive();
+      prim.setData(perfil);
+
+      const precios = perfil.levels.map((l) => l.price);
+      const pmin = Math.min(...precios);
+      const pmax = Math.max(...precios);
+      const series = {
+        priceToCoordinate: (pr) =>
+          pmax === pmin ? H / 2 : H - ((pr - pmin) / (pmax - pmin)) * H,
+      };
+      prim.attached?.({
+        series,
+        chart: { timeScale: () => ({ timeToCoordinate: () => 0 }) },
+        requestUpdate: () => {},
+      });
+
+      const ctx = ctxGrabador();
+      const target = {
+        useMediaCoordinateSpace: (fn) =>
+          fn({ context: ctx, mediaSize: { width: W, height: H } }),
+        useBitmapCoordinateSpace: (fn) =>
+          fn({
+            context: ctx,
+            bitmapSize: { width: W, height: H },
+            mediaSize: { width: W, height: H },
+            horizontalPixelRatio: 1,
+            verticalPixelRatio: 1,
+          }),
+      };
+
+      const renderer = prim.paneViews?.()[0]?.renderer?.();
+      try {
+        renderer.draw(target);
+      } catch (e) {
+        console.log(`  ${sym} ${tf} W=${W}: draw tiro ${e.message}`);
+        fallas++;
+        continue;
+      }
+
+      const cajas = prim._cajas || [];
+
+      // El fondo del carril y su borde también son fillRect, así que para
+      // medir las BARRAS se usan las cajas que la primitive dejó para el
+      // tooltip: son exactamente las barras y nada más.
+      const derechas = cajas.filter((c) => Math.abs(c.x1 - xAncla) < 0.01);
+      const largos = cajas.map((c) => c.x1 - c.x0);
+      const maxLargo = largos.length ? Math.max(...largos) : 0;
+      const minX = cajas.length ? Math.min(...cajas.map((c) => c.x0)) : xAncla;
+
+      const todasAncladas = derechas.length === cajas.length;
+      const crecenIzquierda = cajas.every((c) => c.x0 < c.x1);
+      const dentroDelCarril = minX >= carril.inicio - 0.01;
+      const tope = maxLargo <= carril.ancho * 0.9 + 0.01;
+      // El 90% tiene que alcanzarse, no sólo respetarse: si la barra más
+      // larga midiera el 10% del carril, el perfil estaria desaprovechando
+      // el espacio y el bug seria otro.
+      const usaElEspacio = maxLargo >= carril.ancho * 0.85;
+
+      const ok = cajas.length > 0 && todasAncladas && crecenIzquierda
+        && dentroDelCarril && tope && usaElEspacio;
+      if (!ok) fallas++;
+
+      console.log(
+        `  ${ok ? 'OK  ' : 'FALLA'} ${sym.padEnd(8)} ${tf.padEnd(4)} W=${String(W).padStart(4)}  ` +
+          `${String(cajas.length).padStart(4)} barras  ` +
+          `ancladas en x=${xAncla.toFixed(0)}: ${derechas.length}/${cajas.length}  ` +
+          `largo max ${maxLargo.toFixed(1)}px de ${(carril.ancho * 0.9).toFixed(1)} (90%)  ` +
+          `x min ${minX.toFixed(0)} >= ${carril.inicio.toFixed(0)}`
+      );
+
+      if (!todasAncladas) {
+        console.log('    FALLA el anclaje: hay barras que no terminan en el borde derecho');
+      }
+      if (!crecenIzquierda) {
+        console.log('    FALLA la direccion: alguna barra crece hacia la derecha');
+      }
+      if (!usaElEspacio) {
+        console.log(`    FALLA el aprovechamiento: la barra mas larga mide ${maxLargo.toFixed(1)}px`);
+      }
+    }
+  }
+}
+
 console.log('');
 console.log(`Constantes: extensión ${COLUMNAS_EXTENSION} cols · separación ` +
   `${COLUMNAS_SEPARACION} cols · carril 13% (mín 48px, máx 180px, tope 25%)`);
