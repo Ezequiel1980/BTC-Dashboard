@@ -77,7 +77,10 @@ PASO_MIN = {"5m": 5, "15m": 15, "1h": 60, "4h": 240}
 
 # Alto de una celda de precio, como fracción del precio. 0,1% en vez de un
 # monto fijo: así una celda significa lo mismo en BTC y en DOGE.
-CELDA_PCT = float(os.environ.get("LIQ_EVENTOS_CELDA_PCT", "0.001"))
+# 0,05% en vez de 0,1%: con BTC a 82.000 son ~41 USD por celda y ~160 filas
+# en la banda de ±4%. Es lo que hace falta para la trama fina — con celdas de
+# 0,1% las filas eran 81 y el mapa salía en bandas gruesas.
+CELDA_PCT = float(os.environ.get("LIQ_EVENTOS_CELDA_PCT", "0.0005"))
 
 # Rango vertical del mapa, como fracción del precio.
 RANGO_PCT = float(os.environ.get("LIQ_EVENTOS_RANGO_PCT", "0.04"))

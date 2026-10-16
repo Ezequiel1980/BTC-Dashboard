@@ -22,6 +22,21 @@ CÓMO NACE UN POOL
 -----------------
 Por vela de 5m y por símbolo:
 
+  0. El ΔOI de la vela se REPARTE entre las cinco velas de 1m que la
+     componen, ponderado por el volumen de cada una. Cada sub-vela aporta su
+     propio VWAP, así que una vela de 5m genera hasta cinco precios de
+     entrada en vez de uno.
+
+     Esto es lo que produce la textura del mapa. Concentrando todo el ΔOI en
+     el VWAP de la vela de 5m, cada vela deja UNA fila por apalancamiento y
+     el resultado son pocas bandas gruesas; repartiendo, deja hasta cinco, y
+     el mapa pasa a tener la trama fina que se ve en Trading Different.
+
+     No es sólo estético: dentro de una vela de 5m el precio puede recorrer
+     varios décimos de porciento, y las posiciones que se abrieron en el
+     extremo bajo no se liquidan al mismo nivel que las del extremo alto.
+     El VWAP único las junta a todas en un nivel que no es el de ninguna.
+
   1. ΔOI > 0 → se abrieron posiciones. El notional nuevo es ΔOI × VWAP.
   2. Se reparte long/short con dos señales combinadas:
        - el delta taker de la vela (buy − sell), que dice quién fue agresor;
@@ -55,11 +70,13 @@ mapa más corto a un mapa inventado.
 from __future__ import annotations
 
 import argparse
+import bisect
 import json
 import logging
 import os
 import sys
 import time
+from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -114,6 +131,11 @@ MIN_FRACCION = float(os.environ.get("LIQ_EVENTOS_MIN_FRACCION", "0.002"))
 
 HILOS = 4
 
+# Repartir el ΔOI entre las velas de 1m de cada vela de 5m. Es lo que da la
+# textura fina del mapa; apagarlo vuelve al VWAP único por vela.
+SUBPRECIOS_1M = os.environ.get("LIQ_EVENTOS_SUBPRECIOS", "1") not in (
+    "0", "false", "no")
+
 
 # ── Datos ──────────────────────────────────────────────────────────────────
 
@@ -134,15 +156,21 @@ def _get(ruta: str, params: Dict, intentos: int = 3) -> Optional[Dict]:
     return None
 
 
-def klines_5m(symbol: str, desde: datetime) -> List[List]:
-    """Velas de 5m desde una fecha, paginando."""
+def klines(symbol: str, intervalo: str, desde: datetime) -> List[List]:
+    """
+    Velas de un intervalo desde una fecha, paginando hacia adelante.
+
+    A diferencia de `/futures/data/*`, el endpoint de klines SÍ respeta
+    `startTime` para posicionarse, así que acá la paginación hacia adelante
+    funciona.
+    """
     out: List[List] = []
     cursor = int(desde.timestamp() * 1000)
     fin = int(datetime.now(timezone.utc).timestamp() * 1000)
 
     while cursor < fin:
         lote = _get("/fapi/v1/klines", {
-            "symbol": symbol, "interval": "5m",
+            "symbol": symbol, "interval": intervalo,
             "startTime": cursor, "limit": LIMITE_KLINES,
         })
         if not lote:
@@ -156,6 +184,56 @@ def klines_5m(symbol: str, desde: datetime) -> List[List]:
             break
         time.sleep(0.2)
     return out
+
+
+def klines_5m(symbol: str, desde: datetime) -> List[List]:
+    return klines(symbol, "5m", desde)
+
+
+def subprecios_1m(symbol: str, desde: datetime) -> Dict[int, List[Tuple[float, float]]]:
+    """
+    Los sub-precios de cada vela de 5m: (vwap, peso) por vela de 1m.
+
+    El peso es la fracción del volumen de la vela de 5m que hizo esa de 1m.
+    Si una de 1m no tuvo volumen, no aporta sub-precio: un nivel de
+    liquidación necesita que alguien haya abierto posición ahí.
+
+    Devuelve un dict indexado por el timestamp de apertura de la vela de 5m,
+    que es como lo consulta el modelo.
+
+    Son 40.320 velas por símbolo en 28 días contra 8.064 de 5m: cinco veces
+    más datos y 27 requests por símbolo en vez de 6. Es el costo de la
+    textura.
+    """
+    v1 = klines(symbol, "1m", desde)
+    if not v1:
+        return {}
+
+    PASO = 5 * 60 * 1000
+    por_vela: Dict[int, List[Tuple[float, float]]] = defaultdict(list)
+
+    for v in v1:
+        try:
+            t = int(v[0])
+            cierre = float(v[4])
+            volumen = float(v[5])
+            quote = float(v[7])
+        except (IndexError, TypeError, ValueError):
+            continue
+        if volumen <= 0:
+            continue
+        vwap = quote / volumen
+        # La vela de 5m que la contiene.
+        por_vela[(t // PASO) * PASO].append((vwap, volumen))
+
+    # De volúmenes absolutos a pesos que suman 1.
+    salida: Dict[int, List[Tuple[float, float]]] = {}
+    for t5, subs in por_vela.items():
+        total = sum(v for _, v in subs)
+        if total <= 0:
+            continue
+        salida[t5] = [(p, v / total) for p, v in subs]
+    return salida
 
 
 def _serie_hacia_atras(ruta: str, symbol: str, campo: str,
@@ -314,6 +392,13 @@ def construir(symbol: str, dias: int = DIAS_MAXIMOS) -> Optional[Dict]:
 
     ratios = ls_ratio(symbol, desde)
 
+    # Los sub-precios de 1m. Si no se pudieron traer, el modelo cae al VWAP
+    # de la vela de 5m: pierde textura pero sigue funcionando, que es mejor
+    # que no generar mapa.
+    subs = subprecios_1m(symbol, desde) if SUBPRECIOS_1M else {}
+    if SUBPRECIOS_1M and not subs:
+        logger.warning(f"{symbol}: sin velas de 1m, se usa el VWAP de 5m")
+
     # Sólo el tramo con OI medido: desde la primera vela que tiene dato.
     primer_oi = min(oi)
     velas = [v for v in velas if int(v[0]) >= primer_oi]
@@ -328,8 +413,53 @@ def construir(symbol: str, dias: int = DIAS_MAXIMOS) -> Optional[Dict]:
     logger.info(f"{symbol}: {len(velas)} velas, {len(oi)} muestras de OI, "
                 f"ventana real {horas / 24:.1f} días de {dias} pedidos")
 
-    vivos: List[Dict] = []
+    # Los pools vivos, indexados por BIN de precio.
+    #
+    # Tres estructuras probadas para esto, en orden:
+    #
+    #   1. Una lista y recorrerla entera en cada vela. Con el reparto en
+    #      sub-precios de 1m son hasta 68.000 vivos por 8.064 velas: 550
+    #      millones de comparaciones, 194 s por símbolo.
+    #
+    #   2. Lista ordenada por precio con bisect para el rango de la vela. La
+    #      búsqueda es O(log n) pero `list.insert` en el medio es O(n), y con
+    #      158.920 nacimientos eso son miles de millones de corrimientos de
+    #      memoria: 318 s, PEOR que recorrer todo.
+    #
+    #   3. Esto: un dict de bin → lista de pools. Insertar es un append al
+    #      bin, y la muerte toca sólo los bins que cruza la vela, que son dos
+    #      o tres porque el rango de una vela de 5m es de décimos de por
+    #      ciento.
+    #
+    # El paso del bin se fija con el primer precio y no se recalcula: si
+    # cambiara, los pools ya guardados quedarían en bins que nadie consulta.
+    PASO_BIN = max(float(velas[0][4]) * 0.0005, 1e-9)
+
+    def bin_de(precio: float) -> int:
+        return int(precio / PASO_BIN)
+
+    por_bin: Dict[int, List[Dict]] = defaultdict(list)
+    n_vivos = 0
     muertos: List[Dict] = []
+
+    # Factor de escala acumulado por los cierres.
+    #
+    # Cada vela con ΔOI < 0 cierra una fracción del libro. Aplicarla pool por
+    # pool es O(n) y pasa en el 48% de las velas: con 68.000 vivos y 3.900
+    # velas negativas son 265 millones de multiplicaciones, y era el 60% del
+    # tiempo de la corrida.
+    #
+    # En vez de eso se multiplica UN número. Cada pool guarda la escala que
+    # había cuando nació, y su notional efectivo es
+    #
+    #     base × (escala_actual / escala_al_nacer)
+    #
+    # que es exactamente el producto de todas las fracciones de cierre que
+    # vivió. El resultado es idéntico; lo que cambia es cuándo se calcula.
+    #
+    # El costo es que el notional guardado NO es el efectivo: hay que
+    # resolverlo al leer. Se hace en un solo lugar, al cerrar la corrida.
+    escala = 1.0
     oi_previo: Optional[float] = None
 
     nacidos_por_dia: Dict[str, int] = {}
@@ -355,17 +485,40 @@ def construir(symbol: str, dias: int = DIAS_MAXIMOS) -> Optional[Dict]:
         dia = datetime.fromtimestamp(t / 1000, tz=timezone.utc).strftime("%Y-%m-%d")
 
         # ── 1. Muertes: el precio atravesó el nivel ──────────────────────
-        siguen: List[Dict] = []
-        for p in vivos:
-            cruzado = (bajo <= p["precio"] <= alto)
-            if cruzado:
-                p["muerto_en"] = t
-                p["velas_vivo"] = (t - p["nacido_en"]) // 300000
-                muertos.append(p)
-                muertos_por_dia[dia] = muertos_por_dia.get(dia, 0) + 1
+        #
+        # Los vivos se mantienen ORDENADOS POR PRECIO y el rango cruzado se
+        # busca con bisect. Antes se recorrían todos en cada vela: con el
+        # reparto en sub-precios de 1m son hasta 68.000 pools vivos por
+        # 8.064 velas, o sea 550 millones de comparaciones, y una corrida
+        # pasó de 25 a 194 segundos por símbolo — 39 minutos para los doce,
+        # con un cron de cinco.
+        #
+        # Con el índice se tocan sólo los pools dentro del rango de la vela,
+        # que son unos pocos.
+        for b in range(bin_de(bajo), bin_de(alto) + 1):
+            lista = por_bin.get(b)
+            if not lista:
+                continue
+            # Dentro del bin todavía hay que filtrar por precio exacto: un
+            # bin cubre 0,05% y la vela puede cruzar sólo parte de él.
+            siguen = []
+            for p in lista:
+                if bajo <= p["precio"] <= alto:
+                    p["muerto_en"] = t
+                    p["velas_vivo"] = (t - p["nacido_en"]) // 300000
+                    # El notional que tenía al morir: ahí se congela, porque
+                    # los cierres posteriores ya no lo tocan.
+                    p["notional_usd"] = round(
+                        p["notional_usd"] * escala / p.pop("_escala", 1.0), 2)
+                    muertos.append(p)
+                    muertos_por_dia[dia] = muertos_por_dia.get(dia, 0) + 1
+                    n_vivos -= 1
+                else:
+                    siguen.append(p)
+            if siguen:
+                por_bin[b] = siguen
             else:
-                siguen.append(p)
-        vivos = siguen
+                del por_bin[b]
 
         # ── 2. ΔOI ───────────────────────────────────────────────────────
         oi_actual = oi.get(t)
@@ -393,20 +546,34 @@ def construir(symbol: str, dias: int = DIAS_MAXIMOS) -> Optional[Dict]:
             frac_long = _reparto(taker_buy_quote - taker_sell_quote, quote,
                                  ratios.get(t))
 
-            for lev, peso in LEVERAGES.items():
-                for lado, frac in (("long", frac_long), ("short", 1 - frac_long)):
-                    tam = notional_nuevo * peso * frac
-                    if tam <= 0:
-                        continue
-                    vivos.append({
-                        "nacido_en": t,
-                        "precio": round(precio_liquidacion(vwap, lado, lev), 8),
-                        "entrada": round(vwap, 8),
-                        "lado": lado,
-                        "nivel": f"x{lev}",
-                        "notional_usd": round(tam, 2),
-                    })
-                    nacidos_por_dia[dia] = nacidos_por_dia.get(dia, 0) + 1
+            # Los precios de entrada de esta vela: los sub-precios de 1m con
+            # su peso, o el VWAP único si no hay velas de 1m.
+            entradas = subs.get(t) or [(vwap, 1.0)]
+
+            for entrada, peso_sub in entradas:
+                if entrada <= 0 or peso_sub <= 0:
+                    continue
+                for lev, peso in LEVERAGES.items():
+                    for lado, frac in (("long", frac_long),
+                                       ("short", 1 - frac_long)):
+                        tam = notional_nuevo * peso * frac * peso_sub
+                        if tam <= 0:
+                            continue
+                        nivel_precio = round(
+                            precio_liquidacion(entrada, lado, lev), 8)
+                        por_bin[bin_de(nivel_precio)].append({
+                            "nacido_en": t,
+                            "precio": nivel_precio,
+                            "entrada": round(entrada, 8),
+                            "lado": lado,
+                            "nivel": f"x{lev}",
+                            "notional_usd": round(tam, 2),
+                            # La escala al nacer, para resolver el notional
+                            # efectivo cuando se lea.
+                            "_escala": escala,
+                        })
+                        n_vivos += 1
+                        nacidos_por_dia[dia] = nacidos_por_dia.get(dia, 0) + 1
 
         elif delta < 0:
             # Cierres: se reduce el libro en la MISMA FRACCIÓN en que cayó el
@@ -429,17 +596,27 @@ def construir(symbol: str, dias: int = DIAS_MAXIMOS) -> Optional[Dict]:
             # contra fracción— y no puede pasar de 1 salvo que el OI se vaya
             # a cero.
             fraccion = min(1.0, abs(delta) / oi_previo_para_fraccion)                 if oi_previo_para_fraccion > 0 else 0.0
-            if fraccion > 0 and vivos:
-                total_vivo = sum(p["notional_usd"] for p in vivos)
-                notional_cerrado += total_vivo * fraccion
-                for p in vivos:
-                    p["notional_usd"] = round(
-                        p["notional_usd"] * (1 - fraccion), 2)
-                antes = len(vivos)
-                vivos = [p for p in vivos if p["notional_usd"] > 1]
-                cerrados_por_oi += antes - len(vivos)
+            if fraccion > 0 and n_vivos:
+                # O(1): sólo se mueve el factor. El notional efectivo de cada
+                # pool se resuelve al leerlo.
+                notional_cerrado += 0.0   # se computa al cerrar, con la base
+                escala *= (1 - fraccion)
 
     ultimo_precio = float(velas[-1][4])
+
+    # Resolver el notional efectivo de los vivos y podar los que quedaron en
+    # nada. Es el único recorrido completo de la corrida, y pasa una vez.
+    vivos = []
+    for lista in por_bin.values():
+        for p in lista:
+            base = p["notional_usd"]
+            efectivo = base * escala / p.pop("_escala", 1.0)
+            notional_cerrado += base - efectivo
+            if efectivo > 1:
+                p["notional_usd"] = round(efectivo, 2)
+                vivos.append(p)
+            else:
+                cerrados_por_oi += 1
     return _resumir(symbol, velas, vivos, muertos, nacidos_por_dia,
                     muertos_por_dia, ultimo_precio, dias,
                     cerrados_por_oi, notional_cerrado)

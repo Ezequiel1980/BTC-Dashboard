@@ -34,53 +34,49 @@ import { limiteDibujo, zonaExtension } from './layoutDerecha.js';
  * no cientos de miles.
  */
 
-// La rampa pedida: p50 azul → p75 verde → p90 amarillo → p97+ rojo. Debajo de
-// p50 no se dibuja nada (el umbral), así que no hace falta color para eso.
-const RAMPA = [
-  { q: 0.50, color: [30, 64, 175] },     // azul
-  { q: 0.75, color: [16, 185, 129] },    // verde
-  { q: 0.90, color: [250, 204, 21] },    // amarillo
-  { q: 0.97, color: [239, 68, 68] },     // rojo
-  { q: 1.00, color: [255, 60, 60] },     // rojo saturado
+/**
+ * Paleta DISCRETA de cinco colores, con cortes por percentil.
+ *
+ * Discreta y no un degradado continuo: con un degradado, la diferencia entre
+ * una celda de p70 y una de p85 es un cambio de tono que el ojo no separa, y
+ * el mapa se lee como una mancha. Con cinco escalones, cada celda pertenece
+ * visiblemente a una categoría y las zonas calientes saltan.
+ *
+ * Los cortes van por percentil de lo visible y no por valor absoluto, así que
+ * el mapa se reescala solo al hacer zoom: lo que importa es cuán grande es un
+ * pool COMPARADO con los que se están mirando.
+ */
+const PALETA = [
+  { hasta: 0.60, color: '26,31,140' },    // azul marino
+  { hasta: 0.80, color: '26,163,163' },   // teal
+  { hasta: 0.92, color: '34,195,34' },    // verde
+  { hasta: 0.98, color: '242,229,42' },   // amarillo
+  { hasta: 1.01, color: '227,23,27' },    // rojo
 ];
 
-/** Cuántos niveles discretos de color. Suficientes para que no se vean
- *  escalones y pocos para cachear la LUT por frame. */
-const NIVELES = 32;
-
-function interpolar(a, b, t) {
-  return [
-    Math.round(a[0] + (b[0] - a[0]) * t),
-    Math.round(a[1] + (b[1] - a[1]) * t),
-    Math.round(a[2] + (b[2] - a[2]) * t),
-  ];
-}
+/**
+ * Ancho de la columna como fracción del espaciado entre velas.
+ *
+ * 70% deja un 30% de aire entre columnas, y eso es lo que produce la trama
+ * rayada vertical del mapa de Trading Different. Al 100% las columnas se
+ * tocan y el bloque queda como una mancha sólida donde no se distingue
+ * cuántas velas lo componen.
+ */
+const ANCHO_COLUMNA = 0.70;
 
 /**
- * La LUT de color para un frame, dados los cortes de percentil.
+ * El color de una celda según su percentil dentro de lo visible.
  *
- * Se construye una vez por frame y se indexa por nivel: pintar cada celda con
- * un `rgba()` armado en el momento cuesta una asignación de string por celda,
- * y con miles de celdas eso sí se nota.
+ * `q` va de 0 a 1 y es la posición de la celda en la distribución, no su
+ * valor normalizado: con valores muy sesgados —y los notional de pools lo
+ * son— normalizar por (v - min) / (max - min) deja casi todo en el primer
+ * escalón.
  */
-function construirLUT(opacidad) {
-  const lut = new Array(NIVELES + 1);
-  for (let i = 0; i <= NIVELES; i++) {
-    const q = 0.5 + (i / NIVELES) * 0.5;   // de p50 a p100
-    let c = RAMPA[RAMPA.length - 1].color;
-    for (let k = 0; k < RAMPA.length - 1; k++) {
-      if (q <= RAMPA[k + 1].q) {
-        const t = (q - RAMPA[k].q) / (RAMPA[k + 1].q - RAMPA[k].q);
-        c = interpolar(RAMPA[k].color, RAMPA[k + 1].color, Math.max(0, t));
-        break;
-      }
-    }
-    // La opacidad sube con la intensidad: los pools chicos se desvanecen
-    // sobre el fondo negro en vez de ensuciarlo con azul plano.
-    const alfa = (0.35 + 0.65 * (i / NIVELES)) * opacidad;
-    lut[i] = `rgba(${c[0]},${c[1]},${c[2]},${alfa.toFixed(3)})`;
+function colorDe(q, opacidad) {
+  for (const paso of PALETA) {
+    if (q < paso.hasta) return `rgba(${paso.color},${opacidad})`;
   }
-  return lut;
+  return `rgba(${PALETA[PALETA.length - 1].color},${opacidad})`;
 }
 
 class EventosRenderer {
@@ -222,6 +218,10 @@ class EventosRenderer {
         const piso = q(src._umbralQ ?? 0.50);
         const techo = q(0.97);
         cortes[clave] = {
+          // El array ordenado viaja en el corte: lo necesita el cálculo de
+          // percentil de cada celda y ordenarlo una vez por nivel es mucho
+          // más barato que por celda.
+          orden: vals,
           piso,
           // Si el rango es casi plano, techo - piso tiende a cero y todo
           // saldria del mismo color; ahi manda el maximo.
@@ -236,13 +236,29 @@ class EventosRenderer {
         if (!corte) continue;
         porNivelPct[lev] = corte;
 
+        // El valor de la celda se convierte a su PERCENTIL dentro de la
+        // distribución del nivel, que es lo que indexa la paleta. Con el
+        // valor normalizado linealmente, la asimetría de los notional
+        // —unos pocos pools enormes y una cola larga de chicos— dejaba
+        // casi todo en el primer escalón de color.
+        const orden = corte.orden;
+        const n = orden.length;
+
         for (const cel of visiblesPorNivel[lev]) {
           if (cel.v < corte.piso) continue;
-          const t = Math.min(1, (cel.v - corte.piso) / corte.rango);
+          // Percentil por búsqueda binaria sobre los valores ordenados.
+          let lo = 0;
+          let hi = n;
+          while (lo < hi) {
+            const mid = (lo + hi) >> 1;
+            if (orden[mid] < cel.v) lo = mid + 1; else hi = mid;
+          }
+          const q = n ? lo / n : 0;
+
           const base = cel.fila * nCols;
           const hasta = Math.min(cel.c1, nCols - 1);
           for (let c = cel.c0; c <= hasta; c++) {
-            if (t > tGrid[base + c]) tGrid[base + c] = t;
+            if (q > tGrid[base + c]) tGrid[base + c] = q;
           }
         }
       }
@@ -256,8 +272,10 @@ class EventosRenderer {
       // Altura COMPLETA de la celda, sin el pixel de separacion que usa el
       // mapa de cohortes: cuatro celdas contiguas tienen que leerse como un
       // bloque, no como cuatro lineas.
-      const lut = construirLUT(src._opacity ?? 1);
+      const opacidad = src._opacity ?? 1;
       const alto = Math.max(altoCelda, 1.5);
+      // El aire entre columnas, repartido a los dos lados.
+      const aire = anchoCol * (1 - ANCHO_COLUMNA) / 2;
       const ultimaX = Number.isNaN(xs[ultima]) ? W : xs[ultima];
 
       for (let f = 0; f < nRows; f++) {
@@ -283,10 +301,14 @@ class EventosRenderer {
           if (Number.isNaN(x0)) { c = c1 + 1; continue; }
           if (Number.isNaN(x1)) x1 = Math.min(x0 + anchoCol, W);
 
-          const xa = Math.max(x0, 0);
-          const xb = Math.min(x1, W);
+          // El rectángulo se achica `aire` de cada lado. En un bloque de
+          // muchas columnas eso deja las rayas verticales; en uno de una
+          // sola, deja la columna más fina que la vela, que es como se ve
+          // en la referencia.
+          const xa = Math.max(x0 + aire, 0);
+          const xb = Math.min(x1 - aire, W);
           if (xb > xa) {
-            ctx.fillStyle = lut[(t * NIVELES) | 0];
+            ctx.fillStyle = colorDe(t, opacidad);
             ctx.fillRect(xa, y, xb - xa, alto);
           }
           c = c1 + 1;
