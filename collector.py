@@ -265,11 +265,40 @@ def parse_iso(s: str) -> datetime:
 # UTILIDADES DE REQUESTS
 # ============================================================================
 
+# Códigos con los que Binance dice "pará": 429 es el aviso, 418 es la IP ya
+# baneada, 451 es bloqueo por región. Ninguno se arregla reintentando.
+HTTP_PARAR = (418, 429, 451)
+
+
 def fetch_with_retry(url: str, params: dict = None, max_retries: int = 3) -> Optional[dict]:
-    """Fetch con backoff exponencial. Retorna None si falla."""
+    """
+    Fetch con backoff exponencial. Retorna None si falla.
+
+    NO reintenta ante 418/429/451.
+
+    El backoff servía para los errores de red, y para esos sigue. Pero ante
+    un 418 cada reintento es otro golpe a una IP que Binance ya marcó, y el
+    ban escala con la reincidencia: 2 minutos la primera vez, hasta 3 días si
+    se insiste. Con varios crons en la misma IP, tres reintentos por script
+    por ciclo renuevan el castigo en vez de esperarlo.
+
+    Medido el 2026-10-16: la IP de la VM quedó con `retry-after: 1169` (más
+    de 19 minutos) mientras el peso usado era de 5 sobre 2400 — es decir, el
+    ban seguía corriendo sin que hiciera falta nada de tráfico. El collector
+    perdió la corrida completa de las 19:45.
+
+    Se corta y se devuelve None: el cron vuelve a pasar en minutos, y esa
+    espera es más corta que el ban que ahorra.
+    """
     for attempt in range(max_retries):
         try:
             resp = requests.get(url, params=params, timeout=10)
+            if resp.status_code in HTTP_PARAR:
+                espera = resp.headers.get("Retry-After", "?")
+                logger.warning(
+                    f"Binance bloqueó la IP: HTTP {resp.status_code} "
+                    f"(retry-after: {espera}s) en {url}. No se reintenta.")
+                return None
             resp.raise_for_status()
             return resp.json()
         except requests.exceptions.RequestException as e:

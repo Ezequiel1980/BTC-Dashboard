@@ -258,12 +258,33 @@ def iso_z(dt: datetime) -> str:
 # FETCH
 # ============================================================================
 
+HTTP_PARAR = (418, 429, 451)
+
+# Mismo fusible que en liq_pools_eventos: 25 símbolos insistiendo contra una
+# IP baneada alargan el ban en vez de traer datos.
+_bloqueado: list = []
+
+
 def fetch_with_retry(url: str, params: dict, max_retries: int = 3) -> Optional[list]:
     """GET con backoff. Devuelve None en vez de tirar: un timeframe que falla
-    no tiene que llevarse puestos a los otros tres."""
+    no tiene que llevarse puestos a los otros tres.
+
+    No reintenta ante 418/429/451 y corta el resto del ciclo: el backoff
+    sirve para errores de red, pero contra un bloqueo de IP cada reintento es
+    otro golpe que escala el castigo.
+    """
+    if _bloqueado:
+        return None
     for attempt in range(max_retries):
         try:
             r = requests.get(url, params=params, timeout=20)
+            if r.status_code in HTTP_PARAR:
+                espera = r.headers.get("Retry-After", "?")
+                logger.warning(
+                    f"Binance bloqueó la IP: HTTP {r.status_code} "
+                    f"(retry-after: {espera}s). Se corta el ciclo.")
+                _bloqueado.append(str(r.status_code))
+                return None
             r.raise_for_status()
             return r.json()
         except Exception as e:

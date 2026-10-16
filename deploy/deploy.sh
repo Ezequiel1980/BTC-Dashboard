@@ -65,7 +65,7 @@ verificar_pixeles() {
     $SSH "test -f ${COLLECTOR_DIR}/qa/captura.py" 2>/dev/null || return 0
     echo ""
     echo "[6/6] Test de píxeles del heatmap (Chromium headless)..."
-    $SSH "cd ${COLLECTOR_DIR} && ./venv/bin/python3 qa/captura.py --etiqueta deploy 2>&1 | grep -E '^  (OK|FALLA)|heatmap'"         | sed 's/^/      /'         || echo "      ⚠ el test de píxeles no pudo correr"
+    $SSH "cd ${COLLECTOR_DIR} && ./venv/bin/python3 qa/captura.py --etiqueta deploy 2>&1 | grep -E '^  (OK|FALLA|S/DATO)|heatmap|SIN VERIFICAR|binance:'"         | sed 's/^/      /'         || echo "      ⚠ el test de píxeles no pudo correr"
 }
 
 echo ""
@@ -94,6 +94,19 @@ else
     echo ""
     echo "      ✗ el mapa por eventos no destaca el bloque de la prueba"
     grep -E "FALLA" /tmp/eventos.log | head -5 | sed 's/^/        /'
+    exit 1
+fi
+
+# El test del perfil por eventos: invariantes de suma, no pantalla. Corre sin
+# red, así que sigue hablando cuando el test de píxeles se queda sin velas.
+echo "      test del perfil por eventos..."
+if node test-perfil-eventos.mjs > /tmp/perfil-eventos.log 2>&1; then
+    grep -E "^  OK:" /tmp/perfil-eventos.log | sed 's/^/      /'
+    grep -E "^  i " /tmp/perfil-eventos.log | head -2 | sed 's/^/      /'
+else
+    echo ""
+    echo "      ✗ el perfil por eventos no cierra"
+    grep -E "FALLA" /tmp/perfil-eventos.log | head -5 | sed 's/^/        /'
     exit 1
 fi
 

@@ -187,6 +187,35 @@ def _contar_png(datos: bytes) -> Dict:
     }
 
 
+def _contar_canvas(pagina) -> int:
+    """
+    Píxeles de rampa en el canvas con más, sin guardar nada.
+
+    Se usa para esperar a que el dibujo se estabilice: lo que importa es si
+    el número dejó de cambiar, no cuál es.
+    """
+    datos = pagina.evaluate(
+        """() => {
+            const out = [];
+            for (const c of document.querySelectorAll('canvas')) {
+                const r = c.getBoundingClientRect();
+                if (r.width < 200 || r.height < 100) continue;
+                try { out.push(c.toDataURL('image/png')); } catch (e) {}
+            }
+            return out;
+        }"""
+    )
+    mejor = 0
+    for url in datos:
+        try:
+            c = _contar_png(base64.b64decode(url.split(",", 1)[-1]))
+        except Exception:  # noqa: BLE001
+            continue
+        if not c.get("error"):
+            mejor = max(mejor, c["rampa"])
+    return mejor
+
+
 def capturar(url: str, symbol: str, timeframes: List[str],
              etiqueta: str) -> List[Dict]:
     from playwright.sync_api import sync_playwright
@@ -203,8 +232,33 @@ def capturar(url: str, symbol: str, timeframes: List[str],
                   if m.type in ("error",) else None)
         pagina.on("pageerror", lambda e: errores.append(f"pageerror: {e}"))
 
+        # Los bloqueos de Binance se registran APARTE de los errores.
+        #
+        # El eje de precios del gráfico lo define la serie de velas, que el
+        # browser baja de fapi.binance.com. Si Binance devuelve 418 (IP
+        # baneada por rate limit) no hay velas, y sin velas
+        # `priceToCoordinate` no devuelve coordenadas: el heatmap sale en 0
+        # píxeles aunque el render esté perfecto.
+        #
+        # Pasó de verdad: el test dio 0,00% en los dos timeframes justo
+        # después de un cambio cosmético, y la conclusión obvia —"rompí el
+        # render"— era falsa. La IP de la VM estaba baneada por 30 minutos.
+        # Un test que no distingue "no pude medir" de "mide cero" manda a
+        # buscar bugs que no existen.
+        bloqueos: List[str] = []
+
+        def _ver_respuesta(resp):
+            if resp.status in (418, 429, 451) and "binance" in resp.url:
+                espera = resp.header_value("retry-after") or "?"
+                bloqueos.append(f"HTTP {resp.status} de Binance "
+                                f"(retry-after: {espera}s)")
+
+        pagina.on("response", _ver_respuesta)
+
         pagina.goto(url, wait_until="networkidle", timeout=60000)
-        pagina.wait_for_timeout(3000)
+        # El primer render tarda más: hay que bajar velas, el mapa de 188 KB
+        # y expandir los segmentos.
+        pagina.wait_for_timeout(4000)
 
         # El símbolo, si hay selector.
         try:
@@ -223,7 +277,29 @@ def capturar(url: str, symbol: str, timeframes: List[str],
                                    f"no se pudo clickear {tf}: {e}"})
                 continue
 
-            pagina.wait_for_timeout(3500)
+            # Esperar a que el heatmap se ESTABILICE, no un tiempo fijo.
+            #
+            # Con `wait_for_timeout(3500)` el test daba resultados distintos
+            # en corridas consecutivas: 8,56% en una y 0,00% en la siguiente,
+            # con el canvas cambiando de 736 a 756 px porque el layout todavía
+            # se estaba acomodando. Un test que no es determinista no sirve
+            # para bloquear un deploy — la mitad de las veces miente.
+            #
+            # Se poolea el canvas hasta que dos lecturas seguidas dan el mismo
+            # conteo y es mayor que cero, o hasta el tope. Así la medición
+            # ocurre sobre un frame terminado.
+            estable = 0
+            previo = -1
+            for _ in range(40):                      # hasta 20 s
+                pagina.wait_for_timeout(500)
+                actual = _contar_canvas(pagina)
+                if actual > 0 and actual == previo:
+                    estable += 1
+                    if estable >= 2:
+                        break
+                else:
+                    estable = 0
+                previo = actual
 
             png = SALIDA / f"{etiqueta}-{symbol}-{tf}.png"
             pagina.screenshot(path=str(png), full_page=False)
@@ -265,6 +341,7 @@ def capturar(url: str, symbol: str, timeframes: List[str],
                 "canvas": len(datos),
                 "conteo": mejor or {"error": "ningún canvas legible"},
                 "errores_consola": errores[-5:] if errores else [],
+                "bloqueos": sorted(set(bloqueos)),
             })
 
         navegador.close()
@@ -288,6 +365,7 @@ def main() -> int:
     print(f"CAPTURAS · {args.url} · {ANCHO}x{ALTO} · {args.symbol}")
     print()
     fallas = 0
+    sin_datos = 0
     for r in res:
         if r.get("error"):
             print(f"  {r['timeframe']:<5} ERROR: {r['error']}")
@@ -300,9 +378,20 @@ def main() -> int:
             continue
 
         ok = c["pct"] >= args.min_pct
-        if not ok:
+        # Sin velas no hay nada que medir: eso no es un fallo del render, es
+        # una medición que no se pudo hacer. Se marca distinto y no suma a
+        # `fallas`, pero tampoco cuenta como OK — el deploy lo informa como
+        # no verificado.
+        bloqueado = bool(r.get("bloqueos")) and c["rampa"] == 0
+        if bloqueado:
+            sin_datos += 1
+            etiqueta_fila = "S/DATO"
+        elif ok:
+            etiqueta_fila = "OK   "
+        else:
             fallas += 1
-        print(f"  {'OK   ' if ok else 'FALLA'} {r['timeframe']:<5} "
+            etiqueta_fila = "FALLA"
+        print(f"  {etiqueta_fila} {r['timeframe']:<5} "
               f"{c['ancho']}x{c['alto']} · "
               f"{c['rampa']:>7} px de rampa de {c['total']:>8} "
               f"({c['pct']:>6.2f}%, mínimo {args.min_pct}%) · "
@@ -312,12 +401,22 @@ def main() -> int:
             muestra = ", ".join(
                 f"rgb{tuple(x['rgb'])}×{x['n']}" for x in c["top_colores"][:3])
             print(f"        colores: {muestra}")
+        for b in r.get("bloqueos") or []:
+            print(f"        binance: {b}")
         for e in r.get("errores_consola") or []:
             print(f"        consola: {e[:140]}")
 
     print()
-    print(f"{'HAY FALLAS' if fallas else 'OK: el heatmap pinta'}")
-    return 1 if fallas else 0
+    if fallas:
+        print("HAY FALLAS")
+        return 1
+    if sin_datos:
+        print("SIN VERIFICAR: Binance bloqueó las velas, el eje de precios "
+              "quedó vacío y no hay nada que medir. No dice nada sobre el "
+              "render — hay que repetirlo cuando expire el retry-after.")
+        return 2
+    print("OK: el heatmap pinta")
+    return 0
 
 
 if __name__ == "__main__":

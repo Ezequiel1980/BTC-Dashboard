@@ -139,13 +139,39 @@ SUBPRECIOS_1M = os.environ.get("LIQ_EVENTOS_SUBPRECIOS", "1") not in (
 
 # ── Datos ──────────────────────────────────────────────────────────────────
 
+# Códigos con los que Binance dice "pará": 429 avisa, 418 es la IP ya baneada,
+# 451 es bloqueo por región.
+HTTP_PARAR = (418, 429, 451)
+
+# Fusible de ciclo: una vez que Binance bloqueó la IP, este script deja de
+# pedir.
+#
+# Esta corrida son 12 símbolos por 4 timeframes, y con sub-precios de 1m cada
+# símbolo pagina varias veces. Si la primera request vuelve 418, las que
+# siguen también van a volver 418 — pero no gratis: el ban de Binance escala
+# con la reincidencia, de 2 minutos hasta 3 días. Seguir el ciclo completo
+# contra una IP marcada compra un castigo más largo a cambio de nada.
+#
+# Medido el 2026-10-16: la IP de la VM quedó con retry-after de 1169s
+# mientras el peso usado era 5 sobre 2400. El ban no venía del tráfico de ese
+# minuto: venía de haber insistido.
+_bloqueado: List[str] = []
+
+
 def _get(ruta: str, params: Dict, intentos: int = 3) -> Optional[Dict]:
+    if _bloqueado:
+        return None
     for i in range(intentos):
         try:
             r = requests.get(f"{BINANCE_REST}{ruta}", params=params, timeout=30)
-            if r.status_code == 429:
-                time.sleep(2 * (i + 1))
-                continue
+            if r.status_code in HTTP_PARAR:
+                espera = r.headers.get("Retry-After", "?")
+                logger.warning(
+                    f"Binance bloqueó la IP: HTTP {r.status_code} "
+                    f"(retry-after: {espera}s). Se corta el ciclo; el cron "
+                    f"vuelve en 5 minutos.")
+                _bloqueado.append(str(r.status_code))
+                return None
             r.raise_for_status()
             return r.json()
         except Exception as e:  # noqa: BLE001
