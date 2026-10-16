@@ -868,18 +868,31 @@ function RecentLiquidations({ live = [], fromCollector = [], listenerStatus = nu
 
 /**
  * Qué falta cuando el símbolo no es BTCUSDT. Se dice en vez de dejar el hueco:
- * nadie tiene por qué deducir que los pools, el scorecard y el simulador de
- * cascadas son BTC-only.
+ * nadie tiene por qué deducir que el scorecard y el simulador de cascadas son
+ * BTC-only.
+ *
+ * La redacción anterior decía que "los pools los calcula el collector, que hoy
+ * sigue sólo a BTCUSDT", y se leía como que en alts no hay pools de ningún
+ * tipo. No es así, y la diferencia importa porque el bot opera doce símbolos
+ * con setups que dependen de pools: hay DOS pipelines distintos y sólo uno es
+ * BTC-only.
  */
 function OtherSymbolNote({ symbol }) {
   return (
     <div className="rounded-lg border border-line bg-surface-2 p-3.5 text-xs leading-relaxed text-gray-500">
-      <p className="mb-1.5 font-medium text-gray-300">Sólo mapa de calor en {symbol}</p>
+      <p className="mb-1.5 font-medium text-gray-300">
+        Qué se ve y qué no en {symbol}
+      </p>
       <p>
-        El mapa de calor, el perfil lateral y el precio en vivo son de {symbol}. Los pools con
-        decay, el scorecard, el simulador de cascadas y las zonas de concentración los calcula
-        el collector, que hoy sigue sólo a BTCUSDT: no se muestran acá en vez de enseñar
-        números de Bitcoin con otro nombre arriba.
+        El mapa de calor, el perfil lateral, el precio en vivo y los{' '}
+        <strong className="text-gray-400">niveles del día</strong> son de {symbol}: los calcula
+        liq_heatmap.py, que corre para los 25 símbolos cada 5 minutos, y de ahí salen los pools
+        que usa el bot.
+      </p>
+      <p className="mt-1.5">
+        Lo que no está acá es lo que depende de <code>collector.py</code> —el scorecard de
+        barridos, el simulador de cascadas y las zonas de concentración—, que sigue sólo a
+        BTCUSDT. Eso no se muestra en vez de enseñar números de Bitcoin con otro nombre arriba.
       </p>
     </div>
   );
