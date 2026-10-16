@@ -455,6 +455,8 @@ if [ "${LISTENER}" = "active" ]; then
     fi
 fi
 
+verificar_pixeles || true
+
 echo ""
 if [ "${HTML_CODE}" = "200" ] && [ "${API_CODE}" = "200" ]; then
     echo "=========================================="
