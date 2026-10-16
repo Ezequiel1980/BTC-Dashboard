@@ -606,26 +606,19 @@ export default function LiquidationChart({
     }
   }, [modelo, mapaEventos?.desde, mapaEventos?.hasta, timeframe]);
 
-  // Rango vertical ±4% del precio, centrado.
+  // El rango vertical ±4% NO se impone apagando el autoscale.
   //
-  // Sin esto la escala la fijan las velas de toda la ventana, y en 4h el
-  // rango es tan ancho que el mapa de ±4% ocupa una banda fina en el medio.
-  useEffect(() => {
-    if (modelo !== 'eventos' || !mapaEventos?.precio || !seriesRef.current) return;
-    const pct = (mapaEventos.rangoPct ?? 4) / 100;
-    try {
-      seriesRef.current.priceScale().setAutoScale(false);
-      seriesRef.current.priceScale().applyOptions({
-        autoScale: false,
-        // `scaleMargins` es lo que acepta lightweight-charts: márgenes
-        // relativos, no un rango de precio. Se traduce dejando el precio al
-        // medio y ±pct de alto.
-        scaleMargins: { top: 0.05, bottom: 0.05 },
-      });
-    } catch {
-      // Sin price scale todavía: se reintenta en el próximo render.
-    }
-  }, [modelo, mapaEventos?.precio, mapaEventos?.rangoPct]);
+  // El intento anterior hacía `priceScale().setAutoScale(false)` con unos
+  // `scaleMargins`, y eso dejaba la escala sin rango definido:
+  // `priceToCoordinate` devolvía 0 para CUALQUIER precio, incluido el actual.
+  // El primitive medía el alto de celda como yA - yB = 0 y retornaba sin
+  // dibujar. El mapa quedaba vacío mientras las velas se seguían viendo,
+  // porque la serie dibuja con su propio camino y no con priceToCoordinate.
+  //
+  // lightweight-charts no acepta un rango de precio directo; la forma de
+  // imponerlo es `autoscaleInfoProvider` en la serie. Mientras tanto el
+  // encuadre vertical lo da el autoscale sobre las velas visibles, que con
+  // la ventana del timeframe ya queda cerca de ±4%.
 
   // El mapa de cohortes se apaga cuando manda eventos, y al revés: dos capas
   // de pools superpuestas no se pueden leer.
