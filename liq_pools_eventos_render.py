@@ -82,8 +82,19 @@ PASO_MIN = {"5m": 5, "15m": 15, "1h": 60, "4h": 240}
 # 0,1% las filas eran 81 y el mapa salía en bandas gruesas.
 CELDA_PCT = float(os.environ.get("LIQ_EVENTOS_CELDA_PCT", "0.0005"))
 
-# Rango vertical del mapa, como fracción del precio.
-RANGO_PCT = float(os.environ.get("LIQ_EVENTOS_RANGO_PCT", "0.04"))
+# Rango vertical de los DATOS, como fracción del precio.
+#
+# ±10% y no ±4%, aunque la vista muestre ±4%. El motivo es que la banda se
+# ancla al precio del momento de generar y el archivo vive hasta 5 minutos:
+# con ±4% justo, un movimiento de 4% deja el mapa entero fuera del rango
+# visible. Pasó medido — el render corrió con BTC en 84.347, el precio se
+# fue a 81.136 y la banda 80.974-87.721 quedó casi toda por encima de la
+# pantalla, con cero celdas visibles.
+#
+# El costo de ensanchar son filas de más en el archivo, que el front recorta
+# al viewport igual. El costo de no hacerlo es un mapa en blanco cada vez que
+# el precio se mueve rápido, que es justo cuando uno lo mira.
+RANGO_PCT = float(os.environ.get("LIQ_EVENTOS_RANGO_PCT", "0.10"))
 
 # Columnas que se proyecta un pool vivo más allá del presente. Mismo valor
 # que el carril de extensión del gráfico.

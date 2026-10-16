@@ -10,6 +10,7 @@ import { ProfilePrimitive } from '../lib/profilePrimitive.js';
 import { carrilPerfil, offsetDerechoSugerido } from '../lib/layoutDerecha.js';
 import { EventosPrimitive } from '../lib/eventosPrimitive.js';
 import { expandirEventos } from '../lib/eventosMapa.js';
+import { PerfilEventosPrimitive, perfilDesde } from '../lib/perfilEventos.js';
 import { fetchKlines, INTERVALS } from '../lib/binance.js';
 import { denseProfile, expandDenseHeatmap } from '../lib/denseHeatmap.js';
 
@@ -208,6 +209,7 @@ export default function LiquidationChart({
 }) {
   const containerRef = useRef(null);
   const eventosPrimRef = useRef(null);
+  const perfilEvPrimRef = useRef(null);
   const chartRef = useRef(null);
   const seriesRef = useRef(null);
   const primitiveRef = useRef(null);
@@ -313,6 +315,13 @@ export default function LiquidationChart({
     series.attachPrimitive(eventosPrim);
     eventosPrimRef.current = eventosPrim;
 
+    // El perfil de eventos va DESPUÉS del heatmap de eventos: las barras
+    // violetas se dibujan sobre el carril derecho y tienen que quedar
+    // encima, igual que el perfil de cohortes queda encima del suyo.
+    const perfilEv = new PerfilEventosPrimitive();
+    series.attachPrimitive(perfilEv);
+    perfilEvPrimRef.current = perfilEv;
+
     // Tooltip del perfil, por hit-test contra las cajas que la primitive
     // dejó en el último draw.
     //
@@ -375,6 +384,7 @@ export default function LiquidationChart({
       priceLineRef.current = null;
       markersRef.current = null;
       eventosPrimRef.current = null;
+      perfilEvPrimRef.current = null;
       lastBarRef.current = null;
     };
   }, []);
@@ -488,19 +498,37 @@ export default function LiquidationChart({
   // Re-encuadra cuando llega/actualiza el heatmap, SÓLO si todavía no se
   // encuadró con datos reales: los refrescos de heatmap son cada 15 min y no
   // tienen que pisarle el zoom/pan a alguien que ya está mirando el gráfico.
+  // El mapa por eventos se declara ACÁ, antes del efecto que lo usa.
+  //
+  // Estaba cien líneas más abajo, así que el efecto no podía recibirlo como
+  // dependencia —zona muerta temporal— y lo leía del primitive con
+  // `eventosPrimRef.current._data`. Ese ref lo actualiza OTRO efecto, y según
+  // el orden en que React los corre, el encuadre veía el mapa del timeframe
+  // anterior: al pasar de 5m a 4H el heatmap caía a cero píxeles.
+  //
+  // Agregar `timeframe` a las dependencias dejó los DOS timeframes en cero.
+  // El orden entre efectos no se arregla con más dependencias: se arregla
+  // declarando el dato antes de quien lo necesita.
+
+  const mapaEventos = useMemo(() => {
+    if (modelo !== 'eventos') return null;
+    const tf = eventos?.timeframes?.[timeframe];
+    if (!tf) return null;
+    return expandirEventos(tf, {
+      niveles: nivelesEv,
+      sides: ladosEv,
+      clusters: true,
+    });
+  }, [modelo, eventos, timeframe, nivelesEv, ladosEv]);
+
   useEffect(() => {
     // El mapa que manda el encuadre: el de eventos cuando está activo.
     //
-    // Se resuelve DENTRO del efecto y no en una const del cuerpo: `mapaEventos`
-    // se declara más abajo, y leerlo antes es un error de zona muerta temporal
-    // que deja la página entera en blanco. Dentro del efecto se evalúa después
-    // del render, cuando ya está inicializado.
-    const mapaActivo = modelo === 'eventos'
-      ? eventosPrimRef.current?._data ?? null
-      : prepared;
+    // El mapa activo: el de eventos cuando lo está, el de cohortes si no.
+    const mapaActivo = modelo === 'eventos' ? mapaEventos : prepared;
     heatmapRef.current = mapaActivo;
     if (!framedRef.current) frameToHeatmap();
-  }, [modelo, prepared]);
+  }, [modelo, prepared, mapaEventos]);
 
   // --- Velas: se recargan al cambiar el timeframe ---------------------------
   useEffect(() => {
@@ -566,8 +594,12 @@ export default function LiquidationChart({
     // Con el perfil oculto se le pasa null en vez de no llamar: así la
     // primitive limpia sus cajas y el tooltip no sigue respondiendo a un
     // carril que ya no se dibuja.
-    profileRef.current?.setData(mostrarPerfil ? profile : null);
-  }, [profile, mostrarPerfil]);
+    // Con el modelo por eventos activo el perfil de cohortes se apaga: los
+    // dos dibujan en el mismo carril derecho y superpuestos se suman a ojo,
+    // que es justo la lectura que el perfil tiene que evitar.
+    const visible = mostrarPerfil && modelo !== 'eventos';
+    profileRef.current?.setData(visible ? profile : null);
+  }, [profile, mostrarPerfil, modelo]);
 
   // --- Mapa por eventos: datos ----------------------------------------------
   //
@@ -596,16 +628,6 @@ export default function LiquidationChart({
   }, [modelo, symbol]);
 
   // --- Mapa por eventos: expansión y render ---------------------------------
-  const mapaEventos = useMemo(() => {
-    if (modelo !== 'eventos') return null;
-    const tf = eventos?.timeframes?.[timeframe];
-    if (!tf) return null;
-    return expandirEventos(tf, {
-      niveles: nivelesEv,
-      sides: ladosEv,
-      clusters: true,
-    });
-  }, [modelo, eventos, timeframe, nivelesEv, ladosEv]);
 
   useEffect(() => {
     const prim = eventosPrimRef.current;
@@ -614,6 +636,26 @@ export default function LiquidationChart({
     prim.setUmbral(umbralEv);
     prim.setData(mapaEventos);
   }, [mapaEventos, escalaGlobal, umbralEv]);
+
+  // El perfil del modelo por eventos sale del timeframe CRUDO, no del mapa
+  // expandido.
+  //
+  // `expandirEventos` descomprime los segmentos a celdas por columna para
+  // pintar el heatmap; el perfil sólo necesita la última columna sumada por
+  // nivel. Recorrer el mapa expandido para quedarse con una columna de
+  // ~1.200 es trabajo tirado, y `perfilDesde` lee los segmentos directo.
+  const perfilEventos = useMemo(() => {
+    if (modelo !== 'eventos') return null;
+    const tf = eventos?.timeframes?.[timeframe];
+    if (!tf) return null;
+    return perfilDesde(tf, { niveles: nivelesEv, sides: ladosEv });
+  }, [modelo, eventos, timeframe, nivelesEv, ladosEv]);
+
+  useEffect(() => {
+    // Mismo criterio que el perfil de cohortes: oculto se le pasa null para
+    // que limpie sus cajas, no se omite la llamada.
+    perfilEvPrimRef.current?.setData(mostrarPerfil ? perfilEventos : null);
+  }, [perfilEventos, mostrarPerfil]);
 
   // El rango vertical ±4% NO se impone apagando el autoscale.
   //
