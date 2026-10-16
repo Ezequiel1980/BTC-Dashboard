@@ -377,6 +377,9 @@ def construir(symbol: str, dias: int = DIAS_MAXIMOS) -> Optional[Dict]:
             continue
 
         delta = oi_actual - oi_previo
+        # El OI de referencia para la fracción es el ANTERIOR al cambio: es
+        # contra ese stock que se mide qué porcentaje se cerró.
+        oi_previo_para_fraccion = oi_previo
         oi_previo = oi_actual
 
         if delta > 0:
@@ -406,15 +409,28 @@ def construir(symbol: str, dias: int = DIAS_MAXIMOS) -> Optional[Dict]:
                     nacidos_por_dia[dia] = nacidos_por_dia.get(dia, 0) + 1
 
         elif delta < 0:
-            # Cierres: se reduce proporcionalmente, de los más viejos
-            # primero. Los viejos son los que más probablemente se cierran —
-            # y si la suposición es mala, el modelo de cohortes con decay
-            # hace lo mismo de forma implícita, así que al menos acá es
-            # explícita y se puede cambiar.
-            cerrar = abs(delta) * (quote / volumen if volumen > 0 else cierre)
-            total_vivo = sum(p["notional_usd"] for p in vivos)
-            if total_vivo > 0:
-                fraccion = min(1.0, cerrar / total_vivo)
+            # Cierres: se reduce el libro en la MISMA FRACCIÓN en que cayó el
+            # interés abierto.
+            #
+            # La primera versión calculaba `cerrar = |ΔOI| × vwap` —un
+            # notional absoluto— y lo comparaba contra la suma de los pools
+            # vivos. Los dos números no son comparables: el libro de pools
+            # sólo acumula los INCREMENTOS de OI de la ventana (~2,9 M USD en
+            # ETH), mientras que el OI en pie es tres órdenes de magnitud
+            # mayor (~5.500 M). Cualquier caída de OI con sentido excedía el
+            # libro entero, la fracción se clampeaba a 1,0 y el libro se
+            # borraba completo: 24 veces en ETH y 29 en SOL en 7 días.
+            #
+            # El síntoma era que ETH quedaba con 8 pools vivos y SOL con
+            # 1.100 habiendo nacido una cantidad parecida. `vivos` no medía
+            # los pools vivos: medía los nacidos desde el último borrado.
+            #
+            # Dividir por el OI previo es dimensionalmente correcto —fracción
+            # contra fracción— y no puede pasar de 1 salvo que el OI se vaya
+            # a cero.
+            fraccion = min(1.0, abs(delta) / oi_previo_para_fraccion)                 if oi_previo_para_fraccion > 0 else 0.0
+            if fraccion > 0 and vivos:
+                total_vivo = sum(p["notional_usd"] for p in vivos)
                 notional_cerrado += total_vivo * fraccion
                 for p in vivos:
                     p["notional_usd"] = round(
