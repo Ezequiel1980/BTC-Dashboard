@@ -430,6 +430,19 @@ export default function LiquidationChart({
 
     let fromIdx;
     if (hm?.times?.length) {
+      // `hm` es el mapa ACTIVO, no siempre el de cohortes.
+      //
+      // Antes era siempre `prepared`, el de cohortes, que cubre 30 días. Con
+      // el modelo por eventos activo —cuya ventana es de 12 h en 5m— el
+      // gráfico se encuadraba en 30 días igual, y las 121 columnas del mapa
+      // se comprimían en 60 px MÁS ALLÁ del borde derecho del área
+      // dibujable. Medido: ancho útil 640,32 y el mapa ocupando x de 660,25
+      // a 720,25, con las celdas visibles en cero para los cuatro
+      // apalancamientos.
+      //
+      // El síntoma era idéntico a "el primitive no dibuja": canvas limpio,
+      // sin errores, con datos correctos.
+
       // Índice de la vela cargada más cercana al comienzo real del heatmap.
       // `times` acá ya está en segundos: lo preparan prepareHeatmap y
       // expandDenseHeatmap, no es el ISO crudo del JSON.
@@ -465,13 +478,29 @@ export default function LiquidationChart({
     framedRef.current = true;
   }
 
+  // Cambiar de modelo o de timeframe fuerza un re-encuadre: las ventanas son
+  // distintas (12 h en 5m por eventos contra 30 días por cohortes) y el
+  // encuadre anterior deja el mapa nuevo fuera de pantalla.
+  useEffect(() => {
+    framedRef.current = false;
+  }, [modelo, timeframe]);
+
   // Re-encuadra cuando llega/actualiza el heatmap, SÓLO si todavía no se
   // encuadró con datos reales: los refrescos de heatmap son cada 15 min y no
   // tienen que pisarle el zoom/pan a alguien que ya está mirando el gráfico.
   useEffect(() => {
-    heatmapRef.current = prepared;
+    // El mapa que manda el encuadre: el de eventos cuando está activo.
+    //
+    // Se resuelve DENTRO del efecto y no en una const del cuerpo: `mapaEventos`
+    // se declara más abajo, y leerlo antes es un error de zona muerta temporal
+    // que deja la página entera en blanco. Dentro del efecto se evalúa después
+    // del render, cuando ya está inicializado.
+    const mapaActivo = modelo === 'eventos'
+      ? eventosPrimRef.current?._data ?? null
+      : prepared;
+    heatmapRef.current = mapaActivo;
     if (!framedRef.current) frameToHeatmap();
-  }, [prepared]);
+  }, [modelo, prepared]);
 
   // --- Velas: se recargan al cambiar el timeframe ---------------------------
   useEffect(() => {
@@ -585,26 +614,6 @@ export default function LiquidationChart({
     prim.setUmbral(umbralEv);
     prim.setData(mapaEventos);
   }, [mapaEventos, escalaGlobal, umbralEv]);
-
-  // Encuadre de la ventana del modelo por eventos.
-  //
-  // El rango visible lo fijaban las velas, que llegan hasta 30 días atrás.
-  // El mapa de eventos cubre 12 h en 5m, así que quedaba comprimido en una
-  // franja de pocos píxeles contra el borde derecho — indistinguible de no
-  // estar dibujado.
-  //
-  // Se aplica al cargar datos y al cambiar de timeframe, no en cada zoom: la
-  // idea es encuadrar, no secuestrar el zoom del usuario.
-  useEffect(() => {
-    if (modelo !== 'eventos' || !mapaEventos || !chartRef.current) return;
-    const ts = chartRef.current.timeScale();
-    try {
-      ts.setVisibleRange({ from: mapaEventos.desde, to: mapaEventos.hasta });
-    } catch {
-      // Si el rango no se puede aplicar —datos todavía sin cargar— se deja
-      // el que haya: el mapa se va a ver igual cuando lleguen las velas.
-    }
-  }, [modelo, mapaEventos?.desde, mapaEventos?.hasta, timeframe]);
 
   // El rango vertical ±4% NO se impone apagando el autoscale.
   //

@@ -104,7 +104,6 @@ class EventosRenderer {
 
     const series = src._series;
     const timeScale = src._chart.timeScale();
-    if (typeof window !== 'undefined') window.__ev = window.__ev || {};
 
     // Alto de una celda en pixeles. Se mide una vez: la escala puede ser
     // logarítmica, pero en un rango de ±4% la diferencia es despreciable.
@@ -123,8 +122,6 @@ class EventosRenderer {
     const medio = Math.floor(prices.length / 2);
     const yA = series.priceToCoordinate(prices[medio]);
     const yB = series.priceToCoordinate(prices[medio] + bucket);
-    window.__ev.p1 = { yA, yB, medio, pm: prices[medio], bucket,
-                       nTimes: times.length, niveles: Object.keys(porNivel) };
     if (yA === null || yB === null) return;
 
     let altoCelda = Math.abs(yA - yB);
@@ -135,7 +132,6 @@ class EventosRenderer {
         altoCelda = Math.abs(yBot - yTop) / prices.length;
       }
     }
-    window.__ev.p2 = { altoCelda };
     if (!altoCelda) return;
 
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
@@ -148,16 +144,11 @@ class EventosRenderer {
       ctx.clip();
 
       // ── Coordenadas de columna, con recorte ──────────────────────────
-      window.__ev.p3 = { W, H, mw: mediaSize.width };
       const xs = new Float64Array(times.length);
-      let nulos = 0;
       for (let c = 0; c < times.length; c++) {
         const x = timeScale.timeToCoordinate(times[c]);
-        if (x === null) nulos++;
         xs[c] = x === null ? NaN : x;
       }
-      window.__ev.p4 = { nulos, total: times.length, x0: xs[0],
-                         xUlt: xs[times.length - 1], t0: times[0] };
 
       // Ancho de columna: se mide con dos columnas válidas consecutivas.
       let anchoCol = 0;
@@ -259,15 +250,6 @@ class EventosRenderer {
       src._percentilesVisibles = global
         ? { global: cortes.todos }
         : porNivelPct;
-      if (typeof window !== 'undefined') {
-        window.__ev.visibles = Object.fromEntries(
-          Object.keys(visiblesPorNivel).map((k) => [k, visiblesPorNivel[k].length]));
-        window.__ev.cortes = cortes;
-        window.__ev.xs = { x0: xs[0], xUlt: xs[xs.length - 1], W, nCols };
-        let pintadas = 0;
-        for (let i = 0; i < tGrid.length; i++) if (tGrid[i] > 0) pintadas++;
-        window.__ev.celdasConT = pintadas;
-      }
 
       // --- Bloques solidos, desde la grilla de intensidad --------------
       //
