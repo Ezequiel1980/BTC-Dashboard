@@ -36,20 +36,40 @@ import { carrilPerfil } from './layoutDerecha.js';
 // Violeta por tier, de claro a oscuro. Es la escala de Trading Different y
 // funciona porque no compite con el rojo y el verde de las velas ni con la
 // rampa del heatmap: el perfil se lee como una capa aparte.
+//
+// TRANSLÚCIDO, PORQUE DEBAJO HAY MAPA
+// -----------------------------------
+// Antes el carril era espacio exclusivo del perfil: el heatmap se cortaba
+// antes de llegar. Eso dejaba sin mapa el 15% derecho del gráfico, que es
+// el tramo pegado al eje de precios — el que uno mira para saber qué hay al
+// lado del precio de ahora.
+//
+// Ahora el mapa llega hasta el eje y las barras van encima. Con alfa 0,45
+// la barra se lee como barra y el mapa se sigue viendo detrás.
+const ALFA_BARRA = 0.45;
+
 const COLOR_TIER = {
-  x10: '#e9d5ff',
-  x25: '#c084fc',
-  x50: '#a855f7',
-  x100: '#7e22ce',
+  x10: `rgba(233,213,255,${ALFA_BARRA})`,
+  x25: `rgba(192,132,252,${ALFA_BARRA})`,
+  x50: `rgba(168,85,247,${ALFA_BARRA})`,
+  x100: `rgba(126,34,206,${ALFA_BARRA})`,
 };
 
 const ORDEN_TIER = ['x10', 'x25', 'x50', 'x100'];
 
-const COLOR_ACUM_ARRIBA = 'rgba(239,68,68,0.85)';   // shorts, hacia arriba
-const COLOR_ACUM_ABAJO = 'rgba(34,197,94,0.85)';    // longs, hacia abajo
+// Las curvas van OPACAS. Son la lectura principal del carril —"cuánto se
+// liquida si el precio llega hasta acá"— y tienen que leerse por encima de
+// las barras y del mapa.
+const COLOR_ACUM_ARRIBA = 'rgb(239,68,68)';   // shorts, hacia arriba
+const COLOR_ACUM_ABAJO = 'rgb(34,197,94)';    // longs, hacia abajo
 
-/** Parte del carril que ocupan las barras; el resto queda para las curvas. */
-const RATIO_BARRAS = 0.62;
+/**
+ * Qué parte del carril ocupa la barra MÁS LARGA visible.
+ *
+ * 90% y no 100%: deja un margen para que la barra más grande no toque el
+ * borde izquierdo del carril, donde se confundiría con el mapa que sigue.
+ */
+const RATIO_BARRA_MAX = 0.90;
 
 const MIN_ALTO_BARRA = 1.5;
 
@@ -72,15 +92,14 @@ class PerfilEventosRenderer {
       const carril = carrilPerfil(mediaSize.width);
       const H = mediaSize.height;
       const xAncla = carril.inicio + carril.ancho;
-      const anchoBarras = carril.ancho * RATIO_BARRAS;
+      const anchoBarras = carril.ancho * RATIO_BARRA_MAX;
 
       ctx.save();
 
-      // Fondo del carril y su frontera, igual que el perfil de cohortes:
-      // marca que ese espacio es del perfil y no gráfico vacío.
-      ctx.fillStyle = 'rgba(255,255,255,0.02)';
-      ctx.fillRect(carril.inicio, 0, carril.ancho, H);
-      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      // Sólo la frontera, sin fondo. El velo de `rgba(255,255,255,0.02)`
+      // que marcaba el carril como espacio propio ya no corresponde: el
+      // espacio es compartido y debajo hay mapa que no hay que lavar.
+      ctx.fillStyle = 'rgba(255,255,255,0.10)';
       ctx.fillRect(carril.inicio, 0, 1, H);
 
       // Alto de una barra: el bucket en pixeles, medido en el CENTRO de la
@@ -93,16 +112,18 @@ class PerfilEventosRenderer {
       if (yA === null || yB === null) { ctx.restore(); return; }
       const altoBarra = Math.max(Math.abs(yA - yB), MIN_ALTO_BARRA);
 
-      // La escala sale del percentil 95 DE LO VISIBLE.
+      // La escala sale del MÁXIMO visible, no de un percentil.
       //
-      // Dos correcciones sobre la versión que usaba el máximo de todos los
-      // niveles. El máximo, porque la distribución quedó muy sesgada con el
-      // mapa denso —un nivel de x10 con 999M al lado de decenas de 1M— y
-      // todo lo demás medía menos de un píxel. Y "de lo visible", porque
-      // los niveles más gordos están lejos del precio: normalizando contra
-      // ellos, el tramo que uno está mirando salía plano aunque tuviera
-      // estructura. Es el mismo criterio que usa el heatmap, que escala por
-      // los percentiles del viewport y no del dataset entero.
+      // Con el p95 de lo visible, el 5% de las barras pasaba del 100% del
+      // carril y se cortaba contra el eje: justo las paredes grandes, que
+      // son las que uno busca, salían todas del mismo largo y no se podía
+      // decir cuál era mayor. El recorte también mentía sobre el total.
+      //
+      // El p95 estaba ahí por un motivo real —la distribución es muy
+      // sesgada y con el máximo todo lo demás medía menos de un píxel— y
+      // ese motivo se resuelve con la raíz cuadrada de más abajo, que es
+      // una compresión y no un recorte: la barra grande sigue siendo la más
+      // larga y las chicas se ven.
       const visibles = [];
       for (const n of niveles) {
         const y = series.priceToCoordinate(n.precio);
@@ -113,22 +134,27 @@ class PerfilEventosRenderer {
       }
       if (!visibles.length) { ctx.restore(); return; }
 
-      const ordenados = visibles.map((v) => v.n.total).sort((a, b) => a - b);
-      const maxNivel = ordenados[Math.floor(ordenados.length * 0.95)]
-        || ordenados[ordenados.length - 1] || 0;
+      let maxNivel = 0;
+      for (const v of visibles) if (v.n.total > maxNivel) maxNivel = v.n.total;
       if (maxNivel <= 0) { ctx.restore(); return; }
 
       // ── Barras apiladas por tier ──────────────────────────────────────
+      //
+      // El LARGO TOTAL se comprime con raíz cuadrada y los tramos se
+      // reparten dentro de ese largo en proporción a su notional. Al revés
+      // —comprimiendo cada tramo por separado— la suma de los tramos no
+      // daría el largo del total y la barra mediría cualquier cosa.
       const cajas = [];
       for (const { n, yTop } of visibles) {
+        const largo = Math.sqrt(n.total / maxNivel) * anchoBarras;
         let x = xAncla;
         for (const tier of ORDEN_TIER) {
           const v = n.porTier?.[tier];
           if (!v) continue;
-          const w = Math.min((v / maxNivel) * anchoBarras, anchoBarras);
+          const w = largo * (v / n.total);
           if (w < 0.3) continue;
           ctx.fillStyle = COLOR_TIER[tier];
-          const wReal = Math.min(w, x - (xAncla - anchoBarras));
+          const wReal = Math.min(w, x - (xAncla - largo));
           if (wReal <= 0) break;
           ctx.fillRect(x - wReal, yTop, wReal, altoBarra);
           x -= wReal;
@@ -178,6 +204,15 @@ class PerfilEventosRenderer {
         }
         ctx.strokeStyle = color;
         ctx.lineWidth = 1.5;
+        // Opacas y con un borde oscuro detrás: ahora cruzan por encima del
+        // mapa, y una línea de 1,5 px de color plano sobre celdas amarillas
+        // o rojas se pierde.
+        ctx.globalAlpha = 1;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(11,14,20,0.85)';
+        ctx.lineWidth = 3.5;
+        ctx.stroke();
+        ctx.restore();
         ctx.stroke();
       };
 

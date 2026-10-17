@@ -1,4 +1,4 @@
-import { limiteDibujo, zonaExtension } from './layoutDerecha.js';
+import { limiteDibujoCompartido, zonaExtension } from './layoutDerecha.js';
 
 /**
  * EventosPrimitive — el mapa de pools por eventos, como bloques sólidos.
@@ -22,16 +22,28 @@ import { limiteDibujo, zonaExtension } from './layoutDerecha.js';
  * funciona. Dos primitivas con dos modelos de color es lo honesto cuando los
  * modelos de color son dos.
  *
- * EL COLOR SALE DEL VIEWPORT, NO DEL MAPA
- * ---------------------------------------
- * En cada frame se juntan los valores de las celdas VISIBLES y se calculan
- * sus percentiles. p50 es el piso de la rampa, p97 el techo. Un pool enorme
- * fuera de la pantalla no participa, así que al hacer zoom sobre una zona los
- * pools de esa zona se reparten toda la rampa.
+ * TRES ESCALAS DE COLOR, Y POR QUÉ
+ * --------------------------------
+ *   'abs'     (el default) el percentil de la celda contra la distribución
+ *             de 30 DÍAS del símbolo, que el servidor publica en
+ *             `escala_abs`. Amarillo quiere decir la misma cantidad de
+ *             dinero hoy que mañana, en cualquier zoom y en cualquier
+ *             símbolo.
  *
- * Es más caro que una LUT fija —hay que ordenar los valores visibles— pero el
- * costo real es de milisegundos: después del recorte quedan cientos de celdas,
- * no cientos de miles.
+ *   'apal'    el percentil contra las celdas VISIBLES de su propio
+ *             apalancamiento.
+ *
+ *   'global'  el percentil contra todas las celdas visibles juntas.
+ *
+ * Las dos últimas contestan "cuál de estos pools es el más grande de los que
+ * estoy mirando", que sirve para explorar una zona. Pero tienen un defecto
+ * que no se puede arreglar desde adentro: con cortes por percentil del
+ * viewport, el 6% de lo visible es amarillo y el 3% es rojo POR
+ * CONSTRUCCIÓN. Un mapa tranquilo y uno en pánico se ven igual, y al hacer
+ * zoom sobre una zona azul aparece un rojo que no estaba.
+ *
+ * Por eso el default es 'abs'. Las otras dos quedan porque la pregunta
+ * "cuál es el más grande de acá" sigue siendo una pregunta válida.
  */
 
 /**
@@ -216,6 +228,44 @@ export function rangosDeVelas(times, velas, bucket) {
 const SEPARACION_FILAS = 0;
 
 /**
+ * El percentil absoluto de un valor contra la curva de 30 días.
+ *
+ * `curva.v` son los valores en los percentiles `curva.qs`, ordenados. Una
+ * búsqueda binaria da el primer percentil cuyo valor alcanza al de la
+ * celda.
+ *
+ * Interpola entre dos puntos de la curva. Sin interpolar, los 44 puntos que
+ * publica el servidor convertirían la rampa continua en 44 escalones, y
+ * como la paleta tiene seis cortes, dos celdas que difieren en un 20% de
+ * notional caerían en el mismo escalón con más frecuencia de la necesaria.
+ *
+ * @param {number} v  el valor de la celda, en USD
+ * @param {{qs:number[], v:number[]}} curva
+ */
+export function percentilAbsoluto(v, curva) {
+  const vals = curva.v;
+  const qs = curva.qs;
+  const n = vals.length;
+  if (!n) return 0;
+  if (v <= vals[0]) return qs[0];
+  if (v >= vals[n - 1]) return qs[n - 1];
+
+  let lo = 0;
+  let hi = n - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (vals[mid] < v) lo = mid + 1; else hi = mid;
+  }
+  // `lo` es el primer punto que alcanza a `v`; se interpola con el anterior.
+  const v1 = vals[lo];
+  const v0 = vals[lo - 1];
+  const q1 = qs[lo];
+  const q0 = qs[lo - 1];
+  if (v1 === v0) return q1;
+  return q0 + (q1 - q0) * ((v - v0) / (v1 - v0));
+}
+
+/**
  * El color de una celda según su percentil dentro de lo visible.
  *
  * `q` va de 0 a 1 y es la posición de la celda en la distribución, no su
@@ -285,7 +335,8 @@ class EventosRenderer {
     if (!altoCelda) return;
 
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
-      const W = limiteDibujo(mediaSize.width);
+      // Hasta el eje de precios: el perfil se dibuja encima con alfa.
+      const W = limiteDibujoCompartido(mediaSize.width);
       const H = mediaSize.height;
 
       ctx.save();
@@ -312,7 +363,14 @@ class EventosRenderer {
 
       // La extensión de los pools vivos más allá de la última vela.
       const ultima = times.length - 1;
-      const zona = zonaExtension(mediaSize.width, xs[ultima] || W, anchoCol);
+      // Hasta el eje de precios: el perfil va encima con alfa, así que la
+      // extensión no tiene que dejarle un hueco ni cortarse a las seis
+      // columnas. Un pool vivo sigue vivo hasta el borde del panel.
+      const zona = zonaExtension(mediaSize.width, xs[ultima] || W, anchoCol, {
+        separacion: 0,
+        limiteFn: limiteDibujoCompartido,
+        hastaElLimite: true,
+      });
 
       // --- Intensidad por apalancamiento -------------------------------
       //
@@ -339,9 +397,17 @@ class EventosRenderer {
       const porNivelPct = {};
 
       const niveles = Object.keys(data.porNivel);
-      const global = src._escalaGlobal;
 
-      // Con escala global, una sola muestra; por apalancamiento, una por nivel.
+      // La curva absoluta, si la hay y si está pedida. Si el JSON es de una
+      // versión anterior del servidor no viene, y se cae a 'apal' en vez de
+      // dibujar sin escala.
+      const curva = src._escala === 'abs' && src._escalaAbs?.v?.length
+        ? src._escalaAbs
+        : null;
+      const global = !curva && src._escala === 'global';
+
+      // Con escala global, una sola muestra; por apalancamiento, una por
+      // nivel; con la absoluta no hace falta ninguna.
       const muestras = global
         ? { todos: [] }
         : Object.fromEntries(niveles.map((l) => [l, []]));
@@ -363,13 +429,13 @@ class EventosRenderer {
           if (y + altoCelda < 0 || y > H) continue;
 
           lista.push(cel);
-          (global ? muestras.todos : muestras[lev]).push(cel.v);
+          if (!curva) (global ? muestras.todos : muestras[lev]).push(cel.v);
         }
         visiblesPorNivel[lev] = lista;
       }
 
       const cortes = {};
-      for (const clave of Object.keys(muestras)) {
+      for (const clave of Object.keys(curva ? {} : muestras)) {
         const vals = muestras[clave];
         if (!vals.length) continue;
         vals.sort((a, b) => a - b);
@@ -391,7 +457,30 @@ class EventosRenderer {
         };
       }
 
-      for (const lev of niveles) {
+      // ── La escala absoluta ───────────────────────────────────────────
+      //
+      // Un camino aparte y no un `corte` sintético: acá no hay que ordenar
+      // nada ni mirar lo visible. El percentil de la celda sale de la curva
+      // de 30 días, y el umbral del control se aplica sobre ESE percentil,
+      // así que "p30" quiere decir lo mismo en las tres escalas.
+      if (curva) {
+        const umbral = src._umbralQ ?? 0;
+        for (const lev of niveles) {
+          for (const cel of visiblesPorNivel[lev]) {
+            const q = percentilAbsoluto(cel.v, curva);
+            if (q < umbral) continue;
+            const base = cel.fila * nCols;
+            const hasta = Math.min(cel.c1, nCols - 1);
+            for (let c = cel.c0; c <= hasta; c++) {
+              if (tocaLaVela(cel.precio, medioBucket,
+                             rangos[c * 2], rangos[c * 2 + 1])) continue;
+              if (q > tGrid[base + c]) tGrid[base + c] = q;
+            }
+          }
+        }
+      }
+
+      for (const lev of curva ? [] : niveles) {
         const corte = cortes[global ? 'todos' : lev];
         if (!corte) continue;
         porNivelPct[lev] = corte;
@@ -425,9 +514,9 @@ class EventosRenderer {
         }
       }
 
-      src._percentilesVisibles = global
-        ? { global: cortes.todos }
-        : porNivelPct;
+      src._percentilesVisibles = curva
+        ? { absoluta: { dias: src._escalaAbs.dias } }
+        : (global ? { global: cortes.todos } : porNivelPct);
 
       // --- Bloques solidos, desde la grilla de intensidad --------------
       //
@@ -526,7 +615,8 @@ export class EventosPrimitive {
     this._paneViews = [new EventosPaneView(this)];
     this._opacity = 1;
     this._umbralQ = 0.30;
-    this._escalaGlobal = false;
+    this._escala = 'abs';
+    this._escalaAbs = null;
     this._percentilesVisibles = null;
   }
 
@@ -578,11 +668,21 @@ export class EventosPrimitive {
   }
 
   /**
-   * `true` normaliza el color contra todas las celdas visibles juntas;
-   * `false` (el default) contra las de cada apalancamiento por separado.
+   * La escala de color: 'abs' (default), 'apal' o 'global'. Ver el
+   * comentario de cabecera.
    */
-  setEscalaGlobal(v) {
-    this._escalaGlobal = !!v;
+  setEscala(modo) {
+    this._escala = modo;
+    this._requestUpdate?.();
+  }
+
+  /**
+   * La curva de percentiles absolutos del timeframe activo, tal como la
+   * publica el servidor: `{ qs: [...], v: [...], dias }`. Sin ella, la
+   * escala 'abs' se cae a 'apal'.
+   */
+  setEscalaAbs(curva) {
+    this._escalaAbs = curva || null;
     this._requestUpdate?.();
   }
 

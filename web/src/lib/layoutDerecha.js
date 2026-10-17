@@ -1,42 +1,49 @@
 /**
  * El reparto del margen derecho del gráfico, en un solo lugar.
  *
- * EL PROBLEMA QUE RESUELVE
- * ------------------------
- * Había dos capas dibujando sobre el mismo espacio sin saberlo. El heatmap
- * proyectaba la liquidez viva desde la última vela hasta `mediaSize.width`
- * —el borde derecho— y el perfil dibujaba sus barras desde ese mismo borde
- * hacia adentro. El resultado: las extensiones de los pools tapaban el
- * perfil, que es justo el dato que uno va a mirar ahí.
+ * DOS CONTRATOS, PORQUE HAY DOS PERFILES
+ * --------------------------------------
+ * El carril de la derecha lo usan dos perfiles distintos, y no dibujan
+ * igual:
  *
- * No era un bug de ninguna de las dos: cada una usaba todo el ancho porque
- * nadie le había dicho cuál era su parte. Esto se lo dice.
+ *   EVENTOS   `perfilEventos.js`. Barras con alfa 0,45 ENCIMA del mapa. El
+ *             mapa llega hasta el eje de precios y se ve detrás de las
+ *             barras. Es lo que hace Trading Different.
+ *
+ *   COHORTES  `profilePrimitive.js`. Barras OPACAS. Si el mapa llegara
+ *             hasta el eje, el perfil lo taparía y el carril volvería a ser
+ *             un rectángulo ciego.
+ *
+ * Por eso hay dos límites y no uno. Tener uno solo obligaría a elegir entre
+ * dejar el 15% derecho del modelo por eventos sin mapa —justo el tramo
+ * pegado al precio de ahora, el que uno mira— o tapar el mapa de cohortes
+ * con su propio perfil. Son dos capas con dos reglas, y una función por
+ * regla dice eso mejor que un parámetro booleano en la llamada.
+ *
+ *   `limiteDibujo()`          la x máxima de una capa que NO puede invadir
+ *                             el carril. La usa el mapa de cohortes.
+ *
+ *   `limiteDibujoCompartido()` el ancho completo. La usan el mapa por
+ *                             eventos y sus burbujas, porque encima suyo
+ *                             el perfil es translúcido.
  *
  * EL REPARTO
  * ----------
- *     [ velas ][ extensión: N cols ][ sep ][  carril del perfil  ]
- *                                                  ^ pegado al eje de precios
+ *     cohortes  [ velas ][ ext ][ sep ][  carril exclusivo  ]
+ *     eventos   [ velas ][ ext ][        hasta el eje       ]
+ *                              [  carril del perfil, encima  ]
  *
- * El carril se mide en PORCENTAJE del ancho y la extensión en COLUMNAS. Esa
- * asimetría es deliberada:
+ * El carril se mide en PÍXELES y la extensión en COLUMNAS. Esa asimetría es
+ * deliberada:
  *
  *   - El perfil es una barra cuyo largo representa un volumen. Su escala
  *     tiene que ser estable mientras se hace zoom, o la misma cantidad de
- *     liquidez se vería más grande o más chica según el zoom. Un porcentaje
- *     del ancho hace eso.
+ *     liquidez se vería más grande o más chica según el zoom.
  *
  *   - La extensión representa "hacia dónde sigue este pool en el tiempo".
  *     Es una magnitud temporal, así que se mide en celdas del timeframe
  *     activo: 6 columnas son 30 minutos en 5m y un día en 4h, y en los dos
  *     casos quieren decir "las próximas 6 velas".
- *
- * NADIE DIBUJA EN EL CARRIL DEL OTRO
- * ----------------------------------
- * `limiteDibujo()` devuelve la x máxima para cualquier capa que no sea el
- * perfil. Las dos primitivas la respetan, así que la invariante se cumple en
- * cualquier zoom y a cualquier ancho — incluso si el usuario hace zoom hasta
- * que seis columnas serían más anchas que el espacio disponible, en cuyo caso
- * la extensión se recorta y el carril queda intacto.
  */
 
 /** Columnas que se proyecta un pool después de la última vela. */
@@ -46,23 +53,19 @@ export const COLUMNAS_EXTENSION = 6;
 export const COLUMNAS_SEPARACION = 2;
 
 /**
- * Parte del ancho que ocupa el carril del perfil.
+ * Ancho del carril del perfil, en PÍXELES.
  *
- * 15%: la barra más larga se lee sin esfuerzo y todavía queda la mayor
- * parte del panel para el mapa. Estuvo en 13%, pero con el perfil por
- * eventos —barras apiladas por tier MÁS las dos curvas acumuladas sobre el
- * mismo carril— quedaba apretado.
+ * Fijo y no un porcentaje del ancho. El largo de una barra representa un
+ * volumen: si el carril se encoge al achicar el panel, la misma cantidad de
+ * liquidez se dibuja más corta y la lectura cambia sin que cambie el dato.
+ *
+ * 190 px son el ~15% de los 1.290 px que mide el panel del gráfico en una
+ * pantalla de 1920, que es donde se calibró contra Trading Different.
  */
-export const PERFIL_RATIO = 0.15;
+export const PERFIL_PX = 190;
 
 /** Ancho mínimo del carril, en px, para que las barras sean legibles. */
 const PERFIL_MIN_PX = 48;
-
-/**
- * Ancho máximo del carril. En un monitor ancho, 13% son 250px de barras: más
- * de lo que hace falta y menos mapa del que se podría ver.
- */
-const PERFIL_MAX_PX = 180;
 
 /** Largo del degradado con el que termina la extensión. */
 export const FADE_PX = 10;
@@ -76,25 +79,34 @@ export const FADE_PX = 10;
  * seguir una línea imaginaria con la vista.
  */
 export function carrilPerfil(width) {
-  const ancho = Math.max(
-    PERFIL_MIN_PX,
-    Math.min(PERFIL_MAX_PX, width * PERFIL_RATIO),
-  );
-  // En un panel muy angosto —mobile en vertical— el mínimo de 48px podría
-  // comerse medio gráfico. Ahí se cede: el carril nunca pasa de un cuarto.
-  const anchoFinal = Math.min(ancho, width * 0.25);
-  return { inicio: width - anchoFinal, ancho: anchoFinal };
+  // En un panel muy angosto —mobile en vertical— 190 px fijos se comerían
+  // medio gráfico. Ahí se cede: el carril nunca pasa de un cuarto del
+  // ancho, con un piso de 48 px para que las barras se sigan leyendo.
+  const ancho = Math.max(PERFIL_MIN_PX, Math.min(PERFIL_PX, width * 0.25));
+  return { inicio: width - ancho, ancho };
 }
 
 /**
- * La x hasta donde puede dibujar cualquier capa que NO sea el perfil.
+ * La x hasta donde puede dibujar una capa que NO puede invadir el carril.
  *
- * Es el contrato entre las capas. Una sola función, llamada desde las dos
- * primitivas, en vez de la misma resta repetida en dos archivos que después
- * se desincronizan.
+ * Es el contrato del modelo de COHORTES, cuyo perfil es opaco. Ver el
+ * comentario de cabecera.
  */
 export function limiteDibujo(width) {
   return carrilPerfil(width).inicio;
+}
+
+/**
+ * La x hasta donde puede dibujar una capa sobre la que el perfil se dibuja
+ * con alfa: el ancho completo, hasta el eje de precios.
+ *
+ * Es el contrato del modelo por EVENTOS. Es una función y no la constante
+ * `width` para que el lugar donde vive la decisión siga siendo este
+ * archivo: si mañana el perfil por eventos necesita un margen propio, se
+ * cambia acá y no en dos primitivas.
+ */
+export function limiteDibujoCompartido(width) {
+  return width;
 }
 
 /**
@@ -107,12 +119,24 @@ export function limiteDibujo(width) {
 export function zonaExtension(width, xUltimaVela, barSpacing, {
   columnas = COLUMNAS_EXTENSION,
   separacion = COLUMNAS_SEPARACION,
+  // `limiteDibujoCompartido` para el modelo por eventos, que llega hasta el
+  // eje; el default es el carril exclusivo de cohortes.
+  limiteFn = limiteDibujo,
+  // `true` ignora `columnas` y proyecta hasta el límite.
+  //
+  // Es lo que hace el modelo por eventos. Seis columnas son una proyección
+  // CORTA —24 px en 5m— y con el carril ya no reservado dejaban un hueco de
+  // fondo entre el fin de la extensión y el eje de precios: el mapa seguía
+  // sin llegar, sólo que ahora el hueco estaba vacío en vez de ocupado por
+  // el perfil. Un pool vivo sigue vivo hasta el borde del panel, así que
+  // proyectarlo hasta ahí no inventa nada.
+  hastaElLimite = false,
 } = {}) {
-  const limite = limiteDibujo(width);
+  const limite = limiteFn(width);
   const paso = Number.isFinite(barSpacing) && barSpacing > 0 ? barSpacing : 6;
 
   const desde = xUltimaVela;
-  const deseado = desde + columnas * paso;
+  const deseado = hastaElLimite ? Infinity : desde + columnas * paso;
   const maximo = limite - separacion * paso;
   const hasta = Math.min(deseado, maximo);
   const ancho = hasta - desde;

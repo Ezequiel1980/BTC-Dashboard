@@ -294,7 +294,10 @@ export default function LiquidationChart({
   // default porque con escala global el mapa lo dominan bandas de x25 en el
   // borde del rango —se liquidan a ~4% de la entrada y acumulan ahí— y los
   // bloques de x100 cercanos al precio quedan en azul.
-  const [escalaGlobal, setEscalaGlobal] = useState(false);
+  // La escala de color del mapa: 'abs' (contra 30 días del símbolo),
+  // 'apal' (contra lo visible de cada apalancamiento) o 'global' (contra
+  // todo lo visible). Ver el comentario de cabecera de eventosPrimitive.js.
+  const [escala, setEscala] = useState('abs');
 
   // El perfil se puede ocultar: en pantallas angostas el carril se come un
   // 25% del ancho, y a veces lo que se quiere mirar es el mapa.
@@ -640,6 +643,14 @@ export default function LiquidationChart({
     });
   }, [modelo, eventos, timeframe, nivelesEv, ladosEv]);
 
+  // La curva de percentiles absolutos del timeframe activo. La publica el
+  // servidor en `escala_abs` y es por timeframe: el valor de una celda
+  // depende del alto de su bucket, que va de 0,03% en 5m a 0,15% en 4h.
+  const escalaAbs = useMemo(
+    () => eventos?.timeframes?.[timeframe]?.escala_abs || null,
+    [eventos, timeframe],
+  );
+
   useEffect(() => {
     // El mapa que manda el encuadre: el de eventos cuando está activo.
     //
@@ -762,10 +773,11 @@ export default function LiquidationChart({
   useEffect(() => {
     const prim = eventosPrimRef.current;
     if (!prim) return;
-    prim.setEscalaGlobal(escalaGlobal);
+    prim.setEscalaAbs(escalaAbs);
+    prim.setEscala(escala);
     prim.setUmbral(umbralEv);
     prim.setData(mapaEventos);
-  }, [mapaEventos, escalaGlobal, umbralEv]);
+  }, [mapaEventos, escala, escalaAbs, umbralEv]);
 
   // Las velas que ya están en pantalla, para la regla de "la vela que mata
   // al pool no lo pinta".
@@ -1091,15 +1103,27 @@ export default function LiquidationChart({
 
             <Grupo titulo="Escala">
               <Boton
-                activo={!escalaGlobal}
-                onClick={() => setEscalaGlobal(false)}
-                titulo="cada apalancamiento contra su propia distribución"
+                activo={escala === 'abs'}
+                onClick={() => setEscala('abs')}
+                titulo={escalaAbs
+                  ? `magnitud absoluta: percentil sobre ${escalaAbs.dias} días `
+                    + 'de este símbolo. El mismo color quiere decir el mismo '
+                    + 'dinero en cualquier zoom'
+                  : 'el servidor todavía no publicó la curva de 30 días; '
+                    + 'se dibuja por apalancamiento'}
+              >
+                Absoluta
+              </Boton>
+              <Boton
+                activo={escala === 'apal'}
+                onClick={() => setEscala('apal')}
+                titulo="cada apalancamiento contra su propia distribución visible"
               >
                 Por apal.
               </Boton>
               <Boton
-                activo={escalaGlobal}
-                onClick={() => setEscalaGlobal(true)}
+                activo={escala === 'global'}
+                onClick={() => setEscala('global')}
                 titulo="todas las celdas visibles en una sola escala"
               >
                 Global

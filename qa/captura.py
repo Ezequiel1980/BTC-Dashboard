@@ -444,6 +444,32 @@ def capturar(url: str, symbol: str, timeframes: List[str],
             png = SALIDA / f"{etiqueta}-{symbol}-{tf}.png"
             pagina.screenshot(path=str(png), full_page=False)
 
+            # La geometría del panel del gráfico, al lado del PNG.
+            #
+            # `qa/carril_perfil.py` necesita saber dónde termina el panel
+            # para medir el carril del perfil. Deducirlo de la imagen no
+            # sirve: si se busca por color se lleva los verdes y rojos de la
+            # UI, y si se busca el borde derecho del mapa el test se vuelve
+            # circular — "el mapa llega hasta donde llega el mapa".
+            #
+            # Acá sale del DOM, que es la fuente. Es el canvas más ancho:
+            # lightweight-charts dibuja el pane en uno y las escalas en
+            # otros, y el pane es el espacio de coordenadas que usan las
+            # primitivas.
+            try:
+                cajas = pagina.evaluate(
+                    """() => [...document.querySelectorAll('canvas')]
+                        .map(c => { const r = c.getBoundingClientRect();
+                          return {x: r.x, y: r.y, w: r.width, h: r.height}; })
+                        .filter(r => r.w > 200 && r.h > 100)"""
+                )
+                if cajas:
+                    pane = max(cajas, key=lambda r: r["w"] * r["h"])
+                    png.with_suffix(".geom.json").write_text(
+                        json.dumps({"pane": pane}), encoding="utf-8")
+            except Exception:  # noqa: BLE001
+                pass
+
             # El canvas del heatmap: lightweight-charts crea varios canvas por
             # pane. Se leen TODOS y se cuenta sobre el que más píxeles de
             # rampa tenga — el del heatmap, porque los otros son velas y

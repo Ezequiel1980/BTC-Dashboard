@@ -128,6 +128,102 @@ RANGO_PCT = float(os.environ.get("LIQ_EVENTOS_RANGO_PCT", "0.10"))
 # que el carril de extensión del gráfico.
 COLUMNAS_EXTENSION = 6
 
+# ── La escala de color, en magnitud absoluta ──────────────────────────────
+#
+# EL PROBLEMA
+# -----------
+# La paleta del front corta por PERCENTIL de lo visible: la celda más grande
+# del viewport sale roja siempre. Eso hace que el color conteste "cuál de
+# estos pools es el más grande de los que estoy mirando", que es útil para
+# explorar y es exactamente lo que uno NO quiere al comparar.
+#
+# Con los percentiles del viewport, el 6% de las celdas visibles es amarilla
+# y el 3% roja POR CONSTRUCCIÓN, en cualquier zoom, en cualquier símbolo y
+# en cualquier momento. Un mapa tranquilo y uno en pánico se ven igual, y al
+# hacer zoom sobre una zona azul aparece un rojo que no estaba.
+#
+# LO QUE SE PUBLICA
+# -----------------
+# La curva de percentiles del valor de celda sobre 30 días del símbolo, por
+# timeframe. El front busca el valor de una celda en esa curva y obtiene su
+# percentil ABSOLUTO —"esta celda es más grande que el 92% de lo que hubo en
+# este símbolo en un mes"— y con eso indexa la paleta.
+#
+# Se publica la curva y no los cortes porque el servidor no tiene por qué
+# saber dónde están los escalones de la paleta ni dónde puso el usuario el
+# control de umbral. La curva es el dato; los cortes son una decisión de
+# dibujo.
+#
+# POR QUÉ POR TIMEFRAME
+# ---------------------
+# El valor de una celda es la suma de los pools que caen en su bucket de
+# precio, y el bucket va de 0,03% en 5m a 0,15% en 4h. Una celda de 4h
+# contiene cinco veces más precio que una de 5m, así que vale más por
+# construcción. Una sola curva para los cuatro pintaría 4h de rojo y 5m de
+# azul.
+ESCALA_DIAS = int(os.environ.get("LIQ_EVENTOS_ESCALA_DIAS", "30"))
+
+# El paso con el que se muestrea la ventana de 30 días para la curva.
+#
+# 4 horas: 180 columnas para 30 días. La curva es una distribución, no un
+# dibujo — no hace falta una muestra cada 5 minutos para saber cuánto vale
+# el percentil 92. Con paso de 5m serían 8.640 columnas y el cálculo pasaría
+# de un segundo a un minuto por símbolo.
+ESCALA_PASO_MIN = int(os.environ.get("LIQ_EVENTOS_ESCALA_PASO_MIN", "240"))
+
+# Cada cuánto se recalcula la curva, en horas.
+#
+# NO en cada corrida. Una escala de 30 días que cambia cada 5 minutos no es
+# una escala: los colores titilarían de una corrida a la siguiente y se
+# perdería justo la estabilidad que el cambio busca. Se cachea en disco y se
+# rehace una vez por día.
+ESCALA_TTL_H = float(os.environ.get("LIQ_EVENTOS_ESCALA_TTL_H", "24"))
+
+# Los percentiles que viajan. De 2,5 en 2,5 hasta p90 y más fino arriba: la
+# paleta tiene sus escalones altos en p92 y p98, y ahí un error de un punto
+# de percentil se ve.
+ESCALA_QS = ([round(0.025 * i, 3) for i in range(1, 37)]
+             + [0.92, 0.94, 0.96, 0.97, 0.98, 0.99, 0.995, 1.0])
+
+# Cuántas columnas del final definen el nivel de hoy. 6 × 4 h = 24 h.
+ESCALA_COLS_HOY = int(os.environ.get("LIQ_EVENTOS_ESCALA_COLS_HOY", "6"))
+
+# EL LIBRO DE POOLS NO ES ESTACIONARIO, Y POR ESO LA CURVA SE DESTENDENCIA
+# ------------------------------------------------------------------------
+# Un percentil crudo sobre 30 días parecía la definición obvia de "magnitud
+# absoluta". Medido sobre BTC con el bucket de 1h, la mediana del valor de
+# celda por columna a lo largo de la ventana:
+#
+#     hace 27 días  0,11M      hace 12 días  1,37M
+#     hace 24 días  0,35M      hace  6 días  1,28M
+#     hace 19 días  0,63M      hace  1,7 d   1,95M
+#     hace 15 días  1,01M      hoy           2,43M
+#
+# Son 22 veces de punta a punta, y no es mercado: es que el libro se llena.
+# El modelo agrega los incrementos de OI de cada vela y sólo saca pools
+# cuando el precio los barre o cuando el OI cae, así que al principio de
+# cualquier ventana hay menos pools vivos que al final. Los dos primeros
+# días están directamente vacíos, porque los datos arrancan hace 28.
+#
+# Con la curva cruda, la mediana de lo que se ve hoy caía en el percentil
+# 82 de los 30 días (p75 en 1h, p60 en 4h) y el mapa salía amarillo y rojo
+# entero. Y saldría así mañana también, y pasado: el sesgo no se va, es
+# parte de cómo acumula el modelo.
+#
+# Lo que SÍ es estable es la FORMA de la distribución. El cociente p90/p50
+# por columna se mueve entre 2,5 y 4 en los mismos 30 días, contra 22 del
+# nivel. Entonces la curva se calcula sobre valores divididos por la
+# mediana de SU columna —la forma, limpia de la rampa— y los cortes que se
+# publican son esa forma multiplicada por la mediana de HOY.
+#
+# El resultado sigue siendo un corte en USD, el mismo para todo el mapa y
+# para cualquier zoom, que es lo que se pedía. Lo que ya no hace es llamar
+# extremo a hoy porque hace tres semanas el libro estaba vacío.
+#
+# Con 0 se publica la curva cruda, para poder comparar.
+ESCALA_DETREND = os.environ.get("LIQ_EVENTOS_ESCALA_DETREND", "1") not in (
+    "0", "false", "no")
+
 
 def _cargar(symbol: str) -> Optional[Dict]:
     ruta = DATA_DIR / f"liq_pools_eventos_{symbol}.json"
@@ -146,32 +242,36 @@ def _ts(s: str) -> int:
                .replace(tzinfo=timezone.utc).timestamp() * 1000)
 
 
-def _pools_con_vida(d: Dict) -> List[Dict]:
+# Los campos de una tupla de pool, por nombre, para no contar posiciones.
+P_PRECIO, P_LADO, P_NIVEL, P_NOTIONAL, P_NACE, P_MUERE = range(6)
+
+
+def _pools_con_vida(d: Dict) -> List[Tuple]:
     """
     Todos los pools con su ventana de vida: los vivos y los muertos.
 
     Los dos hacen falta para el render. Un pool que murió hace tres horas
     explica por qué el precio rebotó ahí, y dibujar sólo los vivos deja el
     mapa sin el historial que uno quiere leer.
+
+    TUPLAS Y NO DICCIONARIOS
+    ------------------------
+    Son cientos de miles. Medido sobre BTC con 124.400 pools: armar la lista
+    de dicts tardaba 0,65 s y la de tuplas 0,22 s, y el bucle que las
+    consume también baja porque indexar una tupla es más barato que buscar
+    una clave. Con el reparto por escalones de apalancamiento la lista se
+    multiplica, así que el factor importa.
     """
-    out: List[Dict] = []
+    out: List[Tuple] = []
 
     for p in d.get("pools") or []:
-        out.append({
-            "precio": p["precio"], "lado": p["lado"], "nivel": p["nivel"],
-            "notional": p["notional_usd"],
-            "nace": p.get("nacido_en") or 0,
-            "muere": None,
-        })
+        out.append((p["precio"], p["lado"], p["nivel"], p["notional_usd"],
+                    p.get("nacido_en") or 0, None))
 
     for p in d.get("barridos") or []:
         muere = _ts(p["t"])
-        out.append({
-            "precio": p["precio"], "lado": p["lado"], "nivel": p["nivel"],
-            "notional": p["notional_usd"],
-            "nace": muere - (p.get("velas_vivo") or 0) * 300000,
-            "muere": muere,
-        })
+        out.append((p["precio"], p["lado"], p["nivel"], p["notional_usd"],
+                    muere - (p.get("velas_vivo") or 0) * 300000, muere))
 
     return out
 
@@ -328,7 +428,166 @@ def _detectar_paredes(acumulados: Dict, precio: float,
     }
 
 
-def construir(symbol: str, timeframe: str) -> Optional[Dict]:
+def _curva_valores(pools: List[Tuple], precio: float, celda_pct: float,
+                   inicio: int, fin: int, paso_ms: int) -> List[float]:
+    """
+    Los percentiles de ESCALA_QS del valor de celda en la ventana dada.
+
+    Es el mismo acumulado por diferencias que usa `construir` —un pool suma
+    su notional desde la columna en que nace hasta la que lo mata— pero sin
+    emitir segmentos: sólo interesa la distribución de los valores.
+
+    Cada valor cuenta una vez POR COLUMNA que ocupa. Una pared que estuvo
+    cien columnas tiene que contar cien veces contra una celda que duró
+    una, o el percentil diría que las paredes son comunes.
+
+    Con ESCALA_DETREND —el default— cada valor se divide por la mediana de
+    su columna antes de sacar el percentil, y el resultado se multiplica por
+    la mediana de las últimas ESCALA_COLS_HOY columnas. Ver el comentario de
+    ESCALA_DETREND para por qué.
+    """
+    alto_celda = precio * celda_pct
+    piso = precio * (1 - RANGO_PCT)
+    techo = precio * (1 + RANGO_PCT)
+    n_rows = max(int((techo - piso) / alto_celda) + 1, 2)
+    n_cols = max(int((fin - inicio) // paso_ms) + 1, 1)
+
+    difs: Dict[Tuple[str, str, int], List[Tuple[int, float]]] = defaultdict(list)
+    for p in pools:
+        pr = p[P_PRECIO]
+        if pr < piso or pr > techo:
+            continue
+        f = min(int((pr - piso) / alto_celda), n_rows - 1)
+        muerto_en = p[P_MUERE]
+        muere = muerto_en if muerto_en else fin
+        if muere < inicio or p[P_NACE] > fin:
+            continue
+        c0 = max(0, int((max(p[P_NACE], inicio) - inicio) // paso_ms))
+        c1 = min(n_cols - 1, int((muere - inicio) // paso_ms))
+        if muerto_en:
+            c1 -= 1
+        if c1 < c0:
+            continue
+        clave = (p[P_NIVEL], p[P_LADO], f)
+        difs[clave].append((c0, p[P_NOTIONAL]))
+        difs[clave].append((c1 + 1, -p[P_NOTIONAL]))
+
+    # El valor de cada celda, columna por columna. Se expande en vez de
+    # guardar (valor, ancho) porque la destendencia necesita saber en qué
+    # columna estaba cada valor, y a 4 h por columna son 180 columnas: el
+    # array entero son ~130.000 números, nada.
+    por_col: List[List[float]] = [[] for _ in range(n_cols)]
+    for eventos in difs.values():
+        eventos.sort()
+        valor = 0.0
+        c_ini = eventos[0][0]
+        i = 0
+        while i < len(eventos):
+            c = eventos[i][0]
+            if valor > 0 and c > c_ini:
+                for cc in range(c_ini, min(c, n_cols)):
+                    por_col[cc].append(valor)
+            while i < len(eventos) and eventos[i][0] == c:
+                valor += eventos[i][1]
+                i += 1
+            c_ini = c
+        if valor > 0 and c_ini < n_cols:
+            for cc in range(c_ini, n_cols):
+                por_col[cc].append(valor)
+
+    medianas = []
+    for v in por_col:
+        if not v:
+            medianas.append(0.0)
+            continue
+        v.sort()
+        medianas.append(v[len(v) // 2])
+
+    # El nivel de hoy: la mediana de las medianas de las últimas columnas.
+    # De las últimas y no de la última sola porque una columna es una foto y
+    # puede caer en un momento raro.
+    ultimas = [m for m in medianas[-ESCALA_COLS_HOY:] if m > 0]
+    if not ultimas:
+        return []
+    ultimas.sort()
+    hoy = ultimas[len(ultimas) // 2]
+
+    muestras: List[float] = []
+    for c, v in enumerate(por_col):
+        m = medianas[c]
+        if not v:
+            continue
+        if ESCALA_DETREND:
+            if m <= 0:
+                continue
+            muestras.extend(x / m for x in v)
+        else:
+            muestras.extend(v)
+
+    if not muestras:
+        return []
+
+    muestras.sort()
+    n = len(muestras)
+    escala = hoy if ESCALA_DETREND else 1.0
+    return [round(muestras[min(int(q * n), n - 1)] * escala, 2)
+            for q in ESCALA_QS]
+
+
+def escala_absoluta(symbol: str, d: Dict, pools: List[Tuple]) -> Dict:
+    """
+    La curva de percentiles por timeframe, cacheada en disco.
+
+    Se rehace cuando el caché no existe, es de otra versión del modelo o
+    tiene más de ESCALA_TTL_H horas. Ver el comentario de ESCALA_TTL_H para
+    por qué no se recalcula en cada corrida.
+    """
+    ruta = DATA_DIR / f"liq_eventos_escala_{symbol}.json"
+    firma = {
+        "qs": ESCALA_QS,
+        "dias": ESCALA_DIAS,
+        "paso_min": ESCALA_PASO_MIN,
+        "celdas": CELDA_PCT_POR_TF,
+        "detrend": ESCALA_DETREND,
+        "cols_hoy": ESCALA_COLS_HOY,
+    }
+    try:
+        cache = json.loads(ruta.read_text(encoding="utf-8"))
+        edad_h = (time.time() - cache.get("_t", 0)) / 3600
+        if edad_h < ESCALA_TTL_H and cache.get("_firma") == firma:
+            return cache
+    except Exception:  # noqa: BLE001
+        pass
+
+    precio = d.get("precio") or 0
+    if not precio or not pools:
+        return {}
+
+    paso_ms = ESCALA_PASO_MIN * 60 * 1000
+    fin = int(time.time() * 1000) // paso_ms * paso_ms
+    inicio = fin - ESCALA_DIAS * 24 * 3600 * 1000
+
+    curvas = {}
+    for tf, celda_pct in CELDA_PCT_POR_TF.items():
+        v = _curva_valores(pools, precio, celda_pct, inicio, fin, paso_ms)
+        if v:
+            curvas[tf] = v
+
+    salida = {"_t": time.time(), "_firma": firma, "qs": ESCALA_QS,
+              "precio": precio, "curvas": curvas}
+    try:
+        tmp = ruta.with_suffix(".tmp")
+        tmp.write_text(json.dumps(salida, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, ruta)
+        os.chmod(ruta, 0o644)
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"no se pudo guardar {ruta.name}: {e}")
+    return salida
+
+
+def construir(symbol: str, timeframe: str,
+              d: Optional[Dict] = None,
+              pools: Optional[List[Tuple]] = None) -> Optional[Dict]:
     """
     El mapa de un timeframe: precios, tiempos y segmentos por lado.
 
@@ -337,8 +596,16 @@ def construir(symbol: str, timeframe: str) -> Optional[Dict]:
     su columna de nacimiento a la de su muerte — y los pools que caen en la
     misma fila y se solapan en el tiempo se suman columna por columna, que es
     lo que forma la pared.
+
+    `d` y `pools` se pueden pasar ya cargados. Son los mismos para los cuatro
+    timeframes del símbolo, y cargarlos acá significaba parsear 20 MB de JSON
+    y rearmar 124.000 pools cuatro veces: medido, 0,85 s de los 1,0 s que
+    tardaba cada timeframe. Se dejan opcionales para que llamar
+    `construir(symbol, tf)` suelto —desde un test o la consola— siga
+    funcionando.
     """
-    d = _cargar(symbol)
+    if d is None:
+        d = _cargar(symbol)
     if not d:
         return None
 
@@ -396,16 +663,20 @@ def construir(symbol: str, timeframe: str) -> Optional[Dict]:
     # Metadata por celda para el tooltip: de qué pool viene y si vive.
     meta: Dict[Tuple[int, str], Dict] = {}
 
-    for p in _pools_con_vida(d):
-        f = fila_de(p["precio"])
+    if pools is None:
+        pools = _pools_con_vida(d)
+
+    for p in pools:
+        f = fila_de(p[P_PRECIO])
         if f is None:
             fuera_rango += 1
             continue
 
-        nace = p["nace"]
+        nace = p[P_NACE]
+        muerto_en = p[P_MUERE]
         # Un pool vivo llega al presente más la extensión; uno muerto termina
         # donde murió.
-        muere = p["muere"] if p["muere"] else fin + COLUMNAS_EXTENSION * paso_ms
+        muere = muerto_en if muerto_en else fin + COLUMNAS_EXTENSION * paso_ms
 
         if muere < inicio or nace > fin + COLUMNAS_EXTENSION * paso_ms:
             fuera_ventana += 1
@@ -431,34 +702,35 @@ def construir(symbol: str, timeframe: str) -> Optional[Dict]:
         # la unidad de dibujo es la vela entera: no hay forma de pintar
         # "los primeros dos tercios de la columna", y de las dos opciones
         # —pintarla entera o no pintarla— la que no miente es la segunda.
-        if p["muere"]:
+        if muerto_en:
             c1 -= 1
 
         if c1 < c0:
             continue
 
-        nivel = p["nivel"]
-        clave = (nivel, p["lado"], f)
-        difs[clave].append((c0, p["notional"]))
-        difs[clave].append((c1 + 1, -p["notional"]))
-        por_nivel[nivel] += p["notional"]
+        nivel = p[P_NIVEL]
+        notional = p[P_NOTIONAL]
+        clave = (nivel, p[P_LADO], f)
+        difs[clave].append((c0, notional))
+        difs[clave].append((c1 + 1, -notional))
+        por_nivel[nivel] += notional
         dentro += 1
 
         # El tooltip muestra el pool MÁS GRANDE de la celda: con cuatro
         # apalancamientos y cientos de velas, listar todos sería ilegible, y
         # el mayor es el que explica por qué la celda está encendida.
-        clave = (f, p["lado"])
+        clave = (f, p[P_LADO])
         previo = meta.get(clave)
-        if not previo or p["notional"] > previo["notional"]:
+        if not previo or notional > previo["notional"]:
             meta[clave] = {
-                "notional": round(p["notional"], 2),
+                "notional": round(notional, 2),
                 "nivel": nivel,
                 "nacio": datetime.fromtimestamp(nace / 1000, tz=timezone.utc)
                          .strftime("%Y-%m-%dT%H:%M:%SZ"),
                 "liquidado_at": (
-                    datetime.fromtimestamp(p["muere"] / 1000, tz=timezone.utc)
-                    .strftime("%Y-%m-%dT%H:%M:%SZ") if p["muere"] else None),
-                "vivo": p["muere"] is None,
+                    datetime.fromtimestamp(muerto_en / 1000, tz=timezone.utc)
+                    .strftime("%Y-%m-%dT%H:%M:%SZ") if muerto_en else None),
+                "vivo": muerto_en is None,
             }
 
     if not difs:
@@ -592,20 +864,38 @@ def construir(symbol: str, timeframe: str) -> Optional[Dict]:
 
 
 def correr(symbol: str) -> Optional[Dict]:
+    # Una sola carga para los cuatro timeframes: son los mismos pools.
+    d = _cargar(symbol)
+    if not d:
+        return None
+    pools = _pools_con_vida(d)
+
+    try:
+        escala = escala_absoluta(symbol, d, pools)
+    except Exception as e:  # noqa: BLE001
+        logger.error(f"{symbol} escala absoluta: {e!r}")
+        escala = {}
+
     tfs = {}
     for tf in VENTANAS_H:
         try:
-            m = construir(symbol, tf)
+            m = construir(symbol, tf, d=d, pools=pools)
         except Exception as e:  # noqa: BLE001
             logger.error(f"{symbol} {tf}: {e!r}")
             m = None
         if m:
+            curva = (escala.get("curvas") or {}).get(tf)
+            if curva:
+                # La curva de percentiles absolutos de ESTE timeframe, para
+                # que el front pueda colorear por magnitud y no por posición
+                # dentro del viewport. Ver ESCALA_DIAS.
+                m["escala_abs"] = {"qs": escala["qs"], "v": curva,
+                                   "dias": ESCALA_DIAS}
             tfs[tf] = m
 
     if not tfs:
         return None
 
-    d = _cargar(symbol) or {}
     salida = {
         "symbol": symbol,
         "model_version": MODEL_VERSION,

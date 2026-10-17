@@ -1,4 +1,4 @@
-import { limiteDibujo } from './layoutDerecha.js';
+import { limiteDibujoCompartido } from './layoutDerecha.js';
 
 /**
  * BurbujasPrimitive — las liquidaciones ejecutadas, como círculos huecos.
@@ -57,7 +57,7 @@ class BurbujasRenderer {
     }
 
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
-      const W = limiteDibujo(mediaSize.width);
+      const W = limiteDibujoCompartido(mediaSize.width);
       const H = mediaSize.height;
 
       ctx.save();

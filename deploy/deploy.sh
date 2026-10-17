@@ -71,7 +71,9 @@ verificar_pixeles() {
     # Un test de verificación que no es el que se editó no verifica nada.
     $SSH "mkdir -p ${COLLECTOR_DIR}/qa"
     scp -q "${REPO_DIR}/qa/captura.py" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/qa/"
+    scp -q "${REPO_DIR}/qa/png.py" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/qa/"
     scp -q "${REPO_DIR}/qa/aire_velas.py" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/qa/"
+    scp -q "${REPO_DIR}/qa/carril_perfil.py" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/qa/"
     echo ""
     echo "[6/6] Test de píxeles del heatmap (Chromium headless)..."
     $SSH "cd ${COLLECTOR_DIR} && ./venv/bin/python3 qa/captura.py --etiqueta deploy 2>&1 | grep -E '^  (OK|FALLA|S/DATO)|heatmap|SIN VERIFICAR|binance:'"         | sed 's/^/      /'         || echo "      ⚠ el test de píxeles no pudo correr"
@@ -85,6 +87,14 @@ verificar_pixeles() {
     echo ""
     echo "      ¿queda mapa pegado a las velas?"
     $SSH "cd ${COLLECTOR_DIR} && python3 qa/aire_velas.py qa/deploy-${VM_SIMBOLO:-BTCUSDT}-5m.png qa/deploy-${VM_SIMBOLO:-BTCUSDT}-4H.png --tope 0.15 2>&1 | grep -E 'CELDA|OK:|FALLA|SIN VERIFICAR|velas \('"         | sed 's/^/      /'         || echo "      ⚠ la sonda de aire no pudo correr"
+
+    # Y que en el carril del perfil se vean las DOS capas: el mapa debajo y
+    # las barras encima. Es la contraparte del anterior — uno pide que no
+    # haya mapa alrededor de las velas, este pide que SI lo haya debajo del
+    # perfil — y por eso conviene que fallen en la misma corrida.
+    echo ""
+    echo "      ¿se ve el mapa debajo del perfil?"
+    $SSH "cd ${COLLECTOR_DIR} && python3 qa/carril_perfil.py qa/deploy-${VM_SIMBOLO:-BTCUSDT}-5m.png qa/deploy-${VM_SIMBOLO:-BTCUSDT}-4H.png --min-celdas 5 --min-barras 1 2>&1 | grep -E 'celdas del|barras del|OK:|FALLA|SIN VERIFICAR'"         | sed 's/^/      /'         || echo "      ⚠ la sonda del carril no pudo correr"
 }
 
 echo ""
@@ -142,6 +152,19 @@ else
     echo ""
     echo "      ✗ hay celdas pintadas dentro del rango de su vela"
     grep -E "FALLA" /tmp/velas-pools.log | head -6 | sed 's/^/        /'
+    exit 1
+fi
+
+# El mapa no puede volver a las bandas sueltas, y el perfil tiene que
+# entrar en su carril. Ver test-mapa-continuo.mjs para por qué el Gini y no
+# el % de filas vacías.
+echo "      test de mapa continuo..."
+if node test-mapa-continuo.mjs > /tmp/mapa-continuo.log 2>&1; then
+    grep -E "^OK:|^  (OK|FALLA)" /tmp/mapa-continuo.log | head -10 | sed 's/^/      /' || true
+else
+    echo ""
+    echo "      ✗ el mapa volvió a las bandas, o el perfil no entra en el carril"
+    grep -E "FALLA" /tmp/mapa-continuo.log | head -6 | sed 's/^/        /'
     exit 1
 fi
 

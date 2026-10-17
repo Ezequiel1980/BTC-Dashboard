@@ -1,5 +1,12 @@
 /**
- * Verifica que ninguna capa del heatmap entre al carril del perfil.
+ * Verifica que ninguna capa del mapa de COHORTES entre al carril del perfil.
+ *
+ * Sólo cohortes. El modelo por EVENTOS ya no reserva el carril: su perfil
+ * se dibuja con alfa encima del mapa, así que el mapa llega hasta el eje de
+ * precios a propósito. Ver `layoutDerecha.js`, que tiene los dos contratos
+ * escritos y por qué son dos. Que el de eventos se vea debajo del perfil lo
+ * mide `qa/carril_perfil.py` sobre la captura, que es donde se puede
+ * comprobar que las dos capas se leen.
  *
  * POR QUÉ ESTO Y NO UNA CAPTURA
  * -----------------------------
@@ -20,10 +27,12 @@ import { readFileSync } from 'node:fs';
 import {
   carrilPerfil,
   limiteDibujo,
+  limiteDibujoCompartido,
   zonaExtension,
   offsetDerechoSugerido,
   COLUMNAS_EXTENSION,
   COLUMNAS_SEPARACION,
+  PERFIL_PX,
 } from './src/lib/layoutDerecha.js';
 
 const ANCHOS = [360, 640, 900, 1280, 1600, 1920];
@@ -64,6 +73,11 @@ for (const W of ANCHOS) {
 
   check(limite === carril.inicio, `W=${W}: el límite no coincide con el carril`);
   check(zona.hasta <= carril.inicio, `W=${W}: la extensión entra al carril`);
+  // Y el contrato del otro modelo: eventos llega hasta el eje. Está acá
+  // para que los dos se lean juntos — si alguien unifica las funciones, una
+  // de las dos líneas falla.
+  check(limiteDibujoCompartido(W) === W,
+    `W=${W}: el límite compartido no llega al eje`);
   check(carril.ancho <= W * 0.25 + 0.01, `W=${W}: el carril pasa del 25%`);
   check(carril.ancho >= 40, `W=${W}: carril de ${carril.ancho}px, ilegible`);
 }
@@ -452,6 +466,7 @@ for (const sym of ['BTCUSDT', 'ETHUSDT']) {
 
 console.log('');
 console.log(`Constantes: extensión ${COLUMNAS_EXTENSION} cols · separación ` +
-  `${COLUMNAS_SEPARACION} cols · carril 13% (mín 48px, máx 180px, tope 25%)`);
+  `${COLUMNAS_SEPARACION} cols · carril ${PERFIL_PX}px fijos ` +
+  `(mín 48px, tope 25% del ancho)`);
 console.log(fallas ? `\nHAY ${fallas} FALLAS` : '\nTodo OK: nada del heatmap entra al carril');
 process.exit(fallas ? 1 : 0);

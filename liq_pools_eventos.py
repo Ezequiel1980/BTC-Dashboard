@@ -99,6 +99,69 @@ MODEL_VERSION = "eventos-1"
 # mapa denso: el retail se concentra en apalancamiento alto.
 LEVERAGES: Dict[int, float] = {10: 0.30, 25: 0.30, 50: 0.25, 100: 0.15}
 
+# CADA TIER ES UN RANGO, NO UN NUMERO
+# -----------------------------------
+# Con cuatro apalancamientos exactos, un precio de entrada genera exactamente
+# cuatro niveles de liquidacion: a -10%, -4%, -2% y -1%. Como todas las
+# entradas de la ventana estan en una franja estrecha, los cuatro niveles de
+# todas las velas se apilan en cuatro bandas y entre ellas no hay nada.
+#
+# Medido en BTC 5m el 2026-10-17: el mapa salia en bandas sueltas alrededor
+# de 82.000, 81.050 y 80.700, con huecos a los costados del precio justo
+# donde mas importa mirar.
+#
+# No es un artefacto del dibujo: es el modelo. Nadie abre con 10x exacto. El
+# tier "x10" es una etiqueta para un grupo de gente que usa entre 5x y 15x,
+# y cada uno de esos apalancamientos liquida en un precio distinto. Repartir
+# el peso del tier en escalones dentro de su rango convierte las cuatro
+# bandas en cuatro ZONAS continuas, que es lo que se ve en Trading Different.
+#
+# El tier sigue existiendo como etiqueta —los filtros, las tarjetas y el
+# perfil siguen hablando de x10/x25/x50/x100— y el peso total de cada uno no
+# cambia: se reparte uniforme entre sus escalones.
+TIERS: Dict[int, Tuple[int, int]] = {
+    10: (5, 15),
+    25: (15, 35),
+    50: (35, 75),
+    100: (75, 125),
+}
+
+# Escalones por tier. Mas escalones es mas continuo y mas caro: el numero de
+# pools del modelo crece lineal con esto. Seis llena los huecos sin que el
+# archivo ni el render se vayan de escala; medido, ver PASOS_TIER en el
+# changelog.
+PASOS_TIER = int(os.environ.get("LIQ_EVENTOS_PASOS_TIER", "6"))
+
+
+def _escalones(lo: float, hi: float, n: int) -> List[float]:
+    """
+    `n` apalancamientos repartidos en [lo, hi], en el CENTRO de n tramos
+    iguales.
+
+    En los centros y no en los extremos para que el borde entre tiers no se
+    cuente dos veces: 15x es el final de x10 y el principio de x25, y con
+    `linspace` clasico los dos tiers pondrian un escalon en 15x — una banda
+    de doble peso justo en la frontera, que es el defecto que esto viene a
+    arreglar.
+    """
+    if n <= 1:
+        return [(lo + hi) / 2]
+    paso = (hi - lo) / n
+    return [lo + paso * (i + 0.5) for i in range(n)]
+
+
+# El reparto ya resuelto, plano: [(tier, apalancamiento, peso)]. El peso de
+# cada escalon es el del tier dividido por la cantidad de escalones, asi la
+# suma por tier queda EXACTAMENTE igual que antes.
+#
+# Plano y no anidado por tier porque el bucle de nacimiento ya esta a cuatro
+# niveles de indentacion: una lista de tuplas lo deja en uno.
+SUB_LEVERAGES: List[Tuple[int, float, float]] = [
+    (tier, lev, LEVERAGES[tier] / PASOS_TIER)
+    for tier, (lo, hi) in TIERS.items()
+    for lev in _escalones(lo, hi, PASOS_TIER)
+]
+
 # Margen de mantenimiento. El exacto depende del tier de notional; 0,4% es el
 # tier 1 de BTCUSDT y la diferencia con los otros tiers mueve el nivel de
 # liquidación menos que el ancho de una celda del mapa.
@@ -133,7 +196,18 @@ MIN_FRACCION = float(os.environ.get("LIQ_EVENTOS_MIN_FRACCION", "0.002"))
 
 # Cuántos pools agrupados se guardan. El render los convierte en el mapa;
 # lo que se corte acá no se puede dibujar después.
-MAX_POOLS = int(os.environ.get("LIQ_EVENTOS_MAX_POOLS", "80000"))
+#
+# 250.000 y no 80.000. Con el reparto por escalones de apalancamiento BTC
+# pasó a 123.820 grupos, y el tope de 80.000 cortaba el 35% — ordenando por
+# notional, o sea cortando los más chicos, que son exactamente los que
+# llenan los huecos entre las bandas. Cortar ahí deshacía el cambio que
+# acababa de hacerse.
+#
+# El universo está acotado por construcción: buckets de 0,03% en un rango de
+# ±10% × 4 tiers × 2 lados × las cohortes de la ventana, y las cohortes
+# ahora se cuantizan por antigüedad (RESOLUCION_COHORTE). El tope es una red
+# de seguridad, no el recorte que hace el trabajo.
+MAX_POOLS = int(os.environ.get("LIQ_EVENTOS_MAX_POOLS", "250000"))
 
 # Cuántos barridos agrupados se guardan, como red de seguridad. El recorte
 # que hace el trabajo es el de la ventana, no éste.
@@ -151,6 +225,42 @@ BARRIDOS_VENTANA_H = int(os.environ.get("LIQ_EVENTOS_BARRIDOS_H", "504"))
 
 # Una vela de 5m en milisegundos: el paso con el que el modelo observa.
 VELA_MS = 300_000
+
+# LA COHORTE SE GUARDA CON LA RESOLUCION QUE ALGUIEN PUEDA DIBUJAR
+# ----------------------------------------------------------------
+# Los pools vivos se agrupan por (bucket de precio, lado, tier, vela de
+# nacimiento). La vela de nacimiento esta en la clave a proposito: sin ella
+# todos los pools de un bucket se funden en uno con el `nacido_en` mas viejo
+# y el nivel aparece con su notional final desde la primera columna, de un
+# color fijo en toda la ventana.
+#
+# Pero guardarla siempre a 5m es mas precision de la que nadie puede usar.
+# Cada timeframe tiene una ventana: 5m dibuja 12 h, 15m dibuja 36 h, 1h
+# dibuja 120 h y 4h dibuja 480 h. Un pool que nacio hace 20 dias solo
+# aparece en el mapa de 4h, cuyas columnas son de 240 minutos: su cohorte a
+# 5m lleva 48 veces mas detalle del que el dibujo puede mostrar, y lo unico
+# que hace ese detalle es multiplicar por 48 la cantidad de grupos.
+#
+# Entonces la cohorte se cuantiza al paso del timeframe MAS FINO cuya
+# ventana todavia alcanza al pool. El error maximo es media columna de ese
+# timeframe, que es invisible por construccion: mas fino que un pixel.
+#
+# (horas de antiguedad, minutos de resolucion), de mas fino a mas grueso.
+RESOLUCION_COHORTE = [(12, 5), (36, 15), (120, 60), (None, 240)]
+
+
+def resolucion_ms(edad_ms: int) -> int:
+    """El paso de cuantizacion que le toca a un evento de esta antiguedad."""
+    for horas, minutos in RESOLUCION_COHORTE:
+        if horas is None or edad_ms <= horas * 3600_000:
+            return minutos * 60_000
+    return VELA_MS
+
+
+def cuantizar(t_ms: int, ahora_ms: int) -> int:
+    """Baja `t_ms` a la grilla que le corresponde por antiguedad."""
+    paso = resolucion_ms(ahora_ms - t_ms)
+    return t_ms // paso * paso
 
 HILOS = 4
 
@@ -390,7 +500,7 @@ def ls_ratio(symbol: str, desde: datetime) -> Dict[int, float]:
 
 # ── El modelo ──────────────────────────────────────────────────────────────
 
-def precio_liquidacion(entrada: float, lado: str, lev: int) -> float:
+def precio_liquidacion(entrada: float, lado: str, lev: float) -> float:
     """
     Precio al que se liquida una posición, margen aislado.
 
@@ -506,9 +616,37 @@ def construir(symbol: str, dias: int = DIAS_MAXIMOS) -> Optional[Dict]:
     def bin_de(precio: float) -> int:
         return int(precio / PASO_BIN)
 
-    por_bin: Dict[int, List[Dict]] = defaultdict(list)
+    # LOS POOLS SE AGRUPAN AL NACER, NO AL GUARDAR
+    # --------------------------------------------
+    # Cada bin guarda un dict {(tier, lado, cohorte): pool} y no una lista.
+    # La diferencia es de memoria, y es la que decide si el modelo corre.
+    #
+    # Con un escalon por tier nacian ~480.000 slices por simbolo y el
+    # agrupado final las dejaba en ~49.000. Con seis escalones nacen
+    # 2.866.581, y mantener ese millon largo de dicts vivos hasta el final
+    # hizo que el proceso llegara a 2,7 GB de RSS: el kernel lo mato en las
+    # cinco corridas seguidas del cron —"Out of memory: Killed process"— y
+    # el mapa dejo de actualizarse.
+    #
+    # Agrupar al nacer con la MISMA clave con la que se guardaba al final
+    # deja ~124.000 grupos vivos y el pico en una fraccion de eso. El
+    # agrupado de `_resumir` queda igual, como red por si las claves se
+    # separan: con las de hoy no encuentra nada que juntar.
+    #
+    # Lo que cambia de semantica: dos pools del mismo bin, tier, lado y
+    # cohorte ahora comparten precio —el promedio ponderado— y mueren
+    # juntos. Antes podian morir en velas distintas si sus precios caian a
+    # los dos lados del rango de una vela. El bin mide 0,03%, menos que una
+    # celda del mapa, asi que esa distincion no se podia dibujar.
+    por_bin: Dict[int, Dict[Tuple, Dict]] = defaultdict(dict)
     n_vivos = 0
     muertos: List[Dict] = []
+    # Slices de nacimiento antes de agrupar, solo para el log.
+    n_slices = 0
+
+    # El final de la ventana, para cuantizar la cohorte de cada pool con la
+    # antiguedad que va a tener cuando se guarde. Ver RESOLUCION_COHORTE.
+    t_fin = int(velas[-1][0])
 
     # Factor de escala acumulado por los cierres.
     #
@@ -527,6 +665,12 @@ def construir(symbol: str, dias: int = DIAS_MAXIMOS) -> Optional[Dict]:
     #
     # El costo es que el notional guardado NO es el efectivo: hay que
     # resolverlo al leer. Se hace en un solo lugar, al cerrar la corrida.
+    #
+    # El pool guarda `norm` = notional / escala_al_nacer, y su efectivo es
+    # `norm × escala_actual`. Es la misma cuenta escrita al reves, y asi dos
+    # pools nacidos con escalas distintas se pueden SUMAR: la division ya
+    # esta hecha. Con el campo `_escala` por pool no se podian agrupar al
+    # nacer, que es lo que hace falta para que el modelo entre en memoria.
     escala = 1.0
     oi_previo: Optional[float] = None
 
@@ -568,21 +712,20 @@ def construir(symbol: str, dias: int = DIAS_MAXIMOS) -> Optional[Dict]:
             if not lista:
                 continue
             # Dentro del bin todavía hay que filtrar por precio exacto: un
-            # bin cubre 0,05% y la vela puede cruzar sólo parte de él.
-            siguen = []
-            for p in lista:
+            # bin cubre 0,03% y la vela puede cruzar sólo parte de él.
+            siguen = {}
+            for clave, p in lista.items():
                 if bajo <= p["precio"] <= alto:
                     p["muerto_en"] = t
                     p["velas_vivo"] = (t - p["nacido_en"]) // 300000
                     # El notional que tenía al morir: ahí se congela, porque
                     # los cierres posteriores ya no lo tocan.
-                    p["notional_usd"] = round(
-                        p["notional_usd"] * escala / p.pop("_escala", 1.0), 2)
+                    p["notional_usd"] = round(p.pop("norm") * escala, 2)
                     muertos.append(p)
                     muertos_por_dia[dia] = muertos_por_dia.get(dia, 0) + 1
                     n_vivos -= 1
                 else:
-                    siguen.append(p)
+                    siguen[clave] = p
             if siguen:
                 por_bin[b] = siguen
             else:
@@ -621,7 +764,7 @@ def construir(symbol: str, dias: int = DIAS_MAXIMOS) -> Optional[Dict]:
             for entrada, peso_sub in entradas:
                 if entrada <= 0 or peso_sub <= 0:
                     continue
-                for lev, peso in LEVERAGES.items():
+                for tier, lev, peso in SUB_LEVERAGES:
                     for lado, frac in (("long", frac_long),
                                        ("short", 1 - frac_long)):
                         tam = notional_nuevo * peso * frac * peso_sub
@@ -649,17 +792,34 @@ def construir(symbol: str, dias: int = DIAS_MAXIMOS) -> Optional[Dict]:
                         # lo contiene.
                         if bajo <= nivel_precio <= alto:
                             continue
-                        por_bin[bin_de(nivel_precio)].append({
-                            "nacido_en": t,
+
+                        n_slices += 1
+                        norm = tam / escala
+                        b = bin_de(nivel_precio)
+                        cohorte = cuantizar(t, t_fin)
+                        clave = (tier, lado, cohorte)
+                        g = por_bin[b].get(clave)
+                        if g:
+                            # El precio del grupo es el centro de masa de lo
+                            # que hay en el bin, igual que al guardar.
+                            total = g["norm"] + norm
+                            if total > 0:
+                                g["precio"] = (g["precio"] * g["norm"]
+                                               + nivel_precio * norm) / total
+                            g["norm"] = total
+                            continue
+
+                        por_bin[b][clave] = {
+                            "nacido_en": cohorte,
                             "precio": nivel_precio,
-                            "entrada": round(entrada, 8),
                             "lado": lado,
-                            "nivel": f"x{lev}",
-                            "notional_usd": round(tam, 2),
-                            # La escala al nacer, para resolver el notional
-                            # efectivo cuando se lea.
-                            "_escala": escala,
-                        })
+                            # El TIER, no el escalon: los filtros, las
+                            # tarjetas y el perfil hablan de x10/x25/x50/x100.
+                            "nivel": f"x{tier}",
+                            # El notional dividido por la escala al nacer.
+                            # Ver el comentario de `escala`.
+                            "norm": norm,
+                        }
                         n_vivos += 1
                         nacidos_por_dia[dia] = nacidos_por_dia.get(dia, 0) + 1
 
@@ -695,11 +855,14 @@ def construir(symbol: str, dias: int = DIAS_MAXIMOS) -> Optional[Dict]:
     # Resolver el notional efectivo de los vivos y podar los que quedaron en
     # nada. Es el único recorrido completo de la corrida, y pasa una vez.
     vivos = []
-    for lista in por_bin.values():
-        for p in lista:
-            base = p["notional_usd"]
-            efectivo = base * escala / p.pop("_escala", 1.0)
-            notional_cerrado += base - efectivo
+    for grupos in por_bin.values():
+        for p in grupos.values():
+            norm = p.pop("norm")
+            efectivo = norm * escala
+            # Lo que se llevaron los cierres: el notional nominal —el que
+            # tendria sin ningun cierre, o sea con escala 1— menos lo que
+            # queda.
+            notional_cerrado += norm - efectivo
             if efectivo > 1:
                 p["notional_usd"] = round(efectivo, 2)
                 vivos.append(p)
@@ -707,7 +870,7 @@ def construir(symbol: str, dias: int = DIAS_MAXIMOS) -> Optional[Dict]:
                 cerrados_por_oi += 1
     return _resumir(symbol, velas, vivos, muertos, nacidos_por_dia,
                     muertos_por_dia, ultimo_precio, dias,
-                    cerrados_por_oi, notional_cerrado)
+                    cerrados_por_oi, notional_cerrado, n_slices)
 
 
 def _agrupar_barridos(muertos: List[Dict], precio: float) -> List[Dict]:
@@ -737,16 +900,25 @@ def _agrupar_barridos(muertos: List[Dict], precio: float) -> List[Dict]:
     los vivos: el centro de masa del bucket y no el primero que llegó.
     """
     paso_bin = max(precio * 0.0003, 1e-9)
-    corte = int(time.time() * 1000) - BARRIDOS_VENTANA_H * 3600 * 1000
+    ahora_ms = int(time.time() * 1000)
+    corte = ahora_ms - BARRIDOS_VENTANA_H * 3600 * 1000
     agrupados: Dict[Tuple, Dict] = {}
 
     for p in muertos:
         muerto_en = p.get("muerto_en")
         if not muerto_en or muerto_en < corte:
             continue
-        velas = p.get("velas_vivo") or 0
+        # Muerte y vida se cuantizan con el mismo paso que las cohortes de
+        # los vivos, y por el mismo motivo: dos barridos que dibujan el
+        # mismo rectangulo son un barrido. `velas_vivo` es el campo de mas
+        # cardinalidad de la clave —un pool puede haber vivido entre 1 y
+        # 6.000 velas— asi que redondearlo es lo que de verdad agrupa.
+        paso = resolucion_ms(ahora_ms - muerto_en)
+        muerto_q = muerto_en // paso * paso
+        paso_velas = max(1, paso // VELA_MS)
+        velas = ((p.get("velas_vivo") or 0) // paso_velas) * paso_velas
         clave = (int(p["precio"] / paso_bin), p["lado"], p["nivel"],
-                 muerto_en // VELA_MS, velas)
+                 muerto_q, velas)
         g = agrupados.get(clave)
         if g:
             total = g["notional_usd"] + p["notional_usd"]
@@ -756,7 +928,7 @@ def _agrupar_barridos(muertos: List[Dict], precio: float) -> List[Dict]:
             g["notional_usd"] = total
         else:
             agrupados[clave] = {
-                "muerto_en": muerto_en, "precio": p["precio"],
+                "muerto_en": muerto_q, "precio": p["precio"],
                 "lado": p["lado"], "nivel": p["nivel"],
                 "notional_usd": p["notional_usd"], "velas_vivo": velas,
             }
@@ -778,7 +950,8 @@ def _agrupar_barridos(muertos: List[Dict], precio: float) -> List[Dict]:
 
 
 def _resumir(symbol, velas, vivos, muertos, nacidos_por_dia, muertos_por_dia,
-             precio, dias, cerrados_por_oi=0, notional_cerrado=0.0) -> Dict:
+             precio, dias, cerrados_por_oi=0, notional_cerrado=0.0,
+             n_slices=0) -> Dict:
     """Agrupa, poda y calcula las métricas del modelo."""
     # Agrupar por BUCKET de precio y COHORTE de nacimiento.
     #
@@ -802,10 +975,15 @@ def _resumir(symbol, velas, vivos, muertos, nacidos_por_dia, muertos_por_dia,
     # agrupar más fino que una celda no aporta un píxel, y más grueso
     # borraría variación que el mapa sí puede mostrar.
     paso_bin = max(precio * 0.0003, 1e-9)
+
+    # La cohorte, cuantizada por antiguedad: ver RESOLUCION_COHORTE.
+    ahora_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+
     agrupados: Dict[Tuple, Dict] = {}
     for p in vivos:
         b = int(p["precio"] / paso_bin)
-        clave = (b, p["lado"], p["nivel"], p["nacido_en"])
+        clave = (b, p["lado"], p["nivel"],
+                 cuantizar(p["nacido_en"], ahora_ms))
         g = agrupados.get(clave)
         if g:
             # El precio del grupo es el promedio ponderado por notional: el
@@ -818,7 +996,10 @@ def _resumir(symbol, velas, vivos, muertos, nacidos_por_dia, muertos_por_dia,
             g["notional_usd"] = total
             g["cohortes"] += 1
         else:
-            agrupados[clave] = {**p, "cohortes": 1}
+            # El `nacido_en` guardado es el de la clave, no el del primero
+            # que llego: si no, dos pools del mismo grupo quedarian con un
+            # nacimiento que no es el que los agrupo.
+            agrupados[clave] = {**p, "nacido_en": clave[3], "cohortes": 1}
 
     lista = sorted(agrupados.values(), key=lambda x: -x["notional_usd"])
     if lista:
@@ -860,6 +1041,10 @@ def _resumir(symbol, velas, vivos, muertos, nacidos_por_dia, muertos_por_dia,
         "pools_totales": len(agrupados),
         "metricas": {
             "nacidos": sum(nacidos_por_dia.values()),
+            # Los nacimientos ANTES de agrupar por cohorte. No entra en la
+            # contabilidad —que cuenta grupos— pero dice cuanto esta
+            # agrupando el modelo, que es lo que lo mantiene en memoria.
+            "slices": n_slices,
             "muertos": sum(muertos_por_dia.values()),
             # Cerrados por ΔOI negativo: el precio nunca los tocó, las
             # posiciones se cerraron. No son barridos y no entran al
@@ -913,7 +1098,8 @@ def correr(symbol: str, dias: int = DIAS_MAXIMOS) -> Optional[Dict]:
 
     m = d["metricas"]
     logger.info(
-        f"{symbol}: {m['nacidos']} nacidos, {m['muertos']} muertos, "
+        f"{symbol}: {m['slices']} slices -> {m['nacidos']} nacidos, "
+        f"{m['muertos']} muertos, "
         f"{m['vivos_agrupados']} vivos agrupados · "
         f"vida media {m['vida_media_h']}h · "
         f"{m['pct_tocados_antes_24h']}% tocados <24h · "
