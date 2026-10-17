@@ -34,6 +34,17 @@ from typing import Dict, List, Optional
 
 import requests
 
+
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+# Las requests a Binance pasan por el cliente único: lee
+# X-MBX-USED-WEIGHT-1M, frena al 70% del límite y respeta Retry-After. Acá
+# el navegador, la VM y el desarrollo comparten IP, así que el límite es uno
+# solo y cada proceso cuidándose por su cuenta no alcanza. Las URLs que no
+# son de Binance pasan derecho.
+from binance_cliente import get as _bget
+
 logger = logging.getLogger(__name__)
 
 BINANCE_REST = "https://fapi.binance.com"
@@ -63,7 +74,7 @@ _TTL_CORR = 86400   # un día: la correlación de 30d no se mueve en horas
 
 def _klines(symbol: str, intervalo: str, limite: int) -> List[List]:
     try:
-        r = requests.get(f"{BINANCE_REST}/fapi/v1/klines",
+        r = _bget(f"{BINANCE_REST}/fapi/v1/klines",
                          params={"symbol": symbol, "interval": intervalo,
                                  "limit": limite},
                          timeout=20)

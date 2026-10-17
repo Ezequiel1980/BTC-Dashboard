@@ -110,6 +110,10 @@ export function LiquidationMap() {
   // controles es una sola y vive ahí, pero este componente necesita saberlo
   // para esconder sus propios controles de cohortes.
   const [modeloGrafico, setModeloGrafico] = useState('eventos');
+  // El resumen del modelo por eventos, que reporta el gráfico. Null
+  // cuando manda el modelo de cohortes.
+  const [resumenEventos, setResumenEventos] = useState(null);
+
 
   const sides = useMemo(
     () => (sideFilter === 'both' ? ['long', 'short'] : [sideFilter]),
@@ -155,6 +159,30 @@ export function LiquidationMap() {
 
   // Precio y liquidaciones vienen directo de Binance, sin pasar por la VM
   const live = useLiveMarket(symbol.toLowerCase());
+
+  // Las liquidaciones que van al gráfico: las del feed en vivo MÁS las que
+  // dejó el collector.
+  //
+  // El gráfico recibía sólo `live.liquidations`, que viene del stream
+  // @forceOrder de Binance — y ese stream abre pero no entrega nada desde
+  // esta red. O sea que el gráfico no mostró nunca una liquidación, aunque
+  // el listener de OKX tenía 594 de BTC guardadas. Se unen las dos fuentes
+  // y se descartan los duplicados por timestamp y precio.
+  const liquidacionesGrafico = useMemo(() => {
+    const vivas = live.liquidations || [];
+    // `data` es null hasta que carga el JSON: el memo corre en el primer
+    // render, antes de que exista.
+    const delCollector = (isPrimary ? data?.liquidations_executed : []) || [];
+    const vistas = new Set(vivas.map(liqKey));
+    const normal = delCollector
+      .map((l) => ({
+        ...l,
+        side: l.side === 'SELL' || l.side === 'long' ? 'long' : 'short',
+      }))
+      .filter((l) => !vistas.has(liqKey(l)));
+    return [...normal, ...vivas].sort(
+      (a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+  }, [live.liquidations, data?.liquidations_executed, isPrimary]);
 
   useEffect(() => {
     let cancelled = false;
@@ -272,7 +300,7 @@ export function LiquidationMap() {
       />
 
       {isPrimary && (
-        <StatStrip data={data} pools={data.pools} price={live.price ?? data.price} />
+        <StatStrip data={data} pools={data.pools} price={live.price ?? data.price} resumenEventos={resumenEventos} />
       )}
 
       {/* Los controles de cohortes sólo cuando manda cohortes: en modo
@@ -320,11 +348,13 @@ export function LiquidationMap() {
           selectedLeverage={selectedLeverage}
           sides={sides}
           onModeloChange={setModeloGrafico}
+          onResumenEventos={setResumenEventos}
           livePrice={live.price}
-          liquidations={live.liquidations}
+          liquidations={liquidacionesGrafico}
         />
         {isPrimary ? (
-          <SideProfile pools={data.pools} currentPrice={live.price ?? data.price} />
+          <SideProfile pools={data.pools} currentPrice={live.price ?? data.price}
+                       resumenEventos={resumenEventos} />
         ) : (
           <OtherSymbolNote symbol={symbol} />
         )}
@@ -535,7 +565,7 @@ function Header({
  * Barra de lectura rápida. Lo que un trader quiere saber sin buscar:
  * de qué lado hay más para barrer, y qué tan cerca está.
  */
-function StatStrip({ data, pools, price }) {
+function StatStrip({ data, pools, price, resumenEventos = null }) {
   const stats = useMemo(() => {
     let above = 0;
     let below = 0;
@@ -563,22 +593,45 @@ function StatStrip({ data, pools, price }) {
 
   const meta = data.metadata;
 
+  // Con el modelo por eventos activo, las tarjetas que ese modelo sabe
+  // contestar se recalculan con SUS números.
+  //
+  // Mostrar el mapa de un modelo con las métricas de otro es la clase de
+  // incoherencia que no se nota hasta que alguien opera con ella: el mapa
+  // decía una cosa y la tarjeta de al lado otra, sin ninguna marca. Las dos
+  // que el modelo por eventos no puede contestar —el imán, que pondera por
+  // cercanía sobre los pools de cohortes, y el % de longs, que sale del
+  // funding— quedan etiquetadas como modelo clásico en vez de disfrazadas.
+  const ev = resumenEventos;
+  const evStats = ev ? {
+    above: ev.arriba / (price || 1),
+    below: ev.abajo / (price || 1),
+    skew: (ev.arriba + ev.abajo)
+      ? ((ev.arriba - ev.abajo) / (ev.arriba + ev.abajo)) * 100 : 0,
+    nearest: ev.cercano
+      ? { price: ev.cercano.precio,
+          side: ev.cercano.precio >= (ev.precio ?? price) ? 'short' : 'long',
+          lev: '—' }
+      : null,
+  } : null;
+  const S = evStats || stats;
+
   const cells = [
     {
       label: 'Shorts arriba',
-      value: `${fmtBtc(stats.above)} BTC`,
+      value: `${fmtBtc(S.above)} BTC`,
       color: '#00e676',
     },
     {
       label: 'Longs abajo',
-      value: `${fmtBtc(stats.below)} BTC`,
+      value: `${fmtBtc(S.below)} BTC`,
       color: '#ff5252',
     },
     {
       label: 'Presión',
-      value: `${stats.skew > 0 ? '+' : ''}${stats.skew.toFixed(0)}%`,
-      color: stats.skew > 0 ? '#00e676' : '#ff5252',
-      hint: stats.skew > 0 ? 'hacia arriba' : 'hacia abajo',
+      value: `${S.skew > 0 ? '+' : ''}${S.skew.toFixed(0)}%`,
+      color: S.skew > 0 ? '#00e676' : '#ff5252',
+      hint: S.skew > 0 ? 'hacia arriba' : 'hacia abajo',
     },
     {
       // Score de imán (M2): pondera cada pool por volumen Y cercanía, no
@@ -590,17 +643,20 @@ function StatStrip({ data, pools, price }) {
         ? `${meta.magnet.score > 0 ? '+' : ''}${(meta.magnet.score * 100).toFixed(0)}%`
         : '—',
       color: (meta.magnet?.score ?? 0) >= 0 ? '#00e676' : '#ff5252',
-      hint: meta.magnet
-        ? (meta.magnet.score > 0 ? 'liquidez cercana tira arriba' : 'liquidez cercana tira abajo')
-        : null,
+      hint: ev
+        ? 'modelo clásico'
+        : (meta.magnet
+            ? (meta.magnet.score > 0 ? 'liquidez cercana tira arriba'
+                                     : 'liquidez cercana tira abajo')
+            : null),
     },
     {
       label: 'Nivel más cercano',
-      value: stats.nearest ? `$${fmtUsd(stats.nearest.price)}` : '—',
-      color: stats.nearest?.side === 'long' ? '#ff5252' : '#00e676',
-      hint: stats.nearest
-        ? `${stats.nearest.lev} · ${(
-            (Math.abs(stats.nearest.price - price) / price) *
+      value: S.nearest ? `$${fmtUsd(S.nearest.price)}` : '—',
+      color: S.nearest?.side === 'long' ? '#ff5252' : '#00e676',
+      hint: S.nearest
+        ? `${S.nearest.lev} · ${(
+            (Math.abs(S.nearest.price - price) / price) *
             100
           ).toFixed(1)}%`
         : null,
@@ -611,13 +667,16 @@ function StatStrip({ data, pools, price }) {
       color: meta.long_share >= 0.5 ? '#00e676' : '#ff5252',
       // "real" = dato de posicionamiento de Binance; "funding" = estimado,
       // sólo aparece si ese endpoint falló en la corrida del collector.
-      hint: meta.long_share_source === 'position_ratio' ? 'dato real' : 'estimado (funding)',
+      hint: ev
+        ? 'modelo clásico'
+        : (meta.long_share_source === 'position_ratio'
+            ? 'dato real' : 'estimado (funding)'),
     },
 
   ];
 
   return (
-    <div className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded border border-line bg-line sm:grid-cols-3 lg:grid-cols-7">
+    <div className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded border border-line bg-line sm:grid-cols-3 lg:grid-cols-6">
       {cells.map((c) => (
         <div key={c.label} className="bg-surface px-3 py-2">
           <div className="text-[10px] uppercase tracking-wider text-gray-600">
@@ -640,8 +699,26 @@ function StatStrip({ data, pools, price }) {
  * Perfil de liquidez: cuánto volumen hay arriba (shorts) y abajo (longs) del
  * precio, por apalancamiento. Barras en CSS — no justifica un motor de gráficos.
  */
-function SideProfile({ pools, currentPrice }) {
+function SideProfile({ pools, currentPrice, resumenEventos = null }) {
   const rows = useMemo(() => {
+    // Con el modelo por eventos activo, los números salen de ESE modelo.
+    //
+    // Antes el panel se alimentaba siempre de los pools de cohortes, así
+    // que al lado de un mapa por eventos mostraba otros totales sin avisar:
+    // dos modelos distintos en la misma pantalla presentados como si
+    // fueran uno. El dato viene en USD y acá se muestra en BTC, de ahí la
+    // división por el precio.
+    if (resumenEventos?.porNivel) {
+      return LEVERAGES.map((lev) => {
+        const t = resumenEventos.porNivel[lev] || {};
+        const p = currentPrice || 1;
+        return {
+          lev,
+          above: (t.short || 0) / p,
+          below: (t.long || 0) / p,
+        };
+      });
+    }
     return LEVERAGES.map((lev) => {
       const pool = pools[lev] || [];
       const above = pool
@@ -652,7 +729,7 @@ function SideProfile({ pools, currentPrice }) {
         .reduce((s, p) => s + p.volume, 0);
       return { lev, above, below };
     });
-  }, [pools, currentPrice]);
+  }, [pools, currentPrice, resumenEventos]);
 
   const max = Math.max(1, ...rows.flatMap((r) => [r.above, r.below]));
 
@@ -663,6 +740,9 @@ function SideProfile({ pools, currentPrice }) {
     <div className="rounded border border-line bg-surface p-3">
       <h2 className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
         Liquidez por lado
+        <span className="ml-2 font-normal normal-case tracking-normal text-gray-600">
+          {resumenEventos?.porNivel ? 'eventos · última foto' : 'modelo clásico'}
+        </span>
       </h2>
 
       <div className="mt-3 space-y-3">
@@ -859,7 +939,8 @@ function RecentLiquidations({ live = [], fromCollector = [], listenerStatus = nu
 
       {rows.length === 0 ? (
         <p className="mt-2 text-xs text-gray-600">
-          Esperando liquidaciones… aparecen solas cuando Binance ejecuta una.
+          Sin liquidaciones en las últimas 6 horas. El feed es OKX: el
+          stream de Binance abre pero no entrega nada desde esta red.
         </p>
       ) : (
         <div className="mt-2 space-y-1">

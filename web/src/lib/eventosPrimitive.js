@@ -46,12 +46,21 @@ import { limiteDibujo, zonaExtension } from './layoutDerecha.js';
  * el mapa se reescala solo al hacer zoom: lo que importa es cuán grande es un
  * pool COMPARADO con los que se están mirando.
  */
+// `alfa` es un multiplicador de la opacidad del control, no un valor fijo:
+// los escalones bajos se pintan casi transparentes para que las velas se
+// vean a través y sólo las concentraciones tapen.
+//
+// Hizo falta cuando el mapa pasó a cubrir el 97% de las filas. Con todos
+// los escalones al mismo alfa, lo que antes eran líneas sueltas se convirtió
+// en mesetas de color plano que escondían las velas y el precio: lleno pero
+// ilegible, que no es lo que se buscaba. En Trading Different el grueso del
+// mapa es fondo oscuro y lo que salta son las zonas calientes.
 const PALETA = [
-  { hasta: 0.60, color: '26,31,140' },    // azul marino
-  { hasta: 0.80, color: '26,163,163' },   // teal
-  { hasta: 0.92, color: '34,195,34' },    // verde
-  { hasta: 0.98, color: '242,229,42' },   // amarillo
-  { hasta: 1.01, color: '227,23,27' },    // rojo
+  { hasta: 0.60, color: '26,31,140', alfa: 0.30 },   // azul marino
+  { hasta: 0.80, color: '26,163,163', alfa: 0.55 },  // teal
+  { hasta: 0.92, color: '34,195,34', alfa: 0.80 },   // verde
+  { hasta: 0.98, color: '242,229,42', alfa: 1.00 },  // amarillo
+  { hasta: 1.01, color: '227,23,27', alfa: 1.00 },   // rojo
 ];
 
 /**
@@ -74,9 +83,12 @@ const ANCHO_COLUMNA = 0.70;
  */
 function colorDe(q, opacidad) {
   for (const paso of PALETA) {
-    if (q < paso.hasta) return `rgba(${paso.color},${opacidad})`;
+    if (q < paso.hasta) {
+      return `rgba(${paso.color},${(opacidad * paso.alfa).toFixed(3)})`;
+    }
   }
-  return `rgba(${PALETA[PALETA.length - 1].color},${opacidad})`;
+  const ultimo = PALETA[PALETA.length - 1];
+  return `rgba(${ultimo.color},${(opacidad * ultimo.alfa).toFixed(3)})`;
 }
 
 class EventosRenderer {
@@ -340,7 +352,7 @@ export class EventosPrimitive {
     this._chart = null;
     this._paneViews = [new EventosPaneView(this)];
     this._opacity = 1;
-    this._umbralQ = 0.50;
+    this._umbralQ = 0.30;
     this._escalaGlobal = false;
     this._percentilesVisibles = null;
   }

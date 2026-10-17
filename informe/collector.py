@@ -47,6 +47,17 @@ from zoneinfo import ZoneInfo
 
 import requests
 
+
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+# Las requests a Binance pasan por el cliente único: lee
+# X-MBX-USED-WEIGHT-1M, frena al 70% del límite y respeta Retry-After. Acá
+# el navegador, la VM y el desarrollo comparten IP, así que el límite es uno
+# solo y cada proceso cuidándose por su cuenta no alcanza. Las URLs que no
+# son de Binance pasan derecho.
+from binance_cliente import get as _bget
+
 import newsflow
 
 DATA_DIR = Path(os.path.expanduser(os.environ.get("INFORME_DATA_DIR", "~/informe-collector")))
@@ -97,7 +108,7 @@ def get_json(url: str, params: dict = None, timeout: int = 15, retries: int = 2)
     last_err = None
     for attempt in range(retries + 1):
         try:
-            r = requests.get(url, params=params, headers={"User-Agent": "informe-btc/1.0"}, timeout=timeout)
+            r = _bget(url, params=params, headers={"User-Agent": "informe-btc/1.0"}, timeout=timeout)
             r.raise_for_status()
             return r.json()
         except Exception as e:

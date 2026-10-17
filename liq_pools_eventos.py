@@ -84,6 +84,8 @@ from typing import Dict, List, Optional, Tuple
 
 import requests
 
+from binance_cliente import Bloqueado, pedir
+
 logging.basicConfig(level=logging.INFO,
                     format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger("pools-eventos")
@@ -129,6 +131,10 @@ PESO_TAKER = float(os.environ.get("LIQ_EVENTOS_PESO_TAKER", "0.6"))
 # ninguna decisión.
 MIN_FRACCION = float(os.environ.get("LIQ_EVENTOS_MIN_FRACCION", "0.002"))
 
+# Cuántos pools agrupados se guardan. El render los convierte en el mapa;
+# lo que se corte acá no se puede dibujar después.
+MAX_POOLS = int(os.environ.get("LIQ_EVENTOS_MAX_POOLS", "20000"))
+
 HILOS = 4
 
 # Repartir el ΔOI entre las velas de 1m de cada vela de 5m. Es lo que da la
@@ -163,17 +169,13 @@ def _get(ruta: str, params: Dict, intentos: int = 3) -> Optional[Dict]:
         return None
     for i in range(intentos):
         try:
-            r = requests.get(f"{BINANCE_REST}{ruta}", params=params, timeout=30)
-            if r.status_code in HTTP_PARAR:
-                espera = r.headers.get("Retry-After", "?")
-                logger.warning(
-                    f"Binance bloqueó la IP: HTTP {r.status_code} "
-                    f"(retry-after: {espera}s). Se corta el ciclo; el cron "
-                    f"vuelve en 5 minutos.")
-                _bloqueado.append(str(r.status_code))
-                return None
-            r.raise_for_status()
-            return r.json()
+            return pedir(ruta, params, timeout=30,
+                         proceso="liq_pools_eventos")
+        except Bloqueado as e:
+            logger.warning(f"{e}. Se corta el ciclo; el cron vuelve en "
+                           f"5 minutos.")
+            _bloqueado.append("1")
+            return None
         except Exception as e:  # noqa: BLE001
             if i == intentos - 1:
                 logger.warning(f"{ruta} {params.get('symbol','')}: {e}")
@@ -218,11 +220,12 @@ def klines_5m(symbol: str, desde: datetime) -> List[List]:
 
 def subprecios_1m(symbol: str, desde: datetime) -> Dict[int, List[Tuple[float, float]]]:
     """
-    Los sub-precios de cada vela de 5m: (vwap, peso) por vela de 1m.
+    Los sub-precios de cada vela de 5m: (precio, peso) por vela de 1m.
 
-    El peso es la fracción del volumen de la vela de 5m que hizo esa de 1m.
-    Si una de 1m no tuvo volumen, no aporta sub-precio: un nivel de
-    liquidación necesita que alguien haya abierto posición ahí.
+    Cada minuto aporta tres: mínimo, VWAP y máximo, con pesos 25/50/25. El
+    peso total de la vela de 1m es su fracción del volumen de la de 5m. Si
+    una de 1m no tuvo volumen, no aporta sub-precio: un nivel de liquidación
+    necesita que alguien haya abierto posición ahí.
 
     Devuelve un dict indexado por el timestamp de apertura de la vela de 5m,
     que es como lo consulta el modelo.
@@ -241,7 +244,8 @@ def subprecios_1m(symbol: str, desde: datetime) -> Dict[int, List[Tuple[float, f
     for v in v1:
         try:
             t = int(v[0])
-            cierre = float(v[4])
+            alto = float(v[2])
+            bajo = float(v[3])
             volumen = float(v[5])
             quote = float(v[7])
         except (IndexError, TypeError, ValueError):
@@ -249,8 +253,29 @@ def subprecios_1m(symbol: str, desde: datetime) -> Dict[int, List[Tuple[float, f
         if volumen <= 0:
             continue
         vwap = quote / volumen
-        # La vela de 5m que la contiene.
-        por_vela[(t // PASO) * PASO].append((vwap, volumen))
+
+        # Cada minuto aporta TRES precios de entrada, no uno.
+        #
+        # Con el VWAP solo, todo el volumen de ese minuto genera un único
+        # nivel de liquidación por apalancamiento, y el mapa sale como
+        # líneas sueltas: medido sobre BTC, 264 de 282 filas tenían un solo
+        # valor en toda la ventana, o sea color fijo por pool y ninguna
+        # acumulación visible en el tiempo.
+        #
+        # Pero en ese minuto la gente no entró toda al mismo precio: entró a
+        # lo largo del recorrido de la vela. Repartir en mínimo, VWAP y
+        # máximo deja niveles en filas CONTIGUAS —el rango de un minuto de
+        # BTC ronda el 0,05%, que es justo el bucket del mapa— y hace que
+        # varias velas aporten a la misma fila, que es lo que hace que una
+        # zona pase de azul a amarillo a medida que acumula.
+        #
+        # Los pesos son 25/50/25: el grueso del volumen se opera cerca del
+        # VWAP, y los extremos del rango los toca menos gente.
+        por_vela[(t // PASO) * PASO].extend((
+            (bajo, volumen * 0.25),
+            (vwap, volumen * 0.50),
+            (alto, volumen * 0.25),
+        ))
 
     # De volúmenes absolutos a pesos que suman 1.
     salida: Dict[int, List[Tuple[float, float]]] = {}
@@ -651,16 +676,40 @@ def construir(symbol: str, dias: int = DIAS_MAXIMOS) -> Optional[Dict]:
 def _resumir(symbol, velas, vivos, muertos, nacidos_por_dia, muertos_por_dia,
              precio, dias, cerrados_por_oi=0, notional_cerrado=0.0) -> Dict:
     """Agrupa, poda y calcula las métricas del modelo."""
-    # Agrupar pools vivos por (precio redondeado, lado, nivel): el modelo
-    # genera uno por vela y sin agrupar serían 8.640 por día.
+    # Agrupar por BUCKET de precio y COHORTE de nacimiento.
+    #
+    # Antes la clave era el precio exacto redondeado a 6 decimales. Con el
+    # reparto intra-minuto cada vela produce precios distintos, así que casi
+    # nunca coincidían: de 159.895 pools vivos quedaban 500 grupos tras la
+    # poda, el 0,3%. En pantalla eso son líneas sueltas en vez de zonas.
+    #
+    # Ahora la clave es el bucket de 0,05% —el mismo que dibuja el mapa, así
+    # que agrupar más fino no aporta un píxel— junto con la vela en la que
+    # nació el pool.
+    #
+    # La cohorte tiene que estar en la clave. Sin ella, todos los pools de
+    # un bucket se funden en uno con `nacido_en` = el más viejo, y el nivel
+    # aparece con su notional final desde la primera vela: color fijo en
+    # toda la ventana. Medido: 264 de 282 filas tenían un único valor en el
+    # tiempo. Separando por cohorte, el render suma en cada columna las que
+    # ya nacieron, y la zona pasa de azul a teal y a amarillo a medida que
+    # acumula, que es lo que se ve en Trading Different.
+    paso_bin = max(precio * 0.0005, 1e-9)
     agrupados: Dict[Tuple, Dict] = {}
     for p in vivos:
-        clave = (round(p["precio"], 6), p["lado"], p["nivel"])
+        b = int(p["precio"] / paso_bin)
+        clave = (b, p["lado"], p["nivel"], p["nacido_en"])
         g = agrupados.get(clave)
         if g:
-            g["notional_usd"] += p["notional_usd"]
+            # El precio del grupo es el promedio ponderado por notional: el
+            # centro de masa de lo que hay en el bucket, no el primero que
+            # llegó.
+            total = g["notional_usd"] + p["notional_usd"]
+            if total > 0:
+                g["precio"] = (g["precio"] * g["notional_usd"]
+                               + p["precio"] * p["notional_usd"]) / total
+            g["notional_usd"] = total
             g["cohortes"] += 1
-            g["nacido_en"] = min(g["nacido_en"], p["nacido_en"])
         else:
             agrupados[clave] = {**p, "cohortes": 1}
 
@@ -693,7 +742,14 @@ def _resumir(symbol, velas, vivos, muertos, nacidos_por_dia, muertos_por_dia,
         "velas": len(velas),
         "desde": datetime.fromtimestamp(int(velas[0][0]) / 1000,
                                         tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "pools": lista[:500],
+        # 500 era un tope pensado para pools agrupados por precio exacto, y
+        # recortaba el mapa al 0,3% de lo que el modelo encuentra. Con el
+        # agrupado por bucket el universo posible está acotado por
+        # construcción —401 buckets × 4 apalancamientos × 2 lados en el
+        # rango que el mapa dibuja— y lo que varía es cuántas cohortes
+        # distintas aportan. 20.000 entra cómodo y deja el archivo en pocos
+        # MB, que vive en la VM y no viaja al browser.
+        "pools": lista[:MAX_POOLS],
         "pools_totales": len(agrupados),
         "metricas": {
             "nacidos": sum(nacidos_por_dia.values()),

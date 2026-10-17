@@ -21,6 +21,8 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 import requests
+
+from binance_cliente import Bloqueado, pedir
 import numpy as np
 import pandas as pd
 
@@ -290,17 +292,17 @@ def fetch_with_retry(url: str, params: dict = None, max_retries: int = 3) -> Opt
     Se corta y se devuelve None: el cron vuelve a pasar en minutos, y esa
     espera es más corta que el ban que ahorra.
     """
+    ruta = url.split("fapi.binance.com", 1)[-1] if "binance" in url else None
     for attempt in range(max_retries):
         try:
+            if ruta:
+                return pedir(ruta, params, timeout=10, proceso="collector")
             resp = requests.get(url, params=params, timeout=10)
-            if resp.status_code in HTTP_PARAR:
-                espera = resp.headers.get("Retry-After", "?")
-                logger.warning(
-                    f"Binance bloqueó la IP: HTTP {resp.status_code} "
-                    f"(retry-after: {espera}s) en {url}. No se reintenta.")
-                return None
             resp.raise_for_status()
             return resp.json()
+        except Bloqueado as e:
+            logger.warning(f"{e}. No se reintenta.")
+            return None
         except requests.exceptions.RequestException as e:
             # Después del último intento no hay nada que esperar: dormir acá
             # sólo retrasaba el fallo definitivo sin cambiar el resultado.
@@ -1635,7 +1637,15 @@ def collect_and_compute():
     heatmap = build_heatmap(new_cohorts, klines_df, current_price, price_bucket, price_range)
 
     # 9. Liquidaciones reales del WebSocket
-    liquidations = get_recent_liquidations(minutes=15, symbol=SYMBOL)
+    # Seis horas, no quince minutos.
+    #
+    # Con la ventana de 15 min el panel decía "Esperando liquidaciones…"
+    # casi siempre: había 594 eventos de BTC capturados y la última era de
+    # hacía 67 minutos, así que la lista salía vacía y parecía que el feed
+    # estaba roto. Las liquidaciones de BTC en OKX llegan a rachas, no
+    # continuas, y el panel muestra las últimas diez con su hora: una
+    # ventana más larga las encuentra y la hora dice si son viejas.
+    liquidations = get_recent_liquidations(minutes=360, symbol=SYMBOL)
 
     # 10. Output
     output = {

@@ -31,6 +31,14 @@ from typing import Dict, List, Optional
 
 import requests
 
+
+# Las requests a Binance pasan por el cliente único: lee
+# X-MBX-USED-WEIGHT-1M, frena al 70% del límite y respeta Retry-After. Acá
+# el navegador, la VM y el desarrollo comparten IP, así que el límite es uno
+# solo y cada proceso cuidándose por su cuenta no alcanza. Las URLs que no
+# son de Binance pasan derecho.
+from binance_cliente import get as _bget
+
 try:
     from zoneinfo import ZoneInfo
 except ImportError:  # pragma: no cover
@@ -164,7 +172,7 @@ def simbolos() -> List[str]:
 
 def precio_actual(symbol: str) -> Optional[float]:
     try:
-        r = requests.get("https://fapi.binance.com/fapi/v1/ticker/price",
+        r = _bget("https://fapi.binance.com/fapi/v1/ticker/price",
                          params={"symbol": symbol}, timeout=15)
         r.raise_for_status()
         return float(r.json()["price"])

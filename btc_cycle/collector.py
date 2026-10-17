@@ -35,6 +35,17 @@ from typing import Optional
 import numpy as np
 import requests
 
+
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+# Las requests a Binance pasan por el cliente único: lee
+# X-MBX-USED-WEIGHT-1M, frena al 70% del límite y respeta Retry-After. Acá
+# el navegador, la VM y el desarrollo comparten IP, así que el límite es uno
+# solo y cada proceso cuidándose por su cuenta no alcanza. Las URLs que no
+# son de Binance pasan derecho.
+from binance_cliente import get as _bget
+
 DATA_DIR = Path(os.path.expanduser(os.environ.get("BTC_CYCLE_DATA_DIR", "~/btc-cycle-collector")))
 OUTPUT_PATH = DATA_DIR / "data.json"
 ONCHAIN_CACHE_PATH = DATA_DIR / "onchain_free_cache.json"
@@ -83,7 +94,7 @@ def get_json(url: str, params: dict = None, headers: dict = None, timeout: int =
     h = {"User-Agent": "btc-cycle-terminal/1.0"}
     if headers:
         h.update(headers)
-    resp = requests.get(url, params=params, headers=h, timeout=timeout)
+    resp = _bget(url, params=params, headers=h, timeout=timeout)
     resp.raise_for_status()
     return resp.json()
 

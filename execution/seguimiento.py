@@ -42,6 +42,17 @@ from typing import Dict, List, Optional
 
 import requests
 
+
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+# Las requests a Binance pasan por el cliente único: lee
+# X-MBX-USED-WEIGHT-1M, frena al 70% del límite y respeta Retry-After. Acá
+# el navegador, la VM y el desarrollo comparten IP, así que el límite es uno
+# solo y cada proceso cuidándose por su cuenta no alcanza. Las URLs que no
+# son de Binance pasan derecho.
+from binance_cliente import get as _bget
+
 logger = logging.getLogger(__name__)
 
 DATA_DIR = Path(os.path.expanduser(os.environ.get("LIQ_DATA_DIR", "~/liq-collector")))
@@ -96,7 +107,7 @@ def _guardar(d: Dict) -> None:
 def _velas(symbol: str, desde: datetime) -> List[List]:
     """Velas de 15m desde un momento dado."""
     try:
-        r = requests.get(f"{BINANCE_REST}/fapi/v1/klines", params={
+        r = _bget(f"{BINANCE_REST}/fapi/v1/klines", params={
             "symbol": symbol, "interval": "15m",
             "startTime": int(desde.timestamp() * 1000), "limit": 200,
         }, timeout=25)

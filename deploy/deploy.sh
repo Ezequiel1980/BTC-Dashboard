@@ -316,13 +316,20 @@ if [ "${SKIP_NGINX}" -eq 0 ]; then
     # al browser. Cada 10 minutos y no cada 5 porque son 25 símbolos por 4
     # timeframes: lo que importa es tener una copia reciente, no la última.
     scp -q "${REPO_DIR}/cache_velas.py" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/"
-    VELAS_CRON="*/10 * * * * cd ${COLLECTOR_DIR} && ${COLLECTOR_DIR}/venv/bin/python3 cache_velas.py >> ${COLLECTOR_DIR}/cache_velas.log 2>&1"
+    # Dos frecuencias, porque los timeframes envejecen distinto. El front ya
+    # no le pide velas a Binance —todo sale de acá— así que lo que el caché
+    # tenga viejo es lo que se ve en pantalla: una vela de 5m con diez
+    # minutos de atraso son dos velas que faltan, y una de 4h con media hora
+    # de atraso no se nota.
+    VELAS_CRON_FINO="*/5 * * * * cd ${COLLECTOR_DIR} && ${COLLECTOR_DIR}/venv/bin/python3 cache_velas.py --intervalos 5m,15m >> ${COLLECTOR_DIR}/cache_velas.log 2>&1"
+    VELAS_CRON_GRUESO="*/30 * * * * cd ${COLLECTOR_DIR} && ${COLLECTOR_DIR}/venv/bin/python3 cache_velas.py --intervalos 1h,4h >> ${COLLECTOR_DIR}/cache_velas.log 2>&1"
     $SSH "
         crontab -l 2>/dev/null | grep -v 'cache_velas' > /tmp/cv.txt || true
-        echo '${VELAS_CRON}' >> /tmp/cv.txt
+        echo '${VELAS_CRON_FINO}' >> /tmp/cv.txt
+        echo '${VELAS_CRON_GRUESO}' >> /tmp/cv.txt
         crontab /tmp/cv.txt && rm -f /tmp/cv.txt
     "
-    echo "      caché de velas en cron (cada 10 min)"
+    echo "      caché de velas en cron (5m/15m cada 5 min · 1h/4h cada 30)"
 
     HEATMAP_CRON="*/5 * * * * cd ${COLLECTOR_DIR} && ${COLLECTOR_DIR}/venv/bin/python3 liq_heatmap.py >> ${COLLECTOR_DIR}/liq_heatmap.log 2>&1"
     $SSH "

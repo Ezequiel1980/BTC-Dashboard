@@ -97,6 +97,8 @@ import numpy as np
 import pandas as pd
 import requests
 
+from binance_cliente import Bloqueado, pedir
+
 # ============================================================================
 # CONFIGURACIÓN
 # ============================================================================
@@ -275,18 +277,16 @@ def fetch_with_retry(url: str, params: dict, max_retries: int = 3) -> Optional[l
     """
     if _bloqueado:
         return None
+    # El cliente recibe la ruta, no la URL completa: es el único que sabe
+    # con qué host hablar y cuánto peso queda.
+    ruta = url.split("fapi.binance.com", 1)[-1] if "binance" in url else url
     for attempt in range(max_retries):
         try:
-            r = requests.get(url, params=params, timeout=20)
-            if r.status_code in HTTP_PARAR:
-                espera = r.headers.get("Retry-After", "?")
-                logger.warning(
-                    f"Binance bloqueó la IP: HTTP {r.status_code} "
-                    f"(retry-after: {espera}s). Se corta el ciclo.")
-                _bloqueado.append(str(r.status_code))
-                return None
-            r.raise_for_status()
-            return r.json()
+            return pedir(ruta, params, timeout=20, proceso="liq_heatmap")
+        except Bloqueado as e:
+            logger.warning(f"{e}. Se corta el ciclo.")
+            _bloqueado.append("1")
+            return None
         except Exception as e:
             if attempt == max_retries - 1:
                 endpoint = url.rsplit("/", 1)[-1]

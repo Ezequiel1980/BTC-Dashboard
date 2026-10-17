@@ -86,18 +86,26 @@ for (const nombre of Object.keys(doc.timeframes)) {
       `${(total / 1e6).toFixed(1)}M`);
   }
 
-  // 4. Informativo, no una falla: el servidor calcula `acumulados` con el
-  //    MÁXIMO histórico de cada celda en la ventana, y el perfil usa la
-  //    última foto. Son preguntas distintas —"cuánto hubo" y "cuánto queda"—
-  //    así que los números no tienen por qué coincidir; se imprime la
-  //    diferencia para que la divergencia esté a la vista y no sorprenda al
-  //    comparar el perfil con la pared que marca el servidor.
+  // 4. El perfil y el servidor tienen que dar lo MISMO.
+  //
+  //    Durante un tiempo no coincidían: el servidor calculaba `acumulados`
+  //    con el máximo histórico de cada celda en la ventana y el perfil del
+  //    front usaba la última foto. En 4h eso daba 126,3M contra 67,4M — dos
+  //    respuestas a la misma pregunta, y la pared que marca el servidor
+  //    podía caer donde el perfil no mostraba nada. Ahora los dos usan la
+  //    última foto, y esto lo verifica en cada deploy en vez de confiar.
   const servidorShort = (tf.acumulados?.short || []).at(-1)?.acumulado || 0;
   const propioShort = p.acumulados.short.at(-1)?.acumulado || 0;
   if (servidorShort) {
-    console.log(`  i   acumulado short: perfil (última foto) ` +
-      `${(propioShort / 1e6).toFixed(1)}M vs servidor (máximo en ventana) ` +
-      `${(servidorShort / 1e6).toFixed(1)}M`);
+    const dif = Math.abs(servidorShort - propioShort) / servidorShort;
+    if (dif > 0.01) {
+      falla(`el perfil y el servidor no miden lo mismo: ` +
+        `${(propioShort / 1e6).toFixed(1)}M contra ` +
+        `${(servidorShort / 1e6).toFixed(1)}M (${(dif * 100).toFixed(1)}%)`);
+    } else {
+      console.log(`  OK  perfil y servidor coinciden: ` +
+        `${(propioShort / 1e6).toFixed(1)}M acumulados short`);
+    }
   }
 }
 

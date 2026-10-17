@@ -97,6 +97,26 @@ export let ultimaFuenteVelas = 'binance';
  * más historia que pedir aunque falten días para el techo.
  */
 export async function fetchKlines(symbol = 'BTCUSDT', interval = '4h', maxDays = TOTAL_HISTORY_DAYS) {
+  // Las velas salen de la VM, no de Binance.
+  //
+  // El 418 es un bloqueo de IP por insistir después de un 429, y acá el
+  // navegador, la VM y el desarrollo salen por la MISMA IP residencial: la
+  // VM es Multipass sobre la máquina de casa. O sea que el peso de los
+  // catorce crons, del bot y de cada recarga del navegador se suma en una
+  // sola cuenta, y el navegador era la parte que nadie podía medir ni
+  // frenar: cada carga en 5m paginaba hasta 20 requests de 1500 velas para
+  // cubrir 250 días que después nadie mira.
+  //
+  // Ahora el único que habla con Binance es el cliente de la VM, que lee
+  // X-MBX-USED-WEIGHT-1M y frena al 70% del límite. El precio en vivo sigue
+  // llegando por WebSocket, que no consume peso de la API REST.
+  const cache = await fetchCache(symbol, interval);
+  ultimaFuenteVelas = 'cache';
+  return cache.map(toCandle);
+}
+
+/** La versión que pagina contra Binance. Sin uso desde el navegador. */
+async function fetchKlinesDirecto(symbol = 'BTCUSDT', interval = '4h', maxDays = TOTAL_HISTORY_DAYS) {
   const targetMs = maxDays * 24 * 60 * 60_000;
   const stepMs = INTERVAL_MS[interval] ?? INTERVAL_MS['4h'];
 

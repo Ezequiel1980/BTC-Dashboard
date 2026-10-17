@@ -25,6 +25,17 @@ from typing import Dict, List, Optional
 
 import requests
 
+
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+# Las requests a Binance pasan por el cliente único: lee
+# X-MBX-USED-WEIGHT-1M, frena al 70% del límite y respeta Retry-After. Acá
+# el navegador, la VM y el desarrollo comparten IP, así que el límite es uno
+# solo y cada proceso cuidándose por su cuenta no alcanza. Las URLs que no
+# son de Binance pasan derecho.
+from binance_cliente import get as _bget
+
 logger = logging.getLogger(__name__)
 
 DATA_DIR = Path(os.path.expanduser(os.environ.get("LIQ_DATA_DIR", "~/liq-collector")))
@@ -73,7 +84,7 @@ def sesgo_btc_4h() -> str:
     tiene que nombrar el caso.
     """
     try:
-        r = requests.get(f"{BINANCE_REST}/fapi/v1/klines",
+        r = _bget(f"{BINANCE_REST}/fapi/v1/klines",
                          params={"symbol": "BTCUSDT", "interval": "4h", "limit": 50},
                          timeout=20)
         r.raise_for_status()
@@ -218,7 +229,7 @@ def consenso_ballenas(direccion: str) -> Optional[Dict]:
     con el resultado.
     """
     try:
-        r = requests.get("http://127.0.0.1:8090/api/consensus", timeout=10)
+        r = _bget("http://127.0.0.1:8090/api/consensus", timeout=10)
         r.raise_for_status()
         datos = r.json()
     except Exception:  # noqa: BLE001
@@ -250,7 +261,7 @@ def divergence_alineado(symbol: str, direccion: str) -> Optional[Dict]:
     """
     base = symbol[:-4] if symbol.endswith("USDT") else symbol
     try:
-        r = requests.get("http://127.0.0.1:8088/api/forward-returns", timeout=10)
+        r = _bget("http://127.0.0.1:8088/api/forward-returns", timeout=10)
         r.raise_for_status()
         filas = r.json().get("rows") or []
     except Exception:  # noqa: BLE001

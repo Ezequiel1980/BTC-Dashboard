@@ -204,6 +204,7 @@ export default function LiquidationChart({
   liquidations = [],
   onTimeframeChange,
   onModeloChange,
+  onResumenEventos,
   reloadToken = 0,
   onLoadingChange,
 }) {
@@ -243,7 +244,10 @@ export default function LiquidationChart({
   // liquidan a 1-2% del precio.
   const [nivelesEv, setNivelesEv] = useState(['x10', 'x25', 'x50', 'x100']);
   const [ladosEv, setLadosEv] = useState(['long', 'short']);
-  const [umbralEv, setUmbralEv] = useState(0.50);
+  // p30 y no p50: con p50 se descartaba la mitad de las celdas antes de
+  // pintar, y el mapa quedaba como líneas sueltas en vez de zonas. El
+  // deslizador llega hasta 0 para ver la foto completa.
+  const [umbralEv, setUmbralEv] = useState(0.30);
 
   // `false` = cada apalancamiento contra su propia distribución. Es el
   // default porque con escala global el mapa lo dominan bandas de x25 en el
@@ -682,6 +686,38 @@ export default function LiquidationChart({
     onModeloChange?.(modelo);
   }, [modelo, onModeloChange]);
 
+  // El resumen del modelo por eventos sube al padre.
+  //
+  // Los paneles de alrededor —liquidez por lado, las tarjetas de arriba—
+  // vivían siempre del modelo de cohortes, así que con el mapa en Eventos
+  // mostraban otros números sin decirlo: dos modelos en la misma pantalla
+  // presentados como uno. El gráfico es el que tiene el JSON de eventos,
+  // así que lo reporta hacia arriba en vez de que el padre lo pida otra vez.
+  useEffect(() => {
+    if (!onResumenEventos) return;
+    if (modelo !== 'eventos') { onResumenEventos(null); return; }
+    const tf = eventos?.timeframes?.[timeframe];
+    if (!tf) { onResumenEventos(null); return; }
+
+    const sumar = (lista) => (lista || []).reduce(
+      (a, x) => a + (x.notional || 0), 0);
+    const arriba = sumar(tf.acumulados?.short);
+    const abajo = sumar(tf.acumulados?.long);
+    const cercano = [...(tf.acumulados?.short || []).slice(0, 1),
+                     ...(tf.acumulados?.long || []).slice(0, 1)]
+      .sort((a, b) => Math.abs(a.precio - tf.price)
+                    - Math.abs(b.precio - tf.price))[0] || null;
+
+    onResumenEventos({
+      porNivel: tf.totales_lado_nivel || null,
+      arriba,
+      abajo,
+      precio: tf.price,
+      cercano,
+      timeframe,
+    });
+  }, [modelo, eventos, timeframe, onResumenEventos]);
+
   useEffect(() => {
     eventosPrimRef.current?.setOpacity(opacidadEv);
   }, [opacidadEv]);
@@ -733,14 +769,27 @@ export default function LiquidationChart({
     // dibujan sobre las velas del anterior.
     if (loadedRef.current !== `${symbol}|${timeframe}`) return;
 
+    // El tamaño del marcador sale del notional, para que una liquidación de
+    // dos millones no se vea igual que una de mil dólares. La escala es
+    // logarítmica porque el rango abarca varios órdenes de magnitud: lineal,
+    // la más grande dejaría a todas las demás en un punto invisible.
+    const visibles = liquidations.slice(-MAX_MARKERS);
+    const mayor = visibles.reduce(
+      (m, l) => Math.max(m, l.notional_usd || 0), 0);
+    const tamaño = (n) => {
+      if (!n || !mayor) return 0.6;
+      const t = Math.log10(1 + n) / Math.log10(1 + mayor);
+      return 0.5 + t * 1.5;
+    };
+
     markersRef.current.setMarkers(
-      liquidations.slice(-MAX_MARKERS).map((liq) => ({
+      visibles.map((liq) => ({
         time: Math.floor(liq.time ?? Date.parse(liq.timestamp) / 1000),
         position: 'atPriceMiddle',
         price: liq.price,
-        shape: liq.side === 'long' ? 'arrowDown' : 'arrowUp',
+        shape: 'circle',
         color: liq.side === 'long' ? '#ef5350' : '#26a69a',
-        size: 0.6,
+        size: tamaño(liq.notional_usd),
       }))
     );
 

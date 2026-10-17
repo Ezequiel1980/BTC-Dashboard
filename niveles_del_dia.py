@@ -36,6 +36,14 @@ from typing import Dict, List, Optional
 
 import requests
 
+
+# Las requests a Binance pasan por el cliente único: lee
+# X-MBX-USED-WEIGHT-1M, frena al 70% del límite y respeta Retry-After. Acá
+# el navegador, la VM y el desarrollo comparten IP, así que el límite es uno
+# solo y cada proceso cuidándose por su cuenta no alcanza. Las URLs que no
+# son de Binance pasan derecho.
+from binance_cliente import get as _bget
+
 try:
     from zoneinfo import ZoneInfo
 except ImportError:  # pragma: no cover
@@ -99,7 +107,7 @@ def sesion_anterior(symbol: str) -> Optional[Dict]:
     formación, y un PDH que todavía se puede mover no es un PDH.
     """
     try:
-        r = requests.get(f"{BINANCE_API}/fapi/v1/klines",
+        r = _bget(f"{BINANCE_API}/fapi/v1/klines",
                          params={"symbol": symbol, "interval": "1d", "limit": 3},
                          timeout=20)
         r.raise_for_status()
@@ -215,7 +223,7 @@ def contexto_btc() -> Optional[Dict]:
     que sea reproducible y no una opinión.
     """
     try:
-        r = requests.get(f"{BINANCE_API}/fapi/v1/klines",
+        r = _bget(f"{BINANCE_API}/fapi/v1/klines",
                          params={"symbol": "BTCUSDT", "interval": "4h", "limit": 50},
                          timeout=20)
         r.raise_for_status()
@@ -253,7 +261,7 @@ def contexto_btc() -> Optional[Dict]:
 
 def precio_actual(symbol: str) -> Optional[float]:
     try:
-        r = requests.get(f"{BINANCE_API}/fapi/v1/ticker/price",
+        r = _bget(f"{BINANCE_API}/fapi/v1/ticker/price",
                          params={"symbol": symbol}, timeout=15)
         r.raise_for_status()
         return float(r.json()["price"])

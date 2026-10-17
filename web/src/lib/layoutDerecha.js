@@ -48,12 +48,12 @@ export const COLUMNAS_SEPARACION = 2;
 /**
  * Parte del ancho que ocupa el carril del perfil.
  *
- * 13% es el punto donde la barra más larga se lee sin esfuerzo y todavía
- * queda la mayor parte del panel para el mapa. Con 16% —el valor que tenía
- * el perfil antes— el carril empezaba a competir con las velas en pantallas
- * angostas.
+ * 15%: la barra más larga se lee sin esfuerzo y todavía queda la mayor
+ * parte del panel para el mapa. Estuvo en 13%, pero con el perfil por
+ * eventos —barras apiladas por tier MÁS las dos curvas acumuladas sobre el
+ * mismo carril— quedaba apretado.
  */
-export const PERFIL_RATIO = 0.13;
+export const PERFIL_RATIO = 0.15;
 
 /** Ancho mínimo del carril, en px, para que las barras sean legibles. */
 const PERFIL_MIN_PX = 48;

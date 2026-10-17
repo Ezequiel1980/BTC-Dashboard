@@ -31,6 +31,17 @@ from typing import Dict, List, Optional
 
 import requests
 
+
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+# Las requests a Binance pasan por el cliente único: lee
+# X-MBX-USED-WEIGHT-1M, frena al 70% del límite y respeta Retry-After. Acá
+# el navegador, la VM y el desarrollo comparten IP, así que el límite es uno
+# solo y cada proceso cuidándose por su cuenta no alcanza. Las URLs que no
+# son de Binance pasan derecho.
+from binance_cliente import get as _bget
+
 logger = logging.getLogger(__name__)
 
 BYBIT_REST = "https://api.bybit.com"
@@ -110,7 +121,7 @@ _INSTRUMENTOS_TTL = 3600
 
 def _get(url: str, params: dict, timeout: float = 15) -> Optional[dict]:
     try:
-        r = requests.get(url, params=params, timeout=timeout)
+        r = _bget(url, params=params, timeout=timeout)
         r.raise_for_status()
         return r.json()
     except Exception as e:  # noqa: BLE001

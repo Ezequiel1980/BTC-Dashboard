@@ -40,6 +40,8 @@ from typing import List, Optional
 
 import requests
 
+from binance_cliente import Bloqueado, pedir
+
 BINANCE_REST = "https://fapi.binance.com"
 DATA_DIR = Path(os.path.expanduser(
     os.environ.get("LIQ_DATA_DIR", "~/liq-collector")))
@@ -75,30 +77,15 @@ def _simbolos_por_defecto() -> List[str]:
         return ["BTCUSDT", "ETHUSDT", "SOLUSDT"]
 
 
-class Bloqueado(Exception):
-    """Binance bloqueó la IP: se corta el ciclo, no se reintenta."""
-
-
 def bajar(symbol: str, intervalo: str) -> Optional[list]:
     try:
-        r = requests.get(
-            f"{BINANCE_REST}/fapi/v1/klines",
-            params={"symbol": symbol, "interval": intervalo,
-                    "limit": str(LIMIT)},
-            timeout=20,
-        )
+        datos = pedir("/fapi/v1/klines",
+                      {"symbol": symbol, "interval": intervalo,
+                       "limit": str(LIMIT)},
+                      proceso="cache_velas")
     except requests.RequestException as e:
         logger.warning(f"{symbol} {intervalo}: {e}")
         return None
-
-    if r.status_code in HTTP_PARAR:
-        espera = r.headers.get("Retry-After", "?")
-        raise Bloqueado(f"HTTP {r.status_code} (retry-after: {espera}s)")
-    if r.status_code != 200:
-        logger.warning(f"{symbol} {intervalo}: HTTP {r.status_code}")
-        return None
-
-    datos = r.json()
     return datos if isinstance(datos, list) and datos else None
 
 

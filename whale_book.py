@@ -37,6 +37,14 @@ from collections import deque
 from typing import Callable, Optional
 
 import requests
+
+# Las requests a Binance pasan por el cliente único: lee
+# X-MBX-USED-WEIGHT-1M, frena al 70% del límite y respeta Retry-After. Acá
+# el navegador, la VM y el desarrollo comparten IP, así que el límite es uno
+# solo y cada proceso cuidándose por su cuenta no alcanza. Las URLs que no
+# son de Binance pasan derecho.
+from binance_cliente import get as _bget
+
 import websocket
 from websocket import WebSocketApp
 
@@ -89,7 +97,7 @@ class LocalOrderBook:
         self._prev_u: Optional[int] = None  # último `u` aplicado, para el chequeo de continuidad
 
     def fetch_snapshot(self) -> None:
-        r = requests.get(REST_URLS[self.market], params={"symbol": self.symbol, "limit": 1000}, timeout=10)
+        r = _bget(REST_URLS[self.market], params={"symbol": self.symbol, "limit": 1000}, timeout=10)
         r.raise_for_status()
         j = r.json()
         self.bids = {float(p): float(q) for p, q in j["bids"]}

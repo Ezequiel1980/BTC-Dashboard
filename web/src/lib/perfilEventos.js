@@ -93,7 +93,17 @@ class PerfilEventosRenderer {
       if (yA === null || yB === null) { ctx.restore(); return; }
       const altoBarra = Math.max(Math.abs(yA - yB), MIN_ALTO_BARRA);
 
-      const maxNivel = niveles.reduce((m, n) => Math.max(m, n.total), 0);
+      // La escala sale del percentil 95, no del máximo.
+      //
+      // Con el mapa denso la distribución quedó muy sesgada: un nivel de
+      // x10 con 999M al lado de decenas de 1M. Normalizando por el máximo,
+      // todo lo demás mide menos de un píxel y el perfil se ve como cuatro
+      // barras sueltas en un carril vacío. Con el p95 el grueso del perfil
+      // es legible y lo que se pasa se recorta al ancho del carril, que es
+      // lo mismo que hacen los perfiles de volumen.
+      const ordenados = niveles.map((n) => n.total).sort((a, b) => a - b);
+      const maxNivel = ordenados[Math.floor(ordenados.length * 0.95)]
+        || ordenados[ordenados.length - 1] || 0;
       if (maxNivel <= 0) { ctx.restore(); return; }
 
       // ── Barras apiladas por tier ──────────────────────────────────────
@@ -108,11 +118,13 @@ class PerfilEventosRenderer {
         for (const tier of ORDEN_TIER) {
           const v = n.porTier?.[tier];
           if (!v) continue;
-          const w = (v / maxNivel) * anchoBarras;
+          const w = Math.min((v / maxNivel) * anchoBarras, anchoBarras);
           if (w < 0.3) continue;
           ctx.fillStyle = COLOR_TIER[tier];
-          ctx.fillRect(x - w, yTop, w, altoBarra);
-          x -= w;
+          const wReal = Math.min(w, x - (xAncla - anchoBarras));
+          if (wReal <= 0) break;
+          ctx.fillRect(x - wReal, yTop, wReal, altoBarra);
+          x -= wReal;
         }
 
         cajas.push({

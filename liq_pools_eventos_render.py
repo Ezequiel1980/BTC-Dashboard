@@ -148,7 +148,8 @@ def _pools_con_vida(d: Dict) -> List[Dict]:
     return out
 
 
-def _acumulados(acum: Dict, prices: List[float], precio: float) -> Dict:
+def _acumulados(acum: Dict[Tuple[int, str], float], prices: List[float],
+                precio: float) -> Dict:
     """
     Notional por nivel y acumulado desde el precio, por lado.
 
@@ -157,14 +158,21 @@ def _acumulados(acum: Dict, prices: List[float], precio: float) -> Dict:
     longs de arriba hacia abajo. Es la curva que convierte el perfil en algo
     que se lee como presión.
 
-    Se usa el valor MÁXIMO de cada celda a lo largo del tiempo, no la suma de
-    columnas: una celda encendida durante 100 velas no tiene 100 veces más
-    liquidez, tiene la misma durante 100 velas.
+    Se usa la ÚLTIMA FOTO: el valor de cada celda en la última columna, no
+    su máximo histórico ni la suma de columnas.
+
+    Las tres dan números distintos y la elección importa. Sumar columnas
+    contaría cien veces un pool que estuvo cien velas. El máximo contesta
+    "cuánta liquidez LLEGÓ A HABER en la ventana", que incluye pools ya
+    liquidados: en 4h daba 126,3M contra 67,4M de lo que seguía vivo.
+
+    La pregunta que tiene que contestar el perfil —y la pared, que sale de
+    acá— es "cuánto hay AHORA en este precio", porque es la que se usa para
+    operar. Además el perfil del front usa la última foto, y con dos
+    definiciones distintas la pared marcada podía no coincidir con la barra
+    que se ve al lado.
     """
-    por_fila: Dict[Tuple[int, str], float] = defaultdict(float)
-    for (nivel, lado, f, c), v in acum.items():
-        clave = (f, lado)
-        por_fila[clave] = max(por_fila[clave], v)
+    por_fila = acum  # ya viene como {(fila, lado): notional} de la última foto
 
     out: Dict[str, List[Dict]] = {"long": [], "short": []}
 
@@ -258,7 +266,7 @@ def _detectar_paredes(acumulados: Dict, precio: float,
                 piso = min(p0, curva[j]["precio"])
                 techo = max(p0, curva[j]["precio"])
                 mix: Dict[str, float] = defaultdict(float)
-                for (nivel, lado, f, c), v in por_nivel_celda.items():
+                for (nivel, lado, f), v in por_nivel_celda.items():
                     if piso <= prices[f] <= techo:
                         mix[nivel] = max(mix[nivel], v)
                 top = sorted(mix.items(), key=lambda kv: -kv[1])[:2]
@@ -341,7 +349,16 @@ def construir(symbol: str, timeframe: str) -> Optional[Dict]:
     # Clave (nivel, lado, fila, columna). El nivel entra en la clave para que
     # los segmentos salgan separados por apalancamiento: así el front filtra
     # con el código que ya tiene.
-    acum: Dict[Tuple[str, str, int, int], float] = defaultdict(float)
+    # Diferencias por (nivel, lado, fila): en vez de sumar el notional en
+    # cada columna que el pool vive, se anota +n donde nace y -n donde
+    # muere, y después se recorre una sola vez acumulando.
+    #
+    # El bucle por columna era O(pools × columnas). Con el agrupado por
+    # bucket son hasta 20.000 pools por 480 columnas: 9,6 millones de
+    # incrementos por timeframe, y hay cuatro timeframes por símbolo y doce
+    # símbolos en un cron de cinco minutos. Así es O(pools + columnas) y de
+    # paso salen los segmentos sin un paso intermedio.
+    difs: Dict[Tuple[str, str, int], List[Tuple[int, float]]] = defaultdict(list)
     dentro = 0
     fuera_rango = 0
     fuera_ventana = 0
@@ -371,8 +388,9 @@ def construir(symbol: str, timeframe: str) -> Optional[Dict]:
             continue
 
         nivel = p["nivel"]
-        for c in range(c0, c1 + 1):
-            acum[(nivel, p["lado"], f, c)] += p["notional"]
+        clave = (nivel, p["lado"], f)
+        difs[clave].append((c0, p["notional"]))
+        difs[clave].append((c1 + 1, -p["notional"]))
         por_nivel[nivel] += p["notional"]
         dentro += 1
 
@@ -393,31 +411,70 @@ def construir(symbol: str, timeframe: str) -> Optional[Dict]:
                 "vivo": p["muere"] is None,
             }
 
-    if not acum:
+    if not difs:
         logger.warning(f"{symbol} {timeframe}: sin pools en la ventana "
                        f"({fuera_rango} fuera de rango, "
                        f"{fuera_ventana} fuera de ventana)")
         return None
 
-    # De celdas a segmentos: se juntan las columnas contiguas con el mismo
-    # valor. Es lo que hace que un pool de seis horas sea un segmento y no 72.
+    # De diferencias a segmentos: se recorre cada fila en orden de columna
+    # acumulando, y se emite un segmento cada vez que el valor cambia. Un
+    # pool de seis horas sigue siendo un segmento y no 72, pero ahora si en
+    # el medio nace otro en la misma fila, el tramo se parte y el segundo
+    # vale más: eso es lo que hace que la zona cambie de color con el
+    # tiempo en vez de quedar de un color fijo desde que nació.
+    col_max = n_cols - 1 + COLUMNAS_EXTENSION
     segments: Dict[str, Dict[str, List[List]]] = {}
-    por_clave: Dict[Tuple[str, str, int], List[Tuple[int, float]]] = defaultdict(list)
-    for (nivel, lado, f, c), v in acum.items():
-        por_clave[(nivel, lado, f)].append((c, v))
+    # La última foto: lo que vale cada fila en la última columna. Es la base
+    # del perfil y de las paredes.
+    ultima_foto: Dict[Tuple[int, str], float] = defaultdict(float)
+    # La misma foto pero abierta por apalancamiento, para decir de qué tier
+    # está hecha una pared.
+    ultima_por_tier: Dict[Tuple[str, str, int], float] = {}
+    totales_lado_nivel: Dict[str, Dict[str, float]] = {}
 
-    for (nivel, lado, f), celdas in por_clave.items():
-        celdas.sort()
+    for (nivel, lado, f), eventos in difs.items():
+        eventos.sort()
         destino = segments.setdefault(nivel, {"long": [], "short": []})[lado]
-        c_ini, valor = celdas[0]
-        c_prev = c_ini
-        for c, v in celdas[1:]:
-            if c == c_prev + 1 and abs(v - valor) < max(valor, 1) * 1e-9:
-                c_prev = c
-                continue
-            destino.append([f, c_ini, c_prev, round(valor, 2)])
-            c_ini, c_prev, valor = c, c, v
-        destino.append([f, c_ini, c_prev, round(valor, 2)])
+        # La última foto se anota al EMITIR el segmento que cubre la última
+        # columna, no al terminar el recorrido.
+        #
+        # Al terminar, el valor acumulado es cero por construcción: cada
+        # pool aporta un +n donde nace y un -n donde muere, así que las
+        # diferencias siempre cierran en cero. La versión anterior anotaba
+        # la foto en esa rama final y por eso salía vacía: el panel mostraba
+        # 0.0 BTC en todos los apalancamientos con el mapa lleno al lado.
+        def emitir(c0: int, c1: int, v: float) -> None:
+            if v <= 0 or c0 > col_max:
+                return
+            c1 = min(c1, col_max)
+            destino.append([f, c0, c1, round(v, 2)])
+            if c0 <= col_max <= c1:
+                ultima_foto[(f, lado)] += v
+                ultima_por_tier[(nivel, lado, f)] = v
+                # Lo mismo por apalancamiento y lado, que es lo que consume
+                # el panel "Liquidez por lado": arriba del precio son shorts
+                # y abajo son longs.
+                lt = totales_lado_nivel.setdefault(
+                    nivel, {"long": 0.0, "short": 0.0})
+                lt[lado] += v
+
+        valor = 0.0
+        c_ini = eventos[0][0]
+        i = 0
+        while i < len(eventos):
+            c = eventos[i][0]
+            if valor > 0 and c > c_ini:
+                emitir(c_ini, c - 1, valor)
+            # Todas las diferencias de esta misma columna se aplican juntas:
+            # si un pool muere y otro nace en la misma vela, el valor salta
+            # una vez y no dos.
+            while i < len(eventos) and eventos[i][0] == c:
+                valor += eventos[i][1]
+                i += 1
+            c_ini = c
+        if valor > 0:
+            emitir(c_ini, col_max, valor)
 
     times = [
         datetime.fromtimestamp((inicio + i * paso_ms) / 1000, tz=timezone.utc)
@@ -434,8 +491,9 @@ def construir(symbol: str, timeframe: str) -> Optional[Dict]:
             return 0.0
         return valores[min(int(len(valores) * q), len(valores) - 1)]
 
-    acumulados = _acumulados(acum, prices, precio)
-    paredes = _detectar_paredes(acumulados, precio, por_nivel_celda=acum,
+    acumulados = _acumulados(ultima_foto, prices, precio)
+    paredes = _detectar_paredes(acumulados, precio,
+                                por_nivel_celda=ultima_por_tier,
                                 prices=prices)
 
     return {
@@ -452,6 +510,12 @@ def construir(symbol: str, timeframe: str) -> Optional[Dict]:
                               sorted(por_nivel.items())},
         "meta": {f"{f}|{lado}": m for (f, lado), m in meta.items()},
         "acumulados": acumulados,
+        # La última foto por apalancamiento y lado, en USD. El front la usa
+        # para que los paneles laterales hablen del mismo modelo que el mapa.
+        "totales_lado_nivel": {
+            k: {"long": round(v["long"], 2), "short": round(v["short"], 2)}
+            for k, v in sorted(totales_lado_nivel.items())
+        },
         "paredes": paredes,
         "bucket": round(alto_celda, 8),
         "bucket_pct": CELDA_PCT * 100,
