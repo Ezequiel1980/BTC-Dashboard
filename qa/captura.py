@@ -298,7 +298,7 @@ def _contar_canvas(pagina) -> int:
 
 
 def capturar(url: str, symbol: str, timeframes: List[str],
-             etiqueta: str, velas: str = "sinteticas") -> List[Dict]:
+             etiqueta: str, velas: str = "sinteticas", zoom: int = 0) -> List[Dict]:
     from playwright.sync_api import sync_playwright
 
     SALIDA.mkdir(parents=True, exist_ok=True)
@@ -422,6 +422,25 @@ def capturar(url: str, symbol: str, timeframes: List[str],
                     estable = 0
                 previo = actual
 
+            # Zoom opcional, con la rueda sobre el centro del gráfico.
+            #
+            # Es el zoom de verdad de lightweight-charts y no un recorte de
+            # la imagen: al acercarse cambian el espaciado entre velas y el
+            # alto de fila, que es justo lo que hay que mirar cuando la
+            # pregunta es si una vela se distingue del pool que tiene detrás.
+            # Un recorte ampliado mostraría los mismos píxeles más grandes.
+            if zoom:
+                caja = pagina.evaluate(
+                    "() => { const c = document.querySelector('canvas');"
+                    "  if (!c) return null; const r = c.getBoundingClientRect();"
+                    "  return {x: r.x + r.width / 2, y: r.y + r.height / 2}; }")
+                if caja:
+                    pagina.mouse.move(caja["x"], caja["y"])
+                    for _ in range(zoom):
+                        pagina.mouse.wheel(0, -120)
+                        pagina.wait_for_timeout(120)
+                    pagina.wait_for_timeout(1200)
+
             png = SALIDA / f"{etiqueta}-{symbol}-{tf}.png"
             pagina.screenshot(path=str(png), full_page=False)
 
@@ -480,12 +499,15 @@ def main() -> int:
     # Por defecto el test no toca Binance: mide el render, no la API. Con
     # `--velas vivo` se usan las velas reales, que es lo que hay que correr
     # cuando lo que se quiere verificar es justamente el pipeline de datos.
+    ap.add_argument("--zoom", type=int, default=0,
+                    help="clics de rueda hacia adentro antes de la captura")
     ap.add_argument("--velas", choices=("sinteticas", "vivo", "caida"),
                     default="sinteticas")
     args = ap.parse_args()
 
     tfs = [t.strip() for t in args.timeframes.split(",") if t.strip()]
-    res = capturar(args.url, args.symbol, tfs, args.etiqueta, args.velas)
+    res = capturar(args.url, args.symbol, tfs, args.etiqueta, args.velas,
+                   zoom=args.zoom)
 
     print()
     print(f"CAPTURAS · {args.url} · {ANCHO}x{ALTO} · {args.symbol}")

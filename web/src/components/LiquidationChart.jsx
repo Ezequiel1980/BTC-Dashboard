@@ -11,6 +11,7 @@ import { carrilPerfil, offsetDerechoSugerido } from '../lib/layoutDerecha.js';
 import { EventosPrimitive } from '../lib/eventosPrimitive.js';
 import { expandirEventos } from '../lib/eventosMapa.js';
 import { PerfilEventosPrimitive, perfilDesde } from '../lib/perfilEventos.js';
+import { BurbujasPrimitive } from '../lib/burbujasPrimitive.js';
 import { fetchKlines, INTERVALS } from '../lib/binance.js';
 import { denseProfile, expandDenseHeatmap } from '../lib/denseHeatmap.js';
 
@@ -44,14 +45,31 @@ const TF_DAYS = { '5m': 5.2, '15m': 15.6, '1h': 62.5, '4h': 250 };
 const MAX_MARKERS = 40;
 
 /**
- * El rango vertical de la vista, como fracción del precio.
+ * El rango vertical de la vista por timeframe, como fracción del precio.
+ *
+ * UNO POR VENTANA Y NO UN NÚMERO SOLO
+ * -----------------------------------
+ * ±5% en todos dejaba 5m ilegible. El alto del panel es fijo, así que el
+ * rango decide cuántos píxeles mide una fila: con el bucket de 0,03% y ±5%
+ * son 334 filas en 530 px —1,59 px cada una— y encima en 12 horas sólo el
+ * 57% de las filas cambia de valor. Filas de un píxel y medio que no cambian
+ * con el tiempo es un código de barras horizontal.
+ *
+ * El rango se achica donde la ventana es corta, que es donde el precio
+ * recorre menos: en 12 horas BTC rara vez se mueve 5%, así que ±5% en 5m
+ * gastaba dos tercios de la pantalla en zonas que el precio no va a visitar.
+ *
+ * No se toca el bucket: el grano del dato es una decisión del modelo y el
+ * encuadre es una decisión de la vista. Con ±1,5% en 5m las mismas 100 filas
+ * tienen 5 px cada una.
  *
  * Es sólo el ENCUADRE. Los datos llegan con ±10% (`RANGO_PCT` del render),
  * porque el archivo se ancla al precio del momento de generarlo y vive hasta
  * cinco minutos: si los datos vinieran recortados al encuadre, un movimiento
  * del 1% dejaría el borde del mapa sin nada que dibujar.
  */
-const RANGO_VISTA = 0.05;
+const RANGO_VISTA = { '5m': 0.015, '15m': 0.03, '1h': 0.05, '4h': 0.05 };
+const RANGO_VISTA_DEFECTO = 0.05;
 
 const THEME = {
   bg: '#12141c',
@@ -60,6 +78,10 @@ const THEME = {
   border: '#272b38',
   up: '#26a69a',
   down: '#ef5350',
+  // El borde de la vela: el fondo de la página, no un gris. Tiene que ser
+  // más oscuro que cualquier escalón de la rampa del heatmap para separar
+  // el cuerpo del mapa sin agregar un color nuevo a la pantalla.
+  velaBorde: '#0b0e14',
   price: '#5b8def',
 };
 
@@ -227,10 +249,14 @@ export default function LiquidationChart({
   // `autoscaleInfoProvider`, que corre en cada frame y no puede depender de
   // un estado de React: un ref es la forma de que vea el valor de ahora.
   const anclaRef = useRef(null);
+  // El rango del timeframe actual. Igual que el ancla: lo lee el provider en
+  // cada frame, así que no puede venir de un estado de React.
+  const rangoRef = useRef(RANGO_VISTA_DEFECTO);
   const primitiveRef = useRef(null);
   const profileRef = useRef(null);
   const priceLineRef = useRef(null);
   const markersRef = useRef(null);
+  const burbujasRef = useRef(null);
   const lastBarRef = useRef(null);
   const flashedRef = useRef(0);
   const candlesRef = useRef(null);
@@ -284,6 +310,13 @@ export default function LiquidationChart({
   const [tipPerfil, setTipPerfil] = useState(null);
 
   const [timeframe, setTimeframe] = useState('4h');
+
+  // El mismo número que impone el encuadre, para el texto de la barra. Sale
+  // de la constante y no de un literal: la etiqueta decía "±5%" en los
+  // cuatro timeframes cuando 5m ya mostraba ±1,5%, que es peor que no poner
+  // nada — el que lee la pantalla no tiene cómo saber que miente.
+  const textoRango = `${((RANGO_VISTA[timeframe] ?? RANGO_VISTA_DEFECTO) * 100)
+    .toFixed(1).replace('.0', '').replace('.', ',')}%`;
   const [candleError, setCandleError] = useState(null);
 
   // --- Crear el chart una sola vez -----------------------------------------
@@ -316,11 +349,30 @@ export default function LiquidationChart({
       },
     });
 
+    // Sin márgenes en la escala de precio.
+    //
+    // Por defecto lightweight-charts reserva 20% arriba y 10% abajo, y esos
+    // márgenes se aplican ENCIMA del rango que devuelve
+    // `autoscaleInfoProvider`: pedir ±5% mostraba ±6,4%. El número de la
+    // barra y el de la pantalla tienen que ser el mismo.
+    chart.priceScale('right').applyOptions({
+      scaleMargins: { top: 0, bottom: 0 },
+    });
+
     const series = chart.addSeries(CandlestickSeries, {
       upColor: THEME.up,
       downColor: THEME.down,
-      borderUpColor: THEME.up,
-      borderDownColor: THEME.down,
+      // Borde oscuro de 1px en vez del borde del color del cuerpo.
+      //
+      // Desde que el mapa cubre la ventana entera, una vela roja sobre una
+      // celda roja o una teal sobre una teal desaparecen: el cuerpo y el
+      // fondo son el mismo color y no hay nada que separe uno de otro. El
+      // borde oscuro es ese algo, y cuesta un píxel.
+      //
+      // La mecha no se puede bordear —es una línea de 1px, la librería no
+      // expone un contorno para ella— así que queda del color del cuerpo.
+      borderUpColor: THEME.velaBorde,
+      borderDownColor: THEME.velaBorde,
       wickUpColor: THEME.up,
       wickDownColor: THEME.down,
       // El rango vertical fijo en ±5% del precio.
@@ -333,10 +385,9 @@ export default function LiquidationChart({
       // propio camino. `autoscaleInfoProvider` es la vía que sí expone
       // lightweight-charts para imponer un rango.
       //
-      // ±5% y no ±4%: con BTC a 81.400 son 77.300–85.500, que es el encuadre
-      // contra el que Ezequiel comparó. Dejado al autoscale, el rango salía
-      // del recorrido de las velas visibles y en una ventana tranquila el
-      // mapa se iba de pantalla por arriba y por abajo.
+      // El rango sale de `RANGO_VISTA`, uno por timeframe. Dejado al
+      // autoscale salía del recorrido de las velas visibles, y en una
+      // ventana tranquila el mapa se iba de pantalla por arriba y por abajo.
       //
       // Si todavía no hay ancla se devuelve el rango original: durante el
       // primer render no hay precio y forzar un rango inventado movería el
@@ -346,8 +397,8 @@ export default function LiquidationChart({
         if (!ancla || !Number.isFinite(ancla)) return original();
         return {
           priceRange: {
-            minValue: ancla * (1 - RANGO_VISTA),
-            maxValue: ancla * (1 + RANGO_VISTA),
+            minValue: ancla * (1 - rangoRef.current),
+            maxValue: ancla * (1 + rangoRef.current),
           },
         };
       },
@@ -424,6 +475,12 @@ export default function LiquidationChart({
     profileRef.current = profile;
     markersRef.current = createSeriesMarkers(series, []);
 
+    // Las burbujas de liquidaciones ejecutadas. Van en una primitiva propia
+    // y no en los marcadores de la librería: ver burbujasPrimitive.js.
+    const burbujas = new BurbujasPrimitive();
+    series.attachPrimitive(burbujas);
+    burbujasRef.current = burbujas;
+
     return () => {
       container.removeEventListener('mousemove', onMove);
       container.removeEventListener('mouseleave', onLeave);
@@ -434,6 +491,7 @@ export default function LiquidationChart({
       profileRef.current = null;
       priceLineRef.current = null;
       markersRef.current = null;
+      burbujasRef.current = null;
       eventosPrimRef.current = null;
       perfilEvPrimRef.current = null;
       lastBarRef.current = null;
@@ -532,8 +590,12 @@ export default function LiquidationChart({
       ts.applyOptions({ rightOffset: offsetDerechoSugerido(ancho, paso) });
     }
 
+    // Sin margen a la izquierda: la primera columna del mapa arranca en el
+    // eje. Había cuatro velas de aire, y con el mapa disperso de antes no se
+    // notaban; desde que el heatmap cubre la ventana entera son una franja
+    // vacía contra el borde que parece un bug de datos.
     chartRef.current.timeScale().setVisibleLogicalRange({
-      from: Math.max(0, fromIdx - 4), // un margen chico a la izquierda del pool más viejo
+      from: Math.max(0, fromIdx),
       to: candles.length + 28,
     });
     framedRef.current = true;
@@ -607,6 +669,7 @@ export default function LiquidationChart({
     lastBarRef.current = null;
     candlesRef.current = null;
     markersRef.current?.setMarkers([]);
+    burbujasRef.current?.setData(null);
     seriesRef.current?.setData([]);
     // El eje puede haber quedado con el rango de la moneda anterior.
     chartRef.current?.priceScale('right').applyOptions({ autoScale: true });
@@ -618,6 +681,7 @@ export default function LiquidationChart({
         if (cancelled || !seriesRef.current) return;
         seriesRef.current.setData(candles);
         const cierre = candles[candles.length - 1]?.close;
+        rangoRef.current = RANGO_VISTA[timeframe] ?? RANGO_VISTA_DEFECTO;
         if (Number.isFinite(cierre)) {
           anclaRef.current = cierre;
           // El provider ya está puesto, pero sólo se consulta cuando la
@@ -822,27 +886,22 @@ export default function LiquidationChart({
     // dibujan sobre las velas del anterior.
     if (loadedRef.current !== `${symbol}|${timeframe}`) return;
 
-    // El tamaño del marcador sale del notional, para que una liquidación de
-    // dos millones no se vea igual que una de mil dólares. La escala es
-    // logarítmica porque el rango abarca varios órdenes de magnitud: lineal,
-    // la más grande dejaría a todas las demás en un punto invisible.
+    // El tamaño sale del notional, para que una liquidación de dos millones
+    // no se vea igual que una de mil dólares. La escala logarítmica y el
+    // dibujo viven en la primitiva; acá sólo se le pasan los datos.
+    //
+    // Los marcadores de la librería quedan vacíos: se conservan porque la
+    // serie los tiene creados, pero el círculo opaco que dibujaban se
+    // confundía con una celda caliente del mapa.
     const visibles = liquidations.slice(-MAX_MARKERS);
-    const mayor = visibles.reduce(
-      (m, l) => Math.max(m, l.notional_usd || 0), 0);
-    const tamaño = (n) => {
-      if (!n || !mayor) return 0.6;
-      const t = Math.log10(1 + n) / Math.log10(1 + mayor);
-      return 0.5 + t * 1.5;
-    };
 
-    markersRef.current.setMarkers(
+    markersRef.current.setMarkers([]);
+    burbujasRef.current?.setData(
       visibles.map((liq) => ({
         time: Math.floor(liq.time ?? Date.parse(liq.timestamp) / 1000),
-        position: 'atPriceMiddle',
         price: liq.price,
-        shape: 'circle',
-        color: liq.side === 'long' ? '#ef5350' : '#26a69a',
-        size: tamaño(liq.notional_usd),
+        side: liq.side,
+        notional_usd: liq.notional_usd,
       }))
     );
 
@@ -929,7 +988,7 @@ export default function LiquidationChart({
 
           <span className="text-[11px] text-gray-400">
             {modelo === 'eventos'
-              ? `${VENTANA_TEXTO[timeframe] ?? ''} · ±5% · sólo OI medido`
+              ? `${VENTANA_TEXTO[timeframe] ?? ''} · ±${textoRango} · sólo OI medido`
               : (denseTf
                   ? `celdas de ${timeframe}` +
                     (soloReal
@@ -972,7 +1031,7 @@ export default function LiquidationChart({
                       : [...prev, lev])}
                     title={hay
                       ? `${(total / 1e6).toFixed(0)}M de nocional en la ventana`
-                      : `sin pools de ${lev} en ±5%: se liquida más lejos`}
+                      : `sin pools de ${lev} en ±${textoRango}: se liquida más lejos`}
                     className={`whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-medium transition-colors ${
                       !hay
                         ? 'cursor-not-allowed text-gray-600'
