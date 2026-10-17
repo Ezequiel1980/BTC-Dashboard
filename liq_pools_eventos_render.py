@@ -85,10 +85,30 @@ PASO_MIN = {"5m": 5, "15m": 15, "1h": 60, "4h": 240}
 # La variación entre filas contiguas es la trama de Trading Different, y para
 # que exista la celda tiene que ser más chica que la zona.
 #
-# `liq_pools_eventos.py` agrupa los pools con este mismo paso. Si los dos
-# números se separan se pierde trabajo: agrupar más fino que una celda no
-# agrega un píxel, y más grueso borra variación que el mapa podría mostrar.
-CELDA_PCT = float(os.environ.get("LIQ_EVENTOS_CELDA_PCT", "0.0003"))
+# UNO POR TIMEFRAME, Y NO UN NÚMERO SOLO
+# --------------------------------------
+# Las cuatro ventanas no son la misma imagen a distinta escala. En 5m se ven
+# 12 horas y el mapa tiene 145 columnas: las filas finas se leen como trama.
+# En 1h se ven 5 días y en 4h veinte, con 121 columnas: a 0,03% las filas
+# salen más finas que el detalle que la ventana puede sostener y el mapa se
+# ve como un rayado en vez de como bandas. Una zona a esa distancia es una
+# zona, no 40 niveles distinguibles.
+#
+# Los valores van creciendo con la ventana, que es lo que hace Trading
+# Different: cuanto más lejos se mira, más grueso el grano.
+#
+# `liq_pools_eventos.py` agrupa los pools con el paso MÁS FINO de esta tabla.
+# Tiene que ser el más fino: agrupar más fino que una celda no agrega un
+# píxel, pero más grueso borra variación que el timeframe corto sí dibuja.
+CELDA_PCT_POR_TF = {
+    "5m": float(os.environ.get("LIQ_EVENTOS_CELDA_5M", "0.0003")),
+    "15m": float(os.environ.get("LIQ_EVENTOS_CELDA_15M", "0.0005")),
+    "1h": float(os.environ.get("LIQ_EVENTOS_CELDA_1H", "0.0008")),
+    "4h": float(os.environ.get("LIQ_EVENTOS_CELDA_4H", "0.0015")),
+}
+
+# El de 5m, para lo que todavía no distingue por timeframe.
+CELDA_PCT = CELDA_PCT_POR_TF["5m"]
 
 # Rango vertical de los DATOS, como fracción del precio.
 #
@@ -336,8 +356,9 @@ def construir(symbol: str, timeframe: str) -> Optional[Dict]:
     inicio = fin - ventana_ms
     n_cols = int(ventana_ms // paso_ms) + 1
 
-    # Filas de precio: celdas de CELDA_PCT alrededor del precio actual.
-    alto_celda = precio * CELDA_PCT
+    # Filas de precio: celdas del alto que le toca a este timeframe.
+    celda_pct = CELDA_PCT_POR_TF.get(timeframe, CELDA_PCT)
+    alto_celda = precio * celda_pct
     piso = precio * (1 - RANGO_PCT)
     techo = precio * (1 + RANGO_PCT)
     n_rows = max(int((techo - piso) / alto_celda) + 1, 2)
@@ -526,7 +547,7 @@ def construir(symbol: str, timeframe: str) -> Optional[Dict]:
         },
         "paredes": paredes,
         "bucket": round(alto_celda, 8),
-        "bucket_pct": CELDA_PCT * 100,
+        "bucket_pct": celda_pct * 100,
         "price": precio,
         "rango_pct": RANGO_PCT * 100,
         "segments": segments,

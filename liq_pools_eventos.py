@@ -135,6 +135,23 @@ MIN_FRACCION = float(os.environ.get("LIQ_EVENTOS_MIN_FRACCION", "0.002"))
 # lo que se corte acá no se puede dibujar después.
 MAX_POOLS = int(os.environ.get("LIQ_EVENTOS_MAX_POOLS", "80000"))
 
+# Cuántos barridos agrupados se guardan, como red de seguridad. El recorte
+# que hace el trabajo es el de la ventana, no éste.
+MAX_BARRIDOS = int(os.environ.get("LIQ_EVENTOS_MAX_BARRIDOS", "200000"))
+
+# Horas hacia atrás de barridos que se guardan: la ventana más larga que
+# dibuja `liq_pools_eventos_render.py` (4h × 120 columnas = 480 h) más un
+# margen de un día por el desfase entre que se genera el modelo y se lee.
+#
+# Recortar por acá y no por tamaño. Un barrido que murió hace 25 días no
+# entra en ninguna columna de ningún timeframe: guardarlo no dibuja nada.
+# Ordenar por notional y cortar los más chicos, en cambio, saca pools que SÍ
+# estaban en la foto, y justo los que forman el fondo de una zona.
+BARRIDOS_VENTANA_H = int(os.environ.get("LIQ_EVENTOS_BARRIDOS_H", "504"))
+
+# Una vela de 5m en milisegundos: el paso con el que el modelo observa.
+VELA_MS = 300_000
+
 HILOS = 4
 
 # Repartir el ΔOI entre las velas de 1m de cada vela de 5m. Es lo que da la
@@ -673,6 +690,73 @@ def construir(symbol: str, dias: int = DIAS_MAXIMOS) -> Optional[Dict]:
                     cerrados_por_oi, notional_cerrado)
 
 
+def _agrupar_barridos(muertos: List[Dict], precio: float) -> List[Dict]:
+    """
+    Los pools ya barridos, agrupados con el mismo criterio que los vivos.
+
+    POR QUÉ NO VAN CRUDOS
+    ---------------------
+    Son 269.014 contra 207.254 vivos. En crudo no entran en el JSON, y por eso
+    durante un tiempo se guardaban los 2.000 más grandes: el 0,7%.
+
+    Eso vaciaba la mitad izquierda del mapa. El render pinta cada columna con
+    los pools que estaban vivos en ese momento, y un pool que murió ayer forma
+    parte de la foto de anteayer. Medido sobre la ventana de 4h: 217 celdas
+    ocupadas en la primera columna contra 739 en la última. Leído de lejos
+    parecía que el mapa "arrancaba" a mitad del gráfico.
+
+    EL MISMO AGRUPADO QUE LOS VIVOS
+    -------------------------------
+    Bucket de 0,03% —el de una celda del mapa, agrupar más fino no aporta un
+    píxel— junto con el lado, el apalancamiento y las velas de nacimiento y de
+    muerte. Esa tupla es exactamente lo que el render necesita de un barrido:
+    dos pools que coinciden en las cinco cosas dibujan el mismo rectángulo, y
+    sumarlos no pierde nada.
+
+    El precio del grupo es el promedio ponderado por notional, igual que en
+    los vivos: el centro de masa del bucket y no el primero que llegó.
+    """
+    paso_bin = max(precio * 0.0003, 1e-9)
+    corte = int(time.time() * 1000) - BARRIDOS_VENTANA_H * 3600 * 1000
+    agrupados: Dict[Tuple, Dict] = {}
+
+    for p in muertos:
+        muerto_en = p.get("muerto_en")
+        if not muerto_en or muerto_en < corte:
+            continue
+        velas = p.get("velas_vivo") or 0
+        clave = (int(p["precio"] / paso_bin), p["lado"], p["nivel"],
+                 muerto_en // VELA_MS, velas)
+        g = agrupados.get(clave)
+        if g:
+            total = g["notional_usd"] + p["notional_usd"]
+            if total > 0:
+                g["precio"] = (g["precio"] * g["notional_usd"]
+                               + p["precio"] * p["notional_usd"]) / total
+            g["notional_usd"] = total
+        else:
+            agrupados[clave] = {
+                "muerto_en": muerto_en, "precio": p["precio"],
+                "lado": p["lado"], "nivel": p["nivel"],
+                "notional_usd": p["notional_usd"], "velas_vivo": velas,
+            }
+
+    lista = sorted(agrupados.values(), key=lambda x: -x["notional_usd"])
+    lista = lista[:MAX_BARRIDOS]
+    return [
+        {
+            "t": datetime.fromtimestamp(g["muerto_en"] / 1000,
+                                        tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "precio": round(g["precio"], 8),
+            "lado": g["lado"],
+            "nivel": g["nivel"],
+            "notional_usd": round(g["notional_usd"], 2),
+            "velas_vivo": g["velas_vivo"],
+        }
+        for g in lista
+    ]
+
+
 def _resumir(symbol, velas, vivos, muertos, nacidos_por_dia, muertos_por_dia,
              precio, dias, cerrados_por_oi=0, notional_cerrado=0.0) -> Dict:
     """Agrupa, poda y calcula las métricas del modelo."""
@@ -782,19 +866,10 @@ def _resumir(symbol, velas, vivos, muertos, nacidos_por_dia, muertos_por_dia,
             if distancias else None,
         },
         # Los barridos: cada muerte es un nivel que el precio atravesó, con su
-        # tamaño y su momento. Es el insumo del scorecard.
-        "barridos": [
-            {
-                "t": datetime.fromtimestamp(p["muerto_en"] / 1000,
-                                            tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                "precio": p["precio"],
-                "lado": p["lado"],
-                "nivel": p["nivel"],
-                "notional_usd": p["notional_usd"],
-                "velas_vivo": p.get("velas_vivo"),
-            }
-            for p in sorted(muertos, key=lambda x: -x["notional_usd"])[:2000]
-        ],
+        # tamaño y su momento. Es el insumo del scorecard, y también la mitad
+        # pasada del mapa: una columna de hace tres días tiene que mostrar los
+        # pools que existían ENTONCES, no sólo los que siguen vivos hoy.
+        "barridos": _agrupar_barridos(muertos, precio),
     }
 
 

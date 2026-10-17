@@ -80,17 +80,38 @@ const PALETA = [
 ];
 
 /**
- * Ancho de la columna como fracción del espaciado entre velas.
+ * El rayado vertical: una línea oscura de 1px en cada borde de vela.
  *
- * 70% deja un 30% de aire entre columnas, y eso es lo que produce la trama
- * rayada vertical del mapa de Trading Different. Al 100% las columnas se
- * tocan y el bloque queda como una mancha sólida donde no se distingue
- * cuántas velas lo componen.
+ * POR QUÉ NO ALCANZABA ACHICAR EL RECTÁNGULO
+ * ------------------------------------------
+ * Antes la trama salía de dibujar cada columna al 70% del espaciado, con el
+ * 30% de aire repartido a los lados. Funciona cuando una celda es una
+ * columna, y no cuando no lo es: el dibujo hace run-length —un bloque de 150
+ * columnas con la misma intensidad es UN fillRect— así que el aire quedaba
+ * en los extremos del bloque y el interior salía macizo. Las rayas que se
+ * veían eran casualidad, los bordes entre columnas de valor distinto.
+ *
+ * Dibujar columna por columna lo arreglaría y costaría el run-length, que
+ * está ahí porque son cientos de miles de celdas. En vez de eso la trama se
+ * pinta encima en una sola pasada de nCols líneas, después de todas las
+ * celdas.
+ *
+ * Negro con alfa y no el color del fondo: sobre el fondo —que es casi
+ * negro— la línea no se nota, y sobre una celda la oscurece. Una sola
+ * pasada sirve para las dos cosas.
  */
-const ANCHO_COLUMNA = 0.70;
+const RAYA_COLUMNA = 'rgba(0,0,0,0.55)';
 
-/** Aire entre filas, en píxeles. */
-const SEPARACION_FILAS = 1;
+/**
+ * Aire entre filas, en píxeles.
+ *
+ * En cero: con el bucket por timeframe las filas de 1h y 4h son bandas
+ * anchas, y restarles un píxel no agregaba información —ya se distinguen por
+ * color— mientras que en 5m, con filas de ~2px, el píxel se comía la mitad
+ * de la celda y el mapa se leía como un rayado horizontal que competía con
+ * el vertical. La separación que importa es la de columnas.
+ */
+const SEPARACION_FILAS = 0;
 
 /**
  * El color de una celda según su percentil dentro de lo visible.
@@ -304,21 +325,15 @@ class EventosRenderer {
       // mapa de cohortes: cuatro celdas contiguas tienen que leerse como un
       // bloque, no como cuatro lineas.
       const opacidad = src._opacity ?? 1;
-      // Un píxel de aire entre filas, como la trama de Trading Different.
-      //
-      // Sin eso las filas contiguas se funden en una mancha vertical y no
-      // se distingue cuántos niveles componen una zona, que es justo lo que
-      // el bucket de 0,03% está tratando de mostrar.
-      //
-      // La separación se achica si la fila es finita: con el zoom alejado
-      // una fila puede medir menos de un píxel, y restarle uno fijo la
-      // haría desaparecer — el mapa se vaciaría al alejar, que es
-      // exactamente cuando más se quiere ver el conjunto. Tope del 40% del
-      // alto de fila: siempre queda más celda que aire.
+      // La separación entre filas se achica si la fila es fina: con el zoom
+      // alejado una fila puede medir menos de un píxel, y restarle uno fijo
+      // la haría desaparecer — el mapa se vaciaría justo al alejar, que es
+      // cuando más se quiere ver el conjunto. Tope del 40% del alto de
+      // fila: siempre queda más celda que aire. Hoy `SEPARACION_FILAS` está
+      // en cero y esto no hace nada, pero el tope es la parte difícil de
+      // volver a deducir si hay que reactivarla.
       const separacion = Math.min(SEPARACION_FILAS, altoCelda * 0.4);
       const alto = Math.max(altoCelda - separacion, 0.75);
-      // El aire entre columnas, repartido a los dos lados.
-      const aire = anchoCol * (1 - ANCHO_COLUMNA) / 2;
       const ultimaX = Number.isNaN(xs[ultima]) ? W : xs[ultima];
 
       for (let f = 0; f < nRows; f++) {
@@ -344,17 +359,33 @@ class EventosRenderer {
           if (Number.isNaN(x0)) { c = c1 + 1; continue; }
           if (Number.isNaN(x1)) x1 = Math.min(x0 + anchoCol, W);
 
-          // El rectángulo se achica `aire` de cada lado. En un bloque de
-          // muchas columnas eso deja las rayas verticales; en uno de una
-          // sola, deja la columna más fina que la vela, que es como se ve
-          // en la referencia.
-          const xa = Math.max(x0 + aire, 0);
-          const xb = Math.min(x1 - aire, W);
+          // Ancho completo: la trama vertical la pinta la pasada de rayas
+          // de más abajo, no el recorte del rectángulo.
+          const xa = Math.max(x0, 0);
+          const xb = Math.min(x1, W);
           if (xb > xa) {
             ctx.fillStyle = colorDe(t, opacidad);
             ctx.fillRect(xa, y, xb - xa, alto);
           }
           c = c1 + 1;
+        }
+      }
+
+      // ── La trama vertical ────────────────────────────────────────────
+      //
+      // Una línea de 1px en cada borde de vela, encima de las celdas. Se
+      // dibuja al final y en una sola pasada: son `nCols` rectángulos
+      // contra los cientos de miles que costaría partir cada bloque.
+      //
+      // Sólo si hay lugar: por debajo de 3px de espaciado la raya se come
+      // más de un tercio de la columna y el mapa se lee como una reja. Con
+      // el zoom muy alejado se prefiere el bloque macizo.
+      if (anchoCol >= 3) {
+        ctx.fillStyle = RAYA_COLUMNA;
+        for (let c = 0; c < nCols; c++) {
+          const x = xs[c];
+          if (Number.isNaN(x) || x < 0 || x > W) continue;
+          ctx.fillRect(x, 0, 1, H);
         }
       }
 

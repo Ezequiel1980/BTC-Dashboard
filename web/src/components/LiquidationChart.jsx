@@ -43,6 +43,16 @@ const TF_DAYS = { '5m': 5.2, '15m': 15.6, '1h': 62.5, '4h': 250 };
 /** Cuántas liquidaciones se marcan en el chart. Más satura el gráfico. */
 const MAX_MARKERS = 40;
 
+/**
+ * El rango vertical de la vista, como fracción del precio.
+ *
+ * Es sólo el ENCUADRE. Los datos llegan con ±10% (`RANGO_PCT` del render),
+ * porque el archivo se ancla al precio del momento de generarlo y vive hasta
+ * cinco minutos: si los datos vinieran recortados al encuadre, un movimiento
+ * del 1% dejaría el borde del mapa sin nada que dibujar.
+ */
+const RANGO_VISTA = 0.05;
+
 const THEME = {
   bg: '#12141c',
   grid: '#1e222d',
@@ -213,6 +223,10 @@ export default function LiquidationChart({
   const perfilEvPrimRef = useRef(null);
   const chartRef = useRef(null);
   const seriesRef = useRef(null);
+  // El precio al que se ancla el rango vertical. Lo lee
+  // `autoscaleInfoProvider`, que corre en cada frame y no puede depender de
+  // un estado de React: un ref es la forma de que vea el valor de ahora.
+  const anclaRef = useRef(null);
   const primitiveRef = useRef(null);
   const profileRef = useRef(null);
   const priceLineRef = useRef(null);
@@ -235,7 +249,12 @@ export default function LiquidationChart({
   const [modelo, setModelo] = useState('eventos');
   // La opacidad del mapa vive acá porque la barra es una sola: tenerla en el
   // panel de cohortes dejaba dos sliders para la misma cosa.
-  const [opacidadEv, setOpacidadEv] = useState(0.85);
+  // Al 100%: con 85% el amarillo de la rampa (242,229,42) se mezclaba con
+  // el fondo y salía oliva, que es un color distinto y no un amarillo más
+  // tenue. Los dos escalones de arriba son los que marcan dónde está la
+  // concentración, y tienen que salir con su color. El control sigue ahí
+  // para bajarlo cuando el mapa tapa las velas.
+  const [opacidadEv, setOpacidadEv] = useState(1);
   const [eventos, setEventos] = useState(null);
 
   // Los cuatro apalancamientos marcados por defecto. Con la escala por
@@ -304,6 +323,34 @@ export default function LiquidationChart({
       borderDownColor: THEME.down,
       wickUpColor: THEME.up,
       wickDownColor: THEME.down,
+      // El rango vertical fijo en ±5% del precio.
+      //
+      // No se puede hacer con `setAutoScale(false)` y `scaleMargins`: eso
+      // deja la escala SIN rango definido y `priceToCoordinate` devuelve 0
+      // para cualquier precio, incluido el actual. El primitive mide el alto
+      // de celda como yA - yB = 0 y retorna sin dibujar; el mapa queda vacío
+      // mientras las velas se siguen viendo, porque la serie dibuja con su
+      // propio camino. `autoscaleInfoProvider` es la vía que sí expone
+      // lightweight-charts para imponer un rango.
+      //
+      // ±5% y no ±4%: con BTC a 81.400 son 77.300–85.500, que es el encuadre
+      // contra el que Ezequiel comparó. Dejado al autoscale, el rango salía
+      // del recorrido de las velas visibles y en una ventana tranquila el
+      // mapa se iba de pantalla por arriba y por abajo.
+      //
+      // Si todavía no hay ancla se devuelve el rango original: durante el
+      // primer render no hay precio y forzar un rango inventado movería el
+      // eje dos veces.
+      autoscaleInfoProvider: (original) => {
+        const ancla = anclaRef.current;
+        if (!ancla || !Number.isFinite(ancla)) return original();
+        return {
+          priceRange: {
+            minValue: ancla * (1 - RANGO_VISTA),
+            maxValue: ancla * (1 + RANGO_VISTA),
+          },
+        };
+      },
     });
 
     const primitive = new HeatmapPrimitive();
@@ -570,6 +617,14 @@ export default function LiquidationChart({
       .then((candles) => {
         if (cancelled || !seriesRef.current) return;
         seriesRef.current.setData(candles);
+        const cierre = candles[candles.length - 1]?.close;
+        if (Number.isFinite(cierre)) {
+          anclaRef.current = cierre;
+          // El provider ya está puesto, pero sólo se consulta cuando la
+          // serie recalcula su escala. Sin esto el primer encuadre sale con
+          // el ancla anterior —o sin ancla— hasta el próximo cambio.
+          seriesRef.current.priceScale().applyOptions({ autoScale: true });
+        }
         lastBarRef.current = candles[candles.length - 1] ?? null;
         candlesRef.current = candles;
         loadedRef.current = `${symbol}|${timeframe}`;
@@ -669,19 +724,9 @@ export default function LiquidationChart({
     perfilEvPrimRef.current?.setData(mostrarPerfil ? perfilEventos : null);
   }, [perfilEventos, mostrarPerfil]);
 
-  // El rango vertical ±4% NO se impone apagando el autoscale.
-  //
-  // El intento anterior hacía `priceScale().setAutoScale(false)` con unos
-  // `scaleMargins`, y eso dejaba la escala sin rango definido:
-  // `priceToCoordinate` devolvía 0 para CUALQUIER precio, incluido el actual.
-  // El primitive medía el alto de celda como yA - yB = 0 y retornaba sin
-  // dibujar. El mapa quedaba vacío mientras las velas se seguían viendo,
-  // porque la serie dibuja con su propio camino y no con priceToCoordinate.
-  //
-  // lightweight-charts no acepta un rango de precio directo; la forma de
-  // imponerlo es `autoscaleInfoProvider` en la serie. Mientras tanto el
-  // encuadre vertical lo da el autoscale sobre las velas visibles, que con
-  // la ventana del timeframe ya queda cerca de ±4%.
+  // El rango vertical ±5% lo impone `autoscaleInfoProvider`, donde se crea
+  // la serie. Acá no hay nada que hacer, pero sí algo que NO hacer: apagar
+  // el autoscale. Ver el comentario de la serie.
 
   // El mapa de cohortes se apaga cuando manda eventos, y al revés: dos capas
   // de pools superpuestas no se pueden leer.
@@ -884,7 +929,7 @@ export default function LiquidationChart({
 
           <span className="text-[11px] text-gray-400">
             {modelo === 'eventos'
-              ? `${VENTANA_TEXTO[timeframe] ?? ''} · ±4% · sólo OI medido`
+              ? `${VENTANA_TEXTO[timeframe] ?? ''} · ±5% · sólo OI medido`
               : (denseTf
                   ? `celdas de ${timeframe}` +
                     (soloReal
@@ -927,7 +972,7 @@ export default function LiquidationChart({
                       : [...prev, lev])}
                     title={hay
                       ? `${(total / 1e6).toFixed(0)}M de nocional en la ventana`
-                      : `sin pools de ${lev} en ±4%: se liquida más lejos`}
+                      : `sin pools de ${lev} en ±5%: se liquida más lejos`}
                     className={`whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-medium transition-colors ${
                       !hay
                         ? 'cursor-not-allowed text-gray-600'
