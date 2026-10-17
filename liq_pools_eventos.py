@@ -629,6 +629,26 @@ def construir(symbol: str, dias: int = DIAS_MAXIMOS) -> Optional[Dict]:
                             continue
                         nivel_precio = round(
                             precio_liquidacion(entrada, lado, lev), 8)
+                        # Un pool no nace dentro del rango de su propia vela.
+                        #
+                        # Las muertes corren ANTES que los nacimientos en
+                        # cada vela, para que el nivel —que sale del VWAP de
+                        # esa vela— no se cuente como tocado por el rango que
+                        # lo genera. El efecto lateral era que un nivel
+                        # DENTRO de [bajo, alto] sobrevivía su propia vela y
+                        # se quedaba vivo hasta que otra lo cruzara.
+                        #
+                        # Pero si el precio ya estuvo ahí, la posición se
+                        # liquidó en el momento: el pool nunca llegó a
+                        # existir. Dejarlo vivo pinta una celda debajo de la
+                        # vela que la habría matado, que es lo que se ve como
+                        # "la vela se mezcla con el pool".
+                        #
+                        # Pasa con los apalancamientos altos: x100 liquida a
+                        # 1% de la entrada, y una vela de 5m con 1% de rango
+                        # lo contiene.
+                        if bajo <= nivel_precio <= alto:
+                            continue
                         por_bin[bin_de(nivel_precio)].append({
                             "nacido_en": t,
                             "precio": nivel_precio,

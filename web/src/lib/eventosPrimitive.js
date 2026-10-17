@@ -103,6 +103,39 @@ const PALETA = [
 const RAYA_COLUMNA = 'rgba(0,0,0,0.55)';
 
 /**
+ * ¿La celda cae dentro del rango que recorrió el precio en esa vela?
+ *
+ * Si el precio pasó por el nivel, la posición se liquidó y el pool dejó de
+ * existir en esa vela. Pintarlo igual dibuja una celda justo encima de la
+ * vela que la explica, que es lo que se veía como "las velas se mezclan con
+ * los pools". Ninguna cantidad de borde en la vela lo arregla: el problema
+ * no es que la vela no se distinga del mapa, es que ahí no debería haber
+ * mapa.
+ *
+ * Se compara la BANDA de la celda —`precio ± medio`— y no el precio del
+ * nivel. La celda mide el bucket entero: con 0,15% en 4h son unos 120 USD
+ * en BTC, y el nivel puede caer fuera del rango de la vela con la celda
+ * tapándole media vela igual. Comparar la banda también apaga la fila que
+ * contiene al precio cuando el bucket es más ancho que la distancia, que es
+ * el caso que importa cerca del precio actual.
+ *
+ * Exportada porque la verifica `test-velas-vs-pools.mjs`. Un test que
+ * reimplementa la regla que quiere verificar comprueba su propia copia.
+ *
+ * @param {number} precio  el nivel de la celda
+ * @param {number} medio   medio bucket
+ * @param {number} bajo    el low de la vela, o Infinity si no hay vela
+ * @param {number} alto    el high de la vela, o -Infinity si no hay vela
+ */
+export function tocaLaVela(precio, medio, bajo, alto) {
+  // Se tocan si ninguno termina antes de que empiece el otro. Sin vela los
+  // extremos vienen invertidos, el rango es vacío y no toca con nada: la
+  // celda se pinta, que es lo correcto cuando no se sabe por dónde pasó el
+  // precio.
+  return precio - medio <= alto && precio + medio >= bajo;
+}
+
+/**
  * Aire entre filas, en píxeles.
  *
  * En cero: con el bucket por timeframe las filas de 1h y 4h son bandas
@@ -228,6 +261,18 @@ class EventosRenderer {
       const nCols = data.nCols;
       const nRows = data.nRows;
       const tGrid = new Float32Array(nRows * nCols);
+
+      // El rango que recorrió el precio en cada columna, para `tocaLaVela`.
+      // Infinity / -Infinity donde no hay vela: un rango invertido está
+      // vacío y no toca con nada, así que la celda se pinta.
+      const velas = src._velas;
+      const rangos = new Float64Array(nCols * 2);
+      for (let c = 0; c < nCols; c++) {
+        const v = velas?.get(times[c]);
+        rangos[c * 2] = v ? v[0] : Infinity;
+        rangos[c * 2 + 1] = v ? v[1] : -Infinity;
+      }
+      const medioBucket = bucket / 2;
       const porNivelPct = {};
 
       const niveles = Object.keys(data.porNivel);
@@ -310,6 +355,8 @@ class EventosRenderer {
           const base = cel.fila * nCols;
           const hasta = Math.min(cel.c1, nCols - 1);
           for (let c = cel.c0; c <= hasta; c++) {
+            if (tocaLaVela(cel.precio, medioBucket,
+                           rangos[c * 2], rangos[c * 2 + 1])) continue;
             if (q > tGrid[base + c]) tGrid[base + c] = q;
           }
         }
@@ -410,6 +457,7 @@ class EventosPaneView {
 export class EventosPrimitive {
   constructor() {
     this._data = null;
+    this._velas = null;
     this._series = null;
     this._chart = null;
     this._paneViews = [new EventosPaneView(this)];
@@ -439,6 +487,17 @@ export class EventosPrimitive {
    * @param {object} data  { times:number[], prices:number[], bucket:number,
    *                         celdas:[{precio,c0,c1,v,vivo}] }
    */
+  /**
+   * El rango [low, high] de cada vela, como Map de tiempo a [bajo, alto].
+   *
+   * Lo necesita la regla de "una celda no se pinta si su vela la tocó": sin
+   * las velas, la primitiva no tiene cómo saber dónde estuvo el precio.
+   */
+  setVelas(mapa) {
+    this._velas = mapa;
+    this._requestUpdate?.();
+  }
+
   setData(data) {
     this._data = data;
     this._requestUpdate?.();

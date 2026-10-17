@@ -121,6 +121,19 @@ else
     exit 1
 fi
 
+# Ninguna celda pintada puede caer dentro del rango de su vela: si el precio
+# tocó el nivel, el pool murió ahí. Necesita las velas cacheadas en
+# web/dev-data, así que si no están el test lo dice y no bloquea.
+echo "      test de velas contra pools..."
+if node test-velas-vs-pools.mjs > /tmp/velas-pools.log 2>&1; then
+    grep -E "^OK:|^  (OK|FALLA)" /tmp/velas-pools.log | head -8 | sed 's/^/      /' || true
+else
+    echo ""
+    echo "      ✗ hay celdas pintadas dentro del rango de su vela"
+    grep -E "FALLA" /tmp/velas-pools.log | head -6 | sed 's/^/        /'
+    exit 1
+fi
+
 echo "      test del carril del perfil..."
 if node test-carril.mjs > /tmp/carril.log 2>&1; then
     tail -1 /tmp/carril.log | sed 's/^/      /'

@@ -413,6 +413,27 @@ def construir(symbol: str, timeframe: str) -> Optional[Dict]:
 
         c0 = max(0, col_de(max(nace, inicio)))
         c1 = min(n_cols - 1 + COLUMNAS_EXTENSION, col_de(muere))
+
+        # La vela que mata al pool NO lo pinta.
+        #
+        # `col_de(muere)` es la columna donde el precio cruzó el nivel, así
+        # que el nivel está dentro de su [low, high] por definición. Pintarlo
+        # ahí dibuja una celda justo encima de la vela que la explica, que es
+        # lo que se ve como "las velas se mezclan con los pools".
+        #
+        # Es la causa principal: medido sobre BTC, 111 celdas en 5m, 181 en
+        # 15m y 708 en 1h caían dentro del rango de su vela, y casi todas
+        # eran la columna de la muerte. Se nota más cuanto más gruesa la
+        # vela —en 1h el rango de la columna es la unión de doce velas de
+        # 5m— y por eso 1h tenía seis veces más que 5m.
+        #
+        # El pool existió durante esa vela, hasta que el precio llegó. Pero
+        # la unidad de dibujo es la vela entera: no hay forma de pintar
+        # "los primeros dos tercios de la columna", y de las dos opciones
+        # —pintarla entera o no pintarla— la que no miente es la segunda.
+        if p["muere"]:
+            c1 -= 1
+
         if c1 < c0:
             continue
 

@@ -78,10 +78,6 @@ const THEME = {
   border: '#272b38',
   up: '#26a69a',
   down: '#ef5350',
-  // El borde de la vela: el fondo de la página, no un gris. Tiene que ser
-  // más oscuro que cualquier escalón de la rampa del heatmap para separar
-  // el cuerpo del mapa sin agregar un color nuevo a la pantalla.
-  velaBorde: '#0b0e14',
   price: '#5b8def',
 };
 
@@ -310,6 +306,10 @@ export default function LiquidationChart({
   const [tipPerfil, setTipPerfil] = useState(null);
 
   const [timeframe, setTimeframe] = useState('4h');
+  // Contador para avisar que las velas cambiaron. `candlesRef` es un ref y
+  // mutarlo no dispara ningún efecto; la regla de "la vela que mata al pool
+  // no lo pinta" necesita enterarse, tanto al cargar como en cada vela nueva.
+  const [velasVersion, setVelasVersion] = useState(0);
 
   // El mismo número que impone el encuadre, para el texto de la barra. Sale
   // de la constante y no de un literal: la etiqueta decía "±5%" en los
@@ -362,17 +362,15 @@ export default function LiquidationChart({
     const series = chart.addSeries(CandlestickSeries, {
       upColor: THEME.up,
       downColor: THEME.down,
-      // Borde oscuro de 1px en vez del borde del color del cuerpo.
+      // Borde del color del cuerpo, sin contorno oscuro.
       //
-      // Desde que el mapa cubre la ventana entera, una vela roja sobre una
-      // celda roja o una teal sobre una teal desaparecen: el cuerpo y el
-      // fondo son el mismo color y no hay nada que separe uno de otro. El
-      // borde oscuro es ese algo, y cuesta un píxel.
-      //
-      // La mecha no se puede bordear —es una línea de 1px, la librería no
-      // expone un contorno para ella— así que queda del color del cuerpo.
-      borderUpColor: THEME.velaBorde,
-      borderDownColor: THEME.velaBorde,
+      // Hubo un intento de separar la vela del mapa con un borde en
+      // #0b0e14. Trataba el síntoma: la vela se mezclaba con los pools
+      // porque había celdas pintadas DENTRO de su rango, y ahí no debería
+      // haber mapa. Resuelto eso en el render y en el modelo, el borde
+      // oscuro sólo ensuciaba la vela.
+      borderUpColor: THEME.up,
+      borderDownColor: THEME.down,
       wickUpColor: THEME.up,
       wickDownColor: THEME.down,
       // El rango vertical fijo en ±5% del precio.
@@ -691,6 +689,7 @@ export default function LiquidationChart({
         }
         lastBarRef.current = candles[candles.length - 1] ?? null;
         candlesRef.current = candles;
+        setVelasVersion((n) => n + 1);
         loadedRef.current = `${symbol}|${timeframe}`;
         setCandleError(null);
         frameToHeatmap();
@@ -767,6 +766,24 @@ export default function LiquidationChart({
     prim.setUmbral(umbralEv);
     prim.setData(mapaEventos);
   }, [mapaEventos, escalaGlobal, umbralEv]);
+
+  // Las velas que ya están en pantalla, para la regla de "la vela que mata
+  // al pool no lo pinta".
+  //
+  // Se arma un Map y no se le pasa el array: la primitiva busca por tiempo
+  // en cada frame y por columna, y un `find` sobre miles de velas por
+  // columna y por frame no cierra. `velasVersion` es un contador que cambia
+  // cuando la vela en vivo se actualiza, porque `candlesRef` es un ref y
+  // mutarlo no dispara este efecto.
+  useEffect(() => {
+    const prim = eventosPrimRef.current;
+    if (!prim) return;
+    const velas = candlesRef.current;
+    if (!velas?.length) { prim.setVelas(null); return; }
+    const mapa = new Map();
+    for (const v of velas) mapa.set(v.time, [v.low, v.high]);
+    prim.setVelas(mapa);
+  }, [mapaEventos, velasVersion]);
 
   // El perfil del modelo por eventos sale del timeframe CRUDO, no del mapa
   // expandido.
@@ -863,8 +880,10 @@ export default function LiquidationChart({
     const barStart = Math.floor(Date.now() / 1000 / step) * step;
 
     let next;
+    let cambioRango;
     if (barStart > bar.time) {
       next = { time: barStart, open: livePrice, high: livePrice, low: livePrice, close: livePrice };
+      cambioRango = true;
     } else {
       next = {
         ...bar,
@@ -872,9 +891,25 @@ export default function LiquidationChart({
         low: Math.min(bar.low, livePrice),
         close: livePrice,
       };
+      cambioRango = next.high !== bar.high || next.low !== bar.low;
     }
 
     lastBarRef.current = next;
+    // La vela en vivo también mata pools, así que el mapa tiene que
+    // enterarse — pero sólo cuando el RANGO se ensancha. Con cada tick se
+    // re-armaría el Map de miles de velas varias veces por segundo para
+    // nada: un cierre que no mueve el high ni el low no mata a nadie.
+    if (cambioRango) {
+      const velas = candlesRef.current;
+      if (velas?.length) {
+        if (velas[velas.length - 1]?.time === next.time) {
+          velas[velas.length - 1] = next;
+        } else {
+          velas.push(next);
+        }
+        setVelasVersion((n) => n + 1);
+      }
+    }
     series.update(next);
   }, [livePrice, timeframe, symbol]);
 
