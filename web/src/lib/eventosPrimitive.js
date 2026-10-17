@@ -103,6 +103,28 @@ const PALETA = [
 const RAYA_COLUMNA = 'rgba(0,0,0,0.55)';
 
 /**
+ * Cuánto se agranda el rango de la vela, en múltiplos del bucket.
+ *
+ * Con la regla pegada a [low, high] quedaban celdas pintadas justo arriba y
+ * justo abajo de cada vela. Medido sobre la captura de 15m: en un recuadro
+ * de 190×100 px centrado en el recorrido del precio, el 54% era fondo, el
+ * 9% velas y el 18% celdas de la rampa —teal, azul y marino— o sea que el
+ * mapa envolvía la vela por los cuatro lados.
+ *
+ * Son pools vivos de verdad: están a precios que la vela no tocó. Pero el
+ * borde de la vela y el borde de la celda terminan a un par de píxeles, y a
+ * esa distancia el ojo no los separa. Un bucket de aire a cada lado es lo
+ * que hace que la vela se lea como un objeto sobre el mapa y no como parte
+ * de él.
+ *
+ * También se mira el rango de las velas VECINAS. Una vela que baja fuerte
+ * deja la celda de abajo sin tocar en su columna, y el precio llega ahí en
+ * la columna siguiente: la celda queda pintada justo en el hueco entre dos
+ * velas, que es donde más molesta.
+ */
+const HALO_BUCKETS = 1;
+
+/**
  * ¿La celda cae dentro del rango que recorrió el precio en esa vela?
  *
  * Si el precio pasó por el nivel, la posición se liquidó y el pool dejó de
@@ -133,6 +155,53 @@ export function tocaLaVela(precio, medio, bajo, alto) {
   // celda se pinta, que es lo correcto cuando no se sabe por dónde pasó el
   // precio.
   return precio - medio <= alto && precio + medio >= bajo;
+}
+
+/**
+ * El rango vedado de cada columna: [lo, hi] por columna, en un Float64Array
+ * de `nCols * 2`.
+ *
+ * Es la unión del rango de la vela de esa columna con el de sus dos
+ * vecinas, más `HALO_BUCKETS` de aire a cada lado. Donde no hay vela el
+ * rango queda invertido —Infinity, -Infinity— que está vacío y no veda
+ * nada: sin saber por dónde pasó el precio, la celda se pinta.
+ *
+ * Exportada por el mismo motivo que `tocaLaVela`: la verifica
+ * `test-velas-vs-pools.mjs`, y un test que reimplementa la regla comprueba
+ * su propia copia.
+ *
+ * @param {Array<number>} times  el tiempo de cada columna, en segundos
+ * @param {Map<number, [number, number]>|null} velas  tiempo -> [low, high]
+ * @param {number} bucket  el alto de una celda, en precio
+ */
+export function rangosDeVelas(times, velas, bucket) {
+  const nCols = times.length;
+  const crudos = new Float64Array(nCols * 2);
+  for (let c = 0; c < nCols; c++) {
+    const v = velas?.get(times[c]);
+    crudos[c * 2] = v ? v[0] : Infinity;
+    crudos[c * 2 + 1] = v ? v[1] : -Infinity;
+  }
+
+  // Se arma aparte de `crudos` y no in-place: una pasada sobre el mismo
+  // array propagaría el ensanche de una columna a la siguiente y el halo
+  // crecería a lo largo del mapa.
+  const halo = bucket * HALO_BUCKETS;
+  const rangos = new Float64Array(nCols * 2);
+  for (let c = 0; c < nCols; c++) {
+    let lo = crudos[c * 2];
+    let hi = crudos[c * 2 + 1];
+    for (const k of [c - 1, c + 1]) {
+      if (k < 0 || k >= nCols) continue;
+      if (crudos[k * 2] < lo) lo = crudos[k * 2];
+      if (crudos[k * 2 + 1] > hi) hi = crudos[k * 2 + 1];
+    }
+    // Sin vela en ninguna de las tres el rango sigue vacío: -Infinity más
+    // el halo sigue siendo -Infinity.
+    rangos[c * 2] = lo - halo;
+    rangos[c * 2 + 1] = hi + halo;
+  }
+  return rangos;
 }
 
 /**
@@ -265,13 +334,7 @@ class EventosRenderer {
       // El rango que recorrió el precio en cada columna, para `tocaLaVela`.
       // Infinity / -Infinity donde no hay vela: un rango invertido está
       // vacío y no toca con nada, así que la celda se pinta.
-      const velas = src._velas;
-      const rangos = new Float64Array(nCols * 2);
-      for (let c = 0; c < nCols; c++) {
-        const v = velas?.get(times[c]);
-        rangos[c * 2] = v ? v[0] : Infinity;
-        rangos[c * 2 + 1] = v ? v[1] : -Infinity;
-      }
+      const rangos = rangosDeVelas(times, src._velas, bucket);
       const medioBucket = bucket / 2;
       const porNivelPct = {};
 

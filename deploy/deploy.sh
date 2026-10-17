@@ -71,9 +71,20 @@ verificar_pixeles() {
     # Un test de verificación que no es el que se editó no verifica nada.
     $SSH "mkdir -p ${COLLECTOR_DIR}/qa"
     scp -q "${REPO_DIR}/qa/captura.py" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/qa/"
+    scp -q "${REPO_DIR}/qa/aire_velas.py" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/qa/"
     echo ""
     echo "[6/6] Test de píxeles del heatmap (Chromium headless)..."
     $SSH "cd ${COLLECTOR_DIR} && ./venv/bin/python3 qa/captura.py --etiqueta deploy 2>&1 | grep -E '^  (OK|FALLA|S/DATO)|heatmap|SIN VERIFICAR|binance:'"         | sed 's/^/      /'         || echo "      ⚠ el test de píxeles no pudo correr"
+
+    # Y sobre esas mismas capturas: que alrededor de las velas no haya mapa.
+    #
+    # El test de arriba mide que el heatmap PINTE; este mide que no pinte
+    # donde no debe. Son las dos mitades de la misma pregunta y conviene que
+    # corran juntas: un cambio que apague el mapa pasa el segundo y falla el
+    # primero, y uno que lo ensanche hasta tapar las velas, al revés.
+    echo ""
+    echo "      ¿queda mapa pegado a las velas?"
+    $SSH "cd ${COLLECTOR_DIR} && python3 qa/aire_velas.py qa/deploy-${VM_SIMBOLO:-BTCUSDT}-5m.png qa/deploy-${VM_SIMBOLO:-BTCUSDT}-4H.png --tope 0.15 2>&1 | grep -E 'CELDA|OK:|FALLA|SIN VERIFICAR|velas \('"         | sed 's/^/      /'         || echo "      ⚠ la sonda de aire no pudo correr"
 }
 
 echo ""

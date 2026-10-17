@@ -15,9 +15,11 @@
  *
  * QUÉ MIDE, EN DOS NIVELES
  * ------------------------
- * (1) Lo que queda PINTADO después de aplicar `tocaLaVela`, la misma
- *     función que usa el primitive. Tiene que dar cero. Es la condición
- *     que se mira en pantalla.
+ * (1) Lo que queda PINTADO después de aplicar `tocaLaVela` sobre los rangos
+ *     de `rangosDeVelas`, las dos funciones que usa el primitive. Tiene que
+ *     dar cero contra las dos varas: el [low, high] crudo de la vela, que
+ *     es lo que se pidió, y el rango vedado con halo, que es lo que hace
+ *     falta para que alrededor de la vela no haya mapa.
  *
  * (2) Cuántas celdas tuvo que apagar la regla, separadas por causa. Este
  *     número NO tiene que ser cero, y por eso se reporta en vez de
@@ -47,7 +49,7 @@
  */
 import { readFileSync, existsSync } from 'node:fs';
 import { expandirEventos } from './src/lib/eventosMapa.js';
-import { tocaLaVela } from './src/lib/eventosPrimitive.js';
+import { rangosDeVelas, tocaLaVela } from './src/lib/eventosPrimitive.js';
 
 const TIMEFRAMES = ['5m', '15m', '1h'];
 const SYMBOL = 'BTCUSDT';
@@ -55,13 +57,18 @@ const SYMBOL = 'BTCUSDT';
 /**
  * Tope de celdas apagadas, como fracción de las celdas con vela.
  *
- * Los valores medidos el 2026-10-17 sobre BTC son 0,02% en 5m, 0,06% en 15m
- * y 0,55% en 1h; el tope deja margen para que el ruido normal no haga fallar
- * el test, y atrapa una regresión real. Antes de arreglar que la vela que
- * mata al pool no lo pinte, 1h daba 1,37%: ese es el orden de lo que tiene
- * que detectar.
+ * Medido el 2026-10-17 sobre BTC con el halo de un bucket y la unión con
+ * las columnas vecinas: 0,13% en 5m, 0,43% en 15m y 2,48% en 1h. El tope
+ * deja margen para el ruido normal y atrapa una regresión real.
+ *
+ * Sin halo los mismos datos daban 0,02% / 0,06% / 0,55%, y antes de que la
+ * vela que mata al pool dejara de pintarlo 1h daba 1,37%. El salto a 2,48%
+ * en 1h es el halo, no una regresión: la columna de 1h es la unión de doce
+ * velas de 5m, su [low, high] es ancho, y ensancharlo un bucket más a cada
+ * lado toca mucho más mapa que en 5m. Es el precio de que la vela se lea
+ * como un objeto sobre el mapa y no como parte de él.
  */
-const TOPE_APAGADAS_PCT = { '5m': 0.3, '15m': 0.3, '1h': 1.0 };
+const TOPE_APAGADAS_PCT = { '5m': 0.4, '15m': 0.8, '1h': 3.5 };
 
 /** Las velas del caché de la VM, como Map de tiempo en segundos a [low, high]. */
 function cargarVelas(tf) {
@@ -102,10 +109,15 @@ for (const tf of TIMEFRAMES) {
   const { times, porNivel, bucket, nCols } = mapa;
   const medio = bucket / 2;
 
+  // La misma funcion que usa el primitive, con el mismo halo y la misma
+  // union con las columnas vecinas. El test mide la regla que se dibuja.
+  const rangos = rangosDeVelas(times, velas, bucket);
+
   let conVela = 0;
   let apagadas = 0;
   let pintadas = 0;
   let pintadasQueTocan = 0;   // (1): tiene que dar cero
+  let pintadasEnHalo = 0;     // (1b): tambien tiene que dar cero
   let nivelDentro = 0;        // el nivel mismo, no su banda
   let sinVela = 0;
   let ejemplo = null;
@@ -118,7 +130,7 @@ for (const tf of TIMEFRAMES) {
         if (!v) { sinVela++; continue; }
         conVela++;
 
-        if (tocaLaVela(cel.precio, medio, v[0], v[1])) {
+        if (tocaLaVela(cel.precio, medio, rangos[c * 2], rangos[c * 2 + 1])) {
           apagadas++;
           if (cel.precio >= v[0] && cel.precio <= v[1]) {
             nivelDentro++;
@@ -131,10 +143,17 @@ for (const tf of TIMEFRAMES) {
 
         // Lo que de verdad se dibuja. Se vuelve a preguntar en vez de
         // asumirlo: si `tocaLaVela` cambiara de criterio, el test tiene que
-        // enterarse por acá y no por un cero escrito a mano.
+        // enterarse por aca y no por un cero escrito a mano.
+        //
+        // Se mide contra las dos varas: el [low, high] crudo de la vela,
+        // que es lo que pidio el usuario, y el rango vedado con halo, que
+        // es lo que hace falta para que la vela se LEA separada del mapa.
         pintadas++;
         if (cel.precio - medio <= v[1] && cel.precio + medio >= v[0]) {
           pintadasQueTocan++;
+        }
+        if (tocaLaVela(cel.precio, medio, rangos[c * 2], rangos[c * 2 + 1])) {
+          pintadasEnHalo++;
         }
       }
     }
@@ -143,12 +162,13 @@ for (const tf of TIMEFRAMES) {
   const pctApagadas = conVela ? (100 * apagadas / conVela) : 0;
   const tope = TOPE_APAGADAS_PCT[tf] ?? 1.0;
 
-  const okPintadas = pintadasQueTocan === 0;
+  const okPintadas = pintadasQueTocan === 0 && pintadasEnHalo === 0;
   const okTope = pctApagadas <= tope;
   if (!okPintadas || !okTope) fallas++;
 
   console.log(`  ${okPintadas ? 'OK   ' : 'FALLA'} ${tf.padEnd(4)} `
-    + `${pintadasQueTocan} de ${pintadas} celdas PINTADAS tocan su vela`
+    + `${pintadasQueTocan} de ${pintadas} celdas PINTADAS tocan su vela, `
+    + `${pintadasEnHalo} quedan dentro del halo`
     + (sinVela ? ` · ${sinVela} columnas sin vela cacheada` : ''));
   console.log(`  ${okTope ? 'OK   ' : 'FALLA'}      ${apagadas} apagadas por `
     + `la regla (${pctApagadas.toFixed(2)}% de ${conVela}, tope ${tope}%) · `
