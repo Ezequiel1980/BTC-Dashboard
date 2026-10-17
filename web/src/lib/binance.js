@@ -59,6 +59,33 @@ async function fetchPage(symbol, interval, params) {
 }
 
 /**
+ * Las velas que la VM guardó la última vez que Binance sí respondió.
+ *
+ * El camino normal sigue siendo pedirle a Binance directo. Esto es el plan
+ * B, y existe porque el plan A falla entero: el 2026-10-16 Binance devolvió
+ * 418 durante horas, también a una IP residencial sin tráfico previo. Sin
+ * velas no hay eje de precios, sin eje `priceToCoordinate` no devuelve
+ * coordenadas y el heatmap no se dibuja — o sea que un bloqueo de Binance
+ * se llevaba puesto también el mapa de liquidaciones, que es dato nuestro.
+ *
+ * Son hasta 1000 velas por timeframe, menos historia que las 1500 que pide
+ * el camino normal. Alcanza para encuadrar los pools, que es lo que hay que
+ * poder ver cuando lo demás falla.
+ */
+async function fetchCache(symbol, interval) {
+  const res = await fetch(`/api/velas-${symbol}-${interval}.json`);
+  if (!res.ok) throw new Error(`caché de velas: HTTP ${res.status}`);
+  const datos = await res.json();
+  if (!Array.isArray(datos) || !datos.length) {
+    throw new Error('caché de velas vacía');
+  }
+  return datos;
+}
+
+/** Si la última carga vino del caché, para que la UI lo pueda decir. */
+export let ultimaFuenteVelas = 'binance';
+
+/**
  * Velas en el formato que espera lightweight-charts, cubriendo la MISMA
  * profundidad calendario en cualquier timeframe — antes `limit` era un
  * número de velas fijo (500), así que 15m mostraba 5 días y 4H mostraba 83:
@@ -77,8 +104,15 @@ export async function fetchKlines(symbol = 'BTCUSDT', interval = '4h', maxDays =
   // (4H, 1D, 1W ya cubren 250 días con margen dentro de 1500 velas).
   const candlesForTarget = Math.ceil(targetMs / stepMs);
   if (candlesForTarget <= MAX_LIMIT_PER_REQUEST) {
-    const raw = await fetchPage(symbol, interval, { limit: String(candlesForTarget) });
-    return raw.map(toCandle);
+    try {
+      const raw = await fetchPage(symbol, interval, { limit: String(candlesForTarget) });
+      ultimaFuenteVelas = 'binance';
+      return raw.map(toCandle);
+    } catch (e) {
+      const raw = await fetchCache(symbol, interval);
+      ultimaFuenteVelas = 'cache';
+      return raw.map(toCandle);
+    }
   }
 
   // Timeframes finos (15m, y 1h para ventanas grandes) necesitan varias
@@ -91,10 +125,24 @@ export async function fetchKlines(symbol = 'BTCUSDT', interval = '4h', maxDays =
   const MAX_PAGES = 20; // cota dura: ni un bug de paginación puede colgar el browser
 
   for (let i = 0; i < MAX_PAGES && coveredMs < targetMs; i++) {
-    const raw = await fetchPage(symbol, interval, {
-      limit: String(MAX_LIMIT_PER_REQUEST),
-      endTime: String(endTime),
-    });
+    let raw;
+    try {
+      raw = await fetchPage(symbol, interval, {
+        limit: String(MAX_LIMIT_PER_REQUEST),
+        endTime: String(endTime),
+      });
+    } catch (e) {
+      // Si falla la PRIMERA página no hay nada que mostrar y se va al
+      // caché. Si falla una posterior ya hay velas suficientes para
+      // dibujar: se corta y se usa lo que llegó, que es mejor que
+      // reemplazar todo por una copia más corta.
+      if (i === 0) {
+        const cache = await fetchCache(symbol, interval);
+        ultimaFuenteVelas = 'cache';
+        return cache.map(toCandle);
+      }
+      break;
+    }
     if (!raw.length) break;
 
     pages.unshift(raw);
@@ -105,5 +153,6 @@ export async function fetchKlines(symbol = 'BTCUSDT', interval = '4h', maxDays =
     if (raw.length < MAX_LIMIT_PER_REQUEST) break; // se acabó el historial del símbolo
   }
 
+  ultimaFuenteVelas = 'binance';
   return pages.flat().map(toCandle);
 }

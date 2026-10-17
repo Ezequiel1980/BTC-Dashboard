@@ -36,7 +36,9 @@ import base64
 import io
 import json
 import os
+import random
 import sys
+import time
 from collections import Counter
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -187,6 +189,80 @@ def _contar_png(datos: bytes) -> Dict:
     }
 
 
+# Intervalos en milisegundos, para alinear las velas sintéticas a la grilla
+# real de Binance (una vela de 5m abre en múltiplos de 5 minutos).
+MS_INTERVALO = {
+    "1m": 60_000, "5m": 300_000, "15m": 900_000,
+    "1h": 3_600_000, "4h": 14_400_000,
+}
+
+
+def _velas_sinteticas(precio: float, intervalo: str, n: int = 600) -> List[List]:
+    """
+    Velas en el formato de Binance, alrededor de `precio`.
+
+    Por qué el test no usa las velas reales
+    ---------------------------------------
+    El eje de precios del gráfico lo define la serie de velas, que el browser
+    baja de fapi.binance.com. Eso hace que un test de RENDER dependa de un
+    servicio externo, y el 2026-10-16 esa dependencia lo dejó mudo: Binance
+    devolvió 418 durante horas, con el retry-after CRECIENDO en cada intento
+    (323s → 359s → 367s), así que el propio test alargaba el bloqueo que lo
+    estaba frenando. El mismo 418 llegó desde una IP residencial sin tráfico
+    previo, así que no era un castigo por nuestro volumen.
+
+    El test tiene que contestar "¿el heatmap pinta sobre un eje de precios?".
+    Para eso la serie sólo tiene que existir y cubrir el rango del mapa; de
+    dónde viene no cambia la respuesta. Que la página sepa hablar con Binance
+    es otra pregunta, y la contesta el smoke test.
+
+    El precio sale del JSON del mapa, así que la serie nunca se desalinea de
+    los pools: ese desajuste ya había vaciado el heatmap una vez, cuando la
+    banda se ancló a un precio viejo.
+
+    La caminata es determinista (semilla fija): dos corridas dan el mismo
+    PNG, y una diferencia de píxeles significa un cambio real en el render.
+    """
+    paso = MS_INTERVALO.get(intervalo, 300_000)
+    ahora = int(time.time() * 1000)
+    fin = ahora - (ahora % paso)
+
+    rnd = random.Random(20261016)
+    velas: List[List] = []
+    p = precio
+    for i in range(n):
+        apertura = fin - (n - i) * paso
+        # ±3% alrededor del precio del mapa: tiene que solapar las filas del
+        # heatmap, porque el autoscale encuadra sobre las velas visibles. Con
+        # una banda más angosta el mapa queda casi todo fuera de pantalla y
+        # el test mediría recorte, no render.
+        p += p * rnd.uniform(-0.0015, 0.0015)
+        p = max(min(p, precio * 1.03), precio * 0.97)
+        o = p
+        c = p * (1 + rnd.uniform(-0.001, 0.001))
+        hi = max(o, c) * (1 + rnd.uniform(0, 0.0008))
+        lo = min(o, c) * (1 - rnd.uniform(0, 0.0008))
+        velas.append([
+            apertura, f"{o:.2f}", f"{hi:.2f}", f"{lo:.2f}", f"{c:.2f}",
+            "100.0", apertura + paso - 1, "8000000.0", 500,
+            "50.0", "4000000.0", "0",
+        ])
+    return velas
+
+
+def _precio_del_mapa(url: str, symbol: str) -> Optional[float]:
+    """El precio que trae el JSON del mapa de eventos, para anclar la serie."""
+    base = url.rstrip("/")
+    try:
+        import urllib.request
+        with urllib.request.urlopen(
+                f"{base}/api/liq-eventos-{symbol}.json", timeout=15) as r:
+            return float(json.load(r).get("precio") or 0) or None
+    except Exception as e:  # noqa: BLE001
+        print(f"  (no se pudo leer el precio del mapa: {e})")
+        return None
+
+
 def _contar_canvas(pagina) -> int:
     """
     Píxeles de rampa en el canvas con más, sin guardar nada.
@@ -217,7 +293,7 @@ def _contar_canvas(pagina) -> int:
 
 
 def capturar(url: str, symbol: str, timeframes: List[str],
-             etiqueta: str) -> List[Dict]:
+             etiqueta: str, velas: str = "sinteticas") -> List[Dict]:
     from playwright.sync_api import sync_playwright
 
     SALIDA.mkdir(parents=True, exist_ok=True)
@@ -254,6 +330,46 @@ def capturar(url: str, symbol: str, timeframes: List[str],
                                 f"(retry-after: {espera}s)")
 
         pagina.on("response", _ver_respuesta)
+
+        # Las velas se sirven desde acá, no desde Binance.
+        #
+        # El front pagina hacia atrás para cubrir 250 días: en 5m son hasta
+        # 20 requests de 1500 velas por carga, y el test abre la página y
+        # cambia de timeframe. Interceptarlas deja el test sin red externa y
+        # sin gastar presupuesto de rate limit.
+        #
+        # Se responde UNA página más corta que el límite del front (1500):
+        # su bucle corta cuando recibe una página incompleta, así que una
+        # respuesta alcanza por timeframe en vez de veinte.
+        # Modo "caida": se le corta Binance al browser a propósito.
+        #
+        # Es la verificación del fallback, y hay que hacerla así porque el
+        # fallback sólo se usa cuando el camino normal falla: si el test
+        # nunca rompe ese camino, el plan B puede estar roto durante meses
+        # sin que nada lo note — hasta el día que hace falta.
+        if velas == "caida":
+            pagina.route("**/fapi/v1/klines*", lambda route, _req: route.abort())
+            print("  Binance bloqueado a propósito: se verifica el caché de "
+                  "la VM")
+        elif velas == "sinteticas":
+            precio = _precio_del_mapa(url, symbol) or 0.0
+            if not precio:
+                print("  AVISO: sin precio del mapa, se usan velas reales")
+            else:
+                def _servir_klines(route, request):
+                    from urllib.parse import parse_qs, urlparse
+                    q = parse_qs(urlparse(request.url).query)
+                    iv = (q.get("interval") or ["5m"])[0]
+                    route.fulfill(
+                        status=200,
+                        content_type="application/json",
+                        headers={"access-control-allow-origin": "*"},
+                        body=json.dumps(_velas_sinteticas(precio, iv)),
+                    )
+
+                pagina.route("**/fapi/v1/klines*", _servir_klines)
+                print(f"  velas sintéticas ancladas a {precio:,.2f} "
+                      f"(el precio del mapa)")
 
         pagina.goto(url, wait_until="networkidle", timeout=60000)
         # El primer render tarda más: hay que bajar velas, el mapa de 188 KB
@@ -356,10 +472,15 @@ def main() -> int:
     ap.add_argument("--timeframes", default="5m,4H")
     ap.add_argument("--etiqueta", default="mapa")
     ap.add_argument("--min-pct", type=float, default=MIN_PCT)
+    # Por defecto el test no toca Binance: mide el render, no la API. Con
+    # `--velas vivo` se usan las velas reales, que es lo que hay que correr
+    # cuando lo que se quiere verificar es justamente el pipeline de datos.
+    ap.add_argument("--velas", choices=("sinteticas", "vivo", "caida"),
+                    default="sinteticas")
     args = ap.parse_args()
 
     tfs = [t.strip() for t in args.timeframes.split(",") if t.strip()]
-    res = capturar(args.url, args.symbol, tfs, args.etiqueta)
+    res = capturar(args.url, args.symbol, tfs, args.etiqueta, args.velas)
 
     print()
     print(f"CAPTURAS · {args.url} · {ANCHO}x{ALTO} · {args.symbol}")

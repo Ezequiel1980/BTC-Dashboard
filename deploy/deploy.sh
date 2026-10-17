@@ -62,7 +62,15 @@ echo "=========================================="
 # Va DESPUÉS del despliegue porque necesita el sitio servido, así que no puede
 # bloquearlo: avisa fuerte y deja las capturas en la VM.
 verificar_pixeles() {
-    $SSH "test -f ${COLLECTOR_DIR}/qa/captura.py" 2>/dev/null || return 0
+    # El test se COPIA antes de correrlo.
+    #
+    # Durante varias iteraciones no se copiaba, y el paso 6 ejecutaba la
+    # versión que había quedado en la VM de un scp manual viejo. O sea: los
+    # arreglos al test (esperar a que el dibujo se estabilice, distinguir un
+    # bloqueo de Binance de un render vacío) estaban en el repo y no corrían.
+    # Un test de verificación que no es el que se editó no verifica nada.
+    $SSH "mkdir -p ${COLLECTOR_DIR}/qa"
+    scp -q "${REPO_DIR}/qa/captura.py" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/qa/"
     echo ""
     echo "[6/6] Test de píxeles del heatmap (Chromium headless)..."
     $SSH "cd ${COLLECTOR_DIR} && ./venv/bin/python3 qa/captura.py --etiqueta deploy 2>&1 | grep -E '^  (OK|FALLA|S/DATO)|heatmap|SIN VERIFICAR|binance:'"         | sed 's/^/      /'         || echo "      ⚠ el test de píxeles no pudo correr"
@@ -101,8 +109,11 @@ fi
 # red, así que sigue hablando cuando el test de píxeles se queda sin velas.
 echo "      test del perfil por eventos..."
 if node test-perfil-eventos.mjs > /tmp/perfil-eventos.log 2>&1; then
-    grep -E "^  OK:" /tmp/perfil-eventos.log | sed 's/^/      /'
-    grep -E "^  i " /tmp/perfil-eventos.log | head -2 | sed 's/^/      /'
+    # El `|| true` no es decorativo: con `set -e` un grep sin resultados
+    # aborta el deploy entero. Pasó — el script murió acá en silencio
+    # porque el patrón no matcheaba el formato del test.
+    grep -E "^OK:|^HAY " /tmp/perfil-eventos.log | sed 's/^/      /' || true
+    grep -E "^  i " /tmp/perfil-eventos.log | head -2 | sed 's/^/      /' || true
 else
     echo ""
     echo "      ✗ el perfil por eventos no cierra"
@@ -300,6 +311,18 @@ if [ "${SKIP_NGINX}" -eq 0 ]; then
         crontab /tmp/ce.txt && rm -f /tmp/ce.txt
     "
     echo "      modelo por eventos en cron (cada 5 min)"
+
+    # Caché de velas: el fallback del front cuando Binance no le responde
+    # al browser. Cada 10 minutos y no cada 5 porque son 25 símbolos por 4
+    # timeframes: lo que importa es tener una copia reciente, no la última.
+    scp -q "${REPO_DIR}/cache_velas.py" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/"
+    VELAS_CRON="*/10 * * * * cd ${COLLECTOR_DIR} && ${COLLECTOR_DIR}/venv/bin/python3 cache_velas.py >> ${COLLECTOR_DIR}/cache_velas.log 2>&1"
+    $SSH "
+        crontab -l 2>/dev/null | grep -v 'cache_velas' > /tmp/cv.txt || true
+        echo '${VELAS_CRON}' >> /tmp/cv.txt
+        crontab /tmp/cv.txt && rm -f /tmp/cv.txt
+    "
+    echo "      caché de velas en cron (cada 10 min)"
 
     HEATMAP_CRON="*/5 * * * * cd ${COLLECTOR_DIR} && ${COLLECTOR_DIR}/venv/bin/python3 liq_heatmap.py >> ${COLLECTOR_DIR}/liq_heatmap.log 2>&1"
     $SSH "

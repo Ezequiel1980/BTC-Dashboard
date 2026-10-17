@@ -49,6 +49,11 @@ const PAGES = [
       '/api/liq-heatmap-index.json': 'dev-data/liq-heatmap-index.json',
       '/api/liq-heatmap-BTCUSDT.json': 'dev-data/liq-heatmap-BTCUSDT.json',
       '/api/liq-eventos-BTCUSDT.json': 'dev-data/liq-eventos-BTCUSDT.json',
+      // El fallback de velas. El smoke test corre sin salida a internet, así
+      // que la request a Binance falla siempre y la página SIEMPRE llega
+      // acá: o sea que esta línea no es decorativa, es la que verifica que
+      // el plan B existe y devuelve algo usable.
+      '/api/velas-BTCUSDT-4h.json': 'dev-data/velas-BTCUSDT-4h.json',
       '/api/informe.json': 'dev-data/informe-data.json',
       '/api/ciclo.json': 'dev-data/cycle-data.json',
       '/api/paper-trades.json': 'dev-data/paper-trades.json',
