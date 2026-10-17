@@ -46,7 +46,12 @@ from typing import Dict, List, Optional, Tuple
 URL_DEFECTO = os.environ.get("QA_URL", "http://127.0.0.1/")
 SALIDA = Path(os.environ.get("QA_SALIDA", str(Path.home() / "liq-collector" / "qa")))
 
-ANCHO, ALTO = 1366, 768
+# El viewport. Configurable porque 768px de alto cortan el grafico a dos
+# tercios: el test de pixeles mide sobre el canvas y no le afecta, pero la
+# captura que se mira a ojo se queda sin la mitad de abajo del mapa —justo
+# donde caen los longs— y parece que no hubiera nada dibujado ahi.
+ANCHO = int(os.environ.get("QA_ANCHO", "1366"))
+ALTO = int(os.environ.get("QA_ALTO", "768"))
 
 # Mínimo de píxeles del heatmap sobre el área del gráfico para considerar que
 # dibujó. 3% es poco exigente a propósito: con umbral en p50 y un mapa

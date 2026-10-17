@@ -521,7 +521,15 @@ export default function LiquidationChart({
     return expandirEventos(tf, {
       niveles: nivelesEv,
       sides: ladosEv,
-      clusters: true,
+      // Sin agrupar: cada celda se colorea con SU valor en ESA vela.
+      //
+      // El agrupado igualaba todas las celdas de una zona contigua al
+      // máximo del grupo, y por eso un bloque salía de un verde uniforme:
+      // el color decía "pertenezco a este cluster" en vez de "valgo esto".
+      // Trading Different colorea celda por celda, y de ahí salen las
+      // franjas mezcladas dentro de una zona y el color que cambia con el
+      // tiempo en una misma fila.
+      clusters: false,
     });
   }, [modelo, eventos, timeframe, nivelesEv, ladosEv]);
 

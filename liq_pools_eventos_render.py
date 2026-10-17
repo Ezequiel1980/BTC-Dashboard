@@ -75,12 +75,20 @@ VENTANAS_H = {"5m": 12, "15m": 36, "1h": 120, "4h": 480}
 # Minutos por columna de cada timeframe.
 PASO_MIN = {"5m": 5, "15m": 15, "1h": 60, "4h": 240}
 
-# Alto de una celda de precio, como fracción del precio. 0,1% en vez de un
-# monto fijo: así una celda significa lo mismo en BTC y en DOGE.
-# 0,05% en vez de 0,1%: con BTC a 82.000 son ~41 USD por celda y ~160 filas
-# en la banda de ±4%. Es lo que hace falta para la trama fina — con celdas de
-# 0,1% las filas eran 81 y el mapa salía en bandas gruesas.
-CELDA_PCT = float(os.environ.get("LIQ_EVENTOS_CELDA_PCT", "0.0005"))
+# Alto de una celda de precio, como FRACCIÓN del precio y no un monto fijo:
+# así una celda significa lo mismo en BTC que en DOGE.
+#
+# 0,03% — con BTC a 81.400, unos 25 USD por celda y 667 filas en la banda de
+# ±10% (267 dentro del ±4% que se ve). Se llegó bajando dos veces: con 0,1%
+# eran 81 filas y el mapa salía en bandas gruesas; con 0,05% las filas
+# vecinas daban casi el mismo valor y una zona se leía como un bloque plano.
+# La variación entre filas contiguas es la trama de Trading Different, y para
+# que exista la celda tiene que ser más chica que la zona.
+#
+# `liq_pools_eventos.py` agrupa los pools con este mismo paso. Si los dos
+# números se separan se pierde trabajo: agrupar más fino que una celda no
+# agrega un píxel, y más grueso borra variación que el mapa podría mostrar.
+CELDA_PCT = float(os.environ.get("LIQ_EVENTOS_CELDA_PCT", "0.0003"))
 
 # Rango vertical de los DATOS, como fracción del precio.
 #

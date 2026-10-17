@@ -133,7 +133,7 @@ MIN_FRACCION = float(os.environ.get("LIQ_EVENTOS_MIN_FRACCION", "0.002"))
 
 # Cuántos pools agrupados se guardan. El render los convierte en el mapa;
 # lo que se corte acá no se puede dibujar después.
-MAX_POOLS = int(os.environ.get("LIQ_EVENTOS_MAX_POOLS", "20000"))
+MAX_POOLS = int(os.environ.get("LIQ_EVENTOS_MAX_POOLS", "80000"))
 
 HILOS = 4
 
@@ -484,7 +484,7 @@ def construir(symbol: str, dias: int = DIAS_MAXIMOS) -> Optional[Dict]:
     #
     # El paso del bin se fija con el primer precio y no se recalcula: si
     # cambiara, los pools ya guardados quedarían en bins que nadie consulta.
-    PASO_BIN = max(float(velas[0][4]) * 0.0005, 1e-9)
+    PASO_BIN = max(float(velas[0][4]) * 0.0003, 1e-9)
 
     def bin_de(precio: float) -> int:
         return int(precio / PASO_BIN)
@@ -694,7 +694,10 @@ def _resumir(symbol, velas, vivos, muertos, nacidos_por_dia, muertos_por_dia,
     # tiempo. Separando por cohorte, el render suma en cada columna las que
     # ya nacieron, y la zona pasa de azul a teal y a amarillo a medida que
     # acumula, que es lo que se ve en Trading Different.
-    paso_bin = max(precio * 0.0005, 1e-9)
+    # El mismo bucket que dibuja el mapa (CELDA_PCT del render, 0,03%):
+    # agrupar más fino que una celda no aporta un píxel, y más grueso
+    # borraría variación que el mapa sí puede mostrar.
+    paso_bin = max(precio * 0.0003, 1e-9)
     agrupados: Dict[Tuple, Dict] = {}
     for p in vivos:
         b = int(p["precio"] / paso_bin)

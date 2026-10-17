@@ -47,18 +47,34 @@ import { limiteDibujo, zonaExtension } from './layoutDerecha.js';
  * pool COMPARADO con los que se están mirando.
  */
 // `alfa` es un multiplicador de la opacidad del control, no un valor fijo:
-// los escalones bajos se pintan casi transparentes para que las velas se
-// vean a través y sólo las concentraciones tapen.
+// los escalones bajos se pintan mas transparentes que los altos, asi la
+// densidad del mapa tambien se lee en la opacidad y no solo en el tono.
 //
-// Hizo falta cuando el mapa pasó a cubrir el 97% de las filas. Con todos
-// los escalones al mismo alfa, lo que antes eran líneas sueltas se convirtió
-// en mesetas de color plano que escondían las velas y el precio: lleno pero
-// ilegible, que no es lo que se buscaba. En Trading Different el grueso del
-// mapa es fondo oscuro y lo que salta son las zonas calientes.
+// EL PISO NO PUEDE SER INVISIBLE
+// ------------------------------
+// Durante un rato el primer escalon fue alfa 0.30. Medido sobre el mapa del
+// 2026-10-17: el modelo pinta el 95,9% de las filas visibles (mediana de 246
+// filas de 267 por columna), pero en pantalla se contaban ~25 lineas sueltas.
+// La causa no era el dato sino este numero: azul marino al 30% de alfa,
+// multiplicado por el 85% del control de opacidad, sobre un fondo casi negro,
+// da un color a tres puntos de RGB del fondo. El escalon se dibujaba y no se
+// veia.
+//
+// El riesgo opuesto —el mapa como meseta de color plano— venia de que
+// `agrupar()` igualaba todas las celdas de una zona contigua al maximo del
+// grupo, no del alfa. Con los clusters apagados cada celda lleva su propio
+// percentil, asi que el piso puede ser visible sin que la zona se aplaste.
+// Ademas la primitiva va con zOrder 'bottom': las velas se dibujan encima y
+// un fondo mas presente no las tapa.
+//
+// Seis escalones en vez de cinco porque al subir el piso el primer tramo
+// —del umbral a p60— se comia casi la mitad de las celdas visibles con un
+// solo color. Partido en dos, la mitad baja del mapa tambien tiene relieve.
 const PALETA = [
-  { hasta: 0.60, color: '26,31,140', alfa: 0.30 },   // azul marino
-  { hasta: 0.80, color: '26,163,163', alfa: 0.55 },  // teal
-  { hasta: 0.92, color: '34,195,34', alfa: 0.80 },   // verde
+  { hasta: 0.45, color: '30,38,120', alfa: 0.55 },   // azul marino, el fondo del mapa
+  { hasta: 0.62, color: '28,78,158', alfa: 0.68 },   // azul
+  { hasta: 0.80, color: '26,163,163', alfa: 0.80 },  // teal
+  { hasta: 0.92, color: '34,195,34', alfa: 0.90 },   // verde
   { hasta: 0.98, color: '242,229,42', alfa: 1.00 },  // amarillo
   { hasta: 1.01, color: '227,23,27', alfa: 1.00 },   // rojo
 ];
@@ -72,6 +88,9 @@ const PALETA = [
  * cuántas velas lo componen.
  */
 const ANCHO_COLUMNA = 0.70;
+
+/** Aire entre filas, en píxeles. */
+const SEPARACION_FILAS = 1;
 
 /**
  * El color de una celda según su percentil dentro de lo visible.
@@ -285,7 +304,19 @@ class EventosRenderer {
       // mapa de cohortes: cuatro celdas contiguas tienen que leerse como un
       // bloque, no como cuatro lineas.
       const opacidad = src._opacity ?? 1;
-      const alto = Math.max(altoCelda, 1.5);
+      // Un píxel de aire entre filas, como la trama de Trading Different.
+      //
+      // Sin eso las filas contiguas se funden en una mancha vertical y no
+      // se distingue cuántos niveles componen una zona, que es justo lo que
+      // el bucket de 0,03% está tratando de mostrar.
+      //
+      // La separación se achica si la fila es finita: con el zoom alejado
+      // una fila puede medir menos de un píxel, y restarle uno fijo la
+      // haría desaparecer — el mapa se vaciaría al alejar, que es
+      // exactamente cuando más se quiere ver el conjunto. Tope del 40% del
+      // alto de fila: siempre queda más celda que aire.
+      const separacion = Math.min(SEPARACION_FILAS, altoCelda * 0.4);
+      const alto = Math.max(altoCelda - separacion, 0.75);
       // El aire entre columnas, repartido a los dos lados.
       const aire = anchoCol * (1 - ANCHO_COLUMNA) / 2;
       const ultimaX = Number.isNaN(xs[ultima]) ? W : xs[ultima];
