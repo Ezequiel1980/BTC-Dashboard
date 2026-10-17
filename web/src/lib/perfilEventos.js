@@ -93,27 +93,34 @@ class PerfilEventosRenderer {
       if (yA === null || yB === null) { ctx.restore(); return; }
       const altoBarra = Math.max(Math.abs(yA - yB), MIN_ALTO_BARRA);
 
-      // La escala sale del percentil 95, no del máximo.
+      // La escala sale del percentil 95 DE LO VISIBLE.
       //
-      // Con el mapa denso la distribución quedó muy sesgada: un nivel de
-      // x10 con 999M al lado de decenas de 1M. Normalizando por el máximo,
-      // todo lo demás mide menos de un píxel y el perfil se ve como cuatro
-      // barras sueltas en un carril vacío. Con el p95 el grueso del perfil
-      // es legible y lo que se pasa se recorta al ancho del carril, que es
-      // lo mismo que hacen los perfiles de volumen.
-      const ordenados = niveles.map((n) => n.total).sort((a, b) => a - b);
+      // Dos correcciones sobre la versión que usaba el máximo de todos los
+      // niveles. El máximo, porque la distribución quedó muy sesgada con el
+      // mapa denso —un nivel de x10 con 999M al lado de decenas de 1M— y
+      // todo lo demás medía menos de un píxel. Y "de lo visible", porque
+      // los niveles más gordos están lejos del precio: normalizando contra
+      // ellos, el tramo que uno está mirando salía plano aunque tuviera
+      // estructura. Es el mismo criterio que usa el heatmap, que escala por
+      // los percentiles del viewport y no del dataset entero.
+      const visibles = [];
+      for (const n of niveles) {
+        const y = series.priceToCoordinate(n.precio);
+        if (y === null) continue;
+        const yTop = y - altoBarra / 2;
+        if (yTop + altoBarra < 0 || yTop > H) continue;
+        visibles.push({ n, yTop });
+      }
+      if (!visibles.length) { ctx.restore(); return; }
+
+      const ordenados = visibles.map((v) => v.n.total).sort((a, b) => a - b);
       const maxNivel = ordenados[Math.floor(ordenados.length * 0.95)]
         || ordenados[ordenados.length - 1] || 0;
       if (maxNivel <= 0) { ctx.restore(); return; }
 
       // ── Barras apiladas por tier ──────────────────────────────────────
       const cajas = [];
-      for (const n of niveles) {
-        const y = series.priceToCoordinate(n.precio);
-        if (y === null) continue;
-        const yTop = y - altoBarra / 2;
-        if (yTop + altoBarra < 0 || yTop > H) continue;
-
+      for (const { n, yTop } of visibles) {
         let x = xAncla;
         for (const tier of ORDEN_TIER) {
           const v = n.porTier?.[tier];
@@ -141,17 +148,33 @@ class PerfilEventosRenderer {
       // como se ven en la referencia.
       const dibujarCurva = (lista, color) => {
         if (!lista?.length) return;
-        const max = lista.reduce((m, p) => Math.max(m, p.acumulado), 0);
-        if (max <= 0) return;
+
+        // La escala es el máximo acumulado DENTRO de la vista.
+        //
+        // Con el máximo de la curva entera, la curva se veía como una línea
+        // vertical pegada al borde derecho: el acumulado arranca en cero en
+        // el precio y recién llega a su máximo en el extremo del rango de
+        // datos, que es ±10%, mientras la vista muestra ±4% o menos. Todo
+        // lo visible valía una fracción del máximo y quedaba aplastado
+        // contra el borde. Escalando por lo visible, la curva recorre el
+        // carril en el tramo que uno está mirando, que es donde tiene que
+        // leerse.
+        const puntos = [];
+        let max = 0;
+        for (const p of lista) {
+          const y = series.priceToCoordinate(p.precio);
+          if (y === null || y < -5 || y > H + 5) continue;
+          puntos.push({ y, acumulado: p.acumulado });
+          if (p.acumulado > max) max = p.acumulado;
+        }
+        if (puntos.length < 2 || max <= 0) return;
 
         ctx.beginPath();
         let primero = true;
-        for (const p of lista) {
-          const y = series.priceToCoordinate(p.precio);
-          if (y === null) continue;
+        for (const p of puntos) {
           const x = xAncla - (p.acumulado / max) * carril.ancho;
-          if (primero) { ctx.moveTo(x, y); primero = false; }
-          else ctx.lineTo(x, y);
+          if (primero) { ctx.moveTo(x, p.y); primero = false; }
+          else ctx.lineTo(x, p.y);
         }
         ctx.strokeStyle = color;
         ctx.lineWidth = 1.5;

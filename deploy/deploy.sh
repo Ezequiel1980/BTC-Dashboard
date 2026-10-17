@@ -304,7 +304,7 @@ if [ "${SKIP_NGINX}" -eq 0 ]; then
     # cohortes, encadenado después porque lee su mismo interés abierto y no
     # tiene sentido que corran en paralelo pegándole dos veces a la API.
     scp -q "${REPO_DIR}/liq_pools_eventos.py" "${REPO_DIR}/liq_pools_eventos_render.py"         "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/"
-    EVENTOS_CRON="*/5 * * * * cd ${COLLECTOR_DIR} && ${COLLECTOR_DIR}/venv/bin/python3 liq_pools_eventos.py >> ${COLLECTOR_DIR}/liq_eventos.log 2>&1 && ${COLLECTOR_DIR}/venv/bin/python3 liq_pools_eventos_render.py >> ${COLLECTOR_DIR}/liq_eventos.log 2>&1"
+    EVENTOS_CRON="2-57/5 * * * * cd ${COLLECTOR_DIR} && ${COLLECTOR_DIR}/venv/bin/python3 liq_pools_eventos.py >> ${COLLECTOR_DIR}/liq_eventos.log 2>&1 && ${COLLECTOR_DIR}/venv/bin/python3 liq_pools_eventos_render.py >> ${COLLECTOR_DIR}/liq_eventos.log 2>&1"
     $SSH "
         crontab -l 2>/dev/null | grep -v 'liq_pools_eventos' > /tmp/ce.txt || true
         echo '${EVENTOS_CRON}' >> /tmp/ce.txt
@@ -312,6 +312,18 @@ if [ "${SKIP_NGINX}" -eq 0 ]; then
     "
     echo "      modelo por eventos en cron (cada 5 min)"
 
+    # Los crons van DESFASADOS, no todos en el minuto cero.
+#
+    # Medido el 2026-10-17 con el registro del cliente único: el peso promedio
+    # es 716 por minuto sobre un límite de 2400, o sea el 30%. Pero cron arranca
+    # todo junto: en el minuto 0 coincidían liq_heatmap (1505), collector
+    # (1711), liq_pools_eventos (860), bot_signals (1002) y el resto — 5.699 de
+    # peso en el mismo minuto, el 237% del límite. Cada cinco minutos, los tres
+    # `*/5` solos sumaban 2.615, el 109%.
+#
+    # O sea que el 418 no venía de pedir demasiado: venía de pedirlo todo al
+    # mismo tiempo. Separados un minuto, el pico más alto es el collector solo
+    # con 1.711, que entra sin forzar nada.
     # Caché de velas: el fallback del front cuando Binance no le responde
     # al browser. Cada 10 minutos y no cada 5 porque son 25 símbolos por 4
     # timeframes: lo que importa es tener una copia reciente, no la última.
@@ -321,8 +333,8 @@ if [ "${SKIP_NGINX}" -eq 0 ]; then
     # tenga viejo es lo que se ve en pantalla: una vela de 5m con diez
     # minutos de atraso son dos velas que faltan, y una de 4h con media hora
     # de atraso no se nota.
-    VELAS_CRON_FINO="*/5 * * * * cd ${COLLECTOR_DIR} && ${COLLECTOR_DIR}/venv/bin/python3 cache_velas.py --intervalos 5m,15m >> ${COLLECTOR_DIR}/cache_velas.log 2>&1"
-    VELAS_CRON_GRUESO="*/30 * * * * cd ${COLLECTOR_DIR} && ${COLLECTOR_DIR}/venv/bin/python3 cache_velas.py --intervalos 1h,4h >> ${COLLECTOR_DIR}/cache_velas.log 2>&1"
+    VELAS_CRON_FINO="4-59/5 * * * * cd ${COLLECTOR_DIR} && ${COLLECTOR_DIR}/venv/bin/python3 cache_velas.py --intervalos 5m,15m >> ${COLLECTOR_DIR}/cache_velas.log 2>&1"
+    VELAS_CRON_GRUESO="8,38 * * * * cd ${COLLECTOR_DIR} && ${COLLECTOR_DIR}/venv/bin/python3 cache_velas.py --intervalos 1h,4h >> ${COLLECTOR_DIR}/cache_velas.log 2>&1"
     $SSH "
         crontab -l 2>/dev/null | grep -v 'cache_velas' > /tmp/cv.txt || true
         echo '${VELAS_CRON_FINO}' >> /tmp/cv.txt
