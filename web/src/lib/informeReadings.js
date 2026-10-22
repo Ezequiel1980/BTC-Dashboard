@@ -23,6 +23,27 @@ export function nuplPhase(n) {
   return 'Euforia';
 }
 
+/**
+ * Hace cuántos días es el dato de ETF, y si ya hay que avisarlo.
+ *
+ * SoSoValue quedó bloqueado por Cloudflare desde la IP de la VM (mismo
+ * síntoma que tuvo Farside, que por eso se había descartado antes) y sirvió
+ * el mismo valor del 2026-10-08 durante 14 días bajo el rótulo "hoy": el
+ * collector reintenta y cachea, así que un bloqueo persistente no es
+ * distinguible de un día tranquilo si nadie mira la fecha del dato.
+ *
+ * 2 días y no 1 por la misma razón que en healthcheck.py: SoSoValue publica
+ * con hasta un día de atraso en operación normal.
+ */
+const ETF_STALE_DIAS = 2;
+
+export function etfStaleness(etf) {
+  if (!etf?.date) return null;
+  const dias = (Date.now() - new Date(`${etf.date}T00:00:00Z`).getTime()) / 86400000;
+  if (dias < ETF_STALE_DIAS) return null;
+  return `dato del ${etf.date}, ${Math.floor(dias)} días sin actualizar`;
+}
+
 export function fundingReading(v) {
   if (v == null) return null;
   if (v > 0.05) return 'longs pagando caro';

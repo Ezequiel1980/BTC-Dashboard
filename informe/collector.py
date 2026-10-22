@@ -47,17 +47,6 @@ from zoneinfo import ZoneInfo
 
 import requests
 
-
-import sys
-from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-# Las requests a Binance pasan por el cliente único: lee
-# X-MBX-USED-WEIGHT-1M, frena al 70% del límite y respeta Retry-After. Acá
-# el navegador, la VM y el desarrollo comparten IP, así que el límite es uno
-# solo y cada proceso cuidándose por su cuenta no alcanza. Las URLs que no
-# son de Binance pasan derecho.
-from binance_cliente import get as _bget
-
 import newsflow
 
 DATA_DIR = Path(os.path.expanduser(os.environ.get("INFORME_DATA_DIR", "~/informe-collector")))
@@ -108,7 +97,7 @@ def get_json(url: str, params: dict = None, timeout: int = 15, retries: int = 2)
     last_err = None
     for attempt in range(retries + 1):
         try:
-            r = _bget(url, params=params, headers={"User-Agent": "informe-btc/1.0"}, timeout=timeout)
+            r = requests.get(url, params=params, headers={"User-Agent": "informe-btc/1.0"}, timeout=timeout)
             r.raise_for_status()
             return r.json()
         except Exception as e:
@@ -381,6 +370,30 @@ def get_fear_greed_2d() -> Optional[dict]:
 # por Cloudflare (403, "cf-mitigated: challenge") a cualquier fetch de
 # servidor, no intermitente. SoSoValue tiene API oficial para esto y el
 # usuario se registró para conseguir una key propia (2026-08-25).
+#
+# SOSOVALUE TAMBIÉN QUEDÓ BLOQUEADO POR CLOUDFLARE (confirmado 2026-10-22).
+# Mismo síntoma exacto que tuvo Farside: cualquier request a api.sosovalue.xyz
+# desde la IP de la VM —con la key válida, con o sin User-Agent de navegador,
+# incluso a la raíz del dominio sin autenticar— devuelve un 403 con la
+# página "Attention Required! | Cloudflare", nunca llega a la lógica de la
+# API. No es la key (se probó explícitamente) ni un límite de cuota: es un
+# bloqueo de IP o de red a nivel de Cloudflare, igual de persistente que el
+# de Farside. Empezó en algún momento entre el 2026-10-08 (último dato que
+# se consiguió) y el 2026-10-18 (primer 403 en los logs rotados).
+#
+# `get_etf_flows_cached` sirvió ese mismo dato del 08/10 durante 14 días
+# bajo la fecha real pero el dashboard lo mostraba con el rótulo "hoy" sin
+# avisar que estaba stale — healthcheck.py tampoco lo detectaba porque sólo
+# miraba `generated_at` del archivo completo, que se reescribe cada hora
+# pase lo que pase. Las dos cosas se corrigieron (healthcheck.py tiene
+# `check_etf_flows` que mira la fecha DEL DATO, y el frontend muestra un
+# aviso de "sin actualizar" en vez de "hoy" cuando el dato tiene más de 2
+# días) pero NO hay arreglo de código para el bloqueo en sí: un challenge de
+# Cloudflare no se resuelve con requests, necesita un navegador real
+# ejecutando JS. Si esto vuelve a pasar, no hace falta re-diagnosticar —
+# repetir las pruebas de arriba sólo confirma lo mismo. Opciones reales si
+# hace falta retomar esto: un proxy residencial, o pedirle a SoSoValue por
+# soporte que whiteliste la IP de la VM.
 # ============================================================================
 
 SOSOVALUE_URL = "https://api.sosovalue.xyz/openapi/v2/etf/historicalInflowChart"

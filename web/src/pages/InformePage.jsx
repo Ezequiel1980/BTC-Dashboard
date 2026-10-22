@@ -8,7 +8,7 @@ import ZoneLineChart from '../components/charts/ZoneLineChart.jsx';
 import { useMarketSync } from '../hooks/useMarketSync.js';
 import {
   fmt, pct, nuplPhase, fundingReading, mvrvReading, dvolReading, putCallReading,
-  fngReading, us10yReading, chgReading, realizedDistance, GLOSARIO, SOURCE_NAMES, sourceOk,
+  fngReading, us10yReading, chgReading, realizedDistance, etfStaleness, GLOSARIO, SOURCE_NAMES, sourceOk,
 } from '../lib/informeReadings.js';
 
 const POLL_MS = 30 * 60 * 1000;
@@ -55,6 +55,11 @@ export function InformeContent() {
   const fg = d.fng ?? {};
   const nl = d.net_liquidity;
   const etf = d.etf_flows;
+  // null si el dato de hoy esta bien, o el texto de aviso si no se
+  // actualizo. Ver el comentario de etfStaleness: esto es lo que hizo que
+  // 14 dias de un bloqueo de Cloudflare pasaran desapercibidos, porque el
+  // rotulo decia "hoy" sin mirar la fecha real del dato.
+  const etfStale = etf ? etfStaleness(etf) : null;
   const nf = d.newsflow;
   const rpDist = realizedDistance(d.price, oc.realizedPrice);
 
@@ -137,18 +142,22 @@ export function InformeContent() {
 
         <Card icon="flows" title="Flujos y sentimiento">
           <KpiGrid>
-            <KpiCard label="ETF spot, hoy" empty={!etf} info={GLOSARIO.etfDaily}
+            <KpiCard label={etfStale ? 'ETF spot, último dato' : 'ETF spot, hoy'}
+              empty={!etf} info={GLOSARIO.etfDaily}
               value={etf ? `${etf.daily_net_inflow_usd >= 0 ? '+' : ''}$${fmt(etf.daily_net_inflow_usd / 1e6, 1)}` : '—'}
-              unit={etf ? 'M' : null} />
+              unit={etf ? 'M' : null}
+              delta={etfStale}
+              status={etfStale ? 'sin actualizar' : null} statusTone="warn" />
             <KpiCard label="ETF spot, semana" empty={!etf} info={GLOSARIO.etfWeek}
               value={etf ? `${etf.weekly_net_inflow_usd >= 0 ? '+' : ''}$${fmt(etf.weekly_net_inflow_usd / 1e6, 1)}` : '—'}
               unit={etf ? 'M' : null}
               delta={etf ? `${etf.positive_days_last7}/7 ruedas positivas` : null}
-              status={etf ? (etf.sostenido ? 'sostenido' : 'no sostenido') : null}
-              statusTone={etf?.sostenido ? 'bull' : 'warn'} />
+              status={etfStale ? 'sin actualizar' : (etf ? (etf.sostenido ? 'sostenido' : 'no sostenido') : null)}
+              statusTone={etfStale ? 'warn' : (etf?.sostenido ? 'bull' : 'warn')} />
             <KpiCard label="AUM total ETF" empty={!etf} info={GLOSARIO.aum}
               value={etf ? `$${fmt(etf.total_net_assets_usd / 1e9, 2)}` : '—'} unit={etf ? 'B' : null}
-              delta={etf ? `dato al ${etf.date}` : null} />
+              delta={etf ? `dato al ${etf.date}` : null}
+              status={etfStale ? 'sin actualizar' : null} statusTone="warn" />
             <KpiCard label="Fear & Greed" value={fg.value ?? '—'} delta={fngReading(fg.value)} info={GLOSARIO.fng}
               status={fg.label} statusTone="muted"
               spark={(d.fng_history ?? []).slice(-40)} sparkTone="warn" />

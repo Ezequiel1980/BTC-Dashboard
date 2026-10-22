@@ -54,6 +54,22 @@ CYCLE_MAX_AGE_MIN = 45     # cron cada 30 min
 INFORME_MAX_AGE_MIN = 90   # cron cada 60 min
 WHALE_MAX_AGE_MIN = 3      # daemon escribe cada 15s, no cron
 
+# Cuántos días puede tener el DATO de un campo diario antes de ser stale.
+# Es un chequeo distinto del de arriba: `informe-collector/data.json` se
+# reescribe cada hora pase lo que pase —generated_at siempre es fresco—,
+# pero eso no dice nada de si CADA fuente que lo compone llegó hoy. SoSoValue
+# quedó bloqueado por Cloudflare (mismo síntoma que tuvo Farside, que por
+# eso se descartó) y estuvo sirviendo el ETF del 2026-10-08 durante 14 días:
+# `check_informe` decía OK en las 336 corridas de ese período porque el
+# archivo SE REESCRIBÍA cada hora con el mismo dato viejo adentro. El
+# dashboard mostraba ese número bajo el rótulo "hoy".
+#
+# 2 días y no 1: SoSoValue publica con hasta un día de atraso en operación
+# normal (ver el comentario de `get_etf_flows_cached` en informe-
+# collector/collector.py), así que 1 día dispararía todas las mañanas antes
+# de que el dato de ayer esté disponible.
+ETF_MAX_AGE_DIAS = 2
+
 # Cuánto puede estar un book sin sincronizar antes de que sea un problema.
 # Medido en esta red: el stream @depth de futuros conecta ~3 de cada 6
 # intentos, y cuando falla el reconector tarda entre segundos y ~2 minutos en
@@ -177,6 +193,31 @@ def check_informe() -> tuple:
     return True, f"OK, {age:.0f} min, ${d['price']:,.0f}"
 
 
+def check_etf_flows() -> tuple:
+    """
+    La fecha DEL DATO de SoSoValue, no la del archivo que lo contiene.
+
+    `check_informe` ya confirma que el collector corre y escribe; este
+    chequeo contesta la pregunta distinta que ese no puede contestar:
+    ¿la fuente de ETF en particular sigue entregando, o el collector está
+    sirviendo para siempre el último valor que logró traer?
+    """
+    d = read_json_safe(INFORME_DATA_PATH)
+    if d is None:
+        return False, "informe data.json no existe o no parsea"
+    etf = d.get("etf_flows")
+    if not etf or not etf.get("date"):
+        return False, "sin dato de ETF en absoluto"
+    try:
+        fecha = datetime.strptime(etf["date"], "%Y-%m-%d").replace(tzinfo=timezone.utc)
+    except Exception:  # noqa: BLE001
+        return False, f"fecha de ETF ilegible: {etf.get('date')!r}"
+    dias = (utc_now() - fecha).total_seconds() / 86400
+    if dias > ETF_MAX_AGE_DIAS:
+        return False, f"ETF flows stale: dato del {etf['date']} ({dias:.0f} días)"
+    return True, f"OK, dato del {etf['date']}"
+
+
 def check_whale() -> tuple:
     d = read_json_safe(WHALE_STATE_PATH)
     if d is None:
@@ -272,6 +313,7 @@ CHECKS = {
     "liq_collector": check_liq,
     "cycle_collector": check_cycle,
     "informe_collector": check_informe,
+    "etf_flows": check_etf_flows,
     "whale_collector": check_whale,
     "price_divergence": check_price_divergence,
     "liq_listener": check_liq_listener,
