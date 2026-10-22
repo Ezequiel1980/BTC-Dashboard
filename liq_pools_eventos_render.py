@@ -564,6 +564,25 @@ def _curva_valores(pools: List[Tuple], precio: float, celda_pct: float,
     columna aporta sólo las filas que habrían estado en pantalla en ese
     momento. Ver RANGO_VISTA_POR_TF.
     """
+    por_col, medianas = _grilla_calibracion(
+        pools, precio, celda_pct, inicio, fin, paso_ms, precios, vista_pct)
+    return _curva_desde_grilla(por_col, medianas, horas_nivel)
+
+
+def _grilla_calibracion(pools: List[Tuple], precio: float, celda_pct: float,
+                        inicio: int, fin: int, paso_ms: int,
+                        precios: Optional[List[List]] = None,
+                        vista_pct: float = 1.0,
+                        ) -> Tuple[List[List[float]], List[float]]:
+    """
+    Los valores de celda visibles de cada columna, y la mediana de cada una.
+
+    Está separado de la curva para que el diagnóstico de la calibración
+    —`diagnostico_curva`— mida sobre EXACTAMENTE la misma grilla que se
+    usa para calibrar. Cuando los dos armaban la grilla por su cuenta no
+    había forma de saber si una diferencia con el mapa dibujado venía del
+    método o de que se estaba mirando otra cosa.
+    """
     alto_celda = precio * celda_pct
     piso = precio * (1 - ESCALA_RANGO_PCT)
     techo = precio * (1 + ESCALA_RANGO_PCT)
@@ -692,6 +711,12 @@ def _curva_valores(pools: List[Tuple], precio: float, celda_pct: float,
         v.sort()
         medianas.append(v[len(v) // 2])
 
+    return por_col, medianas
+
+
+def _curva_desde_grilla(por_col: List[List[float]], medianas: List[float],
+                        horas_nivel: float) -> List[float]:
+    """Los percentiles de ESCALA_QS a partir de la grilla de calibración."""
     # El nivel de hoy: la mediana de las medianas de las últimas columnas.
     # De las últimas y no de la última sola porque una columna es una foto y
     # puede caer en un momento raro.
@@ -702,26 +727,48 @@ def _curva_valores(pools: List[Tuple], precio: float, celda_pct: float,
     ultimas.sort()
     hoy = ultimas[len(ultimas) // 2]
 
-    # EL PERCENTIL DE LA COLUMNA TIPICA, NO DE LOS 30 DIAS JUNTOS
-    # -----------------------------------------------------------
-    # Juntar los 30 dias en una bolsa y sacarle el percentil 98 responde
-    # "cuanto vale el 2% mas grande del mes". No es lo que hace falta: ese
-    # 2% se concentra en los dias volatiles, asi que en un dia normal NADA
-    # lo alcanza y el mapa no tiene rojo nunca.
+    # EL PERCENTIL DE UNA PANTALLA TIPICA
+    # -----------------------------------
+    # Esta cuenta se hizo mal dos veces, en las dos direcciones, y las dos
+    # fallas tienen la misma forma: la poblacion que se mide no es la que
+    # se colorea.
     #
-    # Medido con la bolsa junta, sobre cuatro simbolos en 15m y 1h: rojo 0%
-    # en los ocho casos y verde entre 23% y 53%, contra el objetivo de 1-3%
-    # y ~15%. El sesgo era sistematico, no ruido.
+    # (1) LOS 30 DIAS EN UNA BOLSA. El percentil 98 de todo el mes responde
+    #     "cuanto vale el 2% mas grande del mes", y ese 2% vive en los dias
+    #     volatiles: en un dia normal NADA lo alcanza. Medido sobre cuatro
+    #     simbolos en 15m y 1h: rojo 0% en los ocho casos.
     #
-    # Lo que se busca es "cuanto vale el 2% mas grande de un dia normal":
-    # el percentil se saca DENTRO de cada columna y despues se toma la
-    # mediana entre columnas. Una columna volatil corre su propio p98 hacia
-    # arriba pero no arrastra al resto, que es justo lo que no lograba la
-    # bolsa junta.
+    # (2) LA COLUMNA TIPICA. Sacar el percentil DENTRO de cada columna y
+    #     promediar entre columnas arregla el nivel pero borra la variacion
+    #     ENTRE columnas — y esa variacion es exactamente lo que hace que
+    #     una pared se vea. El sintoma: la curva daba casi la misma cola en
+    #     los cuatro timeframes (p99,5 / p50 entre 3,0 y 3,4) mientras los
+    #     mapas dibujados tenian colas de 2,5 a 5,3. En BTC 15m eso dejaba
+    #     el 12,5% de las celdas por encima del p99,5 —rojo -- y en 1h, 0%.
+    #     Trading Different, mirando el mismo BTC 15m en el mismo momento,
+    #     mostraba 2,5% de rojo contra nuestro 26,7% de la pantalla.
     #
-    # La division por la mediana de la columna sigue haciendo falta: sin
-    # ella una columna con el doble de nivel tendria el doble de p98 y la
-    # mediana entre columnas volveria a mezclar nivel con forma.
+    # (3) LA VENTANA DE PANTALLA. Se probo sacar el percentil sobre una
+    #     ventana de `cols_hoy` columnas seguidas —el ancho que dibuja el
+    #     timeframe— destendenciando por la mediana de la ventana, para que
+    #     la cola incluyera la variacion entre columnas. Es mas fiel: la
+    #     ventana de hoy en BTC 15m dio cola 5,78 contra 5,51 del mapa
+    #     dibujado, o sea que mide la poblacion correcta.
+    #
+    #     Y ASI Y TODO DA UN MAPA PEOR, que es el dato que importa:
+    #
+    #                       5m      15m     1h      4h
+    #         por columna   3,8%   11,9%   0,0%    3,1%   <- rojo
+    #         por ventana  18,3%   13,0%   0,0%    0,0%
+    #
+    #     Medir la poblacion exacta no acota cuanto rojo sale, porque lo
+    #     que manda es cuanto varia la cola de un dia a otro: entre las 673
+    #     ventanas del mes el cociente p99,5/p50 va de 2 a 6. Ser mas fiel
+    #     ensancha esa variacion en vez de absorberla.
+    #
+    # Queda la columna tipica, que es la que menos se mueve. `cols_hoy`
+    # sigue definiendo el NIVEL (de que momento se toma la referencia) y no
+    # la forma.
     por_columna: List[List[float]] = []
     for c, v in enumerate(por_col):
         m = medianas[c]
@@ -752,6 +799,64 @@ def _curva_valores(pools: List[Tuple], precio: float, celda_pct: float,
     return salida
 
 
+def diagnostico_curva(pools: List[Tuple], precio: float, tf: str,
+                      precios: Optional[List[List]] = None) -> Dict:
+    """
+    Dónde cae la ventana de HOY entre las 30 días de ventanas.
+
+    Separa las dos explicaciones posibles de "se ve demasiado rojo", que
+    piden arreglos opuestos:
+
+      - hoy tiene de verdad más cola que lo habitual  -> la curva está bien
+      - la curva mide una distribución que no es la que se dibuja -> no
+
+    Sin este número las dos se ven igual desde afuera, y ya se eligió mal
+    una vez: con BTC 15m en 30% de rojo se concluyó "pared real" cuando
+    Trading Different, mirando el mismo símbolo en el mismo minuto, tenía
+    2,5%.
+    """
+    celda_pct = CELDA_PCT_POR_TF[tf]
+    paso_ms = ESCALA_PASO_MIN * 60 * 1000
+    fin = int(time.time() * 1000) // paso_ms * paso_ms
+    inicio = fin - ESCALA_DIAS * 24 * 3600 * 1000
+
+    por_col, medianas = _grilla_calibracion(
+        pools, precio, celda_pct, inicio, fin, paso_ms, precios,
+        RANGO_VISTA_POR_TF.get(tf, 0.05))
+
+    cols = max(1, min(int(VENTANAS_H_ESCALA.get(tf, 24) * 60 / ESCALA_PASO_MIN),
+                      len(por_col)))
+    ratios = []
+    for ini in range(0, max(1, len(por_col) - cols + 1)):
+        juntos: List[float] = []
+        for c in range(ini, min(ini + cols, len(por_col))):
+            juntos.extend(por_col[c])
+        if len(juntos) < 20:
+            continue
+        juntos.sort()
+        m = juntos[len(juntos) // 2]
+        if m <= 0:
+            continue
+        ratios.append((juntos[min(int(0.995 * len(juntos)), len(juntos) - 1)] / m,
+                       juntos[min(int(0.97 * len(juntos)), len(juntos) - 1)] / m))
+    if not ratios:
+        return {}
+
+    hoy = ratios[-1]
+    p995 = sorted(r[0] for r in ratios)
+    p97 = sorted(r[1] for r in ratios)
+    def pos(v, xs):
+        return sum(1 for x in xs if x <= v) / len(xs)
+    return {
+        "tf": tf, "ventanas": len(ratios), "cols_por_ventana": cols,
+        "hoy_p995_sobre_p50": round(hoy[0], 2),
+        "mediana_p995_sobre_p50": round(p995[len(p995) // 2], 2),
+        "hoy_esta_en_el_percentil": round(pos(hoy[0], p995), 3),
+        "hoy_p97_sobre_p50": round(hoy[1], 2),
+        "mediana_p97_sobre_p50": round(p97[len(p97) // 2], 2),
+    }
+
+
 def escala_absoluta(symbol: str, d: Dict, pools: List[Tuple]) -> Dict:
     """
     La curva de percentiles por timeframe, cacheada en disco.
@@ -766,6 +871,12 @@ def escala_absoluta(symbol: str, d: Dict, pools: List[Tuple]) -> Dict:
     # 24 h. Sin esto, la primera corrida después de agregar `precios_4h`
     # dejaba cacheada la curva vieja por un día.
     firma = {
+        # El metodo con el que se calcula la curva. Va en la firma porque
+        # cambiarlo cambia la curva sin cambiar ninguna constante, y el
+        # cache dura 24 h: sin esto, el dia de un cambio de metodo el mapa
+        # se sigue coloreando con la curva vieja y la medicion no muestra
+        # nada. Subirlo a mano al cambiar el calculo.
+        "metodo": "columna-tipica-v2",
         "con_precios": bool(d.get("precios_4h")),
         "qs": ESCALA_QS,
         "dias": ESCALA_DIAS,
