@@ -1273,3 +1273,48 @@ def test_una_virtual_no_frena_el_bot(datos_aislados):
     # diario del 2% por sí solas. Ahora no pausan.
     estado = pausas.revisar(2000.0)
     assert estado["pausado"] is False, estado["motivos"]
+
+
+def test_el_resumen_dice_cuando_el_bot_no_opera(datos_aislados):
+    """
+    Seis días sin tomar nada tienen que verse en el encabezado.
+
+    El resumen del 16 al 22/10 decía "🟢 operando · ejecutadas hoy: 0 ·
+    abiertas ahora: 2", con el tope de posiciones primero en la lista de por
+    qué no entró. El dato estaba todos los días; lo que faltaba era que
+    dijera que eso no es normal.
+    """
+    import importlib
+    from execution import resumen
+    importlib.reload(resumen)
+
+    ts = lambda d: d.strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
+    ahora = datetime.now(timezone.utc)
+
+    # Sólo virtuales, la última de hace seis días: el bot no operó.
+    (datos_aislados / "bot_trades.json").write_text(json.dumps({"trades": [
+        _trade_virtual(abierto_at=ts(ahora - timedelta(hours=3))),
+        {"modo": "PAPER", "estado": "cerrado", "symbol": "LTCUSDT",
+         "side": "short", "abierto_at": ts(ahora - timedelta(days=6))},
+    ]}), encoding="utf-8")
+
+    assert resumen._dias_sin_operar() == 6.0
+
+    d = resumen.construir()
+    assert d["dias_sin_operar"] == 6.0
+    assert d["señales_hoy"] == 0, "una VIRTUAL no es una señal ejecutada"
+    assert d["virtuales_hoy"] == 1
+
+    texto = resumen.formatear(d)
+    assert "🟢 operando" not in texto
+    assert "sin operar hace 6 días" in texto
+    assert "un trade que nadie cierra" in texto
+
+    # Y con una operación de hoy, vuelve a verde.
+    (datos_aislados / "bot_trades.json").write_text(json.dumps({"trades": [
+        {"modo": "LIVE", "estado": "colocada", "symbol": "BTCUSDT",
+         "side": "short", "abierto_at": ts(ahora - timedelta(hours=1))},
+    ]}), encoding="utf-8")
+    d2 = resumen.construir()
+    assert d2["dias_sin_operar"] < 1
+    assert "🟢 operando" in resumen.formatear(d2)

@@ -42,6 +42,11 @@ DATA_DIR = Path(os.path.expanduser(os.environ.get("LIQ_DATA_DIR", "~/liq-collect
 SESGO_DIAS = int(os.environ.get("BOT_SESGO_DIAS", "7"))
 SESGO_MIN_SENALES = int(os.environ.get("BOT_SESGO_MIN_SENALES", "8"))
 
+# A partir de cuántos días sin tomar una sola operación el resumen deja de
+# decir "operando" y lo pone arriba. Dos días: uno puede ser un fin de semana
+# tranquilo o un régimen de BTC que cerró las direcciones, dos ya es raro.
+DIAS_SIN_OPERAR_AVISO = float(os.environ.get("BOT_DIAS_SIN_OPERAR_AVISO", "2"))
+
 
 def _leer(nombre: str) -> Dict:
     try:
@@ -75,6 +80,36 @@ def _trades_desde(desde: datetime) -> List[Dict]:
         and (_parsear(t.get("abierto_at")) or datetime.min.replace(
             tzinfo=timezone.utc)) >= desde
     ]
+
+
+def _dias_sin_operar() -> Optional[float]:
+    """
+    Días desde la última operación que el bot tomó de verdad.
+
+    None si nunca tomó ninguna. Las VIRTUAL no cuentan: son las señales que
+    decidió NO tomar, y si contaran este número diría que el bot opera
+    mientras no opera —que es exactamente lo que hay que detectar.
+
+    Existe porque el resumen del 16 al 22/10 decía "🟢 operando · señales
+    ejecutadas hoy: 0 · abiertas ahora: 2" todos los días, con el tope de
+    posiciones primero en la lista de por qué no entró. El dato estaba: lo
+    que faltaba era que dijera que eso no es normal.
+    """
+    from . import modos
+
+    ultima = None
+    for t in (_leer("bot_trades.json").get("trades") or []):
+        if t.get("estado") in ESTADOS_NO_OPERACION:
+            continue
+        if not modos.es_resultado_del_bot(t):
+            continue
+        cuando = _parsear(t.get("abierto_at"))
+        if cuando and (ultima is None or cuando > ultima):
+            ultima = cuando
+
+    if ultima is None:
+        return None
+    return round((datetime.now(timezone.utc) - ultima).total_seconds() / 86400, 1)
 
 
 def revisar_sesgo_direccional() -> Optional[Dict]:
@@ -184,6 +219,9 @@ def construir() -> Dict:
 
     trades_hoy = _trades_desde(hoy)
     cerrados_hoy = [t for t in trades_hoy if t.get("estado") == "cerrado"]
+    # "Ejecutadas" son las que el bot tomó. Las VIRTUAL se cuentan aparte:
+    # meterlas en el mismo número decía que hubo actividad cuando no hubo.
+    ejecutadas_hoy = [t for t in trades_hoy if modos.es_resultado_del_bot(t)]
 
     señales = _leer("bot_signals.json")
     ks = kill_switch.estado_legible()
@@ -195,7 +233,9 @@ def construir() -> Dict:
         "modos": modos.resumen(),
         "r_hoy": round(kill_switch.r_del_periodo(hoy), 2),
         "r_semana": round(kill_switch.r_del_periodo(ahora - timedelta(days=7)), 2),
-        "señales_hoy": len(trades_hoy),
+        "señales_hoy": len(ejecutadas_hoy),
+        "virtuales_hoy": len(trades_hoy) - len(ejecutadas_hoy),
+        "dias_sin_operar": _dias_sin_operar(),
         "cerrados_hoy": len(cerrados_hoy),
         "abiertos": len(ordenes.abiertos()),
         "ultima_corrida": señales.get("generado_at"),
@@ -212,7 +252,17 @@ def construir() -> Dict:
 def formatear(d: Dict) -> str:
     """El mensaje de Telegram."""
     ks = d["kill_switch"]
-    estado = ("🔴 FRENADO" if ks["frenado"] else "🟢 operando")
+    # Un bot que hace días que no toma nada no está "operando", y decirlo en
+    # verde es lo que hizo que seis días sin una sola operación pasaran por
+    # un resumen normal.
+    quieto = (d.get("dias_sin_operar") is not None
+              and d["dias_sin_operar"] >= DIAS_SIN_OPERAR_AVISO)
+    if ks["frenado"]:
+        estado = "🔴 FRENADO"
+    elif quieto:
+        estado = f"🟡 sin operar hace {d['dias_sin_operar']:.0f} días"
+    else:
+        estado = "🟢 operando"
 
     lineas = [
         f"<b>LIQ-Bot · resumen del {d['fecha']}</b>",
@@ -222,6 +272,13 @@ def formatear(d: Dict) -> str:
 
     if ks["frenado"]:
         lineas += ["", f"⚠️ {ks['motivo']}", f"desde {ks['desde']}"]
+
+    if quieto and not ks["frenado"]:
+        lineas += ["", f"⚠️ <b>no toma una operación desde hace "
+                       f"{d['dias_sin_operar']} días.</b> Si abajo el primer "
+                       f"motivo es el tope de posiciones, mirá qué hay "
+                       f"abierto: un trade que nadie cierra ocupa el lugar "
+                       f"para siempre."]
 
     pausa = d.get("pausa") or {}
     if pausa.get("pausado"):
@@ -233,7 +290,9 @@ def formatear(d: Dict) -> str:
         "",
         "<b>Actividad</b>",
         f"señales ejecutadas hoy: {d['señales_hoy']} · cerradas: "
-        f"{d['cerrados_hoy']} · abiertas ahora: {d['abiertos']}",
+        f"{d['cerrados_hoy']} · abiertas ahora: {d['abiertos']}"
+        + (f" · virtuales: {d['virtuales_hoy']}"
+           if d.get("virtuales_hoy") else ""),
         f"R hoy: {d['r_hoy']:+.2f} · R últimos 7 días: {d['r_semana']:+.2f}",
         (f"capital del bot: {pausa.get('capital_actual')} USD · drawdown "
          f"{pausa.get('drawdown_pct')}%"
