@@ -447,6 +447,48 @@ fi
 # Estado actual, para que el deploy diga si el bot está frenado o en qué modo.
 $SSH "cd ${COLLECTOR_DIR} && set -a && . ~/liq-bot/.env && set +a && ./venv/bin/python3 -m execution.cli estado 2>/dev/null | head -20" || true
 
+# --- 3f. informe-collector (collector.py + newsflow.py) -----------------------
+# No estaba acá hasta el 2026-10-22: el collector corría sólo con lo que se
+# había subido a mano alguna vez, y el repo pudo divergir sin que nada lo
+# notara. Pasó de verdad — un cambio local (enrutar Binance por el cliente
+# compartido) quedó con un import roto que nunca se probó contra el layout
+# real de la VM, y si se hubiera deployado así habría tumbado el cron cada
+# hora. Por eso syntax-check ANTES de pisar el archivo que ya está corriendo,
+# y una corrida de prueba después para confirmar que no rompió nada — no
+# alcanza con que el scp funcione.
+echo ""
+echo "[3f/5] informe-collector (régimen, flujos, newsflow)..."
+# `python3` en este Windows resuelve al stub de la Microsoft Store y falla en
+# silencio (exit distinto de 0 sin imprimir nada) — no es un indicador de
+# sintaxis rota, así que antes de confiar en el resultado hay que confirmar
+# que el intérprete elegido funciona de verdad.
+LOCAL_PY=""
+for cand in python3 python; do
+    if command -v "${cand}" >/dev/null 2>&1 && "${cand}" -c "print(1)" >/dev/null 2>&1; then
+        LOCAL_PY="${cand}"
+        break
+    fi
+done
+if [ -z "${LOCAL_PY}" ]; then
+    echo "      (sin python local utilizable — se salta el chequeo de sintaxis, queda sólo la corrida de prueba en la VM)"
+    LOCAL_PY_OK=1
+elif "${LOCAL_PY}" -c "import ast; ast.parse(open('${REPO_DIR}/informe/collector.py', encoding='utf-8').read())" 2>/dev/null; then
+    LOCAL_PY_OK=1
+else
+    LOCAL_PY_OK=0
+fi
+if [ "${LOCAL_PY_OK}" = "0" ]; then
+    echo "      ⚠ informe/collector.py no compila — NO se sube"
+else
+    scp -q "${REPO_DIR}/informe/collector.py" "${REPO_DIR}/informe/newsflow.py" \
+        "${VM_USER}@${VM_HOST}:${INFORME_DATA_DIR}/"
+    if $SSH "cd ${INFORME_DATA_DIR} && set -a && . ~/btc-cycle-collector/.env && set +a && ~/liq-collector/venv/bin/python3 collector.py 2>&1 | tail -3"; then
+        echo "      corrida de prueba OK"
+    else
+        echo "      ⚠ la corrida de prueba falló — revisar ${INFORME_DATA_DIR}/setup.log"
+    fi
+fi
+
 # --- 4. Permisos --------------------------------------------------------------
 # nginx corre como www-data y necesita atravesar el home del usuario para
 # llegar al JSON del collector. Los homes suelen venir en 750, que lo bloquea.

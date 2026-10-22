@@ -394,22 +394,31 @@ def get_fear_greed_2d() -> Optional[dict]:
 # repetir las pruebas de arriba sólo confirma lo mismo. Opciones reales si
 # hace falta retomar esto: un proxy residencial, o pedirle a SoSoValue por
 # soporte que whiteliste la IP de la VM.
+#
+# REEMPLAZADO POR CRYPTOETF.TODAY (2026-10-22). No hay forma de código de
+# resolver un bloqueo de Cloudflare — se buscó una fuente nueva. Probadas
+# desde la VM antes de elegir: DefiLlama (el endpoint de ETFs es de pago),
+# CoinGlass (no está bloqueada, pero sin plan pago —mínimo US$29/mes— no
+# contesta nada), CryptoETF.today (responde limpio, sin Cloudflare,
+# key gratis sin tarjeta). Es un desarrollador independiente y no una casa
+# de datos establecida como SoSoValue —ver el aviso en el repo al elegirla—
+# pero es la única fuente gratuita que efectivamente respondió.
 # ============================================================================
 
-SOSOVALUE_URL = "https://api.sosovalue.xyz/openapi/v2/etf/historicalInflowChart"
+CRYPTOETF_BASE_URL = "https://api.cryptoetf.today/api/v1"
+CRYPTOETF_FLOWS_URL = f"{CRYPTOETF_BASE_URL}/flows/btc"
+CRYPTOETF_FUNDS_URL = f"{CRYPTOETF_BASE_URL}/funds"
 
 # "Sostenido" para la rama RISK-ON del spec: no un solo día positivo (podría
 # ser ruido de una sola creación grande), sino mayoría de la última semana.
 ETF_SOSTENIDO_DIAS_POSITIVOS_MIN = 5   # de los últimos 7
 
 # Historial diario para el gráfico de flujos (pedido 2026-08-29, estilo
-# trading-different/Farside). SoSoValue ya devuelve hasta 300 días en la
+# trading-different/Farside). CryptoETF.today devuelve hasta 30 días en la
 # MISMA llamada que se hace igual para el resumen de "hoy" — no hace falta
 # pedir nada extra. Se persiste acumulando por fecha (no se pisa todo el
 # archivo con lo que venga en cada respuesta) para no perder días viejos si
-# alguna vez la ventana que devuelve la API se acorta; se cachea igual que
-# el resumen (ver get_etf_flows_cached), así que en la práctica esto escribe
-# como mucho una vez por día.
+# alguna vez la ventana que devuelve la API se acorta.
 ETF_HISTORY_PATH = DATA_DIR / "etf_history.json"
 ETF_HISTORY_MAX_DAYS = 180  # ~6 meses, mismo default que el gráfico de referencia
 
@@ -448,74 +457,94 @@ def load_etf_history() -> list:
 
 def get_etf_flows(key: Optional[str]) -> Optional[dict]:
     """
-    Verificado (2026-08-25) con key real: POST, header x-soso-api-key,
-    body {"type": "us-btc-spot"}. Devuelve hasta 300 días, orden DESCENDENTE
-    (data[0] es el más reciente) — ojo si algún día cambia el orden, romper
-    silencioso ahí sería devolver el día equivocado como "hoy".
+    Dos llamadas: /flows/btc (30 días de flujo diario) y /funds (AUM actual
+    por fondo, de donde se saca la fila de BTC).
+
+    EL ÚLTIMO DÍA DE LA RESPUESTA ES UN PLACEHOLDER, NO UN DATO
+    -------------------------------------------------------------
+    Verificado el 2026-10-22 mirando 31 días con su día de la semana: sábado
+    y domingo dan 0 (correcto, no hay trading) pero un JUEVES —día hábil—
+    también daba 0 mientras el resto de los días hábiles del mes tenían
+    valores reales. La documentación de la API lo confirma: el dato de un
+    día "aparece la mañana siguiente (UTC), antes de la apertura de EE.UU.".
+    O sea que la entrada de HOY en la respuesta es un casillero vacío que
+    se va a llenar recién mañana — tratarla como el dato del día repetiría,
+    con otra forma, el mismo error de origen que tuvo SoSoValue: mostrar
+    "hoy" algo que no es el dato de hoy.
+
+    Fix: se descarta la última entrada si su fecha es la de hoy (UTC) y se
+    usa la anterior como "la más reciente publicada". /funds trae la misma
+    fecha en su propia respuesta (el AUM tiene el mismo retraso), así que
+    no hace falta adivinar — se usa esa fecha como ancla y, si por algún
+    motivo no coincidiera con el último día de /flows, se loguea para
+    poder mirarlo en vez de mezclar dos fechas en el mismo resultado.
     """
     if not key:
         return None
+    headers = {"Authorization": f"Bearer {key}"}
     try:
-        r = requests.post(SOSOVALUE_URL, headers={"x-soso-api-key": key},
-                           json={"type": "us-btc-spot"}, timeout=15)
+        r = requests.get(CRYPTOETF_FLOWS_URL, headers=headers, timeout=15)
         r.raise_for_status()
-        j = r.json()
-        if j.get("code") != 0:
-            raise RuntimeError(f"SoSoValue code={j.get('code')} msg={j.get('msg')}")
-        data = j.get("data") or []
-        if not data:
+        dias = sorted((r.json().get("days") or []), key=lambda d: d["date"])
+        if not dias:
             return None
 
-        _update_etf_history(data)
+        r2 = requests.get(CRYPTOETF_FUNDS_URL, headers=headers, timeout=15)
+        r2.raise_for_status()
+        fondos_btc = [a for a in (r2.json().get("assets") or [])
+                     if a.get("symbol") == "BTC"]
+        if not fondos_btc:
+            raise RuntimeError("sin fila de BTC en /funds")
+        aum = fondos_btc[0]
 
-        last7 = data[:7]
+        hoy_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        completos = [d for d in dias if d["date"] != hoy_utc] or dias
+
+        if completos[-1]["date"] != aum.get("date"):
+            logger.warning(
+                f"CryptoETF: /flows último día {completos[-1]['date']} no "
+                f"coincide con /funds {aum.get('date')} — se usa igual el "
+                f"de /flows, pero revisar si pasa seguido")
+
+        # netFlowUsdM/totalNetAssetsUsdM vienen en millones; el resto del
+        # informe trabaja en USD crudos (mismo convenio que tenía SoSoValue).
+        historial = [{"date": d["date"], "totalNetInflow": d["netFlowUsdM"] * 1e6}
+                    for d in completos]
+        _update_etf_history(historial)
+
+        last7 = historial[-7:]
         positive_days = sum(1 for row in last7 if row["totalNetInflow"] > 0)
         weekly_net = sum(row["totalNetInflow"] for row in last7)
-        latest = data[0]
+        latest = historial[-1]
 
         return {
             "date": latest["date"],
             "daily_net_inflow_usd": latest["totalNetInflow"],
             "weekly_net_inflow_usd": weekly_net,
-            "total_net_assets_usd": latest["totalNetAssets"],
+            "total_net_assets_usd": aum["totalNetAssetsUsdM"] * 1e6,
             "positive_days_last7": positive_days,
             "sostenido": positive_days >= ETF_SOSTENIDO_DIAS_POSITIVOS_MIN and weekly_net > 0,
         }
     except Exception as e:
-        logger.warning(f"SoSoValue falló: {e}")
+        logger.warning(f"CryptoETF.today falló: {e}")
         return None
 
 
-# El dato de SoSoValue es de granularidad DIARIA (un valor por día) y la key
-# tiene cuota limitada. Con el cron cada hora, pedirlo sin cachear repetiría
-# el mismo día hasta 24 veces.
-#
-# BUG REAL (detectado 2026-08-29, un día después de agregar este cache):
-# la primera versión cacheaba por "¿ya pedimos hoy?" (fecha ART del fetch),
-# no por la fecha del DATO. SoSoValue publica el valor del día en curso con
-# retraso durante la jornada — la corrida de la madrugada cacheaba el
-# número de AYER (todavía era lo último disponible) y esa entrada quedaba
-# marcada "ya pedido hoy", bloqueando las 23 corridas siguientes aunque el
-# dato de HOY ya estuviera disponible horas después. Resultado visible: el
-# informe mostró "7/7 ruedas positivas" con datos de hace un día, cuando el
-# dato real más reciente ya era negativo y rompía la racha.
-#
-# Fix: cachear por la fecha DEL DATO (`data["date"]`), no por cuándo se
-# pidió. Sólo se confía en el cache si su dato ya es de hoy; si no, se
-# reintenta (como mucho 24 llamadas ese día hasta que SoSoValue publique
-# el valor de hoy, después ninguna más).
+# Sin la complejidad de cache-por-fecha-del-dato que tenía SoSoValue: esa
+# existía porque SoSoValue publicaba el valor de HOY con actualizaciones
+# intradía, así que había que seguir reintentando durante el día sin repetir
+# de más. CryptoETF.today no hace eso —el dato de hoy no existe hasta
+# mañana, se descarta arriba— así que no hay nada que "esperar durante el
+# día": alcanza con pedir fresco en cada corrida (el free tier permite 120
+# req/min, el cron corre una vez por hora) y, si la fuente dice que revisó
+# el valor del día anterior más tarde (algo que sí avisan que puede pasar),
+# la próxima corrida lo trae solo. El cache queda nada más como respaldo
+# ante un fallo de red: mejor servir el último dato bueno, con su fecha
+# real, que "sin dato" por un hipo puntual.
 ETF_CACHE_PATH = DATA_DIR / "etf_cache.json"
 
 
 def get_etf_flows_cached(key: Optional[str]) -> Optional[dict]:
-    today = datetime.now(ART).strftime("%Y-%m-%d")
-    try:
-        cached = json.loads(ETF_CACHE_PATH.read_text(encoding="utf-8"))
-    except Exception:
-        cached = None
-    if cached and (cached.get("data") or {}).get("date") == today:
-        return cached["data"]
-
     fresh = get_etf_flows(key)
     if fresh is not None:
         try:
@@ -524,8 +553,10 @@ def get_etf_flows_cached(key: Optional[str]) -> Optional[dict]:
             logger.warning(f"No se pudo guardar etf_cache.json: {e}")
         return fresh
 
-    # Falló el fetch: mejor devolver el último dato conocido (con su fecha
-    # real, nunca falseada como "hoy") que "sin dato" por un hipo puntual.
+    try:
+        cached = json.loads(ETF_CACHE_PATH.read_text(encoding="utf-8"))
+    except Exception:
+        cached = None
     return cached.get("data") if cached else None
 
 
@@ -866,7 +897,7 @@ def collect() -> None:
     safe("spot_volume", get_spot_volume)
     safe("net_liquidity", lambda: get_net_liquidity(fred_key))
     safe("fng", get_fear_greed_2d)
-    safe("etf_flows", lambda: get_etf_flows_cached(os.environ.get("SOSOVALUE_API_KEY")))
+    safe("etf_flows", lambda: get_etf_flows_cached(os.environ.get("CRYPTOETF_API_KEY")))
 
     # Historiales para los gráficos del render — se cargan de disco siempre
     # (no dependen de que la corrida de HOY haya tenido éxito): un hipo
