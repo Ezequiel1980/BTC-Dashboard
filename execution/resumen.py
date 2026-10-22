@@ -282,11 +282,11 @@ def formatear(d: Dict) -> str:
         lineas += ["", f"⚠️ {ks['motivo']}", f"desde {ks['desde']}"]
 
     if (quieto or nunca) and not ks["frenado"]:
-        cuanto = (f"desde hace {dias} días" if quieto else "nunca")
-        lineas += ["", f"⚠️ <b>no tomó una operación {cuanto}.</b> Si abajo "
-                       f"el primer motivo es el tope de posiciones, mirá qué "
-                       f"hay abierto: un trade que nadie cierra ocupa el "
-                       f"lugar para siempre."]
+        cuanto = (f"no toma una operación desde hace {dias} días"
+                  if quieto else "todavía no tomó ninguna operación")
+        lineas += ["", f"⚠️ <b>{cuanto}.</b> Si abajo el primer motivo es el "
+                       f"tope de posiciones, mirá qué hay abierto: un trade "
+                       f"que nadie cierra ocupa el lugar para siempre."]
 
     pausa = d.get("pausa") or {}
     if pausa.get("pausado"):

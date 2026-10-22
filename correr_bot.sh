@@ -15,6 +15,7 @@
 #
 # Uso:
 #   ./correr_bot.sh              un ciclo
+#   ./correr_bot.sh senales      sólo generar señales, sin ejecutar nada
 #   ./correr_bot.sh resumen      el resumen diario a Telegram
 #   ./correr_bot.sh estado       en qué modo está y si está frenado
 #   ./correr_bot.sh reanudar     levantar el kill switch a mano
@@ -57,6 +58,17 @@ cd "${DIR}"
 
 case "${1:-ciclo}" in
     ciclo)    exec "${PY}" -m execution.cli ciclo ;;
+    # El generador de señales, que es lo que alimenta el panel del dashboard
+    # y `bot_decisiones.jsonl`. Pasa por acá y no directo por el cron para
+    # que tenga el .env: sin credenciales no puede leer el equity, y sin
+    # equity `tamano.dimensionar` rechaza TODAS las señales con "sin
+    # capital". El panel mostraba cero señales válidas siempre, incluso
+    # cuando el ciclo real habría tomado la operación, y los 2.013 "no se
+    # pudo dimensionar" del resumen diario salían de acá.
+    #
+    # Sólo LEE el equity. `bot_signals.py` no importa `execution` ni coloca
+    # nada: el que manda órdenes es `ciclo`.
+    senales)  exec "${PY}" bot_signals.py "${@:2}" ;;
     resumen)  exec "${PY}" -m execution.cli resumen --enviar ;;
     estado)   exec "${PY}" -m execution.cli estado ;;
     reanudar) exec "${PY}" -m execution.cli reanudar "${2:-manual}" ;;
