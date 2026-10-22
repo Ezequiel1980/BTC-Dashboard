@@ -18,8 +18,26 @@
  *
  * Lo que de verdad cambia es cuán CONCENTRADA está la liquidez. Si la masa
  * se apila en cuatro bandas, unas pocas filas se llevan casi todo; si se
- * reparte, la curva se aplana. Eso es el Gini de los totales por fila, y
- * ese sí se mueve: 0,563 -> 0,410 en 5m.
+ * reparte, la curva se aplana. Eso es el Gini de los totales por fila.
+ *
+ * SOBRE TODAS LAS COLUMNAS, NO SOBRE LA ÚLTIMA. La primera versión medía
+ * la última foto —una columna— y daba 0,563 contra 0,410, una mejora que
+ * parecía enorme. Era en buena parte suerte: el Gini de una columna
+ * suelta va de 0,17 a 0,71 DENTRO DEL MISMO MAPA, o sea que su variación
+ * natural es más ancha que el efecto que se quiere detectar. Un test
+ * construido sobre eso falla o pasa según el día.
+ *
+ * Con la mediana sobre todas las columnas el número se queda quieto y la
+ * mejora se ve como es, más chica:
+ *
+ *                       5m      15m     1h      4h
+ *     4 apalancamientos 0,586   0,577   0,557   0,353
+ *     24 escalones      0,498   0,419   0,480   0,379
+ *
+ * En 4h el estadístico NO distingue —da parecido con los dos modelos— así
+ * que ahí se reporta pero no se exige. Un test que no puede fallar cuando
+ * el defecto está presente no prueba nada, y decirlo es mejor que dejar
+ * un OK que no significa nada.
  *
  * Las filas vacías se siguen reportando, pero descontando la franja que el
  * precio está recorriendo ahora —la misma regla de `tocaLaVela`— porque esa
@@ -39,28 +57,82 @@
  * el número que justifica el cambio. Y (c) verificar lo único que puede
  * romperse de verdad: que los tramos apilados por tier sumen el total.
  *
+ * (3) EL RAYADO HORIZONTAL
+ * ------------------------
+ * Un pool cae en UNA fila. Con los escalones de apalancamiento los niveles
+ * se acercaron, pero siguen siendo discretos: en 5m dos escalones vecinos
+ * caen en filas separadas por una o dos, y la del medio recibe menos.
+ *
+ * EL SEGUNDO TEST QUE NO SIRVIÓ. La consigna pedía "% de filas vacías
+ * alternadas en ±2% < 10%". Da CERO antes y después: las filas no quedan
+ * vacías, quedan tenues. Y medir el hundimiento sobre el valor crudo
+ * tampoco lo encuentra —0,2% en 5m— porque la diferencia de valor entre
+ * una fila y su vecina es de un 10%.
+ *
+ * Donde sí está es en el ESCALÓN DE PALETA. La rampa tiene seis escalones,
+ * y un 10% de diferencia alcanza para saltar uno: la fila sale de otro
+ * color y el ojo lee una raya. Medido así da 9,7% en 5m, 11,9% en 15m,
+ * 8,1% en 1h y 3,3% en 4h.
+ *
  *     node test-mapa-continuo.mjs
  */
 import { readFileSync, existsSync } from 'node:fs';
 import { expandirEventos } from './src/lib/eventosMapa.js';
 import { perfilDesde } from './src/lib/perfilEventos.js';
-import { rangosDeVelas, tocaLaVela } from './src/lib/eventosPrimitive.js';
+import {
+  percentilAbsoluto, rangosDeVelas, tocaLaVela,
+} from './src/lib/eventosPrimitive.js';
 
 const SYMBOL = 'BTCUSDT';
 const TIMEFRAMES = ['5m', '15m', '1h', '4h'];
 
 /**
- * Tope del Gini de los totales por fila dentro de ±2% del precio.
+ * Tope de la MEDIANA del Gini por columna, dentro de ±2% del precio.
  *
- * Medido el 2026-10-17 sobre BTC: con cuatro apalancamientos exactos daba
- * 0,563 / 0,546 / 0,536 / 0,516 y con seis escalones por tier da 0,410 /
- * 0,416 / 0,413 / 0,401. El tope en 0,47 queda a mitad de camino: deja
- * respirar al ruido normal y atrapa una vuelta a las bandas.
+ * 0,54 queda por encima de los tres valores medidos con escalones —0,498 /
+ * 0,419 / 0,480— y por debajo de los tres del modelo de cuatro
+ * apalancamientos —0,586 / 0,577 / 0,557—, que es el defecto que tiene que
+ * atrapar. El margen es chico porque el efecto es chico: no da para más.
  */
-const TOPE_GINI = 0.47;
+const TOPE_GINI = 0.54;
+
+/**
+ * Timeframes donde el Gini discrimina. En 4h da 0,353 con el modelo viejo
+ * y 0,379 con el nuevo: no separa, así que exigirlo sería un OK vacío.
+ */
+const GINI_EXIGIBLE = new Set(['5m', '15m', '1h']);
 
 /** Qué parte del carril puede ocupar la barra más larga. Ver RATIO_BARRA_MAX. */
 const RATIO_BARRA_MAX = 0.90;
+
+/**
+ * Tope de celdas que son una raya: su escalón de paleta es menor que el de
+ * sus DOS vecinas verticales.
+ *
+ * Medido el 2026-10-17 sobre BTC. Sin el kernel triangular de ±1 bucket:
+ * 9,7% / 11,9% / 8,1% / 3,3% en 5m / 15m / 1h / 4h. Con el kernel: 1,5% /
+ * 1,9% / 1,6% / 0,3%. El tope en 3% deja margen y atrapa que el kernel se
+ * apague.
+ */
+const TOPE_RAYAS_PCT = 3.0;
+
+/** Los cortes de PALETA en eventosPrimitive.js, y el umbral por defecto. */
+const CORTES = [0.45, 0.62, 0.80, 0.92, 0.98];
+const UMBRAL = 0.30;
+
+/**
+ * El escalón de paleta de un valor, por percentil absoluto. -1 si no se
+ * pinta. Es la misma cuenta que hace el primitive: `percentilAbsoluto`
+ * seguido del recorrido de PALETA.
+ */
+function escalon(v, curva) {
+  if (v <= 0 || !curva?.v?.length) return -1;
+  const q = percentilAbsoluto(v, curva);
+  if (q < UMBRAL) return -1;
+  let i = 0;
+  while (i < CORTES.length && q >= CORTES[i]) i++;
+  return i;
+}
 
 const ruta = `dev-data/liq-eventos-${SYMBOL}.json`;
 if (!existsSync(ruta)) {
@@ -108,20 +180,30 @@ for (const tf of TIMEFRAMES) {
   const precio = crudo.price;
   const ultima = nCols - 1;
 
-  // ── (1) Concentración de la última foto ────────────────────────────────
-  const porFila = new Map();
-  for (const lev of Object.keys(porNivel)) {
-    for (const cel of porNivel[lev]) {
-      if (cel.c0 > ultima || cel.c1 < ultima) continue;
-      porFila.set(cel.fila, (porFila.get(cel.fila) || 0) + cel.v);
-    }
-  }
-
+  // ── (1) Concentración, columna por columna ─────────────────────────────
   const enRango = [];
   for (let f = 0; f < prices.length; f++) {
     if (Math.abs(prices[f] - precio) / precio <= 0.02) enRango.push(f);
   }
-  const g = gini(enRango.map((f) => porFila.get(f) || 0));
+
+  const grilla = new Float64Array(prices.length * nCols);
+  for (const lev of Object.keys(porNivel)) {
+    for (const cel of porNivel[lev]) {
+      const hasta = Math.min(cel.c1, nCols - 1);
+      for (let c = cel.c0; c <= hasta; c++) grilla[cel.fila * nCols + c] += cel.v;
+    }
+  }
+
+  const ginis = [];
+  for (let c = 0; c < nCols; c++) {
+    ginis.push(gini(enRango.map((f) => grilla[f * nCols + c])));
+  }
+  ginis.sort((a, b) => a - b);
+  const g = ginis[Math.floor(ginis.length / 2)] ?? 0;
+
+  // La última foto, para las filas vacías de más abajo.
+  const porFila = new Map();
+  for (const f of enRango) porFila.set(f, grilla[f * nCols + ultima]);
 
   // Filas vacías, descontando la franja que el precio está recorriendo.
   // Esas las vacía `tocaLaVela` a propósito, y contarlas como un defecto
@@ -141,14 +223,48 @@ for (const tf of TIMEFRAMES) {
   const vacias = cerca.filter((f) => !porFila.get(f)).length;
   const pctVacias = cerca.length ? (100 * vacias / cerca.length) : 0;
 
-  const okGini = g <= TOPE_GINI;
+  const exigible = GINI_EXIGIBLE.has(tf);
+  const okGini = !exigible || g <= TOPE_GINI;
   if (!okGini) fallas++;
 
   console.log(`  ${okGini ? 'OK   ' : 'FALLA'} ${tf.padEnd(4)} `
-    + `gini ${g.toFixed(3)} sobre ${enRango.length} filas de ±2% `
-    + `(tope ${TOPE_GINI})`);
+    + `gini ${g.toFixed(3)} (mediana de ${ginis.length} columnas, `
+    + `${enRango.length} filas de ±2%, rango `
+    + `${ginis[0].toFixed(2)}–${ginis[ginis.length - 1].toFixed(2)}) `
+    + (exigible ? `tope ${TOPE_GINI}` : 'no se exige: acá no discrimina'));
   console.log(`             ${vacias} de ${cerca.length} filas vacías en ±1% `
     + `(${pctVacias.toFixed(1)}%), sin contar la franja de la vela actual`);
+
+  // ── (3) El rayado horizontal ───────────────────────────────────────────
+  const curva = crudo.escala_abs;
+  let rayas = 0;
+  let comparables = 0;
+  if (curva) {
+    const grid = new Float64Array(prices.length * nCols);
+    for (const lev of Object.keys(porNivel)) {
+      for (const cel of porNivel[lev]) {
+        const hasta = Math.min(cel.c1, nCols - 1);
+        for (let c = cel.c0; c <= hasta; c++) grid[cel.fila * nCols + c] += cel.v;
+      }
+    }
+    for (const f of enRango) {
+      if (f <= 0 || f >= prices.length - 1) continue;
+      for (let c = 0; c < nCols; c++) {
+        const v = escalon(grid[f * nCols + c], curva);
+        const a = escalon(grid[(f - 1) * nCols + c], curva);
+        const b = escalon(grid[(f + 1) * nCols + c], curva);
+        if (v < 0 || a < 0 || b < 0) continue;
+        comparables++;
+        if (v < a && v < b) rayas++;
+      }
+    }
+  }
+  const pctRayas = comparables ? (100 * rayas / comparables) : 0;
+  const okRayas = !curva || pctRayas <= TOPE_RAYAS_PCT;
+  if (!okRayas) fallas++;
+  console.log(`  ${okRayas ? 'OK   ' : 'FALLA'}      ${rayas} de ${comparables} `
+    + `celdas son una raya (${pctRayas.toFixed(1)}%, tope ${TOPE_RAYAS_PCT}%)`
+    + (curva ? '' : ' · sin escala_abs, no se mide'));
 
   // ── (2) El perfil entra en su carril ───────────────────────────────────
   const perfil = perfilDesde(crudo, {});

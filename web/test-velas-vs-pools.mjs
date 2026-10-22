@@ -57,18 +57,28 @@ const SYMBOL = 'BTCUSDT';
 /**
  * Tope de celdas apagadas, como fracción de las celdas con vela.
  *
- * Medido el 2026-10-17 sobre BTC con el halo de un bucket y la unión con
- * las columnas vecinas: 0,13% en 5m, 0,43% en 15m y 2,48% en 1h. El tope
- * deja margen para el ruido normal y atrapa una regresión real.
+ * Este número NO tiene que ser cero y subió dos veces por cambios
+ * deliberados. Queda el historial porque es lo que permite distinguir un
+ * salto esperado de una regresión:
  *
- * Sin halo los mismos datos daban 0,02% / 0,06% / 0,55%, y antes de que la
- * vela que mata al pool dejara de pintarlo 1h daba 1,37%. El salto a 2,48%
- * en 1h es el halo, no una regresión: la columna de 1h es la unión de doce
- * velas de 5m, su [low, high] es ancho, y ensancharlo un bucket más a cada
- * lado toca mucho más mapa que en 5m. Es el precio de que la vela se lea
- * como un objeto sobre el mapa y no como parte de él.
+ *   0,02 / 0,06 / 0,55 %   regla pegada a [low, high]
+ *   0,13 / 0,43 / 2,48 %   + halo de un bucket y unión con las vecinas
+ *   0,32 / 0,90 / 2,72 %   + kernel triangular de ±1 bucket (2026-10-22)
+ *
+ * El halo: la columna de 1h es la unión de doce velas de 5m, su [low, high]
+ * ya es ancho, y ensancharlo un bucket más a cada lado toca mucho más mapa
+ * que en 5m. De ahí que 1h sea el que más subió.
+ *
+ * El kernel: cada pool se reparte ahora en tres filas en vez de una, así
+ * que un pool cuyo nivel estaba justo afuera de la franja vedada deja un
+ * 25% de su masa ADENTRO, y esa parte se apaga. Es exactamente lo que el
+ * kernel significa —"este pool está acá, más o menos una celda"— aplicado
+ * también a la regla de la vela.
+ *
+ * Antes de que la vela que mata al pool dejara de pintarlo, 1h daba 1,37%:
+ * ese es el orden de lo que el tope tiene que detectar.
  */
-const TOPE_APAGADAS_PCT = { '5m': 0.4, '15m': 0.8, '1h': 3.5 };
+const TOPE_APAGADAS_PCT = { '5m': 0.6, '15m': 1.3, '1h': 3.5 };
 
 /** Las velas del caché de la VM, como Map de tiempo en segundos a [low, high]. */
 function cargarVelas(tf) {

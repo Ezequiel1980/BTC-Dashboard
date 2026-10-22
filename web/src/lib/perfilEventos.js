@@ -37,22 +37,22 @@ import { carrilPerfil } from './layoutDerecha.js';
 // funciona porque no compite con el rojo y el verde de las velas ni con la
 // rampa del heatmap: el perfil se lee como una capa aparte.
 //
-// TRANSLÚCIDO, PORQUE DEBAJO HAY MAPA
-// -----------------------------------
-// Antes el carril era espacio exclusivo del perfil: el heatmap se cortaba
-// antes de llegar. Eso dejaba sin mapa el 15% derecho del gráfico, que es
-// el tramo pegado al eje de precios — el que uno mira para saber qué hay al
-// lado del precio de ahora.
+// OPACO, SOBRE FONDO OSCURO
+// -------------------------
+// Se probó translúcido —alfa 0,45 con el mapa llegando hasta el eje— para
+// no perder el 15% derecho del gráfico. En vivo no funciona: el violeta
+// sobre una celda amarilla da beige y sobre una roja da rosa sucio, y se
+// arruinan las dos lecturas. No se sabe si una barra es grande o si abajo
+// hay una pared.
 //
-// Ahora el mapa llega hasta el eje y las barras van encima. Con alfa 0,45
-// la barra se lee como barra y el mapa se sigue viendo detrás.
-const ALFA_BARRA = 0.45;
-
+// El alfa funciona cuando la capa de abajo es tranquila, y la rampa del
+// heatmap no lo es: tiene amarillo y rojo saturados por diseño, porque son
+// las zonas que hay que ver desde lejos.
 const COLOR_TIER = {
-  x10: `rgba(233,213,255,${ALFA_BARRA})`,
-  x25: `rgba(192,132,252,${ALFA_BARRA})`,
-  x50: `rgba(168,85,247,${ALFA_BARRA})`,
-  x100: `rgba(126,34,206,${ALFA_BARRA})`,
+  x10: '#e9d5ff',
+  x25: '#c084fc',
+  x50: '#a855f7',
+  x100: '#7e22ce',
 };
 
 const ORDEN_TIER = ['x10', 'x25', 'x50', 'x100'];
@@ -70,6 +70,13 @@ const COLOR_ACUM_ABAJO = 'rgb(34,197,94)';    // longs, hacia abajo
  * borde izquierdo del carril, donde se confundiría con el mapa que sigue.
  */
 const RATIO_BARRA_MAX = 0.90;
+
+/**
+ * El fondo del carril. El mismo `THEME.bg` del gráfico, opaco: el carril
+ * tiene que leerse como una continuación del panel y no como una caja
+ * pegada encima.
+ */
+const FONDO_CARRIL = '#12141c';
 
 const MIN_ALTO_BARRA = 1.5;
 
@@ -96,9 +103,12 @@ class PerfilEventosRenderer {
 
       ctx.save();
 
-      // Sólo la frontera, sin fondo. El velo de `rgba(255,255,255,0.02)`
-      // que marcaba el carril como espacio propio ya no corresponde: el
-      // espacio es compartido y debajo hay mapa que no hay que lavar.
+      // Fondo opaco del carril y su frontera. Opaco y no un velo: debajo
+      // ya no hay mapa —el heatmap se corta en `limiteDibujo()`— y un
+      // fondo propio hace que las barras se lean contra algo parejo en vez
+      // de contra lo que haya quedado.
+      ctx.fillStyle = FONDO_CARRIL;
+      ctx.fillRect(carril.inicio, 0, carril.ancho, H);
       ctx.fillStyle = 'rgba(255,255,255,0.10)';
       ctx.fillRect(carril.inicio, 0, 1, H);
 
@@ -202,17 +212,12 @@ class PerfilEventosRenderer {
           if (primero) { ctx.moveTo(x, p.y); primero = false; }
           else ctx.lineTo(x, p.y);
         }
+        // Opacas y encima de las barras: son la lectura principal del
+        // carril. El borde oscuro que llevaban cuando cruzaban el mapa ya
+        // no hace falta — el fondo del carril es parejo.
         ctx.strokeStyle = color;
         ctx.lineWidth = 1.5;
-        // Opacas y con un borde oscuro detrás: ahora cruzan por encima del
-        // mapa, y una línea de 1,5 px de color plano sobre celdas amarillas
-        // o rojas se pierde.
         ctx.globalAlpha = 1;
-        ctx.save();
-        ctx.strokeStyle = 'rgba(11,14,20,0.85)';
-        ctx.lineWidth = 3.5;
-        ctx.stroke();
-        ctx.restore();
         ctx.stroke();
       };
 

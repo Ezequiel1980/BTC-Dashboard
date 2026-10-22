@@ -1,12 +1,9 @@
 /**
- * Verifica que ninguna capa del mapa de COHORTES entre al carril del perfil.
+ * Verifica que ninguna capa del heatmap entre al carril del perfil.
  *
- * Sólo cohortes. El modelo por EVENTOS ya no reserva el carril: su perfil
- * se dibuja con alfa encima del mapa, así que el mapa llega hasta el eje de
- * precios a propósito. Ver `layoutDerecha.js`, que tiene los dos contratos
- * escritos y por qué son dos. Que el de eventos se vea debajo del perfil lo
- * mide `qa/carril_perfil.py` sobre la captura, que es donde se puede
- * comprobar que las dos capas se leen.
+ * Acá se ejercita el mapa de COHORTES. Que el de eventos tampoco invada lo
+ * mide `qa/carril_perfil.py` sobre la captura, contando píxeles de la
+ * rampa dentro del carril: tiene que dar cero.
  *
  * POR QUÉ ESTO Y NO UNA CAPTURA
  * -----------------------------
@@ -27,7 +24,6 @@ import { readFileSync } from 'node:fs';
 import {
   carrilPerfil,
   limiteDibujo,
-  limiteDibujoCompartido,
   zonaExtension,
   offsetDerechoSugerido,
   COLUMNAS_EXTENSION,
@@ -73,11 +69,6 @@ for (const W of ANCHOS) {
 
   check(limite === carril.inicio, `W=${W}: el límite no coincide con el carril`);
   check(zona.hasta <= carril.inicio, `W=${W}: la extensión entra al carril`);
-  // Y el contrato del otro modelo: eventos llega hasta el eje. Está acá
-  // para que los dos se lean juntos — si alguien unifica las funciones, una
-  // de las dos líneas falla.
-  check(limiteDibujoCompartido(W) === W,
-    `W=${W}: el límite compartido no llega al eje`);
   check(carril.ancho <= W * 0.25 + 0.01, `W=${W}: el carril pasa del 25%`);
   check(carril.ancho >= 40, `W=${W}: carril de ${carril.ancho}px, ilegible`);
 }

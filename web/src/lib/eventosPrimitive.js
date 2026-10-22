@@ -1,4 +1,6 @@
-import { limiteDibujoCompartido, zonaExtension } from './layoutDerecha.js';
+import {
+  COLUMNAS_EXTENSION_EVENTOS, limiteDibujo, zonaExtension,
+} from './layoutDerecha.js';
 
 /**
  * EventosPrimitive — el mapa de pools por eventos, como bloques sólidos.
@@ -335,8 +337,7 @@ class EventosRenderer {
     if (!altoCelda) return;
 
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
-      // Hasta el eje de precios: el perfil se dibuja encima con alfa.
-      const W = limiteDibujoCompartido(mediaSize.width);
+      const W = limiteDibujo(mediaSize.width);
       const H = mediaSize.height;
 
       ctx.save();
@@ -363,13 +364,8 @@ class EventosRenderer {
 
       // La extensión de los pools vivos más allá de la última vela.
       const ultima = times.length - 1;
-      // Hasta el eje de precios: el perfil va encima con alfa, así que la
-      // extensión no tiene que dejarle un hueco ni cortarse a las seis
-      // columnas. Un pool vivo sigue vivo hasta el borde del panel.
       const zona = zonaExtension(mediaSize.width, xs[ultima] || W, anchoCol, {
-        separacion: 0,
-        limiteFn: limiteDibujoCompartido,
-        hastaElLimite: true,
+        columnas: COLUMNAS_EXTENSION_EVENTOS,
       });
 
       // --- Intensidad por apalancamiento -------------------------------

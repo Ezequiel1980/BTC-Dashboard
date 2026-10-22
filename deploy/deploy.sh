@@ -88,13 +88,13 @@ verificar_pixeles() {
     echo "      ¿queda mapa pegado a las velas?"
     $SSH "cd ${COLLECTOR_DIR} && python3 qa/aire_velas.py qa/deploy-${VM_SIMBOLO:-BTCUSDT}-5m.png qa/deploy-${VM_SIMBOLO:-BTCUSDT}-4H.png --tope 0.15 2>&1 | grep -E 'CELDA|OK:|FALLA|SIN VERIFICAR|velas \('"         | sed 's/^/      /'         || echo "      ⚠ la sonda de aire no pudo correr"
 
-    # Y que en el carril del perfil se vean las DOS capas: el mapa debajo y
-    # las barras encima. Es la contraparte del anterior — uno pide que no
-    # haya mapa alrededor de las velas, este pide que SI lo haya debajo del
-    # perfil — y por eso conviene que fallen en la misma corrida.
+    # Y que el carril del perfil no tenga mapa adentro. Es la contraparte
+    # del anterior — uno pide que no haya mapa alrededor de las velas, este
+    # que no lo haya dentro del carril — y por eso conviene que fallen en
+    # la misma corrida.
     echo ""
-    echo "      ¿se ve el mapa debajo del perfil?"
-    $SSH "cd ${COLLECTOR_DIR} && python3 qa/carril_perfil.py qa/deploy-${VM_SIMBOLO:-BTCUSDT}-5m.png qa/deploy-${VM_SIMBOLO:-BTCUSDT}-4H.png --min-celdas 5 --min-barras 1 2>&1 | grep -E 'celdas del|barras del|OK:|FALLA|SIN VERIFICAR'"         | sed 's/^/      /'         || echo "      ⚠ la sonda del carril no pudo correr"
+    echo "      ¿el carril es sólo del perfil?"
+    $SSH "cd ${COLLECTOR_DIR} && python3 qa/carril_perfil.py qa/deploy-${VM_SIMBOLO:-BTCUSDT}-5m.png qa/deploy-${VM_SIMBOLO:-BTCUSDT}-4H.png --max-celdas 0.1 --min-barras 1 2>&1 | grep -E 'celdas del|barras del|OK:|FALLA|SIN VERIFICAR'"         | sed 's/^/      /'         || echo "      ⚠ la sonda del carril no pudo correr"
 }
 
 echo ""

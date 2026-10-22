@@ -949,6 +949,21 @@ def _agrupar_barridos(muertos: List[Dict], precio: float) -> List[Dict]:
     ]
 
 
+def _muestrear_precios(velas, cada: int) -> List[List]:
+    """
+    El cierre de una de cada `cada` velas, como [[t_ms, cierre], ...].
+
+    Con `cada=48` son velas de 5m cada 4 horas: 180 puntos para 30 días.
+    """
+    out = []
+    for i in range(0, len(velas), cada):
+        try:
+            out.append([int(velas[i][0]), round(float(velas[i][4]), 8)])
+        except (IndexError, TypeError, ValueError):
+            continue
+    return out
+
+
 def _resumir(symbol, velas, vivos, muertos, nacidos_por_dia, muertos_por_dia,
              precio, dias, cerrados_por_oi=0, notional_cerrado=0.0,
              n_slices=0) -> Dict:
@@ -1030,6 +1045,20 @@ def _resumir(symbol, velas, vivos, muertos, nacidos_por_dia, muertos_por_dia,
         "velas": len(velas),
         "desde": datetime.fromtimestamp(int(velas[0][0]) / 1000,
                                         tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        # EL RECORRIDO DEL PRECIO, UNA MUESTRA CADA 4 HORAS
+        #
+        # 180 números para 30 días. Lo necesita la calibración de la escala
+        # de color del render: los cortes se sacan de la distribución de 30
+        # días, pero la vista muestra una banda alrededor del precio DE CADA
+        # MOMENTO, y sin saber dónde estaba el precio hace tres semanas la
+        # calibración mide una región distinta de la que se dibuja.
+        #
+        # Medido: con la calibración sobre ±10% del precio de HOY, en 1H el
+        # amarillo + rojo daba 11% en BTC y 32-37% en ETH, SOL y ZEC. El
+        # mismo corte de percentil, resultados incomparables, porque la
+        # banda visible es una parte distinta de la distribución en cada
+        # símbolo.
+        "precios_4h": _muestrear_precios(velas, 48),
         # 500 era un tope pensado para pools agrupados por precio exacto, y
         # recortaba el mapa al 0,3% de lo que el modelo encuentra. Con el
         # agrupado por bucket el universo posible está acotado por

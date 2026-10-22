@@ -1,22 +1,27 @@
 """
-En el carril del perfil tiene que verse el mapa.
+En el carril del perfil NO puede haber mapa.
 
 EL PROBLEMA QUE MIDE
 --------------------
-El carril del perfil era espacio EXCLUSIVO: el heatmap se cortaba en
-`limiteDibujo()` y el perfil dibujaba de ahi al borde con barras opacas.
-Eso dejaba sin mapa el 15% derecho del grafico, que es el tramo pegado al
-eje de precios — el que uno mira para saber que hay al lado del precio de
-ahora.
+El carril del perfil es espacio exclusivo: el heatmap se corta en
+`limiteDibujo()` y el perfil dibuja de ahi al borde con barras opacas.
 
-Ahora el mapa llega hasta el eje y las barras van encima con alfa 0,45.
+SE PROBO LO CONTRARIO Y SE VOLVIO. Durante una iteracion el mapa llegaba
+hasta el eje y el perfil iba encima con alfa 0,45, que es lo que hace
+Trading Different. Se ven las dos capas, si, pero el violeta sobre una
+celda amarilla da beige y sobre una roja da rosa sucio: no se sabe si una
+barra es grande o si abajo hay una pared. Probado en vivo en cuatro
+simbolos y revertido.
+
 Esta sonda verifica las dos mitades sobre la captura:
 
-  CELDAS   que en la franja del carril haya celdas del heatmap. Si el
-           perfil volviera a ser opaco, o si el heatmap volviera a cortarse
-           antes, este numero se va a cero.
+  CELDAS   que en la franja del carril NO haya celdas del heatmap. Si
+           alguna capa vuelve a invadir, este numero deja de ser cero.
+           `web/test-carril.mjs` prueba la misma invariante sobre el
+           dibujo de cohortes a seis anchos y seis zooms; aca se mide
+           sobre el pixel, que es donde se ve la mezcla.
 
-  BARRAS   que tambien haya barras del perfil. Sin esto, "0 celdas tapadas"
+  BARRAS   que haya barras del perfil. Sin esto, "0 celdas en el carril"
            se podria conseguir borrando el perfil, que no es el arreglo.
 
 DE DONDE SALE LA GEOMETRIA DEL PANEL
@@ -51,10 +56,23 @@ from collections import Counter
 
 from png import CELDAS, FONDO, GRILLA, cerca, leer_png
 
-# El ancho del carril, en px. Tiene que coincidir con PERFIL_PX de
-# layoutDerecha.js; si alguien lo cambia alla y no aca, la sonda mide una
-# franja corrida y el numero deja de querer decir lo que dice.
+# El ancho del carril, en px, Y SU CLAMP. Tienen que coincidir con
+# `carrilPerfil` de layoutDerecha.js.
+#
+# El clamp no es un detalle: en el panel de 736 px de la captura del deploy
+# el carril real mide min(190, 736*0,25) = 184, no 190. Midiendo 190 la
+# sonda se comia 6 px de mapa legitimo pegados al carril y reportaba 1,99%
+# de celdas adentro — un FALLA sobre una franja que el perfil nunca dijo
+# que era suya.
 PERFIL_PX = 190
+PERFIL_MIN_PX = 48
+PERFIL_MAX_RATIO = 0.25
+
+
+def ancho_carril(ancho_panel: int) -> int:
+    """El ancho del carril para un panel de este ancho. Ver `carrilPerfil`."""
+    return int(max(PERFIL_MIN_PX,
+                   min(PERFIL_PX, ancho_panel * PERFIL_MAX_RATIO)))
 
 # El violeta del perfil por tier, tal como queda con ALFA_BARRA sobre un
 # fondo cualquiera. No se puede predecir el color exacto —depende de la
@@ -66,7 +84,7 @@ def es_violeta(c):
     return b > g + 18 and r > g + 10 and b > 40
 
 
-def medir(ruta, ancho_carril=PERFIL_PX):
+def medir(ruta, ancho=None):
     W, H, ch, px = leer_png(ruta)
 
     def color(x, y):
@@ -97,7 +115,8 @@ def medir(ruta, ancho_carril=PERFIL_PX):
             if any(cerca(c, d, 10) for _, d in CELDAS):
                 es_celda[y * W + x] = 1
 
-    carril_x0 = max(x0, x1 - ancho_carril + 1)
+    ancho_real = ancho if ancho else ancho_carril(x1 - x0 + 1)
+    carril_x0 = max(x0, x1 - ancho_real + 1)
     celdas = 0
     barras = 0
     fondo = 0
@@ -131,9 +150,11 @@ def medir(ruta, ancho_carril=PERFIL_PX):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('pngs', nargs='+')
-    ap.add_argument('--ancho', type=int, default=PERFIL_PX)
-    ap.add_argument('--min-celdas', type=float, default=None,
-                    help='%% minimo del carril que tiene que ser heatmap')
+    ap.add_argument('--ancho', type=int, default=None,
+                    help='ancho del carril en px; por defecto se deduce del '
+                         'ancho del panel, como hace layoutDerecha.js')
+    ap.add_argument('--max-celdas', type=float, default=None,
+                    help='%% maximo del carril que puede ser heatmap')
     ap.add_argument('--min-barras', type=float, default=None,
                     help='%% minimo del carril que tiene que ser perfil')
     args = ap.parse_args()
@@ -145,19 +166,21 @@ def main():
         if m is None:
             continue
         c, b = m
-        peor_celdas = c if peor_celdas is None else min(peor_celdas, c)
+        # El peor caso es el MAYOR: basta con que una captura tenga mapa
+        # en el carril para que la invariante este rota.
+        peor_celdas = c if peor_celdas is None else max(peor_celdas, c)
         peor_barras = b if peor_barras is None else min(peor_barras, b)
 
-    if args.min_celdas is None and args.min_barras is None:
+    if args.max_celdas is None and args.min_barras is None:
         return 0
     if peor_celdas is None:
-        print('SIN VERIFICAR: ninguna captura tenia mapa')
+        print('SIN VERIFICAR: ninguna captura tenia panel')
         return 0
 
     fallas = []
-    if args.min_celdas is not None and peor_celdas < args.min_celdas:
-        fallas.append('el perfil tapa el mapa (%.2f%% < %.2f%% de celdas)'
-                      % (peor_celdas, args.min_celdas))
+    if args.max_celdas is not None and peor_celdas > args.max_celdas:
+        fallas.append('hay mapa dentro del carril (%.2f%% > %.2f%% de celdas)'
+                      % (peor_celdas, args.max_celdas))
     if args.min_barras is not None and peor_barras < args.min_barras:
         fallas.append('no se ve el perfil (%.2f%% < %.2f%% de barras)'
                       % (peor_barras, args.min_barras))
@@ -165,8 +188,8 @@ def main():
         for f in fallas:
             print('FALLA: ' + f)
         return 1
-    print('OK: en el carril se ven las dos capas '
-          '(%.1f%% mapa, %.1f%% perfil)' % (peor_celdas, peor_barras))
+    print('OK: el carril es solo del perfil '
+          '(%.2f%% mapa, %.1f%% barras)' % (peor_celdas, peor_barras))
     return 0
 
 

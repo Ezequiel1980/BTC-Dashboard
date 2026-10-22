@@ -1,37 +1,30 @@
 /**
  * El reparto del margen derecho del gráfico, en un solo lugar.
  *
- * DOS CONTRATOS, PORQUE HAY DOS PERFILES
- * --------------------------------------
- * El carril de la derecha lo usan dos perfiles distintos, y no dibujan
- * igual:
+ * EL CARRIL ES EXCLUSIVO DEL PERFIL
+ * ---------------------------------
+ * Ninguna capa del mapa dibuja dentro del carril. El perfil va opaco sobre
+ * fondo oscuro.
  *
- *   EVENTOS   `perfilEventos.js`. Barras con alfa 0,45 ENCIMA del mapa. El
- *             mapa llega hasta el eje de precios y se ve detrás de las
- *             barras. Es lo que hace Trading Different.
+ * SE PROBÓ LO CONTRARIO Y SE VOLVIÓ. Durante una iteración el mapa por
+ * eventos llegaba hasta el eje y el perfil se dibujaba encima con alfa
+ * 0,45, que es lo que hace Trading Different. Se ven las dos capas, sí,
+ * pero el violeta del perfil sobre una celda amarilla da beige y sobre una
+ * roja da rosa sucio, y las dos lecturas se arruinan: no se sabe si una
+ * barra es grande o si abajo hay una pared. Probado en vivo en cuatro
+ * símbolos.
  *
- *   COHORTES  `profilePrimitive.js`. Barras OPACAS. Si el mapa llegara
- *             hasta el eje, el perfil lo taparía y el carril volvería a ser
- *             un rectángulo ciego.
- *
- * Por eso hay dos límites y no uno. Tener uno solo obligaría a elegir entre
- * dejar el 15% derecho del modelo por eventos sin mapa —justo el tramo
- * pegado al precio de ahora, el que uno mira— o tapar el mapa de cohortes
- * con su propio perfil. Son dos capas con dos reglas, y una función por
- * regla dice eso mejor que un parámetro booleano en la llamada.
- *
- *   `limiteDibujo()`          la x máxima de una capa que NO puede invadir
- *                             el carril. La usa el mapa de cohortes.
- *
- *   `limiteDibujoCompartido()` el ancho completo. La usan el mapa por
- *                             eventos y sus burbujas, porque encima suyo
- *                             el perfil es translúcido.
+ * El alfa funciona cuando la capa de abajo es tranquila. La rampa del
+ * heatmap no lo es — tiene amarillo y rojo saturados por diseño, porque
+ * son las zonas que hay que ver desde lejos.
  *
  * EL REPARTO
  * ----------
- *     cohortes  [ velas ][ ext ][ sep ][  carril exclusivo  ]
- *     eventos   [ velas ][ ext ][        hasta el eje       ]
- *                              [  carril del perfil, encima  ]
+ *     [ velas ][ extensión ][ sep ][  carril del perfil  ]
+ *                                        ^ pegado al eje de precios
+ *
+ * La extensión del mapa por eventos es más corta que la de cohortes: ver
+ * COLUMNAS_EXTENSION_EVENTOS.
  *
  * El carril se mide en PÍXELES y la extensión en COLUMNAS. Esa asimetría es
  * deliberada:
@@ -48,6 +41,16 @@
 
 /** Columnas que se proyecta un pool después de la última vela. */
 export const COLUMNAS_EXTENSION = 6;
+
+/**
+ * Lo mismo para el mapa por eventos: 3.
+ *
+ * Más corto que el de cohortes porque la proyección de un pool vivo no es
+ * un dato, es una ayuda visual —"esto sigue acá"— y seis columnas de
+ * bloque sólido pegadas al carril competían con el perfil, que es el que
+ * contesta esa misma pregunta con más precisión.
+ */
+export const COLUMNAS_EXTENSION_EVENTOS = 3;
 
 /** Separación entre el fin de la extensión y el carril del perfil. */
 export const COLUMNAS_SEPARACION = 2;
@@ -87,26 +90,14 @@ export function carrilPerfil(width) {
 }
 
 /**
- * La x hasta donde puede dibujar una capa que NO puede invadir el carril.
+ * La x hasta donde puede dibujar cualquier capa que no sea el perfil.
  *
- * Es el contrato del modelo de COHORTES, cuyo perfil es opaco. Ver el
- * comentario de cabecera.
+ * Es el contrato entre las capas. Una sola función, llamada desde las tres
+ * primitivas, en vez de la misma resta repetida en tres archivos que
+ * después se desincronizan.
  */
 export function limiteDibujo(width) {
   return carrilPerfil(width).inicio;
-}
-
-/**
- * La x hasta donde puede dibujar una capa sobre la que el perfil se dibuja
- * con alfa: el ancho completo, hasta el eje de precios.
- *
- * Es el contrato del modelo por EVENTOS. Es una función y no la constante
- * `width` para que el lugar donde vive la decisión siga siendo este
- * archivo: si mañana el perfil por eventos necesita un margen propio, se
- * cambia acá y no en dos primitivas.
- */
-export function limiteDibujoCompartido(width) {
-  return width;
 }
 
 /**
@@ -119,24 +110,12 @@ export function limiteDibujoCompartido(width) {
 export function zonaExtension(width, xUltimaVela, barSpacing, {
   columnas = COLUMNAS_EXTENSION,
   separacion = COLUMNAS_SEPARACION,
-  // `limiteDibujoCompartido` para el modelo por eventos, que llega hasta el
-  // eje; el default es el carril exclusivo de cohortes.
-  limiteFn = limiteDibujo,
-  // `true` ignora `columnas` y proyecta hasta el límite.
-  //
-  // Es lo que hace el modelo por eventos. Seis columnas son una proyección
-  // CORTA —24 px en 5m— y con el carril ya no reservado dejaban un hueco de
-  // fondo entre el fin de la extensión y el eje de precios: el mapa seguía
-  // sin llegar, sólo que ahora el hueco estaba vacío en vez de ocupado por
-  // el perfil. Un pool vivo sigue vivo hasta el borde del panel, así que
-  // proyectarlo hasta ahí no inventa nada.
-  hastaElLimite = false,
 } = {}) {
-  const limite = limiteFn(width);
+  const limite = limiteDibujo(width);
   const paso = Number.isFinite(barSpacing) && barSpacing > 0 ? barSpacing : 6;
 
   const desde = xUltimaVela;
-  const deseado = hastaElLimite ? Infinity : desde + columnas * paso;
+  const deseado = desde + columnas * paso;
   const maximo = limite - separacion * paso;
   const hasta = Math.min(deseado, maximo);
   const ancho = hasta - desde;

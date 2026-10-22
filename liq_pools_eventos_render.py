@@ -125,8 +125,34 @@ CELDA_PCT = CELDA_PCT_POR_TF["5m"]
 RANGO_PCT = float(os.environ.get("LIQ_EVENTOS_RANGO_PCT", "0.10"))
 
 # Columnas que se proyecta un pool vivo más allá del presente. Mismo valor
-# que el carril de extensión del gráfico.
-COLUMNAS_EXTENSION = 6
+# que COLUMNAS_EXTENSION_EVENTOS en layoutDerecha.js.
+COLUMNAS_EXTENSION = 3
+
+# ── El rayado horizontal ─────────────────────────────────────────────────
+#
+# Un pool cae en UNA fila, la de su precio de liquidación. Con los
+# escalones de apalancamiento los niveles se acercaron mucho, pero siguen
+# siendo discretos: en 5m, con celdas de 0,03%, dos escalones vecinos caen
+# en filas separadas por una o dos, y la de en medio recibe menos. La
+# diferencia de valor es chica —un 10%— pero la paleta tiene seis escalones
+# y un 10% alcanza para saltar uno: el mapa se lee "fila sí, fila no".
+#
+# Medido sobre BTC, celdas cuyo escalón de paleta es menor que el de sus
+# DOS vecinas verticales: 9,7% en 5m, 11,9% en 15m, 8,1% en 1h, 3,3% en 4h.
+# Medirlo sobre el valor crudo no lo encuentra —da 0,2% en 5m— porque el
+# hundimiento no está en el valor, está en el corte de color.
+#
+# El pool se reparte entonces en tres filas con pesos 25/50/25. No es
+# suavizado cosmético: el nivel de liquidación de una posición real no es
+# un número exacto —depende del margen de mantenimiento del tier de
+# notional, de si la posición tiene margen agregado, del fee de cierre— y
+# un bucket de ancho es una incertidumbre honesta. Lo que el kernel dice es
+# "este pool está acá, más o menos una celda".
+#
+# Baja el rayado a 1,5% en 5m, 1,9% en 15m, 1,6% en 1h y 0,3% en 4h.
+#
+# Con una lista de un solo peso [1.0] se apaga.
+KERNEL_FILAS = [0.25, 0.50, 0.25]
 
 # ── La escala de color, en magnitud absoluta ──────────────────────────────
 #
@@ -187,6 +213,44 @@ ESCALA_QS = ([round(0.025 * i, 3) for i in range(1, 37)]
 
 # Cuántas columnas del final definen el nivel de hoy. 6 × 4 h = 24 h.
 ESCALA_COLS_HOY = int(os.environ.get("LIQ_EVENTOS_ESCALA_COLS_HOY", "6"))
+
+# LA CALIBRACIÓN MIDE LA MISMA REGIÓN QUE SE DIBUJA
+# -------------------------------------------------
+# Esta tabla es la de `RANGO_VISTA` en LiquidationChart.jsx: cuánto muestra
+# el eje de precios en cada timeframe, como fracción del precio.
+#
+# Está acá porque la curva de percentiles tiene que calcularse sobre la
+# misma franja que el usuario ve. Si se calibra con todo el rango de datos
+# —±10%— y se dibuja ±5%, la calibración incluye filas lejanas al precio,
+# que valen poco, y los cortes bajan: todo lo que se ve sale caliente.
+#
+# Medido en 1H con la calibración sobre ±10% del precio de hoy, amarillo +
+# rojo sobre las celdas pintadas:
+#
+#     BTC 11,0% + 0,0%     SOL 25,1% + 8,5%
+#     ETH 21,7% + 10,3%    ZEC 26,7% + 10,5%
+#
+# El mismo corte de percentil en los cuatro y resultados que no se pueden
+# comparar. Lo que cambia entre símbolos es cuánta de su liquidez cae
+# dentro de la banda visible, y eso es justo lo que la calibración tiene
+# que absorber.
+#
+# Y la banda se centra en el precio DE CADA COLUMNA, no en el de hoy: hace
+# tres semanas el precio estaba en otro lado, y las filas que un usuario
+# habría estado mirando entonces son otras. Para eso el modelo guarda
+# `precios_4h`.
+RANGO_VISTA_POR_TF = {
+    "5m": float(os.environ.get("LIQ_EVENTOS_VISTA_5M", "0.015")),
+    "15m": float(os.environ.get("LIQ_EVENTOS_VISTA_15M", "0.03")),
+    "1h": float(os.environ.get("LIQ_EVENTOS_VISTA_1H", "0.05")),
+    "4h": float(os.environ.get("LIQ_EVENTOS_VISTA_4H", "0.05")),
+}
+
+# Rango vertical de la GRILLA de calibración, como fracción del precio de
+# hoy. Más ancho que RANGO_PCT porque las filas se miran alrededor del
+# precio de cada columna, y en 30 días el precio se mueve: con ±10% las
+# columnas viejas quedaban fuera de la grilla y no aportaban muestras.
+ESCALA_RANGO_PCT = float(os.environ.get("LIQ_EVENTOS_ESCALA_RANGO", "0.35"))
 
 # EL LIBRO DE POOLS NO ES ESTACIONARIO, Y POR ESO LA CURVA SE DESTENDENCIA
 # ------------------------------------------------------------------------
@@ -429,7 +493,9 @@ def _detectar_paredes(acumulados: Dict, precio: float,
 
 
 def _curva_valores(pools: List[Tuple], precio: float, celda_pct: float,
-                   inicio: int, fin: int, paso_ms: int) -> List[float]:
+                   inicio: int, fin: int, paso_ms: int,
+                   precios: Optional[List[List]] = None,
+                   vista_pct: float = 1.0) -> List[float]:
     """
     Los percentiles de ESCALA_QS del valor de celda en la ventana dada.
 
@@ -445,19 +511,42 @@ def _curva_valores(pools: List[Tuple], precio: float, celda_pct: float,
     su columna antes de sacar el percentil, y el resultado se multiplica por
     la mediana de las últimas ESCALA_COLS_HOY columnas. Ver el comentario de
     ESCALA_DETREND para por qué.
+
+    `precios` es el recorrido del precio —[[t_ms, cierre], ...]— y
+    `vista_pct` la banda que muestra el timeframe. Con los dos, cada
+    columna aporta sólo las filas que habrían estado en pantalla en ese
+    momento. Ver RANGO_VISTA_POR_TF.
     """
     alto_celda = precio * celda_pct
-    piso = precio * (1 - RANGO_PCT)
-    techo = precio * (1 + RANGO_PCT)
+    piso = precio * (1 - ESCALA_RANGO_PCT)
+    techo = precio * (1 + ESCALA_RANGO_PCT)
     n_rows = max(int((techo - piso) / alto_celda) + 1, 2)
     n_cols = max(int((fin - inicio) // paso_ms) + 1, 1)
+
+    # La banda de filas visible en cada columna, del recorrido del precio.
+    # Sin recorrido se usa el precio de hoy en todas, que es lo que hacía
+    # la versión anterior.
+    def fila_de(p: float) -> int:
+        return min(max(int((p - piso) / alto_celda), 0), n_rows - 1)
+
+    banda = [(0, n_rows - 1)] * n_cols
+    if precios and vista_pct < 1.0:
+        serie = sorted(precios)
+        j = 0
+        for c in range(n_cols):
+            t = inicio + c * paso_ms
+            while j + 1 < len(serie) and serie[j + 1][0] <= t:
+                j += 1
+            pc = serie[j][1] if serie else precio
+            banda[c] = (fila_de(pc * (1 - vista_pct)),
+                        fila_de(pc * (1 + vista_pct)))
 
     difs: Dict[Tuple[str, str, int], List[Tuple[int, float]]] = defaultdict(list)
     for p in pools:
         pr = p[P_PRECIO]
         if pr < piso or pr > techo:
             continue
-        f = min(int((pr - piso) / alto_celda), n_rows - 1)
+        f = fila_de(pr)
         muerto_en = p[P_MUERE]
         muere = muerto_en if muerto_en else fin
         if muere < inicio or p[P_NACE] > fin:
@@ -477,7 +566,7 @@ def _curva_valores(pools: List[Tuple], precio: float, celda_pct: float,
     # columna estaba cada valor, y a 4 h por columna son 180 columnas: el
     # array entero son ~130.000 números, nada.
     por_col: List[List[float]] = [[] for _ in range(n_cols)]
-    for eventos in difs.values():
+    for (_, _, f), eventos in difs.items():
         eventos.sort()
         valor = 0.0
         c_ini = eventos[0][0]
@@ -486,14 +575,18 @@ def _curva_valores(pools: List[Tuple], precio: float, celda_pct: float,
             c = eventos[i][0]
             if valor > 0 and c > c_ini:
                 for cc in range(c_ini, min(c, n_cols)):
-                    por_col[cc].append(valor)
+                    lo, hi = banda[cc]
+                    if lo <= f <= hi:
+                        por_col[cc].append(valor)
             while i < len(eventos) and eventos[i][0] == c:
                 valor += eventos[i][1]
                 i += 1
             c_ini = c
         if valor > 0 and c_ini < n_cols:
             for cc in range(c_ini, n_cols):
-                por_col[cc].append(valor)
+                lo, hi = banda[cc]
+                if lo <= f <= hi:
+                    por_col[cc].append(valor)
 
     medianas = []
     for v in por_col:
@@ -543,13 +636,20 @@ def escala_absoluta(symbol: str, d: Dict, pools: List[Tuple]) -> Dict:
     por qué no se recalcula en cada corrida.
     """
     ruta = DATA_DIR / f"liq_eventos_escala_{symbol}.json"
+    # `con_precios` entra en la firma: una curva calculada sin el recorrido
+    # del precio mide otra región que una calculada con él, y el caché dura
+    # 24 h. Sin esto, la primera corrida después de agregar `precios_4h`
+    # dejaba cacheada la curva vieja por un día.
     firma = {
+        "con_precios": bool(d.get("precios_4h")),
         "qs": ESCALA_QS,
         "dias": ESCALA_DIAS,
         "paso_min": ESCALA_PASO_MIN,
         "celdas": CELDA_PCT_POR_TF,
         "detrend": ESCALA_DETREND,
         "cols_hoy": ESCALA_COLS_HOY,
+        "vista": RANGO_VISTA_POR_TF,
+        "rango": ESCALA_RANGO_PCT,
     }
     try:
         cache = json.loads(ruta.read_text(encoding="utf-8"))
@@ -567,9 +667,12 @@ def escala_absoluta(symbol: str, d: Dict, pools: List[Tuple]) -> Dict:
     fin = int(time.time() * 1000) // paso_ms * paso_ms
     inicio = fin - ESCALA_DIAS * 24 * 3600 * 1000
 
+    precios = d.get("precios_4h") or None
     curvas = {}
     for tf, celda_pct in CELDA_PCT_POR_TF.items():
-        v = _curva_valores(pools, precio, celda_pct, inicio, fin, paso_ms)
+        v = _curva_valores(pools, precio, celda_pct, inicio, fin, paso_ms,
+                           precios=precios,
+                           vista_pct=RANGO_VISTA_POR_TF.get(tf, 0.05))
         if v:
             curvas[tf] = v
 
@@ -710,9 +813,17 @@ def construir(symbol: str, timeframe: str,
 
         nivel = p[P_NIVEL]
         notional = p[P_NOTIONAL]
-        clave = (nivel, p[P_LADO], f)
-        difs[clave].append((c0, notional))
-        difs[clave].append((c1 + 1, -notional))
+        lado = p[P_LADO]
+        # El pool se reparte en las filas vecinas. Ver KERNEL_FILAS.
+        medio = len(KERNEL_FILAS) // 2
+        for k, peso in enumerate(KERNEL_FILAS):
+            fk = f + k - medio
+            if fk < 0 or fk >= n_rows:
+                continue
+            n = notional * peso
+            clave = (nivel, lado, fk)
+            difs[clave].append((c0, n))
+            difs[clave].append((c1 + 1, -n))
         por_nivel[nivel] += notional
         dentro += 1
 
