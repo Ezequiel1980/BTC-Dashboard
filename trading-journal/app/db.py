@@ -29,9 +29,9 @@ from pathlib import Path
 from typing import Any, Iterator, Optional
 
 SCHEMA = """
--- Cuentas conectadas. Las credenciales NO viven acá: van por variables de
--- entorno. Esta tabla sólo guarda a qué exchange pertenece cada operación y
--- cómo fue el último sync.
+-- Cuentas conectadas. Esta tabla sólo guarda a qué exchange pertenece cada
+-- operación y cómo fue el último sync; las credenciales están en
+-- journal_credenciales o en variables de entorno.
 CREATE TABLE IF NOT EXISTS journal_accounts (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     exchange      TEXT NOT NULL,
@@ -108,6 +108,27 @@ CREATE TABLE IF NOT EXISTS journal_avisos (
     enviado_at TEXT NOT NULL,
     PRIMARY KEY (trade_id, alerta)
 );
+
+-- Credenciales cargadas desde la UI.
+--
+-- Las de variables de entorno NO están acá y siguen funcionando igual: las
+-- dos fuentes conviven y `settings` las junta. Esta tabla es para que
+-- agregar una cuenta no requiera entrar por SSH a editar un .env.
+--
+-- `api_key` y `secret_key` van CIFRADAS, con la clave maestra fuera de la
+-- base (ver secretos.py). `api_key_mask` es lo único legible, y es lo único
+-- que sale del servidor: cuatro caracteres de cada punta, para poder
+-- distinguir dos cuentas sin mostrar ninguna.
+CREATE TABLE IF NOT EXISTS journal_credenciales (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    exchange      TEXT NOT NULL DEFAULT 'BITUNIX',
+    label         TEXT NOT NULL,
+    api_key_enc   TEXT NOT NULL,
+    secret_enc    TEXT NOT NULL,
+    api_key_mask  TEXT NOT NULL,
+    created_at    TEXT NOT NULL,
+    UNIQUE (exchange, label)
+);
 """
 
 
@@ -173,6 +194,39 @@ class Database:
                 (exchange, label),
             )
             return int(cur.lastrowid)
+
+    # ── credenciales cargadas desde la UI ──────────────────────────────────
+
+    def credenciales(self) -> list[dict]:
+        """Las filas crudas, con los campos cifrados. No sale de la app."""
+        with self.connect() as conn:
+            return [dict(r) for r in conn.execute(
+                "SELECT * FROM journal_credenciales ORDER BY id"
+            ).fetchall()]
+
+    def agregar_credencial(self, exchange: str, label: str, api_key_enc: str,
+                           secret_enc: str, api_key_mask: str) -> int:
+        with self.connect() as conn:
+            cur = conn.execute(
+                "INSERT INTO journal_credenciales "
+                "(exchange, label, api_key_enc, secret_enc, api_key_mask, "
+                " created_at) VALUES (?, ?, ?, ?, ?, datetime('now'))",
+                (exchange, label, api_key_enc, secret_enc, api_key_mask),
+            )
+            return int(cur.lastrowid)
+
+    def borrar_credencial(self, cred_id: int) -> bool:
+        """
+        Borra la credencial. NO borra la cuenta ni sus operaciones.
+
+        Es a propósito: el historial ya sincronizado es del journal, no de
+        la clave con la que se bajó. Borrar una clave vencida no puede
+        llevarse puestas tres semanas de operaciones anotadas.
+        """
+        with self.connect() as conn:
+            cur = conn.execute(
+                "DELETE FROM journal_credenciales WHERE id = ?", (cred_id,))
+            return cur.rowcount > 0
 
     def mark_sync(self, account_id: int, error: Optional[str] = None) -> None:
         with self.connect() as conn:

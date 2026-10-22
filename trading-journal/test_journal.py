@@ -378,6 +378,326 @@ def test_api() -> None:
                   and "credenciales" in r.json()["error"].lower())
 
 
+def test_varias_cuentas() -> None:
+    """
+    Varias cuentas de Bitunix por entorno, y lo que puede salir mal.
+
+    Lo que de verdad importa acá no es que lean dos claves: es que dos
+    cuentas NO terminen mezcladas. La clave de `journal_accounts` es
+    (exchange, label), asi que dos cuentas con la misma etiqueta
+    compartirian account_id y sus operaciones quedarian en la misma bolsa,
+    sin forma de separarlas despues ni senal de que paso.
+    """
+    print("\nVARIAS CUENTAS")
+
+    import os
+
+    from app.config import Settings
+
+    previos = {k: v for k, v in os.environ.items()
+               if k.startswith("JOURNAL_BITUNIX_")}
+
+    def limpiar() -> None:
+        for k in list(os.environ):
+            if k.startswith("JOURNAL_BITUNIX_"):
+                del os.environ[k]
+
+    try:
+        # ── dos cuentas, la segunda con sufijo ─────────────────────────────
+        limpiar()
+        os.environ.update({
+            "JOURNAL_BITUNIX_API_KEY": "k1",
+            "JOURNAL_BITUNIX_SECRET_KEY": "s1",
+            "JOURNAL_BITUNIX_API_KEY_2": "k2",
+            "JOURNAL_BITUNIX_SECRET_KEY_2": "s2",
+            "JOURNAL_BITUNIX_LABEL_2": "Scalping",
+        })
+        st = Settings()
+        check("lee las dos cuentas", len(st.bitunix_cuentas) == 2,
+              f"-> {len(st.bitunix_cuentas)}")
+        check("la segunda usa su propia clave",
+              st.bitunix_cuentas[1].api_key == "k2")
+        check("etiqueta por defecto de la primera",
+              st.bitunix_cuentas[0].label == "Bitunix")
+        check("etiqueta explicita de la segunda",
+              st.bitunix_cuentas[1].label == "Scalping")
+
+        # ── el secret no sale a la UI ──────────────────────────────────────
+        publicas = st.cuentas_publicas()
+        serializado = repr(publicas)
+        check("las cuentas publicas no llevan el secret",
+              "s1" not in serializado and "s2" not in serializado
+              and "k1" not in serializado and "k2" not in serializado,
+              serializado)
+        check("las cuentas publicas dicen que variable tocar",
+              publicas[1]["variable"] == "JOURNAL_BITUNIX_API_KEY_2")
+
+        # ── etiquetas repetidas ────────────────────────────────────────────
+        limpiar()
+        os.environ.update({
+            "JOURNAL_BITUNIX_API_KEY": "k1",
+            "JOURNAL_BITUNIX_SECRET_KEY": "s1",
+            "JOURNAL_BITUNIX_LABEL": "Bitunix",
+            "JOURNAL_BITUNIX_API_KEY_2": "k2",
+            "JOURNAL_BITUNIX_SECRET_KEY_2": "s2",
+            "JOURNAL_BITUNIX_LABEL_2": "Bitunix",
+        })
+        st = Settings()
+        etiquetas = [c.label for c in st.bitunix_cuentas]
+        check("dos cuentas con la misma etiqueta no colisionan",
+              len(set(etiquetas)) == 2, f"-> {etiquetas}")
+
+        # ── huecos en la numeracion ────────────────────────────────────────
+        #
+        # La _3 definida y la _2 no. Cortar en el primer hueco dejaria la _3
+        # afuera en silencio, que es el error caro: el journal mostraria
+        # menos operaciones de las que hay sin decir nada.
+        limpiar()
+        os.environ.update({
+            "JOURNAL_BITUNIX_API_KEY": "k1",
+            "JOURNAL_BITUNIX_SECRET_KEY": "s1",
+            "JOURNAL_BITUNIX_API_KEY_3": "k3",
+            "JOURNAL_BITUNIX_SECRET_KEY_3": "s3",
+        })
+        st = Settings()
+        check("un hueco en la numeracion no esconde la siguiente",
+              len(st.bitunix_cuentas) == 2
+              and st.bitunix_cuentas[1].api_key == "k3",
+              f"-> {[c.sufijo for c in st.bitunix_cuentas]}")
+
+        # ── credenciales a medias ──────────────────────────────────────────
+        limpiar()
+        os.environ.update({
+            "JOURNAL_BITUNIX_API_KEY": "k1",
+            "JOURNAL_BITUNIX_SECRET_KEY": "s1",
+            "JOURNAL_BITUNIX_API_KEY_2": "k2",   # sin el secret
+        })
+        st = Settings()
+        check("una cuenta a medias no se sincroniza",
+              len(st.bitunix_cuentas) == 1)
+        check("una cuenta a medias se reporta",
+              st.cuentas_incompletas == ("_2",),
+              f"-> {st.cuentas_incompletas}")
+
+        # ── sin ninguna ────────────────────────────────────────────────────
+        limpiar()
+        st = Settings()
+        check("sin credenciales no hay cuentas",
+              not st.bitunix_cuentas and not st.has_bitunix_credentials)
+
+    finally:
+        limpiar()
+        os.environ.update(previos)
+
+
+def test_sync_por_cuenta() -> None:
+    """
+    `sync_todas` recorre las cuentas y una que falla no corta a las demas.
+
+    Es la razon por la que el sync se partio en dos funciones. Con una sola
+    cuenta, que el sync tirara daba igual: no habia nada mas que
+    sincronizar. Con varias, una clave vencida en una cuenta no puede dejar
+    sin actualizar a las otras.
+    """
+    print("\nSYNC CON VARIAS CUENTAS")
+
+    import os
+
+    from app import sync as sync_mod
+    from app.config import CuentaBitunix
+
+    class ClienteOK:
+        def history_positions(self, start_ms: int) -> list:
+            return [POSICION_GANADORA]
+
+    class ClienteRoto:
+        def history_positions(self, start_ms: int) -> list:
+            raise RuntimeError("401 clave vencida")
+
+    with tempfile.TemporaryDirectory() as d:
+        db = Database(str(Path(d) / "t.db"))
+
+        buena = CuentaBitunix("k1", "s1", "Buena", "")
+        rota = CuentaBitunix("k2", "s2", "Rota", "_2")
+
+        r1 = sync_mod.sync_bitunix(db, client=ClienteOK(), cuenta=buena)
+        r2 = sync_mod.sync_bitunix(db, client=ClienteRoto(), cuenta=rota)
+
+        check("la cuenta sana sincroniza", r1.get("ok") is True)
+        check("la cuenta rota devuelve el error sin tirar",
+              r2.get("ok") is False and "401" in str(r2.get("error")))
+
+        cuentas = {a["label"]: a for a in db.accounts()}
+        check("las dos cuentas existen en la base",
+              set(cuentas) == {"Buena", "Rota"}, f"-> {set(cuentas)}")
+        check("las operaciones quedan en la cuenta que las trajo",
+              cuentas["Buena"]["trades"] == 1 and cuentas["Rota"]["trades"] == 0)
+        check("el error queda asociado a SU cuenta",
+              bool(cuentas["Rota"]["last_error"])
+              and not cuentas["Buena"]["last_error"])
+
+        # El agregado no puede decir que salio bien si una fallo.
+        previos = {k: v for k, v in os.environ.items()
+                   if k.startswith("JOURNAL_BITUNIX_")}
+        try:
+            for k in list(os.environ):
+                if k.startswith("JOURNAL_BITUNIX_"):
+                    del os.environ[k]
+            agregado = sync_mod.sync_todas(db)
+            check("sin cuentas configuradas, sync_todas avisa",
+                  agregado.get("ok") is False
+                  and "credenciales" in str(agregado.get("error")).lower())
+        finally:
+            os.environ.update(previos)
+
+
+def test_secretos() -> None:
+    """El cifrado de las credenciales que se cargan desde la UI."""
+    print("\nSECRETOS")
+
+    import hashlib
+
+    from app.secretos import cifrar, descifrar, enmascarar
+
+    clave = hashlib.sha256(b"una").digest()
+    otra = hashlib.sha256(b"otra").digest()
+    secreto = "6d56c7e8d34c19ca475b390b347860cc"
+
+    blob = cifrar(secreto, clave)
+    check("ida y vuelta", descifrar(blob, clave) == secreto)
+    check("el blob no contiene el secreto", secreto not in blob, blob)
+    check("dos cifrados del mismo texto no son iguales",
+          cifrar(secreto, clave) != cifrar(secreto, clave))
+    check("con otra clave no se puede leer", descifrar(blob, otra) is None)
+
+    # Un bit cambiado tiene que dar None y no un texto distinto. Sin tag, el
+    # sync fallaria con un 401 de Bitunix y el error apuntaria al exchange
+    # en vez de a la base.
+    partes = blob.split(":")
+    roto = ":".join(partes[:2] + ["AAAA" + partes[2][4:]] + partes[3:])
+    check("un blob manipulado se detecta", descifrar(roto, clave) is None)
+    check("basura no rompe", descifrar("cualquier cosa", clave) is None)
+    check("vacio no rompe", descifrar("", clave) is None)
+
+    m = enmascarar("476b1eb859765f178e773184571dbe6a")
+    check("la mascara deja las puntas", m.startswith("476b") and m.endswith("be6a"))
+    check("la mascara esconde el medio", "1eb859765f178e77318457" not in m, m)
+    check("una clave corta se enmascara entera",
+          "ab" not in enmascarar("abcd"))
+
+
+def test_alta_de_cuenta() -> None:
+    """
+    El alta desde la UI: valida, cifra, y nunca devuelve el secret.
+    """
+    print("\nALTA DE CUENTA")
+
+    import os
+
+    from fastapi.testclient import TestClient
+
+    with tempfile.TemporaryDirectory() as d:
+        previos = dict(os.environ)
+        os.environ["JOURNAL_DB_PATH"] = str(Path(d) / "j.db")
+        os.environ["JOURNAL_SECRET_KEY"] = "clave-de-prueba"
+        for k in list(os.environ):
+            if k.startswith("JOURNAL_BITUNIX_"):
+                del os.environ[k]
+
+        # Los modulos leen el entorno al importarse, asi que se recargan.
+        for mod in ("app.config", "app.db", "app.secretos", "app.cuentas",
+                    "app.sync", "app.main"):
+            sys.modules.pop(mod, None)
+
+        try:
+            from app.main import app  # noqa: PLC0415
+            from app import main as main_mod  # noqa: PLC0415
+
+            cliente = TestClient(app)
+
+            # Una clave que Bitunix rechaza no se guarda.
+            class Rechaza:
+                def __init__(self, *a, **k):
+                    pass
+
+                def history_positions(self, *a, **k):
+                    raise main_mod.BitunixError("Invalid API key")
+
+            original = main_mod.BitunixClient
+            main_mod.BitunixClient = Rechaza
+            r = cliente.post("/api/cuentas", json={
+                "label": "Mala", "api_key": "k" * 10, "secret_key": "s" * 10})
+            check("una clave rechazada no se guarda",
+                  r.status_code == 400 and "Invalid API key" in r.text)
+            check("y no queda en la base",
+                  not main_mod.db.credenciales())
+
+            # Una que anda, si.
+            class Anda:
+                def __init__(self, *a, **k):
+                    pass
+
+                def history_positions(self, *a, **k):
+                    return [POSICION_GANADORA]
+
+            # Tambien en app.sync: el sync que corre despues del alta
+            # construye SU cliente desde ahi, no desde main. Sin parchear
+            # los dos, el alta valida contra el doble y el sync sale a la
+            # red de verdad — y el test de "borrar la clave no borra las
+            # operaciones" se quedaba sin operaciones que conservar.
+            from app import sync as sync_mod  # noqa: PLC0415
+            sync_original = sync_mod.BitunixClient
+            sync_mod.BitunixClient = Anda
+
+            main_mod.BitunixClient = Anda
+            r = cliente.post("/api/cuentas", json={
+                "label": "Buena", "api_key": "476b1eb8" + "x" * 8,
+                "secret_key": "6d56c7e8" + "y" * 8})
+            check("una clave valida se guarda", r.status_code == 200, r.text)
+
+            filas = main_mod.db.credenciales()
+            check("queda una credencial", len(filas) == 1)
+            guardado = str(filas[0])
+            check("el secret NO queda legible en la base",
+                  "6d56c7e8yyyyyyyy" not in guardado)
+            check("la api key tampoco",
+                  "476b1eb8xxxxxxxx" not in guardado)
+
+            # Lo que sale del servidor.
+            salida = cliente.get("/api/accounts").text
+            check("el secret no sale por la API", "6d56c7e8yyyyyyyy" not in salida)
+            check("la api key no sale por la API",
+                  "476b1eb8xxxxxxxx" not in salida)
+            check("sale la mascara", "476b" in salida and "xxxx" in salida,
+                  salida[:200])
+
+            # Etiqueta repetida.
+            r = cliente.post("/api/cuentas", json={
+                "label": "Buena", "api_key": "a" * 10, "secret_key": "b" * 10})
+            check("no se puede repetir la etiqueta", r.status_code == 409)
+
+            # Y se puede borrar sin perder las operaciones.
+            antes = len(main_mod.db.trades())
+            cred_id = filas[0]["id"]
+            r = cliente.delete(f"/api/cuentas/{cred_id}")
+            check("se borra la credencial", r.status_code == 200)
+            check("no quedan credenciales", not main_mod.db.credenciales())
+            check("pero las operaciones siguen",
+                  len(main_mod.db.trades()) == antes and antes > 0,
+                  f"antes {antes}, ahora {len(main_mod.db.trades())}")
+            check("borrar algo inexistente da 404",
+                  cliente.delete("/api/cuentas/9999").status_code == 404)
+
+            main_mod.BitunixClient = original
+            sync_mod.BitunixClient = sync_original
+        finally:
+            os.environ.clear()
+            os.environ.update(previos)
+            for mod in ("app.config", "app.db", "app.secretos", "app.cuentas",
+                        "app.sync", "app.main"):
+                sys.modules.pop(mod, None)
+
+
 if __name__ == "__main__":
     test_firma()
     test_normalizacion()
@@ -385,7 +705,13 @@ if __name__ == "__main__":
     test_metricas()
     test_zona_horaria()
     test_db()
+    test_varias_cuentas()
+    test_sync_por_cuenta()
+    test_secretos()
     test_api()
+    # Al final: recarga los modulos con otro entorno y deja los de arriba
+    # importados con el suyo.
+    test_alta_de_cuenta()
 
     print()
     if fallos:

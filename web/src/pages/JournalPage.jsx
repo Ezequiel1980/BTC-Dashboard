@@ -1396,9 +1396,185 @@ function ReadOnly({ label, value, tone = 'text-gray-200' }) {
 
 // ── Cuentas ────────────────────────────────────────────────────────────────
 
+/**
+ * Alta de una cuenta.
+ *
+ * El secret se manda una vez y no vuelve nunca: el servidor lo guarda
+ * cifrado y de ahí en más sólo devuelve la máscara de la api key. Por eso
+ * el formulario no tiene modo "editar" — para cambiar una clave se borra
+ * la cuenta y se agrega de nuevo, que es más corto que mantener un camino
+ * de edición que tendría que recibir el secret otra vez igual.
+ */
+function AltaCuenta({ onAgregada }) {
+  const [abierto, setAbierto] = useState(false);
+  const [label, setLabel] = useState('');
+  const [apiKey, setApiKey] = useState('');
+  const [secret, setSecret] = useState('');
+  const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState(null);
+
+  const limpiar = () => {
+    setLabel('');
+    setApiKey('');
+    setSecret('');
+    setError(null);
+  };
+
+  const guardar = async (e) => {
+    e.preventDefault();
+    setGuardando(true);
+    setError(null);
+    try {
+      const r = await fetch(`${API}/cuentas`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          label: label.trim(),
+          api_key: apiKey.trim(),
+          secret_key: secret.trim(),
+        }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        setError(data.detail || `Error ${r.status}`);
+        return;
+      }
+      limpiar();
+      setAbierto(false);
+      onAgregada(data);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  if (!abierto) {
+    return (
+      <button
+        onClick={() => setAbierto(true)}
+        className="rounded border border-line px-2.5 py-1 text-[11px] text-gray-300 hover:bg-surface-3"
+      >
+        + Agregar cuenta
+      </button>
+    );
+  }
+
+  return (
+    <form
+      onSubmit={guardar}
+      className="mb-4 rounded-lg border border-line bg-surface-2 p-3"
+    >
+      <p className="mb-2 text-xs text-gray-200">Nueva cuenta de Bitunix</p>
+      <div className="flex flex-col gap-2">
+        <label className="flex flex-col gap-1">
+          <span className="text-[10px] uppercase tracking-wider text-faint">
+            Etiqueta
+          </span>
+          <input
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+            placeholder="Bitunix scalping"
+            required
+            maxLength={60}
+            className="rounded border border-line bg-surface-3 px-2 py-1.5 text-xs text-gray-200"
+          />
+          <span className="text-[10px] text-faint">
+            Con esta etiqueta se separan las operaciones de cada cuenta. Tiene
+            que ser distinta de las que ya están.
+          </span>
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-[10px] uppercase tracking-wider text-faint">
+            API key
+          </span>
+          <input
+            value={apiKey}
+            onChange={(e) => setApiKey(e.target.value)}
+            autoComplete="off"
+            spellCheck={false}
+            required
+            className="rounded border border-line bg-surface-3 px-2 py-1.5 font-mono text-xs text-gray-200"
+          />
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-[10px] uppercase tracking-wider text-faint">
+            Secret key
+          </span>
+          {/*
+            type=password para que no quede a la vista en una captura de
+            pantalla ni en un screen share. No es seguridad —el valor está
+            en el DOM igual— es higiene: es exactamente así como una clave
+            termina pegada en un chat.
+          */}
+          <input
+            type="password"
+            value={secret}
+            onChange={(e) => setSecret(e.target.value)}
+            autoComplete="new-password"
+            spellCheck={false}
+            required
+            className="rounded border border-line bg-surface-3 px-2 py-1.5 font-mono text-xs text-gray-200"
+          />
+        </label>
+      </div>
+
+      <p className="mt-2 text-[10px] leading-relaxed text-faint">
+        Que sea de <strong className="text-gray-300">sólo lectura</strong>: sin
+        trading y sin retiros. El journal nunca manda órdenes. La clave se
+        prueba contra Bitunix antes de guardarse, y el secret queda cifrado —
+        no vuelve a esta pantalla nunca más.
+      </p>
+
+      {error && <p className="mt-2 text-[11px] text-bear">{error}</p>}
+
+      <div className="mt-3 flex gap-2">
+        <button
+          type="submit"
+          disabled={guardando}
+          className="rounded border border-line bg-surface-3 px-2.5 py-1 text-[11px] text-gray-200 hover:bg-surface-4 disabled:opacity-40"
+        >
+          {guardando ? 'Verificando la clave…' : 'Agregar y sincronizar'}
+        </button>
+        <button
+          type="button"
+          onClick={() => { limpiar(); setAbierto(false); }}
+          className="rounded px-2.5 py-1 text-[11px] text-faint hover:text-gray-300"
+        >
+          Cancelar
+        </button>
+      </div>
+    </form>
+  );
+}
+
 function AccountsTab({ health, onSynced }) {
   const [syncing, setSyncing] = useState(false);
   const [result, setResult] = useState(null);
+
+  // Configuradas que todavía no tienen fila en la base. Se cruzan por
+  // etiqueta porque es la clave con la que el sync las da de alta.
+  const sinSincronizar = (health?.cuentas_configuradas ?? []).filter(
+    (c) => !(health?.accounts ?? []).some((a) => a.label === c.label),
+  );
+
+  // La config de cada cuenta por etiqueta, para saber de dónde viene y si
+  // se puede borrar desde acá.
+  const porEtiqueta = Object.fromEntries(
+    (health?.cuentas_configuradas ?? []).map((c) => [c.label, c]),
+  );
+
+  const borrar = async (cred_id, label) => {
+    // eslint-disable-next-line no-alert
+    if (!window.confirm(
+      `¿Quitar la clave de "${label}"?\n\n`
+      + 'Las operaciones que ya trajo se quedan en el journal con sus '
+      + 'anotaciones. Lo que se va es la credencial: esa cuenta deja de '
+      + 'sincronizar.',
+    )) return;
+    await fetch(`${API}/cuentas/${cred_id}`, { method: 'DELETE' });
+    onSynced();
+  };
 
   const sync = async () => {
     setSyncing(true);
@@ -1419,13 +1595,16 @@ function AccountsTab({ health, onSynced }) {
       title="Cuentas conectadas"
       icon="broadcast"
       actions={
-        <button
-          onClick={sync}
-          disabled={syncing || !health?.credentials}
-          className="rounded border border-line px-2.5 py-1 text-[11px] text-gray-300 hover:bg-surface-3 disabled:opacity-40"
-        >
-          {syncing ? 'Sincronizando…' : 'Sincronizar ahora'}
-        </button>
+        <div className="flex items-center gap-2">
+          <AltaCuenta onAgregada={(d) => { setResult(d?.sync ?? null); onSynced(); }} />
+          <button
+            onClick={sync}
+            disabled={syncing || !health?.credentials}
+            className="rounded border border-line px-2.5 py-1 text-[11px] text-gray-300 hover:bg-surface-3 disabled:opacity-40"
+          >
+            {syncing ? 'Sincronizando…' : 'Sincronizar ahora'}
+          </button>
+        </div>
       }
     >
       <div className="mb-4 flex flex-wrap items-center gap-2 text-xs">
@@ -1437,10 +1616,76 @@ function AccountsTab({ health, onSynced }) {
         )}
       </div>
 
-      {!health?.accounts?.length ? (
-        <p className="text-sm text-faint">
-          Todavía no hay ninguna cuenta. Aparece sola en cuanto el primer sync traiga operaciones.
+      {/*
+        Las cuentas CONFIGURADAS que todavía no sincronizaron nada.
+
+        Antes la pantalla sólo listaba las cuentas de la base, que aparecen
+        recién cuando un sync les trae operaciones. Al agregar una clave
+        nueva la pantalla se veía exactamente igual que antes, así que no
+        había forma de saber si la clave se había cargado — que es justo lo
+        que uno quiere confirmar en ese momento.
+      */}
+      {sinSincronizar.length > 0 && (
+        <div className="mb-3 flex flex-col gap-2">
+          {sinSincronizar.map((c) => (
+            <div
+              key={c.variable}
+              className="rounded-lg border border-dashed border-line bg-surface-2 p-3 text-xs"
+            >
+              <p className="text-gray-200">{c.label}</p>
+              <p className="mt-0.5 text-faint">
+                Configurada en <code className="text-gray-400">{c.variable}</code>, sin
+                operaciones todavía. Aparece completa después del primer sync.
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {health?.cuentas_ilegibles?.length > 0 && (
+        <p className="mb-3 rounded-lg border border-bear/40 bg-bear/5 p-3 text-[11px] text-bear">
+          No se pueden leer las credenciales de{' '}
+          {health.cuentas_ilegibles.join(', ')}: cambió la clave maestra
+          (<code>JOURNAL_SECRET_KEY</code>) o se perdió el archivo{' '}
+          <code>journal.key</code>. Hay que volver a cargarlas.
         </p>
+      )}
+
+      {health?.cuentas_en_conflicto?.length > 0 && (
+        <p className="mb-3 rounded-lg border border-warn/40 bg-warn/5 p-3 text-[11px] text-warn">
+          {health.cuentas_en_conflicto.join(', ')}: hay una cuenta con esa
+          etiqueta en las variables de entorno y gana esa. La cargada acá no
+          se sincroniza — ponele otra etiqueta.
+        </p>
+      )}
+
+      {health?.cuentas_configuradas?.some((c) => c.origen === 'ui')
+        && !health?.clave_en_el_entorno && (
+        <p className="mb-3 text-[10px] leading-relaxed text-faint">
+          Las claves cargadas acá se guardan cifradas con una clave maestra
+          que vive en <code>journal.key</code>, al lado de la base. Para
+          dejarla fuera del volumen, definí <code>JOURNAL_SECRET_KEY</code> en
+          el entorno del servicio y volvé a cargar las cuentas.
+        </p>
+      )}
+
+      {health?.cuentas_incompletas?.length > 0 && (
+        <p className="mb-3 rounded-lg border border-bear/40 bg-bear/5 p-3 text-[11px] text-bear">
+          Hay credenciales a medias: falta la API key o el secret de{' '}
+          {health.cuentas_incompletas.join(', ')}. Esa cuenta no se sincroniza.
+        </p>
+      )}
+
+      {!health?.accounts?.length && !sinSincronizar.length ? (
+        <div className="text-sm text-faint">
+          <p>Todavía no hay ninguna cuenta.</p>
+          <p className="mt-2 text-xs">
+            Agregala con <strong className="text-gray-300">+ Agregar cuenta</strong>,
+            o por variables de entorno en el <code>.env</code> del servicio
+            —la primera sin sufijo y las siguientes con <code>_2</code>,{' '}
+            <code>_3</code>— si preferís que la clave no pase por el navegador.
+          </p>
+        </div>
       ) : (
         <div className="flex flex-col gap-2">
           {health.accounts.map((a) => (
@@ -1464,6 +1709,30 @@ function AccountsTab({ health, onSynced }) {
                 <p className="text-[10px] uppercase tracking-wider text-faint">Último sync</p>
                 <p className="text-gray-200">{fmtDate(a.last_sync_at)}</p>
               </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-faint">Credencial</p>
+                <p className="text-gray-200">
+                  {porEtiqueta[a.label]
+                    ? (porEtiqueta[a.label].origen === 'ui'
+                        ? porEtiqueta[a.label].mask || 'cargada acá'
+                        : porEtiqueta[a.label].variable)
+                    : <span className="text-faint">sin credencial</span>}
+                </p>
+              </div>
+              {/*
+                El botón de borrar sólo aparece en las cuentas cargadas
+                desde acá. Las de variables de entorno se sacan editando el
+                .env y reiniciando: mostrarles un botón que no puede hacer
+                eso sería mentirle al que lo aprieta.
+              */}
+              {porEtiqueta[a.label]?.origen === 'ui' && (
+                <button
+                  onClick={() => borrar(porEtiqueta[a.label].cred_id, a.label)}
+                  className="ml-auto rounded border border-line px-2 py-0.5 text-[10px] text-faint hover:border-bear hover:text-bear"
+                >
+                  Quitar clave
+                </button>
+              )}
               {a.last_error && (
                 <p className="w-full text-[11px] text-bear">Último error: {a.last_error}</p>
               )}
@@ -1473,11 +1742,28 @@ function AccountsTab({ health, onSynced }) {
       )}
 
       {result && (
-        <p className={`mt-3 text-xs ${result.ok ? 'text-bull' : 'text-bear'}`}>
-          {result.ok
-            ? `Sync OK: ${result.received} posiciones recibidas, ${result.new} nuevas.`
-            : `No se pudo sincronizar: ${result.error}`}
-        </p>
+        <div className="mt-3 text-xs">
+          <p className={result.ok ? 'text-bull' : 'text-bear'}>
+            {result.ok
+              ? `Sync OK: ${result.received ?? 0} posiciones recibidas, ${result.new ?? 0} nuevas.`
+              : `No se pudo sincronizar: ${result.error ?? 'alguna cuenta falló'}`}
+          </p>
+          {/*
+            El detalle por cuenta. Con varias, el agregado no alcanza: un
+            sync que trajo 40 operaciones puede tener una cuenta caída, y
+            el total no lo dice.
+          */}
+          {result.cuentas?.length > 1 && (
+            <ul className="mt-1 flex flex-col gap-0.5">
+              {result.cuentas.map((c, i) => (
+                <li key={c.cuenta ?? i} className={c.ok ? 'text-faint' : 'text-bear'}>
+                  {c.cuenta ?? 'cuenta'}:{' '}
+                  {c.ok ? `${c.received} recibidas, ${c.new} nuevas` : c.error}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
     </Card>
   );

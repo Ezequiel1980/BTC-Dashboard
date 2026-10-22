@@ -29,9 +29,27 @@ services:
 
     environment:
       JOURNAL_DB_PATH: /data/journal.db
+      # Las cuentas de Bitunix. La primera sin sufijo, las siguientes con
+      # _2, _3, _4. Van enumeradas UNA POR UNA a propósito, igual que el
+      # resto: `environment` no hereda nada del entorno del host, así que
+      # una variable que no esté en esta lista no llega al contenedor
+      # aunque esté en el .env — y el síntoma sería "agregué la cuenta y no
+      # aparece", sin nada en el log.
+      #
+      # Para una quinta cuenta hay que agregar tres líneas acá. El tope lo
+      # pone MAX_CUENTAS en config.py.
       JOURNAL_BITUNIX_API_KEY: ${JOURNAL_BITUNIX_API_KEY:-}
       JOURNAL_BITUNIX_SECRET_KEY: ${JOURNAL_BITUNIX_SECRET_KEY:-}
       JOURNAL_BITUNIX_LABEL: ${JOURNAL_BITUNIX_LABEL:-Bitunix}
+      JOURNAL_BITUNIX_API_KEY_2: ${JOURNAL_BITUNIX_API_KEY_2:-}
+      JOURNAL_BITUNIX_SECRET_KEY_2: ${JOURNAL_BITUNIX_SECRET_KEY_2:-}
+      JOURNAL_BITUNIX_LABEL_2: ${JOURNAL_BITUNIX_LABEL_2:-}
+      JOURNAL_BITUNIX_API_KEY_3: ${JOURNAL_BITUNIX_API_KEY_3:-}
+      JOURNAL_BITUNIX_SECRET_KEY_3: ${JOURNAL_BITUNIX_SECRET_KEY_3:-}
+      JOURNAL_BITUNIX_LABEL_3: ${JOURNAL_BITUNIX_LABEL_3:-}
+      JOURNAL_BITUNIX_API_KEY_4: ${JOURNAL_BITUNIX_API_KEY_4:-}
+      JOURNAL_BITUNIX_SECRET_KEY_4: ${JOURNAL_BITUNIX_SECRET_KEY_4:-}
+      JOURNAL_BITUNIX_LABEL_4: ${JOURNAL_BITUNIX_LABEL_4:-}
       JOURNAL_SYNC_MINUTES: ${JOURNAL_SYNC_MINUTES:-10}
       JOURNAL_BACKFILL_DAYS: ${JOURNAL_BACKFILL_DAYS:-365}
       JOURNAL_RUN_ON_START: ${JOURNAL_RUN_ON_START:-1}

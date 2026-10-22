@@ -23,7 +23,9 @@ from apscheduler.triggers.interval import IntervalTrigger
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from . import alertas, metrics, plan, sync
+from . import alertas, metrics, plan, secretos, sync
+from . import cuentas as cuentas_mod
+from .bitunix import EXCHANGE, BitunixClient, BitunixError
 from .config import settings
 from .db import Database
 
@@ -40,7 +42,7 @@ scheduler = AsyncIOScheduler(timezone="UTC")
 
 async def _sync_job() -> None:
     try:
-        await asyncio.to_thread(sync.sync_bitunix, db)
+        await asyncio.to_thread(sync.sync_todas, db)
         await asyncio.to_thread(_avisar)
     except Exception:  # noqa: BLE001 — nunca tira el scheduler
         logger.exception("ciclo de sync falló")
@@ -114,14 +116,48 @@ class NotePayload(BaseModel):
     sin_stop: Optional[bool] = None
 
 
+class NuevaCuenta(BaseModel):
+    """Una cuenta cargada desde la pantalla de Cuentas."""
+
+    label: str = Field(min_length=1, max_length=60)
+    api_key: str = Field(min_length=8, max_length=256)
+    secret_key: str = Field(min_length=8, max_length=256)
+
+
 # ── endpoints ──────────────────────────────────────────────────────────────
+
+def _estado_cuentas() -> dict:
+    """
+    Lo que la UI necesita saber de las cuentas, de las dos fuentes.
+
+    Se arma en una función y no en cada endpoint para que /api/health y
+    /api/accounts no puedan contestar cosas distintas sobre lo mismo.
+    """
+    lista, conflictos, rotas = cuentas_mod.todas(db)
+    return {
+        "credentials": bool(lista),
+        "cuentas_configuradas": [
+            {"label": c.label, "variable": c.variable, "origen": c.origen,
+             "cred_id": c.cred_id, "mask": c.mask}
+            for c in lista
+        ],
+        "cuentas_incompletas": list(settings.cuentas_incompletas),
+        # Etiquetas cargadas desde la UI que una de entorno está pisando.
+        "cuentas_en_conflicto": conflictos,
+        # Credenciales que ya no se pueden descifrar: cambió la clave
+        # maestra. Sin esto la cuenta desaparecería de la pantalla sin que
+        # nada diga por qué.
+        "cuentas_ilegibles": rotas,
+        "clave_en_el_entorno": secretos.clave_en_el_entorno(),
+    }
+
 
 @app.get("/api/health")
 def health() -> dict:
     accounts = db.accounts()
     return {
         "ok": True,
-        "credentials": settings.has_bitunix_credentials,
+        **_estado_cuentas(),
         "telegram": settings.has_telegram,
         "timezone": settings.tz,
         "plan": settings.as_plan(),
@@ -133,7 +169,68 @@ def health() -> dict:
 
 @app.get("/api/accounts")
 def accounts() -> dict:
-    return {"accounts": db.accounts(), "credentials": settings.has_bitunix_credentials}
+    return {"accounts": db.accounts(), **_estado_cuentas()}
+
+
+@app.post("/api/cuentas")
+def agregar_cuenta(cuenta: NuevaCuenta) -> dict:
+    """
+    Agrega una cuenta desde la UI.
+
+    LA CLAVE SE PRUEBA ANTES DE GUARDARLA. Se pide una página de historial
+    contra la API real; si no responde, no se guarda nada y el error vuelve
+    tal cual. Guardar primero y descubrir el problema en el sync de dentro
+    de diez minutos deja al usuario mirando una cuenta que parece cargada y
+    no trae nada, sin forma de saber si es la clave, los permisos o que no
+    hay operaciones.
+    """
+    label = cuenta.label.strip()
+    if not label:
+        raise HTTPException(status_code=400, detail="La etiqueta no puede estar vacía")
+
+    lista, _c, _r = cuentas_mod.todas(db)
+    if any(c.label == label for c in lista):
+        raise HTTPException(
+            status_code=409,
+            detail=f'Ya hay una cuenta con la etiqueta "{label}". Las '
+                   f'operaciones de las dos quedarían mezcladas: poné otra.')
+
+    cliente = BitunixClient(cuenta.api_key.strip(), cuenta.secret_key.strip())
+    try:
+        cliente.history_positions()
+    except BitunixError as e:
+        raise HTTPException(status_code=400, detail=f"Bitunix rechazó la clave: {e}")
+    except Exception as e:  # noqa: BLE001 — red, DNS, timeouts
+        raise HTTPException(status_code=502, detail=f"No se pudo verificar: {e!r}")
+
+    clave = secretos.clave_maestra(settings.db_path)
+    cred_id = db.agregar_credencial(
+        exchange=EXCHANGE,
+        label=label,
+        api_key_enc=secretos.cifrar(cuenta.api_key.strip(), clave),
+        secret_enc=secretos.cifrar(cuenta.secret_key.strip(), clave),
+        api_key_mask=secretos.enmascarar(cuenta.api_key.strip()),
+    )
+
+    # Sincroniza enseguida: el usuario acaba de cargar la cuenta y lo que
+    # quiere ver es si trae algo, no esperar al scheduler.
+    resultado = sync.sync_todas(db)
+    return {"ok": True, "cred_id": cred_id, "sync": resultado}
+
+
+@app.delete("/api/cuentas/{cred_id}")
+def borrar_cuenta(cred_id: int) -> dict:
+    """
+    Saca la credencial. Las operaciones ya sincronizadas se quedan.
+
+    Es lo que uno espera de "quitar la clave" y no de "borrar la cuenta":
+    el historial anotado es trabajo del usuario, no de la clave con la que
+    se bajó. Para que desaparezca del todo hay que borrar la cuenta, y eso
+    no tiene botón a propósito.
+    """
+    if not db.borrar_credencial(cred_id):
+        raise HTTPException(status_code=404, detail="No existe esa credencial")
+    return {"ok": True}
 
 
 @app.get("/api/trades")
@@ -242,4 +339,4 @@ def test_alerta() -> dict:
 @app.post("/api/sync")
 def run_sync() -> dict:
     """Sync manual, para no esperar al scheduler después de conectar la cuenta."""
-    return sync.sync_bitunix(db)
+    return sync.sync_todas(db)
