@@ -255,12 +255,20 @@ def formatear(d: Dict) -> str:
     # Un bot que hace días que no toma nada no está "operando", y decirlo en
     # verde es lo que hizo que seis días sin una sola operación pasaran por
     # un resumen normal.
-    quieto = (d.get("dias_sin_operar") is not None
-              and d["dias_sin_operar"] >= DIAS_SIN_OPERAR_AVISO)
+    dias = d.get("dias_sin_operar")
+    # `None` es "nunca tomó ninguna", que no es lo mismo que cero días: es
+    # peor. Si además el motor está corriendo —evaluó símbolos—, entonces el
+    # bot mira el mercado y no entra nunca, y eso tiene que estar arriba.
+    # Sin esto, los siete días desde que A y B pasaron a LIVE sin una sola
+    # operación salieron en verde todas las mañanas.
+    nunca = dias is None and d.get("evaluadas") is not None
+    quieto = dias is not None and dias >= DIAS_SIN_OPERAR_AVISO
     if ks["frenado"]:
         estado = "🔴 FRENADO"
+    elif nunca:
+        estado = "🟡 todavía no tomó ninguna operación"
     elif quieto:
-        estado = f"🟡 sin operar hace {d['dias_sin_operar']:.0f} días"
+        estado = f"🟡 sin operar hace {dias:.0f} días"
     else:
         estado = "🟢 operando"
 
@@ -273,12 +281,12 @@ def formatear(d: Dict) -> str:
     if ks["frenado"]:
         lineas += ["", f"⚠️ {ks['motivo']}", f"desde {ks['desde']}"]
 
-    if quieto and not ks["frenado"]:
-        lineas += ["", f"⚠️ <b>no toma una operación desde hace "
-                       f"{d['dias_sin_operar']} días.</b> Si abajo el primer "
-                       f"motivo es el tope de posiciones, mirá qué hay "
-                       f"abierto: un trade que nadie cierra ocupa el lugar "
-                       f"para siempre."]
+    if (quieto or nunca) and not ks["frenado"]:
+        cuanto = (f"desde hace {dias} días" if quieto else "nunca")
+        lineas += ["", f"⚠️ <b>no tomó una operación {cuanto}.</b> Si abajo "
+                       f"el primer motivo es el tope de posiciones, mirá qué "
+                       f"hay abierto: un trade que nadie cierra ocupa el "
+                       f"lugar para siempre."]
 
     pausa = d.get("pausa") or {}
     if pausa.get("pausado"):

@@ -1310,6 +1310,19 @@ def test_el_resumen_dice_cuando_el_bot_no_opera(datos_aislados):
     assert "sin operar hace 6 días" in texto
     assert "un trade que nadie cierra" in texto
 
+    # Nunca haber tomado ninguna no es lo mismo que cero días: es peor.
+    # Mientras el motor evalúe, el bot mira el mercado y no entra.
+    (datos_aislados / "bot_trades.json").write_text(
+        json.dumps({"trades": [_trade_virtual()]}), encoding="utf-8")
+    (datos_aislados / "bot_signals.json").write_text(
+        json.dumps({"resumen": {"evaluadas": 12, "validas": 0}}),
+        encoding="utf-8")
+    d3 = resumen.construir()
+    assert d3["dias_sin_operar"] is None
+    texto3 = resumen.formatear(d3)
+    assert "🟢 operando" not in texto3
+    assert "todavía no tomó ninguna operación" in texto3
+
     # Y con una operación de hoy, vuelve a verde.
     (datos_aislados / "bot_trades.json").write_text(json.dumps({"trades": [
         {"modo": "LIVE", "estado": "colocada", "symbol": "BTCUSDT",
