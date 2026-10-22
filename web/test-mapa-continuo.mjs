@@ -124,7 +124,7 @@ const TOPE_RAYAS_PCT = 3.0;
  * el test mide un rayado que no es el que se ve — así que van con el mismo
  * comentario de los dos lados.
  */
-const CORTES = [0.62, 0.74, 0.86, 0.97, 0.995];
+const CORTES = [0.635, 0.76, 0.885, 0.96, 0.99];
 const UMBRAL = 0.50;
 
 /**

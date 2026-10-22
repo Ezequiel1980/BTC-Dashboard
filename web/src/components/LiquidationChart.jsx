@@ -291,14 +291,31 @@ export default function LiquidationChart({
   // p50 por defecto: ver el comentario de `_umbralQ` en eventosPrimitive.js.
   const [umbralEv, setUmbralEv] = useState(0.50);
 
-  // `false` = cada apalancamiento contra su propia distribución. Es el
-  // default porque con escala global el mapa lo dominan bandas de x25 en el
-  // borde del rango —se liquidan a ~4% de la entrada y acumulan ahí— y los
-  // bloques de x100 cercanos al precio quedan en azul.
-  // La escala de color del mapa: 'abs' (contra 30 días del símbolo),
-  // 'apal' (contra lo visible de cada apalancamiento) o 'global' (contra
-  // todo lo visible). Ver el comentario de cabecera de eventosPrimitive.js.
-  const [escala, setEscala] = useState('abs');
+  // La escala de color del mapa: 'global' (contra todo lo visible), 'abs'
+  // (contra 30 días del símbolo) o 'apal' (contra lo visible de cada
+  // apalancamiento). Ver el comentario de cabecera de eventosPrimitive.js.
+  //
+  // EL DEFAULT ES 'global', Y FUE 'abs'.
+  //
+  // La absoluta es la que significa algo comparable entre días, y por eso
+  // se eligió primero. El problema es que NO ACOTA cuánto se pinta de
+  // caliente, porque lo que varía de un día a otro es justamente la cola.
+  // Medido sobre BTC: entre las 673 ventanas del mes el cociente p99,5/p50
+  // va de 2 a 6; el 22/10 a las 16 h el mapa de 15m estaba en el percentil
+  // 87 de cola y el de 1h en el 10, al mismo tiempo — 11% de rojo en uno y
+  // 0% en el otro. Y en 5m el rojo pasó de 3,8% a 20,4% en una hora, con
+  // el mismo código y la misma curva.
+  //
+  // Con los tres mapas al lado (Whalesmaker, Trading Different y el
+  // nuestro, mismo BTC 15m, mismo minuto) los otros dos tenían 1,6% y 2,5%
+  // de rojo y nosotros 26,7%. Los dos muestran un slider de intensidad, que
+  // es lo que delata que normalizan contra la vista.
+  //
+  // La relativa da rojo 0,4-0,5% y amarillo 2,1-2,5% en los cuatro
+  // timeframes, estable por construcción. Lo que se pierde es real: el
+  // color ya no dice si hoy hay más liquidez que ayer, sólo dónde está la
+  // de ahora. Por eso 'abs' sigue en el selector y no se borró.
+  const [escala, setEscala] = useState('global');
 
   // El perfil se puede ocultar: en pantallas angostas el carril se come un
   // 25% del ancho, y a veces lo que se quiere mirar es el mapa.

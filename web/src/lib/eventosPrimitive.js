@@ -93,23 +93,33 @@ import {
 // comprimida en el medio, asi que repartir la rampa en partes parejas
 // manda demasiadas celdas a los escalones altos.
 //
-// Los de ahora salen de medir, sobre BTC, ETH, SOL y ZEC en 15m y 1h, en
-// que percentil de la curva hay que cortar para que el mapa de los
-// objetivos pedidos: rojo 1-3%, amarillo 4-8%, verde ~15% y el resto teal
-// y azul. La mediana de los ocho casos dio verde en 0,864, amarillo en
-// 0,977 y rojo arriba de 0,99.
+// Los cortes anteriores —0,62 / 0,74 / 0,86 / 0,97 / 0,995— salieron de
+// medir contra la CURVA ABSOLUTA, que era el default de entonces. Con el
+// default en 'global' la variable que indexa la paleta es otra: el
+// percentil dentro de lo visible, que se reparte uniforme entre el umbral
+// y 1 por definicion. Eso hace la cuenta directa.
 //
-// Que el rojo este casi en el techo de la curva es correcto y no un
-// error de calibracion: "el 2% mas grande de 30 dias" se concentra en los
-// dias volatiles, asi que un dia tranquilo tiene que tener poco rojo o
-// ninguno. Si el rojo apareciera siempre volveria a ser un percentil del
-// viewport con otro nombre.
+// Entre el umbral (0,50) y 1 hay medio punto de percentil para repartir
+// entre los seis escalones, y la fraccion del area pintada que se lleva
+// cada uno es su ancho dividido 0,5. Los objetivos pedidos —rojo 2%,
+// amarillo 6%, verde 15%, el resto teal y azul— dan:
+//
+//     rojo      2%  -> ancho 0,010 -> corte 0,990
+//     amarillo  6%  -> ancho 0,030 -> corte 0,960
+//     verde    15%  -> ancho 0,075 -> corte 0,885
+//     teal     25%  -> ancho 0,125 -> corte 0,760
+//     azul     25%  -> ancho 0,125 -> corte 0,635
+//     marino   27%  -> el resto hasta el umbral
+//
+// Los porcentajes son del AREA PINTADA, no de la pantalla: sobre el total
+// de celdas de la banda visible son mas chicos, porque la mitad de las
+// celdas no llega al umbral y otro tanto esta vacio.
 const PALETA = [
-  { hasta: 0.62, color: '30,38,120', alfa: 0.55 },   // azul marino, el fondo del mapa
-  { hasta: 0.74, color: '28,78,158', alfa: 0.68 },   // azul
-  { hasta: 0.86, color: '26,163,163', alfa: 0.80 },  // teal
-  { hasta: 0.97, color: '34,195,34', alfa: 0.90 },   // verde
-  { hasta: 0.995, color: '242,229,42', alfa: 1.00 }, // amarillo
+  { hasta: 0.635, color: '30,38,120', alfa: 0.55 },  // azul marino, el fondo del mapa
+  { hasta: 0.76, color: '28,78,158', alfa: 0.68 },   // azul
+  { hasta: 0.885, color: '26,163,163', alfa: 0.80 }, // teal
+  { hasta: 0.96, color: '34,195,34', alfa: 0.90 },   // verde
+  { hasta: 0.99, color: '242,229,42', alfa: 1.00 },  // amarillo
   { hasta: 1.01, color: '227,23,27', alfa: 1.00 },   // rojo
 ];
 
