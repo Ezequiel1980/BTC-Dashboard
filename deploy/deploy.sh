@@ -458,10 +458,16 @@ $SSH "cd ${COLLECTOR_DIR} && set -a && . ~/liq-bot/.env && set +a && ./venv/bin/
 # alcanza con que el scp funcione.
 echo ""
 echo "[3f/5] informe-collector (régimen, flujos, newsflow)..."
-# `python3` en este Windows resuelve al stub de la Microsoft Store y falla en
-# silencio (exit distinto de 0 sin imprimir nada) — no es un indicador de
-# sintaxis rota, así que antes de confiar en el resultado hay que confirmar
-# que el intérprete elegido funciona de verdad.
+# El chequeo le pasa el ARCHIVO POR STDIN, no una ruta como argumento.
+#
+# Primer intento: le pasaba la ruta de REPO_DIR a `open()` de Python. En Git
+# Bash, REPO_DIR sale de `dirname`/`$0` con la sintaxis MSYS (`/c/Users/...`),
+# pero `python3` en este Windows resuelve al Python NATIVO (vía el stub de
+# la Microsoft Store, que si está registrado apunta al real) — y un Python
+# nativo no entiende una ruta `/c/...`, tira FileNotFoundError. El error se
+# tragaba con `2>/dev/null` y quedaba indistinguible de un syntax error real.
+# Pasándolo por stdin, quien abre el archivo es bash (que sí entiende sus
+# propias rutas) y Python nunca necesita saber dónde está.
 LOCAL_PY=""
 for cand in python3 python; do
     if command -v "${cand}" >/dev/null 2>&1 && "${cand}" -c "print(1)" >/dev/null 2>&1; then
@@ -472,13 +478,21 @@ done
 if [ -z "${LOCAL_PY}" ]; then
     echo "      (sin python local utilizable — se salta el chequeo de sintaxis, queda sólo la corrida de prueba en la VM)"
     LOCAL_PY_OK=1
-elif "${LOCAL_PY}" -c "import ast; ast.parse(open('${REPO_DIR}/informe/collector.py', encoding='utf-8').read())" 2>/dev/null; then
+elif PYTHONIOENCODING=utf-8 "${LOCAL_PY}" -c "import ast, sys; ast.parse(sys.stdin.read())" < "${REPO_DIR}/informe/collector.py" 2>/tmp/local_py_err.txt; then
+    # Sin PYTHONIOENCODING, Python en Windows lee stdin con el codepage de
+    # la consola (no UTF-8): el acentuado del comentario de arriba — este
+    # mismo archivo, en español — rompía con "UnicodeEncodeError: surrogates
+    # not allowed" en vez de parsear. Segundo error real y distinto del de
+    # la ruta MSYS; los dos se encontraron corriendo el bloque suelto con los
+    # errores visibles en vez de confiar en que "no compila" quería decir
+    # sintaxis rota.
     LOCAL_PY_OK=1
 else
     LOCAL_PY_OK=0
 fi
 if [ "${LOCAL_PY_OK}" = "0" ]; then
     echo "      ⚠ informe/collector.py no compila — NO se sube"
+    [ -s /tmp/local_py_err.txt ] && sed 's/^/        /' /tmp/local_py_err.txt
 else
     scp -q "${REPO_DIR}/informe/collector.py" "${REPO_DIR}/informe/newsflow.py" \
         "${VM_USER}@${VM_HOST}:${INFORME_DATA_DIR}/"
