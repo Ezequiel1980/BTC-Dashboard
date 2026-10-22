@@ -168,7 +168,14 @@ def limpiar_errores() -> None:
 # ── Las revisiones ─────────────────────────────────────────────────────────
 
 def r_del_periodo(desde: datetime) -> float:
-    """Suma de R de los trades cerrados desde una fecha."""
+    """
+    Suma de R de los trades cerrados desde una fecha.
+
+    Sólo los del bot: las VIRTUAL son señales que no se tomaron y frenar por
+    ellas sería frenar por una hipótesis. Ver `modos.es_resultado_del_bot`.
+    """
+    from . import modos
+
     try:
         d = json.loads((DATA_DIR / "bot_trades.json").read_text(encoding="utf-8"))
     except Exception:  # noqa: BLE001
@@ -176,7 +183,7 @@ def r_del_periodo(desde: datetime) -> float:
 
     total = 0.0
     for t in d.get("trades") or []:
-        if t.get("estado") != "cerrado":
+        if t.get("estado") != "cerrado" or not modos.es_resultado_del_bot(t):
             continue
         try:
             cerrado = datetime.strptime(

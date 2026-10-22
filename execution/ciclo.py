@@ -44,11 +44,19 @@ def _posiciones_para_el_motor() -> List[Dict]:
     porque incluye las de PAPER: una posición simulada ocupa un lugar en los
     límites igual que una real. Si no, el paper tomaría cinco trades a la vez
     y mediría una estrategia distinta de la que se piensa operar.
+
+    LAS VIRTUAL NO OCUPAN LUGAR. Son señales que la variante activa rechazó
+    y que se registran sólo para medir qué habría hecho otra variante. Una
+    operación que el bot decidió NO tomar no puede impedirle tomar las que
+    sí quiere: eso convierte la medición en un freno. Con el tope en 2,
+    alcanzan dos virtuales para que el bot no vuelva a operar nunca.
     """
     from . import ordenes
 
     out = []
     for t in ordenes.abiertos():
+        if t.get("modo") == "VIRTUAL" or t.get("virtual"):
+            continue
         out.append({
             "symbol": t.get("symbol"),
             "side": t.get("side"),
@@ -247,6 +255,37 @@ def correr(*, saltear_horario: bool = False,
     for c in seg.get("cambios") or []:
         if c.get("a") in ("cerrado", "cancelado"):
             avisos.trade_cerrado(c)
+
+    # 4c — ¿quedó algo que nadie puede cerrar?
+    #
+    # Va después del seguimiento y antes del motor, porque lo que se avisa
+    # acá es exactamente lo que va a bloquear la corrida de abajo. Un trade
+    # trabado no frena el ciclo ni se cierra solo: ocupa su lugar y se avisa
+    # una vez, que es lo que faltó cuando esto pasó de verdad.
+    try:
+        atascados = seguimiento.trabados()
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"chequeo de trabados: {e!r}")
+        atascados = []
+
+    if atascados:
+        out["trabados"] = atascados
+        detalle = " · ".join(
+            f"{t['symbol']} {t['side']} {t['modo']} {t['horas']} h"
+            for t in atascados)
+        logger.error(f"{len(atascados)} trade(s) trabado(s): {detalle}")
+        sin_avisar = [t for t in atascados if not t.get("ya_avisado")]
+        if sin_avisar:
+            lineas = [
+                f"Llevan más de {seguimiento.HORAS_TRABADO:.0f} h abiertos y "
+                f"nada los cerró. Ocupan lugar en el tope de exposición, así "
+                f"que el bot va a rechazar señales mientras sigan ahí.",
+                "",
+            ]
+            lineas += [f"• {t['symbol']} {t['side']} ({t['modo']}, "
+                       f"{t['horas']} h)" for t in sin_avisar]
+            avisos.alarma(f"{len(sin_avisar)} trade(s) trabado(s)",
+                          "\n".join(lineas))
 
     # 5 — señales, con las posiciones reales
     abiertas = _posiciones_para_el_motor()

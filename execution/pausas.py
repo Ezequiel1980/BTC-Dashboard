@@ -79,7 +79,13 @@ def _pnl_usd_desde(desde: datetime) -> float:
     En USD y no en R: con margen fijo cada trade tiene su propio valor de R,
     así que sumar R no dice cuánta plata se perdió. El daño a la cuenta se
     mide en la moneda de la cuenta.
+
+    Sólo los del bot: una VIRTUAL no movió un peso de la cuenta, y pausar las
+    entradas por su resultado es pausar por algo que no pasó. Ver
+    `modos.es_resultado_del_bot`.
     """
+    from . import modos
+
     try:
         d = json.loads((DATA_DIR / "bot_trades.json").read_text(encoding="utf-8"))
     except Exception:  # noqa: BLE001
@@ -87,7 +93,7 @@ def _pnl_usd_desde(desde: datetime) -> float:
 
     total = 0.0
     for t in d.get("trades") or []:
-        if t.get("estado") != "cerrado":
+        if t.get("estado") != "cerrado" or not modos.es_resultado_del_bot(t):
             continue
         try:
             cerrado = datetime.strptime(

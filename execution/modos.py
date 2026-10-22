@@ -42,6 +42,35 @@ ESTADO_PATH = DATA_DIR / "bot_modos.json"
 OFF, PAPER, LIVE = "OFF", "PAPER", "LIVE"
 MODOS = (OFF, PAPER, LIVE)
 
+# VIRTUAL no es un modo de operación: es el modo con el que se GUARDA una
+# señal que el bot decidió NO tomar, para poder medir qué habría hecho otra
+# variante sobre la misma muestra. No se puede pasar un setup a VIRTUAL y por
+# eso no está en MODOS.
+VIRTUAL = "VIRTUAL"
+
+
+def es_resultado_del_bot(trade: Dict) -> bool:
+    """
+    ¿Este trade cerrado es plata que el bot ganó o perdió?
+
+    Está acá, en una sola función, porque la respuesta la necesitan dos
+    lugares que deciden si el bot sigue operando —el kill switch (suma de R)
+    y las pausas (PnL en USD)— y dos que sólo miden. Si cada uno la contesta
+    por su cuenta, alcanza que uno se olvide para que el bot se frene por
+    operaciones que nunca tomó.
+
+    Pasó: los dos VIRTUAL trabados del 16/10 cerraron en -1R cada uno y
+    aparecieron como -96,25 USD de pérdida semanal real. Con el tope diario
+    en 2% del capital y el kill switch en R, cuatro virtuales perdedores
+    alcanzan para frenar el bot de verdad —y el kill switch no se levanta
+    solo.
+
+    Las de PAPER sí cuentan. Son la estrategia que se está operando: su
+    resultado es el que tiene que frenar el bot cuando va mal, que es todo el
+    sentido de correr paper antes de poner plata.
+    """
+    return not (trade.get("modo") == VIRTUAL or trade.get("virtual"))
+
 BYBIT_ENV = os.environ.get("BYBIT_ENV", "demo").lower()
 
 # Modo por defecto de cada setup. En demo se arranca en PAPER y se sube a

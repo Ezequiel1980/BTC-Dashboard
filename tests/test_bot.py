@@ -1027,3 +1027,249 @@ def test_sin_informe_el_regimen_es_none_y_no_cierra(tmp_path, monkeypatch):
     assert contexto.regimen_informe() is None
     # Y el sesgo sigue mandando sobre las direcciones.
     assert contexto.direcciones_permitidas("lateral") == ["long", "short"]
+
+
+# ── 6. Trades trabados: lo que dejó al bot seis días sin operar ────────────
+#
+# El 16/10 el bot registró dos señales VIRTUAL —las que la variante activa
+# rechazó y se miden igual— y no volvió a tomar una sola operación hasta el
+# 22/10. Tres fallas encadenadas, y ninguna loguea un error:
+#
+#   1. `seguimiento` despachaba por ESTADO. Al llenarse la entrada simulada,
+#      un VIRTUAL pasa de "abierto_paper" a "abierto" y desde ahí se resolvía
+#      contra el exchange, que no sabe nada de una orden que nunca se colocó.
+#   2. Las VIRTUAL ocupaban lugar en el tope de exposición. Con el tope en 2,
+#      dos trades que el bot decidió NO tomar le prohibieron tomar el resto.
+#   3. La reconciliación —el chequeo que tendría que haberlo visto— leía un
+#      archivo que ningún módulo escribe, así que informaba "0 posiciones"
+#      mientras el gating rechazaba todo por tener 2.
+
+def _trade_virtual(estado="abierto", **kw):
+    """Un VIRTUAL como los que quedaron trabados, con la entrada ya llena."""
+    base = {
+        "modo": "VIRTUAL", "virtual": True, "estado": estado,
+        "order_link_id": "liqtestv", "symbol": "LTCUSDT", "setup": "A",
+        "side": "short", "entry": 61.08, "entry_type": "limit",
+        "stop": 61.28, "targets": [59.49], "qty": 226.8, "riesgo_usd": 45.36,
+        "margen_usd": 4617.65,
+        "abierto_at": "2026-10-16T00:01:58Z",
+        "llenado_at": "2026-10-16T00:15:00Z",
+    }
+    base.update(kw)
+    return base
+
+
+def test_un_virtual_llenado_se_sigue_resolviendo_con_velas(datos_aislados,
+                                                           monkeypatch):
+    """
+    El despacho no puede depender del estado, porque el estado cambia.
+
+    Con el bug, este trade iba a `_resolver_live`: el estado ya no era
+    "abierto_paper" y el modo no era "PAPER". Nunca cerraba.
+    """
+    import importlib
+    from execution import seguimiento
+    importlib.reload(seguimiento)
+
+    (datos_aislados / "bot_trades.json").write_text(
+        json.dumps({"trades": [_trade_virtual()]}), encoding="utf-8")
+
+    llamadas = []
+    monkeypatch.setattr(seguimiento, "_resolver_live",
+                        lambda t: llamadas.append("live"))
+    # El stop de un short está arriba: una vela que lo toca lo cierra.
+    monkeypatch.setattr(seguimiento, "_velas",
+                        lambda s, d: [[1760572800000, "61.1", "61.4", "61.0",
+                                       "61.3", "10"]])
+
+    r = seguimiento.actualizar()
+    assert llamadas == [], "un VIRTUAL no se le pregunta al exchange"
+    assert [c["a"] for c in r["cambios"]] == ["cerrado"]
+
+
+def test_un_virtual_abierto_no_ocupa_lugar(datos_aislados):
+    """
+    Una operación que el bot NO tomó no puede impedirle tomar las que sí.
+
+    Es la diferencia entre medir y frenar: las VIRTUAL existen para comparar
+    variantes sobre la misma muestra, no para consumir exposición.
+    """
+    import importlib
+    from execution import ciclo, ordenes
+    importlib.reload(ordenes)
+    importlib.reload(ciclo)
+
+    (datos_aislados / "bot_trades.json").write_text(json.dumps({"trades": [
+        _trade_virtual(),
+        _trade_virtual(symbol="ADAUSDT", order_link_id="liqtest2v"),
+        # Una de paper SÍ ocupa: es la estrategia que se está operando.
+        _trade_virtual(symbol="SOLUSDT", order_link_id="liqtest3",
+                       modo="PAPER", virtual=False),
+    ]}), encoding="utf-8")
+
+    assert len(ordenes.abiertos()) == 3
+    posiciones = ciclo._posiciones_para_el_motor()
+    assert [p["symbol"] for p in posiciones] == ["SOLUSDT"]
+
+
+def test_la_reconciliacion_ve_lo_que_el_bot_cree_tener(datos_aislados,
+                                                       monkeypatch):
+    """
+    Sin esto el chequeo contestaba "0 y 0" sin comparar nada.
+
+    Las de LIVE se comparan contra el exchange; las de paper y virtual no
+    existen del otro lado y meterlas inventaría una fantasma por ciclo.
+    """
+    import importlib
+    from signals import reconciliacion
+    importlib.reload(reconciliacion)
+
+    (datos_aislados / "bot_trades.json").write_text(json.dumps({"trades": [
+        {"modo": "LIVE", "estado": "abierto", "symbol": "BTCUSDT",
+         "side": "short", "qty": 0.5, "entry": 82000.0},
+        _trade_virtual(),
+        _trade_virtual(symbol="SOLUSDT", modo="PAPER", virtual=False),
+        {"modo": "LIVE", "estado": "cerrado", "symbol": "ETHUSDT",
+         "side": "long", "qty": 1.0},
+    ]}), encoding="utf-8")
+
+    locales = reconciliacion._estado_local()
+    assert [p["symbol"] for p in locales] == ["BTCUSDT"]
+
+    # El exchange no la tiene: eso es una fantasma y tiene que frenar.
+    monkeypatch.setattr(reconciliacion, "_posiciones_exchange", lambda: [])
+    monkeypatch.setattr(reconciliacion, "_ordenes_exchange", lambda: [])
+    r = reconciliacion.reconciliar()
+    assert r["posiciones_bot"] == 1
+    assert [d["tipo"] for d in r["desacuerdos"]] == ["fantasma"]
+    assert r["puede_operar"] is False
+
+
+def test_una_limite_sin_llenar_no_es_fantasma(datos_aislados, monkeypatch):
+    """
+    Lo contrario del bug anterior: un chequeo que frena cuando no debe.
+
+    "colocada" es el mismo estado para una orden esperando que el precio
+    llegue y para una ya llena. Si no se mira el libro de órdenes del
+    exchange, cada entrada límite frenaría el bot en el ciclo siguiente a
+    colocarla.
+    """
+    import importlib
+    from signals import reconciliacion
+    importlib.reload(reconciliacion)
+
+    (datos_aislados / "bot_trades.json").write_text(json.dumps({"trades": [
+        {"modo": "LIVE", "estado": "colocada", "symbol": "BTCUSDT",
+         "side": "short", "qty": 0.5, "entry": 82000.0},
+    ]}), encoding="utf-8")
+
+    monkeypatch.setattr(reconciliacion, "_posiciones_exchange", lambda: [])
+    monkeypatch.setattr(reconciliacion, "_ordenes_exchange", lambda: [
+        {"symbol": "BTCUSDT", "side": "short", "tipo": "Limit"},
+    ])
+    r = reconciliacion.reconciliar()
+    assert r["desacuerdos"] == []
+    assert r["puede_operar"] is True
+
+    # Pero si la orden ya no está en el libro Y no hay posición, sí es un
+    # desacuerdo: el bot cree que tiene algo vivo que no existe.
+    monkeypatch.setattr(reconciliacion, "_ordenes_exchange", lambda: [])
+    assert reconciliacion.reconciliar()["puede_operar"] is False
+
+
+def test_un_registro_sin_entrada_se_cierra(datos_aislados, monkeypatch):
+    """
+    Un trade que no se puede reconstruir se cierra, no se traba.
+
+    Sin esto queda tirando una excepción por ciclo y ocupando un lugar del
+    tope para siempre, que es el mismo final del bug original.
+    """
+    import importlib
+    from execution import seguimiento
+    importlib.reload(seguimiento)
+
+    (datos_aislados / "bot_trades.json").write_text(
+        json.dumps({"trades": [_trade_virtual(entry=None)]}), encoding="utf-8")
+    monkeypatch.setattr(seguimiento, "_velas", lambda s, d: [])
+
+    r = seguimiento.actualizar()
+    assert [c["a"] for c in r["cambios"]] == ["cerrado"]
+    assert r["cambios"][0]["r_multiple"] is None
+
+
+def test_un_trade_trabado_se_avisa_una_sola_vez(datos_aislados):
+    """
+    El chequeo por síntoma: un trade que lleva más abierto que el máximo.
+
+    Es la red que faltó. Los tres bugs de arriba están arreglados, pero la
+    forma de fallar —un trade que ningún camino puede cerrar— va a volver por
+    otra causa, y lo único que importa es que no sea en silencio.
+    """
+    import importlib
+    from execution import seguimiento
+    importlib.reload(seguimiento)
+
+    viejo = datetime.now(timezone.utc) - timedelta(hours=72)
+    reciente = datetime.now(timezone.utc) - timedelta(hours=2)
+    ts = lambda d: d.strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
+
+    (datos_aislados / "bot_trades.json").write_text(json.dumps({"trades": [
+        _trade_virtual(llenado_at=ts(viejo), abierto_at=ts(viejo)),
+        _trade_virtual(symbol="ADAUSDT", order_link_id="liqrecientev",
+                       llenado_at=ts(reciente), abierto_at=ts(reciente)),
+        _trade_virtual(symbol="XRPUSDT", order_link_id="liqcerradov",
+                       estado="cerrado", llenado_at=ts(viejo),
+                       abierto_at=ts(viejo)),
+    ]}), encoding="utf-8")
+
+    t = seguimiento.trabados()
+    assert [x["symbol"] for x in t] == ["LTCUSDT"], "sólo el que pasó el tope"
+    assert t[0]["ya_avisado"] is False
+    assert t[0]["horas"] >= 72
+
+    # El segundo chequeo lo sigue contando, pero ya no avisa: si no, serían
+    # cuatro mensajes por hora hasta que alguien lo resuelva.
+    t2 = seguimiento.trabados()
+    assert [x["symbol"] for x in t2] == ["LTCUSDT"]
+    assert t2[0]["ya_avisado"] is True
+
+
+def test_una_virtual_no_frena_el_bot(datos_aislados):
+    """
+    Una señal que el bot NO tomó no puede pausarlo ni dispararle el freno.
+
+    Cuatro VIRTUAL perdedoras sumaban -4R y el riesgo completo en USD: con el
+    tope diario en 2% y el kill switch en R, el bot se frenaba por
+    operaciones que nunca existieron. Y el kill switch no se levanta solo.
+    """
+    import importlib
+    from execution import kill_switch, pausas
+    importlib.reload(kill_switch)
+    importlib.reload(pausas)
+
+    ahora = datetime.now(timezone.utc)
+    ts = ahora.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def cerrado(modo, r, riesgo, **kw):
+        t = {"modo": modo, "estado": "cerrado", "cerrado_at": ts,
+             "abierto_at": ts, "r_multiple": r, "riesgo_usd": riesgo,
+             "symbol": "LTCUSDT", "side": "short", "setup": "A"}
+        t.update(kw)
+        return t
+
+    (datos_aislados / "bot_trades.json").write_text(json.dumps({"trades": [
+        cerrado("VIRTUAL", -1.0, 45.36, virtual=True),
+        cerrado("VIRTUAL", -1.0, 50.89, virtual=True),
+        cerrado("VIRTUAL", -1.0, 50.0, virtual=True),
+        cerrado("VIRTUAL", -1.0, 50.0, virtual=True),
+        # La de paper SÍ cuenta: es la estrategia que se está operando.
+        cerrado("PAPER", -0.5, 40.0),
+    ]}), encoding="utf-8")
+
+    assert kill_switch.r_del_periodo(ahora - timedelta(days=7)) == -0.5
+    assert pausas._pnl_usd_desde(ahora - timedelta(days=7)) == -20.0
+
+    # Con el capital de la etapa, esas cuatro virtuales pasaban el tope
+    # diario del 2% por sí solas. Ahora no pausan.
+    estado = pausas.revisar(2000.0)
+    assert estado["pausado"] is False, estado["motivos"]

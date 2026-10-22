@@ -42,19 +42,60 @@ from . import bybit_auth
 logger = logging.getLogger(__name__)
 
 DATA_DIR = Path(os.path.expanduser(os.environ.get("LIQ_DATA_DIR", "~/liq-collector")))
-ESTADO_BOT = DATA_DIR / "bot_posiciones.json"
+TRADES = DATA_DIR / "bot_trades.json"
 SALIDA = DATA_DIR / "bot_reconciliacion.json"
+
+# Los estados en los que el bot cree que el trade está vivo en el exchange.
+ESTADOS_VIVOS = ("colocada", "abierto")
+
+# Los modos que NO existen en el exchange: no se comparan contra él.
+MODOS_SIMULADOS = ("PAPER", "VIRTUAL", "OFF")
 
 
 def _estado_local() -> List[Dict]:
-    """Lo que el bot cree tener. Vacío si todavía no operó nunca."""
+    """
+    Lo que el bot cree tener EN EL EXCHANGE. Vacío si todavía no operó nunca.
+
+    Sale del libro de trades, que es donde el bot anota lo que coloca. Antes
+    leía un `bot_posiciones.json` que NINGÚN módulo escribe: el archivo nunca
+    existió, así que esta función devolvía siempre una lista vacía y la
+    reconciliación contestaba "ok, 0 y 0" en todos los ciclos sin comparar
+    nada. Eso no es un chequeo, es una frase tranquilizadora — y es lo que
+    tapó durante seis días que el bot tenía dos posiciones trabadas que le
+    impedían operar: el log decía 0 posiciones y el gating rechazaba todo
+    porque ya había 2.
+
+    Sólo entran las de modo LIVE. Las de PAPER y VIRTUAL no existen del otro
+    lado, y compararlas inventaría una "fantasma" por cada una en cada
+    ciclo — que frena el bot por un desacuerdo que no existe.
+    """
     try:
-        if ESTADO_BOT.exists():
-            datos = json.loads(ESTADO_BOT.read_text(encoding="utf-8"))
-            return datos.get("posiciones") or []
+        if not TRADES.exists():
+            return []
+        datos = json.loads(TRADES.read_text(encoding="utf-8"))
     except Exception as e:  # noqa: BLE001
         logger.warning(f"estado local ilegible: {e}")
-    return []
+        return []
+
+    out = []
+    for t in datos.get("trades") or []:
+        if t.get("modo") in MODOS_SIMULADOS or t.get("virtual"):
+            continue
+        if t.get("estado") not in ESTADOS_VIVOS:
+            continue
+        try:
+            size = float(t.get("qty") or 0)
+        except (TypeError, ValueError):
+            size = 0.0
+        out.append({
+            "symbol": t.get("symbol"),
+            "side": t.get("side"),
+            "size": size,
+            "entry": t.get("entry"),
+            "estado": t.get("estado"),
+            "order_link_id": t.get("order_link_id"),
+        })
+    return out
 
 
 def _posiciones_exchange() -> Optional[List[Dict]]:
@@ -134,6 +175,15 @@ def reconciliar() -> Dict:
     por_clave_local = {(p["symbol"], p["side"]): p for p in locales}
     por_clave_remota = {(p["symbol"], p["side"]): p for p in remotas}
 
+    # Las órdenes abiertas se consultan una sola vez: además del conteo del
+    # informe, son lo que distingue "entrada límite esperando que el precio
+    # llegue" de "el bot cree que tiene algo que no existe". El estado local
+    # no alcanza para esa diferencia —"colocada" es lo mismo en los dos
+    # casos— y sin ella toda orden límite sin llenar sería una fantasma y
+    # frenaría el bot en el ciclo siguiente a colocarla.
+    ordenes_abiertas = _ordenes_exchange()
+    con_orden = {(o.get("symbol"), o.get("side")) for o in ordenes_abiertas}
+
     desacuerdos = []
 
     for clave, remota in por_clave_remota.items():
@@ -149,6 +199,10 @@ def reconciliar() -> Dict:
                 ),
                 "posicion": remota,
             })
+        elif (local.get("estado") == "colocada" and clave in con_orden):
+            # Se está llenando: queda parte de la orden en el libro, así que
+            # el tamaño de la posición todavía no tiene por qué coincidir.
+            pass
         elif abs(local.get("size", 0) - remota["size"]) > 1e-9:
             desacuerdos.append({
                 "tipo": "desajustada",
@@ -174,13 +228,18 @@ def reconciliar() -> Dict:
             })
 
     for clave, local in por_clave_local.items():
-        if clave not in por_clave_remota:
-            desacuerdos.append({
-                "tipo": "fantasma",
-                "symbol": local.get("symbol"),
-                "detalle": "el bot la cree abierta y no existe en el exchange",
-                "posicion": local,
-            })
+        if clave in por_clave_remota:
+            continue
+        if local.get("estado") == "colocada" and clave in con_orden:
+            # La entrada límite está puesta y el precio no llegó. No hay
+            # posición porque todavía no tiene que haberla.
+            continue
+        desacuerdos.append({
+            "tipo": "fantasma",
+            "symbol": local.get("symbol"),
+            "detalle": "el bot la cree abierta y no existe en el exchange",
+            "posicion": local,
+        })
 
     salida = {
         "revisado_at": ahora,
@@ -188,7 +247,7 @@ def reconciliar() -> Dict:
         "puede_operar": not desacuerdos,
         "posiciones_exchange": len(remotas),
         "posiciones_bot": len(locales),
-        "ordenes_abiertas": len(_ordenes_exchange()),
+        "ordenes_abiertas": len(ordenes_abiertas),
         "desacuerdos": desacuerdos,
         # El bot NO corrige solo: reporta y pausa. Cerrar algo que no entiende
         # puede realizar una pérdida que iba a recuperarse.

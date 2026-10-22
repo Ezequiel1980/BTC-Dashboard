@@ -70,6 +70,18 @@ HORAS_VALIDEZ_ENTRADA = float(os.environ.get("BOT_HORAS_VALIDEZ_ENTRADA", "4"))
 # tomó y su resultado ya no mide el setup.
 HORAS_MAX_POSICION = float(os.environ.get("BOT_HORAS_MAX_POSICION", "24"))
 
+# Cuánto puede seguir abierto un trade DESPUÉS del cierre por tiempo antes de
+# darlo por trabado. El cierre por tiempo es a las HORAS_MAX_POSICION, así que
+# algo que sigue vivo al doble no está esperando nada: hay un camino que no lo
+# puede cerrar.
+HORAS_TRABADO = float(os.environ.get("BOT_HORAS_TRABADO",
+                                     str(HORAS_MAX_POSICION * 2)))
+
+# Los modos que NO existen en el exchange y se reconstruyen con velas.
+# PAPER es la estrategia simulada; VIRTUAL son las señales que la variante
+# activa rechazó y se miden igual.
+MODOS_SIMULADOS = ("PAPER", "VIRTUAL")
+
 
 def _ahora() -> datetime:
     return datetime.now(timezone.utc)
@@ -146,12 +158,22 @@ def _resolver_paper(trade: Dict) -> Optional[Dict]:
         return {"estado": "cerrado", "motivo_cierre": "sin fecha de apertura",
                 "r_multiple": 0.0}
 
+    try:
+        entrada = float(trade["entry"])
+        stop = float(trade["stop"])
+    except (KeyError, TypeError, ValueError):
+        # Sin entrada o sin stop no hay nada que reconstruir, y dejarlo
+        # abierto ocuparía un lugar del tope para siempre —el mismo final
+        # que tuvieron los VIRTUAL trabados. Se cierra sin r_multiple:
+        # esto no es una operación, es un registro roto.
+        return {"estado": "cerrado",
+                "motivo_cierre": "registro sin entrada o sin stop",
+                "r_multiple": None}
+
     velas = _velas(trade["symbol"], colocado)
     if not velas:
         return None
 
-    entrada = float(trade["entry"])
-    stop = float(trade["stop"])
     objetivo = float((trade.get("targets") or [None])[0] or 0) or None
     lado = trade["side"]
 
@@ -339,9 +361,32 @@ def actualizar() -> Dict:
                                    "abierto_paper"):
             continue
 
+        # QUÉ RESUELVE CADA TRADE LO DICE EL MODO, QUE NO CAMBIA NUNCA.
+        #
+        # Antes lo decidía el estado, y el estado sí cambia: `_resolver_paper`
+        # pasa un trade de "abierto_paper" a "abierto" en cuanto la entrada
+        # simulada se llena. Desde ese momento un VIRTUAL dejaba de parecer
+        # paper y caía en `_resolver_live`, que le pregunta al exchange por
+        # una orden que nunca se colocó. No cierra, no falla y no loguea
+        # nada: el trade se queda abierto para siempre ocupando un lugar del
+        # tope de exposición.
+        #
+        # Pasó. Dos VIRTUAL del 16/10 dejaron al bot seis días sin tomar una
+        # sola operación, con 382 señales rechazadas sólo por el tope.
+        modo = t.get("modo")
         try:
-            es_paper = t.get("modo") == "PAPER" or t.get("estado") == "abierto_paper"
-            r = _resolver_paper(t) if es_paper else _resolver_live(t)
+            if modo == "LIVE":
+                r = _resolver_live(t)
+            elif modo in MODOS_SIMULADOS:
+                r = _resolver_paper(t)
+            else:
+                # Un modo desconocido no se resuelve por el camino que
+                # sobre: reconstruir con velas algo que existe de verdad en
+                # el exchange inventaría un resultado. Se avisa en cada
+                # ciclo, que es lo que hace que alguien lo vea.
+                logger.error(f"{t.get('symbol')}: modo {modo!r} desconocido, "
+                             f"no se puede resolver — queda abierto")
+                continue
         except Exception as e:  # noqa: BLE001
             logger.error(f"seguimiento de {t.get('symbol')}: {e!r}")
             continue
@@ -369,6 +414,65 @@ def actualizar() -> Dict:
     return {"revisado": len(trades), "cambios": cambios}
 
 
+def trabados() -> List[Dict]:
+    """
+    Los trades que siguen abiertos más allá de lo que las reglas permiten.
+
+    Existe por lo que pasó el 16/10. Dos VIRTUAL que ningún camino podía
+    cerrar ocuparon el tope de exposición durante seis días: 382 señales
+    rechazadas sólo por eso, ni un error en el log, ni una alerta. El bot no
+    se cayó —dejó de operar, y todos los ciclos se veían normales.
+
+    SE DETECTA POR TIEMPO, NO POR CAUSA, a propósito. Las causas son muchas y
+    cada una se arregla distinto (un despacho equivocado, un registro sin
+    entrada, un symbol que Binance ya no lista, una llamada que falla
+    siempre). El síntoma es el mismo en todas: un trade que lleva más
+    abierto que el máximo y nadie lo cierra. Un chequeo por síntoma también
+    agarra las causas que todavía no pasaron.
+
+    NO cierra nada. Avisa. Cerrar por tiempo ya lo hace `_resolver_paper` con
+    el precio de la vela; si llegó acá es porque no se sabe qué pasó con este
+    trade, y escribirle un resultado inventado al scorecard es peor que
+    dejarlo abierto y que una persona lo mire.
+
+    El aviso se marca en el propio registro para no repetirlo cada quince
+    minutos.
+    """
+    d = _leer()
+    ahora = _ahora()
+    out, nuevos = [], False
+
+    for t in d.get("trades") or []:
+        if t.get("estado") not in ("pendiente", "colocada", "abierto",
+                                   "abierto_paper"):
+            continue
+        desde = _parsear(t.get("llenado_at")) or _parsear(t.get("abierto_at"))
+        if not desde:
+            continue
+        horas = (ahora - desde).total_seconds() / 3600
+        if horas < HORAS_TRABADO:
+            continue
+
+        out.append({
+            "symbol": t.get("symbol"), "setup": t.get("setup"),
+            "side": t.get("side"), "modo": t.get("modo"),
+            "estado": t.get("estado"), "horas": round(horas, 1),
+            "order_link_id": t.get("order_link_id"),
+            # Para no mandar el mismo aviso en cada ciclo, pero sí volver a
+            # contarlo en la salida: el ciclo lo necesita para el informe,
+            # el usuario sólo la primera vez.
+            "ya_avisado": bool(t.get("aviso_trabado_at")),
+        })
+        if not t.get("aviso_trabado_at"):
+            t["aviso_trabado_at"] = _ts(ahora)
+            nuevos = True
+
+    if nuevos:
+        _guardar(d)
+    return out
+
+
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    print(json.dumps(actualizar(), ensure_ascii=False, indent=2))
+    print(json.dumps({"actualizar": actualizar(), "trabados": trabados()},
+                     ensure_ascii=False, indent=2))
