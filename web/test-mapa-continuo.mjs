@@ -116,9 +116,16 @@ const RATIO_BARRA_MAX = 0.90;
  */
 const TOPE_RAYAS_PCT = 3.0;
 
-/** Los cortes de PALETA en eventosPrimitive.js, y el umbral por defecto. */
-const CORTES = [0.45, 0.62, 0.80, 0.92, 0.98];
-const UMBRAL = 0.30;
+/**
+ * Los cortes de PALETA en eventosPrimitive.js, y el umbral por defecto.
+ *
+ * Copiados y no importados porque el primitive los tiene dentro de un
+ * objeto con colores y alfas que acá no hacen falta. Si se desincronizan,
+ * el test mide un rayado que no es el que se ve — así que van con el mismo
+ * comentario de los dos lados.
+ */
+const CORTES = [0.62, 0.74, 0.86, 0.97, 0.995];
+const UMBRAL = 0.50;
 
 /**
  * El escalón de paleta de un valor, por percentil absoluto. -1 si no se

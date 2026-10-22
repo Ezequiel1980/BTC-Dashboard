@@ -48,6 +48,7 @@ convierte cuatro líneas finas en una pared.
 from __future__ import annotations
 
 import argparse
+from array import array
 import json
 import logging
 import os
@@ -191,11 +192,26 @@ ESCALA_DIAS = int(os.environ.get("LIQ_EVENTOS_ESCALA_DIAS", "30"))
 
 # El paso con el que se muestrea la ventana de 30 días para la curva.
 #
-# 4 horas: 180 columnas para 30 días. La curva es una distribución, no un
-# dibujo — no hace falta una muestra cada 5 minutos para saber cuánto vale
-# el percentil 92. Con paso de 5m serían 8.640 columnas y el cálculo pasaría
-# de un segundo a un minuto por símbolo.
-ESCALA_PASO_MIN = int(os.environ.get("LIQ_EVENTOS_ESCALA_PASO_MIN", "240"))
+# 1 hora: 720 columnas para 30 días. Estuvo en 4 horas, que parecía
+# suficiente —la curva es una distribución, no un dibujo— y estaba MAL por
+# un motivo que no tiene que ver con la resolución:
+#
+# UNA COLUMNA DE 4 h BORRA LOS POOLS QUE VIVEN MENOS DE 4 h. El acumulado
+# por diferencias marca el nacimiento en `c0` y la muerte en `c1`, y un
+# pool que nació y murió dentro de la misma columna tiene c0 == c1; con la
+# regla de "la vela que mata al pool no lo pinta" queda c1 < c0 y el pool
+# se saltea entero.
+#
+# Medido el 2026-10-22: la mediana del valor de celda de la curva quedaba
+# 7,8 veces por debajo de la del mapa en BTC, 10,2 en SOL y 79,6 en ZEC. El
+# factor sigue a la vida media de los pools —25 h en BTC, 11 h en ZEC—
+# porque cuanto más corto viven, más se los come la columna. Con la curva
+# hundida, casi todo lo visible caía arriba de p98 y el mapa salía rojo:
+# 62,7% de las celdas de ZEC en 1h.
+#
+# A 1 hora el sesgo queda acotado a los pools de menos de una hora, y la
+# regla de la vela ya no se aplica acá (ver más abajo).
+ESCALA_PASO_MIN = int(os.environ.get("LIQ_EVENTOS_ESCALA_PASO_MIN", "60"))
 
 # Cada cuánto se recalcula la curva, en horas.
 #
@@ -211,8 +227,26 @@ ESCALA_TTL_H = float(os.environ.get("LIQ_EVENTOS_ESCALA_TTL_H", "24"))
 ESCALA_QS = ([round(0.025 * i, 3) for i in range(1, 37)]
              + [0.92, 0.94, 0.96, 0.97, 0.98, 0.99, 0.995, 1.0])
 
-# Cuántas columnas del final definen el nivel de hoy. 6 × 4 h = 24 h.
-ESCALA_COLS_HOY = int(os.environ.get("LIQ_EVENTOS_ESCALA_COLS_HOY", "6"))
+# LA FORMA SALE DE 30 DIAS, EL NIVEL DE LA VENTANA QUE SE DIBUJA
+# --------------------------------------------------------------
+# La curva son dos cosas multiplicadas: una FORMA —cuanto mas grande es el
+# percentil 98 que la mediana— y un NIVEL en USD que la ancla.
+#
+# La forma tiene que venir de lejos: de 30 dias y de la columna tipica, o
+# el color depende del dia. El nivel NO: tiene que venir de la misma
+# ventana que el mapa dibuja —36 h en 15m, 120 h en 1h— porque si no los
+# cortes quedan corridos respecto de los datos que tienen al lado.
+#
+# Estuvo en "las ultimas 24 h" para todos los timeframes, y en ZEC 1h eso
+# dejaba la curva 1,5 veces por debajo del mapa en los tres percentiles a
+# la vez: un desvio de nivel puro, porque la liquidez habia bajado en el
+# ultimo dia y el mapa seguia mostrando los cinco anteriores.
+#
+# Con el nivel tomado de la ventana del timeframe esa parte cierra por
+# construccion, y lo que quede de diferencia es forma — que es
+# informacion: un tramo con mas cola que lo habitual TIENE que verse mas
+# caliente.
+VENTANAS_H_ESCALA = dict(VENTANAS_H)
 
 # LA CALIBRACIÓN MIDE LA MISMA REGIÓN QUE SE DIBUJA
 # -------------------------------------------------
@@ -251,6 +285,18 @@ RANGO_VISTA_POR_TF = {
 # precio de cada columna, y en 30 días el precio se mueve: con ±10% las
 # columnas viejas quedaban fuera de la grilla y no aportaban muestras.
 ESCALA_RANGO_PCT = float(os.environ.get("LIQ_EVENTOS_ESCALA_RANGO", "0.35"))
+
+# Si la banda de calibracion SIGUE al precio de cada columna o se queda
+# fija en la de hoy.
+#
+# Fija es lo que corresponde y cuesta verlo: el grafico muestra siempre la
+# banda alrededor del precio ACTUAL, tambien en las columnas viejas. Mover
+# la banda con el precio de cada momento calibra sobre una region que el
+# usuario no esta mirando, y la diferencia no es chica — medido, dejaba los
+# cortes entre 1,4 y 2 veces por debajo de la distribucion que se dibuja en
+# ETH, SOL y ZEC, mientras en BTC daba 1,01.
+ESCALA_BANDA_MOVIL = os.environ.get("LIQ_EVENTOS_ESCALA_BANDA_MOVIL", "0") not in (
+    "0", "false", "no")
 
 # EL LIBRO DE POOLS NO ES ESTACIONARIO, Y POR ESO LA CURVA SE DESTENDENCIA
 # ------------------------------------------------------------------------
@@ -495,7 +541,8 @@ def _detectar_paredes(acumulados: Dict, precio: float,
 def _curva_valores(pools: List[Tuple], precio: float, celda_pct: float,
                    inicio: int, fin: int, paso_ms: int,
                    precios: Optional[List[List]] = None,
-                   vista_pct: float = 1.0) -> List[float]:
+                   vista_pct: float = 1.0,
+                   horas_nivel: float = 24.0) -> List[float]:
     """
     Los percentiles de ESCALA_QS del valor de celda en la ventana dada.
 
@@ -509,7 +556,7 @@ def _curva_valores(pools: List[Tuple], precio: float, celda_pct: float,
 
     Con ESCALA_DETREND —el default— cada valor se divide por la mediana de
     su columna antes de sacar el percentil, y el resultado se multiplica por
-    la mediana de las últimas ESCALA_COLS_HOY columnas. Ver el comentario de
+    la mediana de la ventana que dibuja el timeframe. Ver el comentario de
     ESCALA_DETREND para por qué.
 
     `precios` es el recorrido del precio —[[t_ms, cierre], ...]— y
@@ -530,7 +577,12 @@ def _curva_valores(pools: List[Tuple], precio: float, celda_pct: float,
         return min(max(int((p - piso) / alto_celda), 0), n_rows - 1)
 
     banda = [(0, n_rows - 1)] * n_cols
-    if precios and vista_pct < 1.0:
+    if vista_pct < 1.0 and not ESCALA_BANDA_MOVIL:
+        # La banda de HOY, en todas las columnas: es la que el grafico
+        # dibuja siempre.
+        banda = [(fila_de(precio * (1 - vista_pct)),
+                  fila_de(precio * (1 + vista_pct)))] * n_cols
+    elif precios and vista_pct < 1.0:
         serie = sorted(precios)
         j = 0
         for c in range(n_cols):
@@ -541,7 +593,24 @@ def _curva_valores(pools: List[Tuple], precio: float, celda_pct: float,
             banda[c] = (fila_de(pc * (1 - vista_pct)),
                         fila_de(pc * (1 + vista_pct)))
 
-    difs: Dict[Tuple[str, str, int], List[Tuple[int, float]]] = defaultdict(list)
+    # LA CALIBRACION TIENE QUE MEDIR LO QUE SE COLOREA
+    # ------------------------------------------------
+    # El mapa no colorea el valor de un tier: colorea el MAXIMO entre
+    # tiers, despues de sumar los dos lados dentro de cada tier. Es lo que
+    # hace `eventosPrimitive.js` —convierte el valor de cada tier a
+    # percentil y se queda con el mayor— y como el percentil es monotono,
+    # equivale a tomar el percentil del maximo.
+    #
+    # La version anterior juntaba un valor por cada (tier, lado, fila) y
+    # sacaba la mediana de todos juntos. Medido en ZEC: la banda visible
+    # tiene 127 filas y la calibracion contaba 757 valores por columna —
+    # seis por fila, uno por combinacion— casi todos chicos. La mediana de
+    # las partes queda muy por debajo de la mediana de su maximo, y por eso
+    # la curva daba 32 veces mas baja que el mapa y todo salia rojo.
+    #
+    # El lado NO va en la clave: dos pools del mismo tier en la misma fila,
+    # uno long y otro short, se suman, que es lo que hace `expandirEventos`.
+    difs: Dict[Tuple[str, int], List[Tuple[int, float]]] = defaultdict(list)
     for p in pools:
         pr = p[P_PRECIO]
         if pr < piso or pr > techo:
@@ -553,20 +622,41 @@ def _curva_valores(pools: List[Tuple], precio: float, celda_pct: float,
             continue
         c0 = max(0, int((max(p[P_NACE], inicio) - inicio) // paso_ms))
         c1 = min(n_cols - 1, int((muere - inicio) // paso_ms))
-        if muerto_en:
-            c1 -= 1
+        # NO se aplica el `c1 -= 1` de `construir`.
+        #
+        # Esa regla existe para el DIBUJO: la columna donde el precio cruzo
+        # el nivel no se pinta, porque pintarla dejaria una celda encima de
+        # la vela que la explica. Aca no se dibuja nada, se mide una
+        # distribucion, y restarla borra entero a todo pool que vivio menos
+        # que una columna. Con columnas de 4 h eso hundia la curva 80 veces
+        # en ZEC, cuya vida media de pool es de 11 h.
         if c1 < c0:
             continue
-        clave = (p[P_NIVEL], p[P_LADO], f)
-        difs[clave].append((c0, p[P_NOTIONAL]))
-        difs[clave].append((c1 + 1, -p[P_NOTIONAL]))
 
-    # El valor de cada celda, columna por columna. Se expande en vez de
-    # guardar (valor, ancho) porque la destendencia necesita saber en qué
-    # columna estaba cada valor, y a 4 h por columna son 180 columnas: el
-    # array entero son ~130.000 números, nada.
-    por_col: List[List[float]] = [[] for _ in range(n_cols)]
-    for (_, _, f), eventos in difs.items():
+        # El mismo kernel que el dibujo. Cualquier cosa que cambie el valor
+        # de una celda tiene que estar en los dos lados o la curva calibra
+        # sobre una distribucion que no existe.
+        medio_k = len(KERNEL_FILAS) // 2
+        for k, peso in enumerate(KERNEL_FILAS):
+            fk = f + k - medio_k
+            if fk < 0 or fk >= n_rows:
+                continue
+            n = p[P_NOTIONAL] * peso
+            difs[(p[P_NIVEL], fk)].append((c0, n))
+            difs[(p[P_NIVEL], fk)].append((c1 + 1, -n))
+
+    # El maximo entre tiers, por (fila, columna). Se guarda solo la franja
+    # de filas que alguna banda llega a usar: con +-35% de rango y una
+    # banda de +-5%, reservar la grilla entera serian megabytes de ceros.
+    f_lo = min(b[0] for b in banda)
+    f_hi = max(b[1] for b in banda)
+    alto_franja = f_hi - f_lo + 1
+    grid = array("d", bytes(8 * alto_franja * n_cols))
+
+    for (_, f), eventos in difs.items():
+        if f < f_lo or f > f_hi:
+            continue
+        base = (f - f_lo) * n_cols
         eventos.sort()
         valor = 0.0
         c_ini = eventos[0][0]
@@ -575,18 +665,24 @@ def _curva_valores(pools: List[Tuple], precio: float, celda_pct: float,
             c = eventos[i][0]
             if valor > 0 and c > c_ini:
                 for cc in range(c_ini, min(c, n_cols)):
-                    lo, hi = banda[cc]
-                    if lo <= f <= hi:
-                        por_col[cc].append(valor)
+                    if valor > grid[base + cc]:
+                        grid[base + cc] = valor
             while i < len(eventos) and eventos[i][0] == c:
                 valor += eventos[i][1]
                 i += 1
             c_ini = c
         if valor > 0 and c_ini < n_cols:
             for cc in range(c_ini, n_cols):
-                lo, hi = banda[cc]
-                if lo <= f <= hi:
-                    por_col[cc].append(valor)
+                if valor > grid[base + cc]:
+                    grid[base + cc] = valor
+
+    por_col: List[List[float]] = [[] for _ in range(n_cols)]
+    for cc in range(n_cols):
+        lo, hi = banda[cc]
+        for f in range(max(lo, f_lo), min(hi, f_hi) + 1):
+            v = grid[(f - f_lo) * n_cols + cc]
+            if v > 0:
+                por_col[cc].append(v)
 
     medianas = []
     for v in por_col:
@@ -599,32 +695,61 @@ def _curva_valores(pools: List[Tuple], precio: float, celda_pct: float,
     # El nivel de hoy: la mediana de las medianas de las últimas columnas.
     # De las últimas y no de la última sola porque una columna es una foto y
     # puede caer en un momento raro.
-    ultimas = [m for m in medianas[-ESCALA_COLS_HOY:] if m > 0]
+    cols_hoy = max(1, int(horas_nivel * 60 / ESCALA_PASO_MIN))
+    ultimas = [m for m in medianas[-cols_hoy:] if m > 0]
     if not ultimas:
         return []
     ultimas.sort()
     hoy = ultimas[len(ultimas) // 2]
 
-    muestras: List[float] = []
+    # EL PERCENTIL DE LA COLUMNA TIPICA, NO DE LOS 30 DIAS JUNTOS
+    # -----------------------------------------------------------
+    # Juntar los 30 dias en una bolsa y sacarle el percentil 98 responde
+    # "cuanto vale el 2% mas grande del mes". No es lo que hace falta: ese
+    # 2% se concentra en los dias volatiles, asi que en un dia normal NADA
+    # lo alcanza y el mapa no tiene rojo nunca.
+    #
+    # Medido con la bolsa junta, sobre cuatro simbolos en 15m y 1h: rojo 0%
+    # en los ocho casos y verde entre 23% y 53%, contra el objetivo de 1-3%
+    # y ~15%. El sesgo era sistematico, no ruido.
+    #
+    # Lo que se busca es "cuanto vale el 2% mas grande de un dia normal":
+    # el percentil se saca DENTRO de cada columna y despues se toma la
+    # mediana entre columnas. Una columna volatil corre su propio p98 hacia
+    # arriba pero no arrastra al resto, que es justo lo que no lograba la
+    # bolsa junta.
+    #
+    # La division por la mediana de la columna sigue haciendo falta: sin
+    # ella una columna con el doble de nivel tendria el doble de p98 y la
+    # mediana entre columnas volveria a mezclar nivel con forma.
+    por_columna: List[List[float]] = []
     for c, v in enumerate(por_col):
         m = medianas[c]
-        if not v:
+        if not v or (ESCALA_DETREND and m <= 0):
             continue
-        if ESCALA_DETREND:
-            if m <= 0:
-                continue
-            muestras.extend(x / m for x in v)
-        else:
-            muestras.extend(v)
+        ratios = sorted(x / m for x in v) if ESCALA_DETREND else sorted(v)
+        por_columna.append(ratios)
 
-    if not muestras:
+    if not por_columna:
         return []
 
-    muestras.sort()
-    n = len(muestras)
     escala = hoy if ESCALA_DETREND else 1.0
-    return [round(muestras[min(int(q * n), n - 1)] * escala, 2)
-            for q in ESCALA_QS]
+    salida: List[float] = []
+    for q in ESCALA_QS:
+        porQ = []
+        for ratios in por_columna:
+            n = len(ratios)
+            porQ.append(ratios[min(int(q * n), n - 1)])
+        porQ.sort()
+        salida.append(round(porQ[len(porQ) // 2] * escala, 2))
+
+    # La curva tiene que ser monotona: es un mapa valor -> percentil y la
+    # busqueda binaria del front lo asume. Tomar la mediana columna por
+    # columna no lo garantiza por si solo, asi que se fuerza.
+    for i in range(1, len(salida)):
+        if salida[i] < salida[i - 1]:
+            salida[i] = salida[i - 1]
+    return salida
 
 
 def escala_absoluta(symbol: str, d: Dict, pools: List[Tuple]) -> Dict:
@@ -647,8 +772,9 @@ def escala_absoluta(symbol: str, d: Dict, pools: List[Tuple]) -> Dict:
         "paso_min": ESCALA_PASO_MIN,
         "celdas": CELDA_PCT_POR_TF,
         "detrend": ESCALA_DETREND,
-        "cols_hoy": ESCALA_COLS_HOY,
+        "horas_nivel": VENTANAS_H_ESCALA,
         "vista": RANGO_VISTA_POR_TF,
+        "banda_movil": ESCALA_BANDA_MOVIL,
         "rango": ESCALA_RANGO_PCT,
     }
     try:
@@ -672,7 +798,8 @@ def escala_absoluta(symbol: str, d: Dict, pools: List[Tuple]) -> Dict:
     for tf, celda_pct in CELDA_PCT_POR_TF.items():
         v = _curva_valores(pools, precio, celda_pct, inicio, fin, paso_ms,
                            precios=precios,
-                           vista_pct=RANGO_VISTA_POR_TF.get(tf, 0.05))
+                           vista_pct=RANGO_VISTA_POR_TF.get(tf, 0.05),
+                           horas_nivel=VENTANAS_H_ESCALA.get(tf, 24))
         if v:
             curvas[tf] = v
 

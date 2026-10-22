@@ -84,12 +84,32 @@ import {
 // Seis escalones en vez de cinco porque al subir el piso el primer tramo
 // —del umbral a p60— se comia casi la mitad de las celdas visibles con un
 // solo color. Partido en dos, la mitad baja del mapa tambien tiene relieve.
+// LOS CORTES SALEN DE UNA MEDICION, NO DE REPARTIR LA RAMPA EN PARTES
+// IGUALES
+// -------------------------------------------------------------------
+// Estuvieron en 0,45 / 0,62 / 0,80 / 0,92 / 0,98, que es un reparto
+// razonable de la rampa y daba un mapa amarillo entero. El motivo es que
+// la distribucion de lo que se DIBUJA no es la de la curva: esta
+// comprimida en el medio, asi que repartir la rampa en partes parejas
+// manda demasiadas celdas a los escalones altos.
+//
+// Los de ahora salen de medir, sobre BTC, ETH, SOL y ZEC en 15m y 1h, en
+// que percentil de la curva hay que cortar para que el mapa de los
+// objetivos pedidos: rojo 1-3%, amarillo 4-8%, verde ~15% y el resto teal
+// y azul. La mediana de los ocho casos dio verde en 0,864, amarillo en
+// 0,977 y rojo arriba de 0,99.
+//
+// Que el rojo este casi en el techo de la curva es correcto y no un
+// error de calibracion: "el 2% mas grande de 30 dias" se concentra en los
+// dias volatiles, asi que un dia tranquilo tiene que tener poco rojo o
+// ninguno. Si el rojo apareciera siempre volveria a ser un percentil del
+// viewport con otro nombre.
 const PALETA = [
-  { hasta: 0.45, color: '30,38,120', alfa: 0.55 },   // azul marino, el fondo del mapa
-  { hasta: 0.62, color: '28,78,158', alfa: 0.68 },   // azul
-  { hasta: 0.80, color: '26,163,163', alfa: 0.80 },  // teal
-  { hasta: 0.92, color: '34,195,34', alfa: 0.90 },   // verde
-  { hasta: 0.98, color: '242,229,42', alfa: 1.00 },  // amarillo
+  { hasta: 0.62, color: '30,38,120', alfa: 0.55 },   // azul marino, el fondo del mapa
+  { hasta: 0.74, color: '28,78,158', alfa: 0.68 },   // azul
+  { hasta: 0.86, color: '26,163,163', alfa: 0.80 },  // teal
+  { hasta: 0.97, color: '34,195,34', alfa: 0.90 },   // verde
+  { hasta: 0.995, color: '242,229,42', alfa: 1.00 }, // amarillo
   { hasta: 1.01, color: '227,23,27', alfa: 1.00 },   // rojo
 ];
 
@@ -610,7 +630,14 @@ export class EventosPrimitive {
     this._chart = null;
     this._paneViews = [new EventosPaneView(this)];
     this._opacity = 1;
-    this._umbralQ = 0.30;
+    // p50: se pinta la mitad de lo visible y la otra mitad queda en negro.
+    //
+    // Estuvo en p30, que pintaba entre el 62% y el 98% segun el simbolo, y
+    // sin fondo negro no se pueden separar zonas — que es exactamente lo
+    // que Ezequiel marco comparando contra Trading Different, donde la
+    // mayor parte del mapa no tiene color. El negro no es espacio
+    // desperdiciado: es lo que convierte una mancha continua en zonas.
+    this._umbralQ = 0.50;
     this._escala = 'abs';
     this._escalaAbs = null;
     this._percentilesVisibles = null;

@@ -288,7 +288,8 @@ export default function LiquidationChart({
   // p30 y no p50: con p50 se descartaba la mitad de las celdas antes de
   // pintar, y el mapa quedaba como líneas sueltas en vez de zonas. El
   // deslizador llega hasta 0 para ver la foto completa.
-  const [umbralEv, setUmbralEv] = useState(0.30);
+  // p50 por defecto: ver el comentario de `_umbralQ` en eventosPrimitive.js.
+  const [umbralEv, setUmbralEv] = useState(0.50);
 
   // `false` = cada apalancamiento contra su propia distribución. Es el
   // default porque con escala global el mapa lo dominan bandas de x25 en el
