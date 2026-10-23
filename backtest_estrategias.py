@@ -135,16 +135,26 @@ def resolver(señal: Dict, futuras: Sequence[Dict]) -> Optional[Dict]:
 
     llenada = señal.get("tipo") == "market"
     for i, v in enumerate(futuras):
+        # EL OBJETIVO NO CUENTA EN LA VELA QUE LLENÓ LA ENTRADA.
+        #
+        # Una entrada límite se llena cuando el precio retrocede hasta
+        # ella; si esa misma vela también toca el objetivo, contarla como
+        # ganada asume un orden —primero la entrada, después el objetivo—
+        # que los datos de vela no permiten saber, y el error siempre cae
+        # a favor. Medido en `frontera.py`: spike_iniciacion pasaba de
+        # 68,6% de acierto a 87,3% sólo por esto.
+        recien_llenada = False
         if not llenada:
             if v["low"] <= entrada <= v["high"]:
                 llenada = True
+                recien_llenada = True
             elif i >= VELAS_VALIDEZ:
                 return {"estado": "vencida", "r": None}
             else:
                 continue
 
         toca_stop = v["low"] <= stop <= v["high"]
-        toca_obj = v["low"] <= objetivo <= v["high"]
+        toca_obj = v["low"] <= objetivo <= v["high"] and not recien_llenada
         if toca_stop:
             c = comision_r(señal, "stop")
             return {"estado": "stop", "r": -1.0, "comision_r": round(c, 3),

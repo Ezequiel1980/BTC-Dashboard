@@ -126,16 +126,21 @@ def _resolver(señal, futuras: Sequence[Dict], validez: int) -> Optional[Dict]:
     llenada = False
 
     for i, v in enumerate(futuras):
+        # El objetivo no cuenta en la vela que llenó la entrada: ver el
+        # comentario equivalente en backtest_estrategias.py. El sesgo
+        # intravela siempre cae a favor y acá valía 18 puntos de acierto.
+        recien_llenada = False
         if not llenada:
             if v["low"] <= entrada <= v["high"]:
                 llenada = True
+                recien_llenada = True
             elif i >= validez:
                 return {"estado": "vencida", "r": None}
             else:
                 continue
 
         toca_stop = v["low"] <= stop <= v["high"]
-        toca_obj = v["low"] <= objetivo <= v["high"]
+        toca_obj = v["low"] <= objetivo <= v["high"] and not recien_llenada
         riesgo = abs(entrada - stop)
         if not riesgo:
             return None
