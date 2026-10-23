@@ -197,7 +197,9 @@ def _categoria_de_rechazo(texto: str) -> str:
 # scorecard también publica subcortes (A-short, B-long, "todos") que sirven
 # para investigar pero no deciden nada: meterlos en el resumen diario lo
 # vuelve una tabla de seis líneas donde importan dos.
-SETUPS_QUE_OPERAN = ("A", "B")
+# Importado y no escrito a mano: la lista estaba repetida en cuatro
+# archivos y agregar un setup pedía acordarse de todos.
+from .modos import SETUPS as SETUPS_QUE_OPERAN  # noqa: E402
 
 
 def _scorecard() -> Dict:

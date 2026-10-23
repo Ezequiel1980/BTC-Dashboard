@@ -77,6 +77,24 @@ BYBIT_ENV = os.environ.get("BYBIT_ENV", "demo").lower()
 # LIVE explícitamente; nunca al revés.
 MODO_DEFECTO = os.environ.get("BOT_MODO_DEFECTO", PAPER).upper()
 
+# TODOS los setups que existen, en un solo lugar.
+#
+# Estaba escrito como ("A", "B") en cuatro archivos distintos. Agregar un
+# setup requería acordarse de los cuatro, y olvidarse de uno no rompe nada
+# visible: el setup simplemente no aparece en esa tabla. Es la forma de
+# falla que este proyecto ya conoce —algo que no se ve en vez de algo que
+# falla— así que ahora la lista vive acá y los demás la importan.
+SETUPS = ("A", "B", "C", "S")
+
+# Los setups NUEVOS arrancan apagados, no en el default.
+#
+# `MODO_DEFECTO` es PAPER, que registra Y simula resultados. Para un setup
+# recién escrito eso ya es demasiado: todavía no se sabe si dispara cuando
+# tiene que disparar. Arrancan en OFF y pasan a PAPER a mano cuando alguien
+# miró que las señales que produce tengan sentido; recién después, y con el
+# scorecard a favor, a LIVE.
+MODO_INICIAL_SETUPS_NUEVOS = {"C": OFF, "S": OFF}
+
 
 def _leer_estado() -> Dict:
     try:
@@ -97,7 +115,8 @@ def _guardar_estado(estado: Dict) -> None:
 
 
 def modo_de(setup: str) -> str:
-    return (_leer_estado().get("setups") or {}).get(setup, MODO_DEFECTO)
+    por_defecto = MODO_INICIAL_SETUPS_NUEVOS.get(setup, MODO_DEFECTO)
+    return (_leer_estado().get("setups") or {}).get(setup, por_defecto)
 
 
 def fijar_modo(setup: str, modo: str, motivo: str = "manual") -> Dict:
@@ -226,7 +245,8 @@ def resumen() -> Dict:
     setups = estado.get("setups") or {}
     return {
         "entorno": BYBIT_ENV,
-        "modos": {s: setups.get(s, MODO_DEFECTO) for s in ("A", "B")},
+        "modos": {s: setups.get(s, MODO_INICIAL_SETUPS_NUEVOS.get(s, MODO_DEFECTO))
+                  for s in SETUPS},
         "gating_activo": BYBIT_ENV == "mainnet",
         "ultimos_cambios": (estado.get("historial") or [])[-5:],
     }

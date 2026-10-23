@@ -83,7 +83,7 @@ def main(argv=None) -> int:
 
     if cmd == "gating":
         # Para ver qué diría el portón sin cambiar nada.
-        _p({s: modos.puede_ir_live(s) for s in ("A", "B")})
+        _p({s: modos.puede_ir_live(s) for s in modos.SETUPS})
         return 0
 
     if cmd == "resumen":
