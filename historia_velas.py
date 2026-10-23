@@ -109,16 +109,43 @@ def bajar(symbol: str, intervalo: str, dias: int) -> int:
     ahora_ms = int(time.time() * 1000)
     inicio_objetivo = ahora_ms - dias * 86_400_000
 
+    conocidas = {int(v[0]) for v in existentes}
+    agregadas = 0
+
+    # HACIA ATRÁS PRIMERO, si se pide más historia de la que hay.
+    #
+    # La primera versión sólo extendía hacia adelante: pedirle 400 días a un
+    # archivo que ya tenía 180 devolvía "+1 nueva" y seguía con 180. El
+    # incremental funcionaba y el script mentía por omisión — decía que
+    # estaba al día sin decir que le faltaba la mitad de lo pedido.
+    if existentes and int(existentes[0][0]) > inicio_objetivo + paso:
+        cursor_atras = int(existentes[0][0])
+        while cursor_atras > inicio_objetivo:
+            desde = max(inicio_objetivo, cursor_atras - POR_PAGINA * paso)
+            try:
+                tramo = bajar_tramo(symbol, intervalo, desde)
+            except Exception as e:  # noqa: BLE001
+                logger.warning(f"{symbol} {intervalo} (atrás): {e}")
+                break
+            nuevas = [v for v in tramo if int(v[0]) not in conocidas
+                      and int(v[0]) < cursor_atras]
+            if not nuevas:
+                break
+            for v in nuevas:
+                conocidas.add(int(v[0]))
+            existentes += nuevas
+            agregadas += len(nuevas)
+            cursor_atras = min(int(v[0]) for v in nuevas)
+            if desde <= inicio_objetivo:
+                break
+
     if existentes:
         # Desde la última guardada; se vuelve a pedir esa misma vela porque
         # pudo haber cerrado después de la corrida anterior.
-        cursor = int(existentes[-1][0])
-        conocidas = {int(v[0]) for v in existentes}
+        cursor = max(int(v[0]) for v in existentes)
     else:
         cursor = inicio_objetivo
-        conocidas = set()
 
-    agregadas = 0
     while cursor < ahora_ms:
         try:
             tramo = bajar_tramo(symbol, intervalo, cursor)

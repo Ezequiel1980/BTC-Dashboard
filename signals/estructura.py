@@ -80,12 +80,20 @@ SESION_LONDRES = (time(7, 0), time(13, 30))
 # crudo de Binance (listas) que guarda `cache_velas.py`.
 
 def desde_klines(klines: Sequence) -> List[Dict]:
-    """Convierte el formato de Binance/Bybit (listas) al dict que usa el módulo."""
+    """
+    Convierte el formato de Binance/Bybit (listas) al dict que usa el módulo.
+
+    El VOLUMEN va incluido aunque casi nada de este archivo lo use: dejarlo
+    afuera obligaba a releer y reparsear los mismos archivos para cualquier
+    estrategia que lo necesite, y es el índice 5 de la misma lista que ya
+    está en la mano.
+    """
     out = []
     for k in klines:
         try:
             out.append({"t": int(k[0]), "open": float(k[1]), "high": float(k[2]),
-                        "low": float(k[3]), "close": float(k[4])})
+                        "low": float(k[3]), "close": float(k[4]),
+                        "vol": float(k[5]) if len(k) > 5 else 0.0})
         except (IndexError, TypeError, ValueError):
             continue
     return out

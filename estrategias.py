@@ -278,6 +278,102 @@ def apertura_rango(velas: Sequence[Dict], ventana: int = 50,
     return None
 
 
+# ── 6. Spike de volumen ───────────────────────────────────────────────────
+#
+# Un volumen muy por encima de lo normal dice que pasó algo, pero NO dice
+# qué. Hay dos tesis opuestas y las dos son defendibles:
+#
+#   agotamiento  el spike es el final: entró todo el que faltaba entrar y
+#                después no queda nadie. Se opera EN CONTRA de la vela.
+#   iniciacion   el spike es el principio: alguien grande empezó a mover y
+#                va a seguir. Se opera A FAVOR.
+#
+# Se miden las dos sobre la misma muestra, a propósito. Si una da positivo
+# y la otra negativo, la diferencia es informacion; si las dos dan parecido,
+# el volumen no estaba diciendo nada y lo que se midió fue otra cosa.
+
+def _spike(velas: Sequence[Dict], ventana: int, umbral: float):
+    """La última vela y cuánto se pasa del volumen habitual, o None."""
+    if len(velas) < ventana + 2:
+        return None
+    vela = velas[-1]
+    previas = velas[-ventana - 1:-1]
+    vols = sorted(v.get("vol", 0.0) for v in previas)
+    if not vols:
+        return None
+    mediana = vols[len(vols) // 2]
+    if mediana <= 0 or vela.get("vol", 0.0) < mediana * umbral:
+        return None
+    atr = est.atr(velas)
+    if not atr:
+        return None
+    return vela, atr, vela["vol"] / mediana
+
+
+def spike_agotamiento(velas: Sequence[Dict], ventana: int = 50,
+                      umbral: float = 4.0) -> Optional[Dict]:
+    """
+    Volumen enorme con cierre que RECHAZA el extremo: se opera en contra.
+
+    No alcanza con el volumen: se pide además que la vela cierre en el
+    tercio opuesto a su propio recorrido. Un spike que cierra en su máximo
+    es iniciación, no agotamiento, y mezclarlos haría que la estrategia
+    opere las dos tesis a la vez y mida el promedio de las dos.
+
+    Entrada LÍMITE a mitad de la vela: además de entrar mejor, paga comisión
+    de maker en vez de taker, que a stops angostos es la diferencia entre
+    perder y empatar.
+    """
+    r = _spike(velas, ventana, umbral)
+    if not r:
+        return None
+    vela, atr, ratio = r
+    rango = vela["high"] - vela["low"]
+    if rango <= 0:
+        return None
+    pos = (vela["close"] - vela["low"]) / rango
+    medio = (vela["high"] + vela["low"]) / 2
+
+    if pos < 0.33:      # cerró abajo tras caer: agotamiento de vendedores
+        return _señal("long", medio, vela["low"] - atr * 0.3,
+                      medio + rango * 1.5, tipo="limit", ratio=round(ratio, 1))
+    if pos > 0.67:
+        return _señal("short", medio, vela["high"] + atr * 0.3,
+                      medio - rango * 1.5, tipo="limit", ratio=round(ratio, 1))
+    return None
+
+
+def spike_iniciacion(velas: Sequence[Dict], ventana: int = 50,
+                     umbral: float = 4.0) -> Optional[Dict]:
+    """
+    Volumen enorme con cierre A FAVOR del recorrido: se opera a favor.
+
+    La tesis opuesta a `spike_agotamiento`, sobre el mismo filtro de
+    volumen. Entrada límite en el retroceso al 50% de la vela, que es lo
+    que la hace colocable y barata: perseguir el cierre pagaría taker y
+    entraría en el peor precio del movimiento.
+    """
+    r = _spike(velas, ventana, umbral)
+    if not r:
+        return None
+    vela, atr, ratio = r
+    rango = vela["high"] - vela["low"]
+    if rango <= 0:
+        return None
+    pos = (vela["close"] - vela["low"]) / rango
+    medio = (vela["high"] + vela["low"]) / 2
+
+    if pos > 0.67:      # cerró arriba con volumen: alguien está comprando
+        return _señal("long", medio, vela["low"] - atr * 0.3,
+                      vela["high"] + rango * 1.5, tipo="limit",
+                      ratio=round(ratio, 1))
+    if pos < 0.33:
+        return _señal("short", medio, vela["high"] + atr * 0.3,
+                      vela["low"] - rango * 1.5, tipo="limit",
+                      ratio=round(ratio, 1))
+    return None
+
+
 # ── 0. La tasa base: entrar al azar ───────────────────────────────────────
 
 def aleatoria(velas: Sequence[Dict], ventana: int = 50,
@@ -313,5 +409,7 @@ CATALOGO = {
     "barrido_pool": barrido_pool,
     "continuacion_impulso": continuacion_impulso,
     "apertura_rango": apertura_rango,
+    "spike_agotamiento": spike_agotamiento,
+    "spike_iniciacion": spike_iniciacion,
     "aleatoria": aleatoria,
 }

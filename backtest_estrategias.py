@@ -55,8 +55,42 @@ logger = logging.getLogger(__name__)
 
 DATA_DIR = Path(os.path.expanduser(os.environ.get("LIQ_DATA_DIR", "~/liq-collector")))
 
-# Lo que cuesta una operación en comisiones, en R. Ver el docstring.
-COMISION_R = float(os.environ.get("BOT_COMISION_R", "0.19"))
+# LAS COMISIONES SE CALCULAN POR TRADE, NO COMO UN R FIJO.
+#
+# La primera versión descontaba 0,19R a todas por igual. Está mal como
+# modelo: la comisión en R no es constante, depende de cuán ancho sea el
+# stop.
+#
+#     comisión_en_R = (tasa_entrada + tasa_salida) / distancia_del_stop_en_%
+#
+# Verificado contra el LTC del 23/10: stop a 0,340%, entrada límite (maker
+# 0,020%) y salida por stop (taker 0,055%) dan 0,221R. Lo que cobró el
+# exchange fueron 0,19-0,22R. El modelo es el correcto y el número fijo era
+# una coincidencia del caso que se midió.
+#
+# De acá salen las DOS palancas reales, y las dos son de diseño, no de
+# suerte: un stop más ancho reparte el mismo peaje sobre más R, y entrar y
+# salir con órdenes límite paga maker en vez de taker — casi tres veces
+# menos.
+FEE_MAKER = float(os.environ.get("BOT_FEE_MAKER", "0.0002"))
+FEE_TAKER = float(os.environ.get("BOT_FEE_TAKER", "0.00055"))
+
+
+def comision_r(señal: Dict, salida: str) -> float:
+    """
+    Lo que cuesta ESTA operación, en R.
+
+    `salida` es "objetivo" o "stop": el objetivo se cobra como límite
+    descansando en el libro (maker) y el stop como ejecución a mercado
+    (taker). Es la diferencia entre una salida planificada y una forzada, y
+    cobrarlas igual subestima el costo de perder.
+    """
+    dist = abs(señal["entry"] - señal["stop"]) / señal["entry"]
+    if dist <= 0:
+        return 0.0
+    fee_in = FEE_MAKER if señal.get("tipo") == "limit" else FEE_TAKER
+    fee_out = FEE_MAKER if salida == "objetivo" else FEE_TAKER
+    return (fee_in + fee_out) / dist
 
 # Velas que ve la estrategia en cada paso. Igual que en backtest_cs: en vivo
 # el bot pide un número limitado, así que darle toda la historia mediría algo
@@ -112,10 +146,15 @@ def resolver(señal: Dict, futuras: Sequence[Dict]) -> Optional[Dict]:
         toca_stop = v["low"] <= stop <= v["high"]
         toca_obj = v["low"] <= objetivo <= v["high"]
         if toca_stop:
-            return {"estado": "stop", "r": -1.0}
+            c = comision_r(señal, "stop")
+            return {"estado": "stop", "r": -1.0, "comision_r": round(c, 3),
+                    "r_neto": round(-1.0 - c, 3)}
         if toca_obj:
             g = (objetivo - entrada) if largo else (entrada - objetivo)
-            return {"estado": "objetivo", "r": round(g / riesgo, 3)}
+            c = comision_r(señal, "objetivo")
+            return {"estado": "objetivo", "r": round(g / riesgo, 3),
+                    "comision_r": round(c, 3),
+                    "r_neto": round(g / riesgo - c, 3)}
     return None
 
 
@@ -160,7 +199,8 @@ def estadisticas(ops: List[Dict]) -> Dict:
         return {"n": 0, "vencidas": vencidas}
 
     rs = [o["r"] for o in resueltas]
-    netos = [r - COMISION_R for r in rs]
+    netos = [o["r_neto"] for o in resueltas]
+    com_media = sum(o["comision_r"] for o in resueltas) / len(resueltas)
     exp = S.expectativa_r(netos)
     aciertos = sum(1 for r in rs if r > 0)
 
@@ -182,13 +222,14 @@ def estadisticas(ops: List[Dict]) -> Dict:
     ganadoras = [r for r in rs if r > 0]
     r_medio_gana = (sum(ganadoras) / len(ganadoras)) if ganadoras else 0.0
     # p·G − (1−p)·1 = comisión  →  p = (1 + comisión) / (1 + G)
-    necesaria = ((1 + COMISION_R) / (1 + r_medio_gana) * 100
+    necesaria = ((1 + com_media) / (1 + r_medio_gana) * 100
                  if r_medio_gana > -1 else None)
 
     return {
         "n": len(rs),
         "vencidas": vencidas,
         "r_medio_ganadora": round(r_medio_gana, 2),
+        "comision_r": round(com_media, 3),
         "acierto_necesario": round(necesaria, 1) if necesaria else None,
         "acierto_pct": round(100 * aciertos / len(rs), 1),
         "exp_bruta": round(sum(rs) / len(rs), 3),
@@ -216,7 +257,7 @@ def fmt(e: Dict) -> str:
     return (f"  n={e['n']:<4} acierto {e['acierto_pct']:>5.1f}%  "
             f"bruta {e['exp_bruta']:+.3f}R  neta {e['exp_neta']:+.3f}R  "
             f"IC95 {ic_txt(ic):<18} PF {str(e['profit_factor']):<5} "
-            f"DD {e['drawdown_r']:>6.1f}R")
+            f"com {e['comision_r']:.3f}R  DD {e['drawdown_r']:>6.1f}R")
 
 
 def main() -> int:
@@ -241,7 +282,8 @@ def main() -> int:
     t_corte = min(v[corte]["t"] for v in datos.values())
 
     print(f"\nESTRATEGIAS · {', '.join(symbols)} · {a.tf} · {dias:.0f} días")
-    print(f"comisiones: {COMISION_R}R por operación · "
+    print(f"comisiones POR TRADE: maker {FEE_MAKER*100:.3f}% / taker "
+          f"{FEE_TAKER*100:.3f}% sobre la distancia del stop · "
           f"empate stop/objetivo = stop")
     print(f"corte dentro/fuera: "
           f"{datetime.fromtimestamp(t_corte / 1000, tz=timezone.utc):%Y-%m-%d}")
