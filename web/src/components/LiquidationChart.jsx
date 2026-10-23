@@ -41,6 +41,27 @@ const TF_SECONDS = { '5m': 300, '15m': 900, '1h': 3600, '4h': 14400 };
  */
 const TF_DAYS = { '5m': 5.2, '15m': 15.6, '1h': 62.5, '4h': 250 };
 
+/**
+ * Lo mismo, para el modelo por EVENTOS, cuyas ventanas son mucho mas cortas.
+ *
+ * La tabla de arriba se escribio para el heatmap de cohortes, que cubre
+ * 1500 velas. El modelo por eventos usa `VENTANAS_H` de
+ * liq_pools_eventos_render.py —12 h en 5m, 36 h en 15m, 120 h en 1h y 480 h
+ * en 4h— o sea entre 0,5 y 20 dias. Pedir 5,2 dias de velas para un mapa de
+ * 0,5 es diez veces de mas, y el propio comentario de arriba decia que pasa:
+ * "el mapa ocupa una fraccion del grafico y parece que faltaran datos".
+ *
+ * En la carga inicial no se notaba porque el encuadre arranca en la primera
+ * columna del mapa; aparecia al alejar el zoom o al desplazarse, que es
+ * cuando quedaban a la vista las otras diez partes de velas sin mapa.
+ *
+ * Los valores son la ventana + ~30% de margen a la izquierda, igual que la
+ * otra tabla. El JSON del mapa trae `ventanas_h`, asi que si alguna vez se
+ * cambian del lado del modelo, esto se puede derivar de ahi en vez de
+ * repetirlo.
+ */
+const TF_DAYS_EVENTOS = { '5m': 0.65, '15m': 2, '1h': 6.5, '4h': 26 };
+
 /** Cuántas liquidaciones se marcan en el chart. Más satura el gráfico. */
 const MAX_MARKERS = 40;
 
@@ -320,6 +341,37 @@ export default function LiquidationChart({
   // El perfil se puede ocultar: en pantallas angostas el carril se come un
   // 25% del ancho, y a veces lo que se quiere mirar es el mapa.
   const [mostrarPerfil, setMostrarPerfil] = useState(true);
+
+  // RECARGA MANUAL DEL MAPA Y LAS VELAS.
+  //
+  // El mapa se pedia una sola vez, al montar o al cambiar de simbolo o de
+  // modelo. El cron lo reescribe cada 5 minutos y el navegador no se
+  // enteraba nunca: con la pestana abierta un rato, el mapa quedaba
+  // congelado en la hora de la carga mientras la ultima vela seguia
+  // moviendose por WebSocket. Se veia como dos fallas distintas —"los
+  // pools se cortan" y "las velas tienen saltos"— y era una sola.
+  //
+  // El contador entra en las dependencias de los dos fetch: subirlo los
+  // vuelve a disparar sin remontar nada.
+  const [recarga, setRecarga] = useState(0);
+  const [recargando, setRecargando] = useState(false);
+  // Cuando se genero el mapa que esta en pantalla, para poder decir que
+  // tan viejo es en vez de que el usuario lo descubra por el dibujo.
+  const [generadoAt, setGeneradoAt] = useState(null);
+  const [ahora, setAhora] = useState(() => Date.now());
+
+  // Un tic por minuto, solo para que la antiguedad que se muestra avance.
+  // No recarga nada: refrescar solo tiene que pasar cuando alguien lo pide.
+  useEffect(() => {
+    const id = setInterval(() => setAhora(Date.now()), 60_000);
+    return () => clearInterval(id);
+  }, []);
+
+  const minutosDelMapa = useMemo(() => {
+    if (!generadoAt) return null;
+    const t = Date.parse(generadoAt);
+    return Number.isFinite(t) ? Math.max(0, Math.round((ahora - t) / 60_000)) : null;
+  }, [generadoAt, ahora]);
 
   // Tooltip del perfil. Se guarda en estado y no se dibuja en el canvas para
   // que el texto sea seleccionable y use la misma tipografía que el resto de
@@ -703,7 +755,8 @@ export default function LiquidationChart({
 
     onLoadingChange?.(true);
 
-    fetchKlines(symbol, timeframe, TF_DAYS[timeframe])
+    const dias = (modelo === 'eventos' ? TF_DAYS_EVENTOS : TF_DAYS)[timeframe];
+    fetchKlines(symbol, timeframe, dias)
       .then((candles) => {
         if (cancelled || !seriesRef.current) return;
         seriesRef.current.setData(candles);
@@ -733,7 +786,7 @@ export default function LiquidationChart({
     return () => {
       cancelled = true;
     };
-  }, [symbol, timeframe, reloadToken]);
+  }, [symbol, timeframe, reloadToken, recarga, modelo]);
 
   // --- Perfil de liquidez lateral -------------------------------------------
   // Del mapa denso cuando hay (misma resolución y mismos datos que el heatmap);
@@ -775,16 +828,21 @@ export default function LiquidationChart({
                               { cache: 'no-store' });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const j = await r.json();
-        if (vivo) setEventos(j);
+        if (vivo) {
+          setEventos(j);
+          setGeneradoAt(j?.generado_at ?? null);
+        }
       } catch {
         // Sin mapa de eventos para este símbolo se deja el canvas vacío: el
         // toggle sigue disponible y cohortes funciona igual.
         if (vivo) setEventos(null);
+      } finally {
+        if (vivo) setRecargando(false);
       }
     })();
 
     return () => { vivo = false; };
-  }, [modelo, symbol]);
+  }, [modelo, symbol, recarga]);
 
   // --- Mapa por eventos: expansión y render ---------------------------------
 
@@ -1172,6 +1230,27 @@ export default function LiquidationChart({
             >
               Perfil
             </Boton>
+
+            {/* Recargar, y la edad del dato al lado.
+                La edad no es decoracion: el mapa se regenera cada 5 minutos
+                y antes no habia forma de saber si el que estabas mirando era
+                de hace un minuto o de hace tres horas. Se pone ambar pasados
+                los 10 para que el aviso llegue antes que la confusion. */}
+            <Boton
+              onClick={() => { setRecargando(true); setRecarga((n) => n + 1); }}
+              titulo="vuelve a pedir el mapa y las velas: el cron los regenera cada 5 min"
+            >
+              {recargando ? 'Actualizando…' : 'Actualizar'}
+            </Boton>
+            {minutosDelMapa != null && (
+              <span
+                className={`self-center text-[11px] ${
+                  minutosDelMapa > 10 ? 'text-amber-300/80' : 'text-slate-500'}`}
+                title={`mapa generado ${generadoAt}`}
+              >
+                {minutosDelMapa === 0 ? 'recién' : `hace ${minutosDelMapa} min`}
+              </span>
+            )}
           </div>
         )}
       </div>
