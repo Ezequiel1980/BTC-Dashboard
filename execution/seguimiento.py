@@ -83,6 +83,55 @@ HORAS_TRABADO = float(os.environ.get("BOT_HORAS_TRABADO",
 # activa rechazó y se miden igual.
 MODOS_SIMULADOS = ("PAPER", "VIRTUAL")
 
+# Setups que cierran la mitad en TP1 y mueven el stop a break-even.
+#
+# ES OPT-IN POR SETUP, no global. A y B vienen midiéndose hace semanas con
+# cierre entero en el objetivo; cambiarles la gestión ahora haría que su
+# scorecard mezcle dos estrategias distintas en el mismo promedio y el
+# veredicto dejaría de significar lo que dice. C y S nacen con esto.
+SETUPS_CON_PARCIAL = tuple(
+    s.strip().upper()
+    for s in os.environ.get("BOT_SETUPS_PARCIAL", "C,S").split(",") if s.strip())
+
+# Qué fracción se cierra en TP1.
+FRACCION_TP1 = float(os.environ.get("BOT_FRACCION_TP1", "0.5"))
+
+# Comisiones de ida y vuelta, como fracción del precio de entrada. El stop
+# de break-even se corre esto para que "BE" sea de verdad cero y no una
+# pérdida chica.
+#
+# 0,075% medido sobre el LTC del 23/10: 0,02% de entrada (límite, maker) y
+# 0,055% de salida (stop, taker). Si el stop sale por mercado y la entrada
+# también, es más; por eso es configurable y no una constante escondida.
+COMISION_IDA_VUELTA = float(os.environ.get("BOT_COMISION_IDA_VUELTA", "0.00075"))
+
+
+def usa_parcial(trade: Dict) -> bool:
+    return (trade.get("setup") or "").upper() in SETUPS_CON_PARCIAL
+
+
+def stop_a_be(trade: Dict, con_comisiones: bool = True) -> float:
+    """
+    El precio del stop de break-even.
+
+    CON comisiones es el precio que hay que COLOCAR en el exchange: algo
+    arriba de la entrada para un long, de modo que al salir ahí —después de
+    pagar las comisiones— el neto sea cero y no una pérdida chica.
+
+    SIN comisiones es el que usa la SIMULACIÓN, y la diferencia importa. El
+    resolutor de paper calcula el R con precios puros, sin descontar
+    comisiones en ningún lado; si además saliera en entrada+comisiones,
+    anotaría un +0,0375R de ganancia que en la realidad se come la comisión
+    que no está modelando. Medido: el tramo de BE daba +0,075R en vez de 0.
+    Un sesgo chico, pero a favor, y silencioso — la peor combinación.
+    """
+    entrada = float(trade["entry"])
+    if not con_comisiones:
+        return entrada
+    if trade.get("side") == "long":
+        return entrada * (1 + COMISION_IDA_VUELTA)
+    return entrada * (1 - COMISION_IDA_VUELTA)
+
 
 def _ahora() -> datetime:
     return datetime.now(timezone.utc)
@@ -175,8 +224,27 @@ def _resolver_paper(trade: Dict) -> Optional[Dict]:
     if not velas:
         return None
 
-    objetivo = float((trade.get("targets") or [None])[0] or 0) or None
+    objetivos = [float(o) for o in (trade.get("targets") or []) if o]
+    objetivo = objetivos[0] if objetivos else None
     lado = trade["side"]
+
+    # GESTIÓN EN DOS TRAMOS, sólo para los setups que la declaran.
+    #
+    # Se cierra FRACCION_TP1 en el primer objetivo y el stop se mueve a
+    # break-even; el resto corre hasta TP2 o hasta que vuelva al BE. El R
+    # final es el promedio ponderado de los dos tramos, así que un trade que
+    # tocó TP1 y volvió NO vale 0: vale la mitad de lo que ganó en TP1.
+    #
+    # Sin esto, medir un setup diseñado para parciales con cierre entero da
+    # un número que no es ni el de una estrategia ni el de la otra.
+    parcial = usa_parcial(trade) and len(objetivos) >= 2
+    tp1 = objetivos[0] if parcial else None
+    tp2 = objetivos[-1] if parcial else None
+    tomado_tp1 = bool(trade.get("parcial_tp1_at"))
+    if parcial:
+        objetivo = tp2 if tomado_tp1 else tp1
+        if tomado_tp1:
+            stop = stop_a_be(trade, con_comisiones=False)
 
     llenada = trade.get("estado") == "abierto"
     hora_llenado = _parsear(trade.get("llenado_at"))
@@ -227,14 +295,39 @@ def _resolver_paper(trade: Dict) -> Optional[Dict]:
                 "empate_en_vela": True,
             }
         if toca_stop:
-            return {"estado": "cerrado", "salida": stop, "motivo_cierre": "stop",
+            r_final = _r_de(trade, stop)
+            motivo = "stop"
+            if parcial and tomado_tp1:
+                # El resto sale en break-even: el trade no pierde 1R, se
+                # queda con la mitad de lo que ganó en TP1.
+                r_final = (FRACCION_TP1 * (trade.get("parcial_r") or 0)
+                           + (1 - FRACCION_TP1) * r_final)
+                motivo = "break-even después de TP1"
+            return {"estado": "cerrado", "salida": stop, "motivo_cierre": motivo,
                     "cerrado_at": _ts(cuando),
-                    "r_multiple": round(_r_de(trade, stop), 3),
+                    "r_multiple": round(r_final, 3),
                     "llenado_at": _ts(hora_llenado) if hora_llenado else None}
         if toca_obj:
+            if parcial and not tomado_tp1:
+                # Primer tramo: se cierra la mitad y el stop va a BE. La
+                # operación NO termina acá, así que no se devuelve "cerrado":
+                # se anota el parcial y el próximo ciclo sigue desde el BE.
+                tomado_tp1 = True
+                stop = stop_a_be(trade, con_comisiones=False)
+                objetivo = tp2
+                r_tp1 = _r_de(trade, tp1)
+                trade["parcial_tp1_at"] = _ts(cuando)
+                trade["parcial_r"] = round(r_tp1, 3)
+                trade["stop"] = round(stop, 8)
+                continue
+
+            r_final = _r_de(trade, objetivo)
+            if parcial:
+                r_final = (FRACCION_TP1 * (trade.get("parcial_r") or 0)
+                           + (1 - FRACCION_TP1) * r_final)
             return {"estado": "cerrado", "salida": objetivo,
                     "motivo_cierre": "objetivo", "cerrado_at": _ts(cuando),
-                    "r_multiple": round(_r_de(trade, objetivo), 3),
+                    "r_multiple": round(r_final, 3),
                     "llenado_at": _ts(hora_llenado) if hora_llenado else None}
 
         # Cierre por tiempo, al precio de cierre de la vela.

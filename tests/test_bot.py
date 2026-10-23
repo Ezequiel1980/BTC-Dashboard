@@ -1504,3 +1504,115 @@ def test_los_tres_modulos_usan_el_mismo_dia(datos_aislados):
         assert "inicio_del_dia" in fuente, f"{mod.__name__} no usa el día común"
         assert "replace(hour=0, minute=0, second=0, microsecond=0)" not in fuente, \
             f"{mod.__name__} todavía corta el día en UTC por su cuenta"
+
+
+# ── 9. TP1 parcial y stop a break-even ─────────────────────────────────────
+
+def _trade_cs(setup="C", **kw):
+    """Un trade de C o S, con dos objetivos, ya llenado."""
+    base = {"modo": "PAPER", "estado": "abierto", "setup": setup,
+            "symbol": "BTCUSDT", "side": "long", "entry": 100.0,
+            "stop": 99.0, "targets": [102.0, 106.0], "qty": 1.0,
+            "riesgo_usd": 1.0, "order_link_id": "liqcs",
+            "abierto_at": "2026-10-23T00:00:00Z",
+            "llenado_at": "2026-10-23T00:00:00Z"}
+    base.update(kw)
+    return base
+
+
+def _velas(*rangos):
+    """Velas [t, open, high, low, close] a partir de pares (bajo, alto)."""
+    return [[1792800000000 + i * 900000, str(b), str(a), str(b), str(a)]
+            for i, (b, a) in enumerate(rangos)]
+
+
+def test_tp1_cierra_la_mitad_y_mueve_el_stop(datos_aislados, monkeypatch):
+    """
+    Tocar TP1 no cierra la operación: cierra la mitad y el resto sigue con
+    el stop en break-even.
+    """
+    import importlib
+    from execution import seguimiento
+    importlib.reload(seguimiento)
+
+    trade = _trade_cs()
+    # Una vela que toca 102 (TP1) y no llega a 106.
+    monkeypatch.setattr(seguimiento, "_velas",
+                        lambda s, d: _velas((101.0, 103.0)))
+    r = seguimiento._resolver_paper(trade)
+
+    assert r is None, "con TP1 tocado y sin TP2 ni stop, sigue abierta"
+    assert trade["parcial_tp1_at"], "no anotó el parcial"
+    assert trade["parcial_r"] == 2.0
+    assert trade["stop"] == trade["entry"],         "en simulación el BE es la entrada: correrlo por comisiones que el "         "resolutor no modela inventaría una ganancia"
+
+
+def test_despues_de_tp1_el_stop_no_pierde_1r(datos_aislados, monkeypatch):
+    """
+    Un trade que tocó TP1 y volvió NO vale -1R ni 0: vale la mitad de lo
+    que ganó en TP1.
+    """
+    import importlib
+    from execution import seguimiento
+    importlib.reload(seguimiento)
+
+    trade = _trade_cs(parcial_tp1_at="2026-10-23T01:00:00Z", parcial_r=2.0)
+    # El precio vuelve al break-even.
+    monkeypatch.setattr(seguimiento, "_velas",
+                        lambda s, d: _velas((99.5, 101.0)))
+    r = seguimiento._resolver_paper(trade)
+
+    assert r["estado"] == "cerrado"
+    assert "break-even" in r["motivo_cierre"]
+    # 0,5 × 2R del primer tramo + 0,5 × 0 del segundo. Exacto, no aproximado:
+    # si da 1,038 es que el BE se corrió por comisiones que nadie descontó.
+    assert r["r_multiple"] == pytest.approx(1.0, abs=0.001)
+
+
+def test_tp2_paga_el_promedio_de_los_dos_tramos(datos_aislados, monkeypatch):
+    import importlib
+    from execution import seguimiento
+    importlib.reload(seguimiento)
+
+    trade = _trade_cs(parcial_tp1_at="2026-10-23T01:00:00Z", parcial_r=2.0)
+    monkeypatch.setattr(seguimiento, "_velas",
+                        lambda s, d: _velas((105.0, 107.0)))
+    r = seguimiento._resolver_paper(trade)
+
+    # 0,5 × 2R + 0,5 × 6R = 4R
+    assert r["r_multiple"] == pytest.approx(4.0, abs=0.01)
+
+
+def test_a_y_b_no_cambian_de_gestion(datos_aislados, monkeypatch):
+    """
+    A y B vienen midiéndose con cierre entero en el objetivo. Cambiarles la
+    gestión mezclaría dos estrategias en el mismo promedio y su veredicto
+    dejaría de significar lo que dice.
+    """
+    import importlib
+    from execution import seguimiento
+    importlib.reload(seguimiento)
+
+    trade = _trade_cs(setup="A")
+    monkeypatch.setattr(seguimiento, "_velas",
+                        lambda s, d: _velas((101.0, 103.0)))
+    r = seguimiento._resolver_paper(trade)
+
+    assert r["estado"] == "cerrado", "A tiene que cerrar entero en el objetivo"
+    assert r["r_multiple"] == 2.0
+    assert "parcial_tp1_at" not in trade
+
+
+def test_el_break_even_descuenta_comisiones(datos_aislados):
+    """
+    Un BE exacto al precio de entrada deja una pérdida chica: las
+    comisiones ya se pagaron. El stop se corre para que BE sea cero.
+    """
+    import importlib
+    from execution import seguimiento
+    importlib.reload(seguimiento)
+
+    largo = seguimiento.stop_a_be({"entry": 100.0, "side": "long"})
+    corto = seguimiento.stop_a_be({"entry": 100.0, "side": "short"})
+    assert largo > 100.0 and corto < 100.0
+    assert largo == pytest.approx(100 * (1 + seguimiento.COMISION_IDA_VUELTA))
