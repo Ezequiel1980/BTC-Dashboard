@@ -177,6 +177,36 @@ def regla_correlacion(señal, posiciones_abiertas: List[Dict]) -> Optional[str]:
     return None
 
 
+def regla_simbolo_repetido(señal, posiciones_abiertas: List[Dict]) -> Optional[str]:
+    """
+    No se vuelve a entrar en un símbolo y lado que ya está abierto.
+
+    Ninguna de las otras reglas lo cubría: `regla_correlacion` mira el
+    GRUPO (y recién bloquea la tercera del mismo lado), `regla_max_posiciones`
+    cuenta el total sin mirar cuál es cuál. Con el tope en 2 y una sola
+    posición abierta, un segundo LTC short pasaba los dos filtros.
+
+    Pasó el 23/10: dos shorts de LTC con 90 minutos de diferencia. El
+    problema no es sólo contable —el exchange fusiona las dos en una
+    posición y el reparto del PnL se complica, ver `_reparto_del_cierre` en
+    seguimiento.py— sino de riesgo: la segunda entrada dimensiona su margen
+    como si empezara de cero, así que el símbolo termina con el doble de
+    exposición de la que el tamaño por trade quiso darle.
+
+    Promediar o piramidar puede ser una estrategia válida, pero sería UNA
+    DECISIÓN, con su propio dimensionamiento y su propia medición. Mientras
+    no exista, dos entradas al mismo símbolo son un accidente.
+    """
+    repetida = [
+        p for p in posiciones_abiertas
+        if p.get("symbol") == señal.symbol and p.get("side") == señal.side
+    ]
+    if repetida:
+        return (f"ya hay una posición {señal.side} abierta en "
+                f"{señal.symbol}: el bot no promedia")
+    return None
+
+
 def regla_max_posiciones(señal, posiciones_abiertas: List[Dict]) -> Optional[str]:
     """Tope duro de posiciones simultáneas, sin importar la dirección."""
     if len(posiciones_abiertas) >= MAX_POSICIONES:
@@ -310,6 +340,7 @@ def aplicar_todas(señal, *, sesgo_btc: Optional[str] = None,
         regla_basis(señal),
         regla_nivel_medido(señal),
         regla_btc_no_en_contra(señal, sesgo_btc),
+        regla_simbolo_repetido(señal, posiciones_abiertas),
         regla_correlacion(señal, posiciones_abiertas),
         regla_max_posiciones(señal, posiciones_abiertas),
         regla_margen_total(señal, posiciones_abiertas),

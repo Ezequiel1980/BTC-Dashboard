@@ -1292,8 +1292,13 @@ def test_el_resumen_dice_cuando_el_bot_no_opera(datos_aislados):
     ahora = datetime.now(timezone.utc)
 
     # Sólo virtuales, la última de hace seis días: el bot no operó.
+    #
+    # La virtual se ancla a AHORA y no a "hace 3 horas": `_trades_desde`
+    # corta por medianoche UTC, así que un offset en horas hace que el test
+    # pase o falle según la hora a la que se corra. Corriendo a las 02:33
+    # UTC, "hace 3 horas" cae en el día anterior y `virtuales_hoy` daba 0.
     (datos_aislados / "bot_trades.json").write_text(json.dumps({"trades": [
-        _trade_virtual(abierto_at=ts(ahora - timedelta(hours=3))),
+        _trade_virtual(abierto_at=ts(ahora)),
         {"modo": "PAPER", "estado": "cerrado", "symbol": "LTCUSDT",
          "side": "short", "abierto_at": ts(ahora - timedelta(days=6))},
     ]}), encoding="utf-8")
@@ -1331,3 +1336,127 @@ def test_el_resumen_dice_cuando_el_bot_no_opera(datos_aislados):
     d2 = resumen.construir()
     assert d2["dias_sin_operar"] < 1
     assert "🟢 operando" in resumen.formatear(d2)
+
+
+# ── 7. El PnL de una posición compartida no se cuenta dos veces ────────────
+#
+# El 23/10 el bot abrió dos shorts de LTC con 90 minutos de diferencia. El
+# exchange los fusionó en UNA posición (modo one-way: mismo símbolo y lado
+# suman tamaño y promedian entrada) y al cerrarse dejó UN registro en
+# closed-pnl: -118,94 USD sobre 467,7 de tamaño, que es 234,0 + 233,7.
+#
+# `_resolver_live` filtraba closed-pnl por símbolo, lado y fecha y se
+# quedaba con la primera fila: los DOS trades encontraban la misma y los
+# dos se llevaban el PnL completo. Resultado, -2,541 R y -2,554 R cuando el
+# máximo teórico es -1 R. No era slippage (la salida estuvo a 0,04 del
+# stop) ni un R mal calculado: era el mismo PnL contado dos veces.
+
+FILA_LTC = {
+    "symbol": "LTCUSDT", "side": "Buy", "orderId": "9de164f0",
+    "updatedTime": "1792719930481", "closedPnl": "-118.9371573",
+    "openFee": "5.5085688", "closeFee": "15.2025885",
+    "avgEntryPrice": "58.88998075", "avgExitPrice": "59.1",
+    "qty": "467.7", "closedSize": "467.7",
+}
+
+LTC_1 = {"symbol": "LTCUSDT", "side": "short", "modo": "LIVE",
+         "entry": 58.86, "qty": 234.0, "riesgo_usd": 46.80,
+         "abierto_at": "2026-10-23T00:01:34Z", "estado": "abierto"}
+LTC_2 = {"symbol": "LTCUSDT", "side": "short", "modo": "LIVE",
+         "entry": 58.92, "qty": 233.7, "riesgo_usd": 46.57,
+         "abierto_at": "2026-10-23T01:31:31Z", "estado": "abierto"}
+
+
+def test_una_posicion_compartida_se_reparte(datos_aislados):
+    """
+    Las partes tienen que sumar el PnL del exchange, ni más ni menos.
+    """
+    import importlib
+    from execution import seguimiento
+    importlib.reload(seguimiento)
+
+    p1 = seguimiento._reparto_del_cierre(LTC_1, FILA_LTC, [LTC_2])
+    p2 = seguimiento._reparto_del_cierre(LTC_2, FILA_LTC, [LTC_1])
+
+    assert p1["compartido"] and p2["compartido"]
+    assert abs((p1["pnl"] + p2["pnl"]) - (-118.9371573)) < 1e-6, \
+        "el reparto no conserva el PnL del exchange"
+
+    # Cada uno con su propio entry: el que entró a 58,86 perdió más que el
+    # que entró a 58,92, porque la salida fue la misma para los dos.
+    assert p1["pnl"] < p2["pnl"]
+    assert round(p1["pnl"] / LTC_1["riesgo_usd"], 3) == -1.421
+    assert round(p2["pnl"] / LTC_2["riesgo_usd"], 3) == -1.126
+
+    # Y ninguno se lleva el total, que era el bug.
+    for p in (p1, p2):
+        assert abs(p["pnl"]) < 118.0
+
+
+def test_un_trade_solo_usa_el_pnl_del_exchange(datos_aislados):
+    """
+    Sin hermanos, el closedPnl del exchange se usa tal cual.
+
+    Es la verdad: trae comisiones, slippage y funding. Reconstruirlo desde
+    los precios cuando no hace falta sería cambiar un dato real por una
+    cuenta.
+    """
+    import importlib
+    from execution import seguimiento
+    importlib.reload(seguimiento)
+
+    fila = dict(FILA_LTC, closedSize="234.0", qty="234.0",
+                closedPnl="-59.5", avgEntryPrice="58.86")
+    p = seguimiento._reparto_del_cierre(LTC_1, fila, [])
+    assert p["compartido"] is False
+    assert p["pnl"] == -59.5
+
+
+def test_un_cierre_que_no_cuadra_no_se_reparte(datos_aislados):
+    """
+    Si los tamaños no cierran, se deja sin resolver y se avisa.
+
+    Inventar un reparto escribiría un número falso en el scorecard, que es
+    peor que un trade abierto de más: el chequeo de trabados lo levanta a
+    las 48 h, y un R inventado no lo levanta nadie.
+    """
+    import importlib
+    from execution import seguimiento
+    importlib.reload(seguimiento)
+
+    # El exchange cerró 500 y los trades locales suman 467,7.
+    fila = dict(FILA_LTC, closedSize="500.0")
+    assert seguimiento._reparto_del_cierre(LTC_1, fila, [LTC_2]) is None
+
+    # El entry promedio del exchange no coincide con el de los locales:
+    # alguno de los dos no es el precio real de llenado.
+    fila = dict(FILA_LTC, avgEntryPrice="57.10")
+    assert seguimiento._reparto_del_cierre(LTC_1, fila, [LTC_2]) is None
+
+
+def test_no_se_entra_dos_veces_al_mismo_simbolo():
+    """
+    Lo que dejó entrar el segundo LTC short: ninguna regla lo miraba.
+
+    `regla_correlacion` mira el grupo y recién bloquea la tercera del mismo
+    lado; `regla_max_posiciones` cuenta el total. Con el tope en 2 y una
+    sola posición abierta, un segundo short del MISMO símbolo pasaba las
+    dos.
+    """
+    from signals import reglas
+    from signals.modelo import Signal
+    s = Signal(symbol="LTCUSDT", setup="A", side="short", entry=58.92,
+               entry_type="limit", stop=59.12, targets=[58.03], rr=4.47)
+
+    abierta = [{"symbol": "LTCUSDT", "side": "short", "margen_usd": 4591.08}]
+    assert reglas.regla_simbolo_repetido(s, abierta) is not None
+    # Las dos reglas viejas la dejaban pasar: por eso hacía falta una nueva.
+    assert reglas.regla_max_posiciones(s, abierta) is None
+    assert reglas.regla_correlacion(s, abierta) is None
+
+    # El mismo símbolo del otro lado no es la misma apuesta repetida.
+    otro_lado = [{"symbol": "LTCUSDT", "side": "long"}]
+    assert reglas.regla_simbolo_repetido(s, otro_lado) is None
+    # Y otro símbolo tampoco.
+    assert reglas.regla_simbolo_repetido(s, [{"symbol": "ADAUSDT",
+                                              "side": "short"}]) is None

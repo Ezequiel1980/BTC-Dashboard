@@ -36,9 +36,10 @@ from __future__ import annotations
 import json
 import logging
 import os
+from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 import requests
 
@@ -254,15 +255,107 @@ def _resolver_paper(trade: Dict) -> Optional[Dict]:
     return None
 
 
-def _resolver_live(trade: Dict) -> Optional[Dict]:
+def _reparto_del_cierre(trade: Dict, fila: Dict,
+                        hermanos: List[Dict]) -> Optional[Dict]:
+    """
+    Qué parte de UN cierre del exchange le toca a ESTE trade.
+
+    EL EXCHANGE NO TIENE "DOS TRADES", TIENE UNA POSICIÓN
+    -----------------------------------------------------
+    En modo one-way, dos órdenes del mismo símbolo y lado se fusionan en una
+    sola posición: los tamaños se suman y el precio de entrada se promedia.
+    Cuando esa posición cierra hay UN registro en closed-pnl, con el tamaño
+    y el PnL de las dos juntas.
+
+    El código anterior no lo contemplaba: filtraba closed-pnl por símbolo,
+    lado y fecha, agarraba la primera fila que coincidía y le asignaba el
+    PnL COMPLETO. Con dos trades locales abiertos sobre la misma posición,
+    los dos encontraban la MISMA fila y los dos se llevaban el total.
+
+    Pasó el 23/10 con dos shorts de LTC: closedPnl -118,94 sobre 467,7 de
+    tamaño (la suma exacta de 234,0 + 233,7) quedó anotado entero en cada
+    uno, dando -2,541 R y -2,554 R cuando el máximo teórico es -1 R. El
+    número no era slippage ni un R mal calculado: era el mismo PnL contado
+    dos veces.
+
+    EL REPARTO
+    ----------
+    Cada trade se lleva su resultado de precio real —su propio entry contra
+    la salida común— y la parte de comisiones que le toca por tamaño. La
+    suma de las partes da exactamente el closedPnl del exchange, así que no
+    se inventa ni se pierde un centavo.
+
+    Que los `entry` locales son los precios de llenado reales se puede
+    verificar contra la propia respuesta: el `avgEntryPrice` que informa
+    Bybit es el promedio ponderado de los entries locales. Si NO coincide,
+    el reparto no es confiable y se devuelve None para que el trade quede
+    sin resolver y lo levante el chequeo de trabados — mejor eso que
+    escribirle al scorecard un número inventado.
+    """
+    try:
+        closed_size = float(fila.get("closedSize") or 0)
+        avg_exit = float(fila.get("avgExitPrice") or 0)
+        avg_entry = float(fila.get("avgEntryPrice") or 0)
+        fees = float(fila.get("openFee") or 0) + float(fila.get("closeFee") or 0)
+        pnl_total = float(fila.get("closedPnl") or 0)
+    except (TypeError, ValueError):
+        return None
+    if closed_size <= 0 or avg_exit <= 0:
+        return None
+
+    propios = [trade] + list(hermanos)
+    suma_qty = sum(float(t.get("qty") or 0) for t in propios)
+
+    # ¿La fila cubre exactamente a este trade solo? Entonces el closedPnl
+    # del exchange es la verdad directa y no hay nada que repartir.
+    qty_propia = float(trade.get("qty") or 0)
+    if abs(qty_propia - closed_size) < 1e-6:
+        return {"pnl": pnl_total, "salida": avg_exit, "qty": closed_size,
+                "compartido": False}
+
+    # ¿Cubre a este trade más sus hermanos? Entonces es una posición
+    # fusionada y se reparte.
+    if abs(suma_qty - closed_size) > 1e-6:
+        logger.error(
+            f"{trade.get('symbol')}: el cierre del exchange es de "
+            f"{closed_size} y los trades locales suman {suma_qty} — no se "
+            f"puede repartir sin inventar, queda sin resolver")
+        return None
+
+    # Control de que los entries locales son los de verdad.
+    entry_reconstruido = (
+        sum(float(t.get("entry") or 0) * float(t.get("qty") or 0) for t in propios)
+        / closed_size)
+    if avg_entry > 0 and abs(entry_reconstruido - avg_entry) > max(avg_entry * 1e-4, 1e-6):
+        logger.error(
+            f"{trade.get('symbol')}: el entry promedio del exchange "
+            f"({avg_entry}) no coincide con el de los trades locales "
+            f"({entry_reconstruido:.8f}) — no se reparte")
+        return None
+
+    entry = float(trade.get("entry") or 0)
+    signo = 1.0 if trade.get("side") == "short" else -1.0
+    bruto = (entry - avg_exit) * qty_propia * signo
+    parte_fees = fees * (qty_propia / closed_size)
+    return {"pnl": bruto - parte_fees, "salida": avg_exit, "qty": qty_propia,
+            "compartido": True}
+
+
+def _resolver_live(trade: Dict, hermanos: Optional[List[Dict]] = None) -> Optional[Dict]:
     """
     Le pregunta al exchange qué pasó con un trade real.
 
     El PnL realizado de Bybit es la verdad: trae comisiones y slippage
     incluidos. Reconstruirlo desde los precios teóricos daría un número más
     lindo y menos cierto.
+
+    `hermanos` son los otros trades locales vivos del mismo símbolo y lado.
+    El exchange los fusiona en una sola posición, así que hacen falta para
+    repartir el cierre — ver `_reparto_del_cierre`.
     """
     from signals import bybit_auth
+
+    hermanos = hermanos or []
 
     resp = bybit_auth.get("/v5/position/closed-pnl", {
         "category": "linear", "symbol": trade["symbol"], "limit": 50,
@@ -287,27 +380,34 @@ def _resolver_live(trade: Dict) -> Optional[Dict]:
         if lado_bybit != trade["side"]:
             continue
 
-        try:
-            pnl = float(fila.get("closedPnl") or 0)
-            salida = float(fila.get("avgExitPrice") or 0)
-            qty = float(fila.get("closedSize") or 0)
-        except (TypeError, ValueError):
-            continue
+        parte = _reparto_del_cierre(trade, fila, hermanos)
+        if parte is None:
+            return None
 
         riesgo_usd = trade.get("riesgo_usd") or 0
-        r = (pnl / riesgo_usd) if riesgo_usd else 0.0
+        r = (parte["pnl"] / riesgo_usd) if riesgo_usd else 0.0
 
-        return {
+        salida = {
             "estado": "cerrado",
-            "salida": salida,
-            "qty_cerrada": qty,
-            "pnl_usd": round(pnl, 4),
+            "salida": parte["salida"],
+            "qty_cerrada": parte["qty"],
+            "pnl_usd": round(parte["pnl"], 4),
             "motivo_cierre": "cerrado en el exchange",
             "cerrado_at": _ts(cerrado),
             # El R sale del PnL real contra el riesgo planeado, no de los
             # precios teóricos: así incluye comisiones y slippage.
             "r_multiple": round(r, 3),
         }
+        if parte["compartido"]:
+            # Queda anotado en el trade: sin esto, un -1,4 R que en realidad
+            # es la parte de una posición compartida se lee después como un
+            # trade normal que salió mal.
+            salida["cierre_compartido"] = {
+                "closed_size": float(fila.get("closedSize") or 0),
+                "pnl_total_posicion": float(fila.get("closedPnl") or 0),
+                "order_id_cierre": fila.get("orderId"),
+            }
+        return salida
 
     # No apareció cerrada: ¿sigue abierta?
     pos = bybit_auth.posiciones(trade["symbol"])
@@ -356,9 +456,17 @@ def actualizar() -> Dict:
     trades = d.get("trades") or []
     cambios = []
 
+    # Los LIVE vivos, agrupados por símbolo y lado: el exchange los fusiona
+    # en una sola posición, así que para resolver uno hay que saber con
+    # quién la comparte. Ver `_reparto_del_cierre`.
+    vivos = ("pendiente", "colocada", "abierto", "abierto_paper")
+    por_posicion: Dict[Tuple[str, str], List[Dict]] = defaultdict(list)
     for t in trades:
-        if t.get("estado") not in ("pendiente", "colocada", "abierto",
-                                   "abierto_paper"):
+        if t.get("modo") == "LIVE" and t.get("estado") in vivos:
+            por_posicion[(t.get("symbol"), t.get("side"))].append(t)
+
+    for t in trades:
+        if t.get("estado") not in vivos:
             continue
 
         # QUÉ RESUELVE CADA TRADE LO DICE EL MODO, QUE NO CAMBIA NUNCA.
@@ -376,7 +484,8 @@ def actualizar() -> Dict:
         modo = t.get("modo")
         try:
             if modo == "LIVE":
-                r = _resolver_live(t)
+                comparten = por_posicion.get((t.get("symbol"), t.get("side"))) or []
+                r = _resolver_live(t, [o for o in comparten if o is not t])
             elif modo in MODOS_SIMULADOS:
                 r = _resolver_paper(t)
             else:
