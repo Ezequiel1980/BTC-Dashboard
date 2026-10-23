@@ -424,11 +424,22 @@ function DetalleTrade({ t, publico }) {
  * llamada: el archivo entero pesa menos que una petición más, y así el
  * detalle funciona aunque el bot esté caído.
  */
-function Historial({ hs, publico }) {
+function Historial({ hs, publico, whitelist }) {
   const [filtros, setFiltros] = useState({ symbol: '', setup: '', side: '', desde: '' });
   const [abierta, setAbierta] = useState(null);
 
   const todos = Array.isArray(hs) ? hs : [];
+
+  // Los simbolos que el bot opera HOY. El historial guarda lo que se opero
+  // alguna vez, y despues de achicar la whitelist a BTC/ETH quedaron filas
+  // de LTC, ADA y LINK que parecian operaciones en curso. Marcarlas es mas
+  // util que esconderlas: la operacion existio y su resultado sigue
+  // contando en el scorecard.
+  const operables = useMemo(
+    () => new Set(Array.isArray(whitelist) ? whitelist : []),
+    [whitelist]
+  );
+  const fueraDeWhitelist = (sym) => operables.size > 0 && !operables.has(sym);
   const simbolos = useMemo(
     () => [...new Set(todos.map((t) => t.symbol).filter(Boolean))].sort(),
     [todos]
@@ -503,7 +514,20 @@ function Historial({ hs, publico }) {
                 >
                   <td className="py-1.5 text-xs text-slate-500">{t.cerrado || '\u2014'}</td>
                   <td className="py-1.5 font-medium">
-                    {t.symbol}
+                    <span className={fueraDeWhitelist(t.symbol) ? 'text-slate-500' : ''}>
+                      {t.symbol}
+                    </span>
+                    {fueraDeWhitelist(t.symbol) && (
+                      // "fuera" y no "ya no se opera": la columna es angosta
+                      // y el texto largo se partia en dos lineas pisando la
+                      // de Setup. La explicacion entera va en el title.
+                      <span
+                        className="ml-1 whitespace-nowrap rounded bg-amber-500/10 px-1 text-[10px] text-amber-300/80"
+                        title="fuera de la whitelist: el bot ya no opera este simbolo, la operacion es anterior al cambio"
+                      >
+                        fuera
+                      </span>
+                    )}
                     {t.virtual && (
                       <span className="ml-1 text-[10px] text-slate-500" title="virtual: no se ejecuto, se mide igual">
                         virt
@@ -1056,7 +1080,8 @@ export default function BotPage() {
           titulo="Historial"
           nota="Clic en una fila para ver el contexto completo de la senal. Los marcados 'virt' son virtuales: la variante activa no los tomo, se miden igual para poder comparar las cuatro sobre la misma muestra."
         >
-          <Historial hs={d.historial} publico={publico} />
+          <Historial hs={d.historial} publico={publico}
+                     whitelist={d.whitelist?.whitelist} />
         </Tarjeta>
 
         {/* 6 \u2014 Graficos */}
@@ -1109,7 +1134,7 @@ export default function BotPage() {
 
         <Tarjeta
           titulo="Whitelist del bot"
-          nota="El mapa del terminal sigue mostrando los 25 símbolos; el bot sólo opera estos doce. CALENTANDO = menos de 7 días de interés abierto medido, así que sus niveles vienen de la zona estimada por volumen. La profundidad se exige contra el nocional real del trade, por eso el requisito cambia cuando cambia el capital."
+          nota="El mapa del terminal sigue mostrando los 25 símbolos; el bot sólo opera los de esta lista. CALENTANDO = menos de 7 días de interés abierto medido, así que sus niveles vienen de la zona estimada por volumen. La profundidad se exige contra el nocional real del trade, por eso el requisito cambia cuando cambia el capital."
         >
           <PanelWhitelist w={d.whitelist} />
         </Tarjeta>
