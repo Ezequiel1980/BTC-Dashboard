@@ -3,8 +3,8 @@ Qué símbolos opera el bot, y por qué cada uno está o no está.
 
 La whitelist es explícita y chica. El mapa del terminal sigue mostrando los 22
 símbolos de siempre —mirar un activo no cuesta nada— pero el bot sólo opera
-estos doce. Son los que tienen volumen y libro para que una orden de ~14.000
-USD de nocional entre sin mover el precio.
+los de WHITELIST_DEFECTO: hoy BTC y ETH. Son los que tienen volumen y libro
+para que una orden de ~14.000 USD de nocional entre sin mover el precio.
 
 El universo anterior salía del índice del mapa, que incluía XPLUSDT, HYPEUSDT
 y ALGOUSDT. Dimensionar contra el 5% de 92.000 USD en un símbolo así es
@@ -41,12 +41,21 @@ logger = logging.getLogger(__name__)
 
 DATA_DIR = Path(os.path.expanduser(os.environ.get("LIQ_DATA_DIR", "~/liq-collector")))
 
-# Los doce que opera el bot. Monedas grandes: las que tienen libro para el
-# nocional que produce el sizing por porcentaje.
-WHITELIST_DEFECTO = [
-    "BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "ZECUSDT",
-    "LTCUSDT", "LINKUSDT", "BCHUSDT", "ADAUSDT", "AVAXUSDT", "DOGEUSDT",
-]
+# Los que opera el bot: BTC y ETH, por decisión de Ezequiel el 2026-10-23.
+#
+# Eran doce. Se achicó a dos después del día en que el bot tomó sus primeras
+# operaciones LIVE y cerró -3,7R: de las tres que perdieron, dos fueron LTC
+# y una LINK — ninguna fue BTC ni ETH. Con los dos símbolos más líquidos el
+# slippage y el spread pesan menos sobre un R que ya se come 0,2 en
+# comisiones, y la muestra se concentra en vez de repartirse en doce series
+# que nunca juntan n suficiente para decir nada.
+#
+# El MAPA sigue mostrando los 25 símbolos de siempre: esto es la whitelist
+# de lo que el bot OPERA, no la del terminal.
+#
+# Para volver atrás no hace falta tocar el código: `BOT_SYMBOLS` en el
+# entorno pisa esta lista.
+WHITELIST_DEFECTO = ["BTCUSDT", "ETHUSDT"]
 
 WHITELIST = [
     s.strip().upper()
@@ -108,8 +117,8 @@ def estado_de(symbol: str, nocional_usd: Optional[float] = None,
     En qué estado está un símbolo, y por qué.
 
     `con_liquidez=False` saltea las consultas de mercado: sirve para armar la
-    lista del universo sin pegarle al exchange doce veces antes de haber
-    generado una sola señal.
+    lista del universo sin pegarle al exchange una vez por símbolo antes de
+    haber generado una sola señal.
     """
     if symbol not in WHITELIST:
         return {"symbol": symbol, "estado": "fuera_de_whitelist",
@@ -146,7 +155,7 @@ def operables(con_liquidez: bool = False) -> List[str]:
 
 def panel(nocional_usd: Optional[float] = None) -> Dict:
     """
-    El estado de los doce, para /bot/.
+    El estado de la whitelist, para /bot/.
 
     Incluye los números que llevaron a cada veredicto —días de OI, volumen,
     spread, profundidad— y no sólo la etiqueta: "sin liquidez" sin el número

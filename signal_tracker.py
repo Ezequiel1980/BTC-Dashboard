@@ -588,6 +588,22 @@ def evaluar_setups(state: Dict) -> Dict:
                     nombre=f"Setup {st} {direccion}", por_regimen=False,
                 )
 
+        # Por símbolo y por variante de sesgo.
+        #
+        # Con doce símbolos esto producía doce series que nunca juntaban n
+        # suficiente y sólo ensuciaban la tabla. Con la whitelist en BTC y
+        # ETH son dos, y la pregunta "¿este setup anda en los dos o vive de
+        # uno?" sí se puede contestar. Lo mismo con las variantes: un setup
+        # cuyo edge aparece sólo bajo V3 no tiene edge, tiene un filtro.
+        for clave, campo in (("symbol", "symbol"), ("variante", "variante_activa")):
+            valores = sorted({t.get(campo) for t in del_setup if t.get(campo)})
+            for val in valores:
+                subset = [t for t in del_setup if t.get(campo) == val]
+                salida[f"{st}-{val}"] = S.evaluar(
+                    [evento(t) for t in subset], 0.5,
+                    nombre=f"Setup {st} {val}", por_regimen=False,
+                )
+
     return salida
 
 

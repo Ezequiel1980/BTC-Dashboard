@@ -61,6 +61,11 @@ MIN_RR_TP2 = float(os.environ.get("BOT_MIN_RR_TP2", "3.0"))
 # con muchas, esperar la confirmación cuesta la mitad del movimiento.
 CONFLUENCIAS_PARA_LIMITE = int(os.environ.get("BOT_C_CONFLUENCIAS", "4"))
 
+# Cuántos FVG hacia atrás se siguen mirando. Un hueco al que el precio no
+# volvió en 20 velas de 1h ya no es el desequilibrio reciente que el setup
+# quiere operar; seguir ofreciéndolo sería operar historia vieja.
+VENTANA_FVGS = int(os.environ.get("BOT_C_VENTANA_FVGS", "20"))
+
 # Cuánto del rango 1h/4h cuenta como "extremo" para el Setup S.
 EXTREMO_PCT = float(os.environ.get("BOT_S_EXTREMO_PCT", "0.20"))
 
@@ -150,24 +155,40 @@ def detectar_c(symbol: str, velas_1h: Sequence[Dict],
     if not impulso:
         return []
 
-    huecos = est.fvgs(cerradas)
-    if not huecos:
+    # SE MIRAN TODOS LOS HUECOS VIVOS, NO SÓLO EL ÚLTIMO.
+    #
+    # Un FVG no se opera cuando se forma: se opera cuando el precio VUELVE,
+    # y eso puede tardar días. La primera versión miraba `huecos[-1]` y por
+    # eso casi no disparaba — para cuando el precio retrocedía, ese hueco
+    # ya no era el último y el setup lo había perdido de vista. Medido en
+    # BTC/ETH sobre 10 días: 2 señales mirando sólo el último.
+    #
+    # Se recorren del más nuevo al más viejo y se toma el primero que esté
+    # vivo y operable, porque el reciente es el que todavía tiene orden sin
+    # ejecutar detrás.
+    candidatos = list(reversed(est.fvgs(cerradas)[-VENTANA_FVGS:]))
+    if not candidatos:
         return []
-    hueco = huecos[-1]
 
-    direccion = "long" if hueco["direccion"] == "alcista" else "short"
-    zona = est.premium_descuento(hueco["mitad"], impulso)
-    if direccion == "long" and zona != "descuento":
-        return []
-    if direccion == "short" and zona != "premium":
-        return []
+    hueco = None
+    for h in candidatos:
+        d = "long" if h["direccion"] == "alcista" else "short"
+        z = est.premium_descuento(h["mitad"], impulso)
+        if d == "long" and z != "descuento":
+            continue
+        if d == "short" and z != "premium":
+            continue
+        # ¿Ya se llenó? Si el precio pasó del otro lado, no hay nada que
+        # retestear: el desequilibrio se cerró.
+        posteriores = [v for v in cerradas if v["t"] > h["t"]]
+        if d == "long" and any(v["low"] <= h["desde"] for v in posteriores):
+            continue
+        if d == "short" and any(v["high"] >= h["hasta"] for v in posteriores):
+            continue
+        hueco, direccion, zona = h, d, z
+        break
 
-    # ¿Ya se llenó? Si el precio pasó del otro lado del hueco, no hay nada
-    # que retestear: el desequilibrio se cerró.
-    posteriores = [v for v in cerradas if v["t"] > hueco["t"]]
-    if direccion == "long" and any(v["low"] <= hueco["desde"] for v in posteriores):
-        return []
-    if direccion == "short" and any(v["high"] >= hueco["hasta"] for v in posteriores):
+    if hueco is None:
         return []
 
     confluencias: List[str] = []
@@ -208,7 +229,7 @@ def detectar_c(symbol: str, velas_1h: Sequence[Dict],
 
     # TP1 el extremo del impulso, TP2 el siguiente pool activo.
     tp1 = impulso["hasta"]
-    tp2 = _siguiente_pool(pools_1h, direccion, entrada) or tp1
+    tp2 = _siguiente_pool(pools_1h, direccion, tp1) or tp1
     objetivos = [tp1, tp2] if tp2 != tp1 else [tp1]
 
     return _armar(symbol, "C", direccion, entrada, tipo, stop, objetivos,
@@ -235,7 +256,16 @@ def _vela_de_rechazo(velas_15m: Sequence[Dict], hueco: Dict,
 
 def _siguiente_pool(lista: Optional[List[Dict]], direccion: str,
                     desde: float) -> Optional[float]:
-    """El pool activo más cercano en la dirección del trade."""
+    """
+    El pool activo más cercano MÁS ALLÁ de `desde`, en la dirección del trade.
+
+    `desde` es el TP1, no la entrada. Es la diferencia entre "el siguiente
+    objetivo" y "el primer pool que aparece": buscándolo desde la entrada,
+    el pool más cercano suele quedar ANTES del TP1, y entonces el TP2 está
+    más cerca que el TP1 y el R:R a TP2 sale peor que el de TP1. Medido en
+    BTC sobre 10 días: 63 señales con vela de rechazo y CERO sobrevivían al
+    filtro de R:R por esto.
+    """
     candidatos = [p for p in (lista or []) if not p.get("tomado")
                   and ((direccion == "long" and p["precio"] > desde)
                        or (direccion == "short" and p["precio"] < desde))]

@@ -95,6 +95,11 @@ SETUPS = ("A", "B", "C", "S")
 # scorecard a favor, a LIVE.
 MODO_INICIAL_SETUPS_NUEVOS = {"C": OFF, "S": OFF}
 
+# Operaciones cerradas mínimas antes de habilitar LIVE, sobre el n EFECTIVO
+# (el que descuenta las señales que se pisan entre sí y no aportan muestra
+# independiente). Ver `puede_ir_live`.
+MIN_SENALES_RESUELTAS = int(os.environ.get("BOT_MIN_SENALES_LIVE", "50"))
+
 
 def _leer_estado() -> Dict:
     try:
@@ -155,11 +160,22 @@ def puede_ir_live(setup: str) -> Dict:
     """
     ¿El scorecard habilita este setup para plata real?
 
-    Dos condiciones, las dos del marco común: veredicto EDGE PROBABLE y
-    límite inferior del intervalo de confianza por encima de cero. La segunda
-    no es redundante — un p-valor bajo con expectativa que cruza el cero
-    significa que el acierto es distinto del azar pero el resultado en R
-    todavía no.
+    Tres condiciones, las tres del marco común:
+
+      1. Muestra suficiente: al menos MIN_SENALES_RESUELTAS operaciones
+         cerradas (n efectivo, que descuenta las que se pisan entre sí).
+      2. Veredicto EDGE PROBABLE.
+      3. Límite inferior del intervalo de confianza por encima de cero.
+
+    La 3 no es redundante con la 2: un p-valor bajo con expectativa que
+    cruza el cero significa que el acierto es distinto del azar pero el
+    resultado en R todavía no.
+
+    La 1 tampoco, y es la que faltaba. El veredicto ya exige significancia,
+    pero con muestra chica un p-valor bajo es fácil de conseguir por suerte
+    y difícil de interpretar. Es la diferencia entre "no puedo demostrar que
+    funciona" y "demostré que funciona": con n chico las dos se ven igual
+    desde el veredicto.
     """
     try:
         d = json.loads((DATA_DIR / "paper_trades.json").read_text(encoding="utf-8"))
@@ -169,6 +185,15 @@ def puede_ir_live(setup: str) -> Dict:
     v = (d.get("veredictos") or {}).get(setup)
     if not v:
         return {"ok": False, "motivo": f"el setup {setup} no tiene scorecard todavía"}
+
+    efectivo = v.get("n_efectivo") or 0
+    if efectivo < MIN_SENALES_RESUELTAS:
+        return {
+            "ok": False,
+            "motivo": (f"{setup} tiene {efectivo} operaciones resueltas y hacen "
+                       f"falta {MIN_SENALES_RESUELTAS} para decidir"),
+            "n_efectivo": efectivo,
+        }
 
     if v.get("veredicto") != "edge_probable":
         return {

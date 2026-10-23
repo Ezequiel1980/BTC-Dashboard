@@ -247,3 +247,56 @@ def test_la_lista_de_setups_esta_en_un_solo_lugar():
     # de módulo distintos. Lo que importa es que la lista sea la misma, no
     # que sea el mismo objeto en memoria.
     assert resumen.SETUPS_QUE_OPERAN == modos.SETUPS
+
+
+# ── el portón de LIVE ──────────────────────────────────────────────────────
+
+def _scorecard(tmp_path, **veredicto):
+    import json
+    base = {"veredicto": "edge_probable", "n_efectivo": 80,
+            "expectativa_r": {"media": 0.4, "ic95": [0.1, 0.7]}}
+    base.update(veredicto)
+    (tmp_path / "paper_trades.json").write_text(
+        json.dumps({"veredictos": {"C": base}}), encoding="utf-8")
+
+
+def test_sin_muestra_suficiente_no_hay_live(tmp_path, monkeypatch):
+    """
+    Con n chico, "no puedo demostrar que funciona" y "demostré que funciona"
+    se ven igual desde el veredicto. Por eso el mínimo es una condición
+    aparte y no se deduce del p-valor.
+    """
+    import importlib
+    monkeypatch.setenv("LIQ_DATA_DIR", str(tmp_path))
+    from execution import modos
+    importlib.reload(modos)
+
+    _scorecard(tmp_path, n_efectivo=12)
+    r = modos.puede_ir_live("C")
+    assert r["ok"] is False
+    assert "12 operaciones resueltas" in r["motivo"]
+    assert str(modos.MIN_SENALES_RESUELTAS) in r["motivo"]
+
+
+def test_con_muestra_y_edge_si_hay_live(tmp_path, monkeypatch):
+    import importlib
+    monkeypatch.setenv("LIQ_DATA_DIR", str(tmp_path))
+    from execution import modos
+    importlib.reload(modos)
+
+    _scorecard(tmp_path)
+    assert modos.puede_ir_live("C")["ok"] is True
+
+
+def test_el_ic_que_cruza_cero_sigue_frenando(tmp_path, monkeypatch):
+    """
+    Con muestra de sobra y veredicto a favor, un IC que cruza el cero
+    significa que el resultado en R todavía no se distingue de cero.
+    """
+    import importlib
+    monkeypatch.setenv("LIQ_DATA_DIR", str(tmp_path))
+    from execution import modos
+    importlib.reload(modos)
+
+    _scorecard(tmp_path, expectativa_r={"media": 0.4, "ic95": [-0.2, 1.0]})
+    assert modos.puede_ir_live("C")["ok"] is False
