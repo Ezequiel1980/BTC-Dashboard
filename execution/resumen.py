@@ -217,7 +217,7 @@ def construir() -> Dict:
     from . import kill_switch, modos, ordenes, pausas
 
     ahora = datetime.now(timezone.utc)
-    hoy = ahora.replace(hour=0, minute=0, second=0, microsecond=0)
+    hoy = modos.inicio_del_dia(ahora)   # día operativo, no medianoche UTC
 
     trades_hoy = _trades_desde(hoy)
     cerrados_hoy = [t for t in trades_hoy if t.get("estado") == "cerrado"]

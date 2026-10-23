@@ -1460,3 +1460,47 @@ def test_no_se_entra_dos_veces_al_mismo_simbolo():
     # Y otro símbolo tampoco.
     assert reglas.regla_simbolo_repetido(s, [{"symbol": "ADAUSDT",
                                               "side": "short"}]) is None
+
+
+# ── 8. El día operativo no es el día UTC ───────────────────────────────────
+
+def test_el_dia_operativo_sigue_la_zona_del_bot():
+    """
+    Tres operaciones cerraron a las 01:26-01:45 UTC del 23/10, que son las
+    22:26-22:45 del 22/10 en Argentina. Con el corte en medianoche UTC esas
+    pérdidas se cobraban contra el presupuesto del 23 y dejaban el bot
+    frenado casi toda la jornada argentina siguiente, por algo que había
+    pasado la noche anterior.
+    """
+    from execution import modos
+
+    # 01:45 UTC del 23 = 22:45 del 22 en Buenos Aires.
+    ahora = datetime(2026, 10, 23, 1, 45, tzinfo=timezone.utc)
+    inicio = modos.inicio_del_dia(ahora)
+
+    # El día operativo empezó a las 00:00 ART del 22, o sea 03:00 UTC del 22.
+    assert inicio == datetime(2026, 10, 22, 3, 0, tzinfo=timezone.utc)
+    # Y por lo tanto esas operaciones caen DENTRO del día que ya terminó.
+    assert inicio < ahora
+
+
+def test_a_media_jornada_el_dia_empezo_hoy():
+    from execution import modos
+    ahora = datetime(2026, 10, 23, 15, 0, tzinfo=timezone.utc)  # 12:00 ART
+    assert modos.inicio_del_dia(ahora) == datetime(2026, 10, 23, 3, 0,
+                                                   tzinfo=timezone.utc)
+
+
+def test_los_tres_modulos_usan_el_mismo_dia(datos_aislados):
+    """
+    Estaba escrito tres veces: kill switch, pausas y resumen. Que uno
+    quedara corrido de los otros significa frenar por un presupuesto y
+    reportar contra otro.
+    """
+    import inspect
+    from execution import kill_switch, pausas, resumen
+    for mod in (kill_switch, pausas, resumen):
+        fuente = inspect.getsource(mod)
+        assert "inicio_del_dia" in fuente, f"{mod.__name__} no usa el día común"
+        assert "replace(hour=0, minute=0, second=0, microsecond=0)" not in fuente, \
+            f"{mod.__name__} todavía corta el día en UTC por su cuenta"

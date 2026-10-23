@@ -49,6 +49,41 @@ MODOS = (OFF, PAPER, LIVE)
 VIRTUAL = "VIRTUAL"
 
 
+# La zona en la que empieza y termina el "día" operativo. La misma que usa
+# `reglas.regla_horario` para la veda horaria.
+TZ_OPERATIVA = os.environ.get("LIQ_TZ", "America/Argentina/Buenos_Aires")
+
+
+def inicio_del_dia(ahora):
+    """
+    La medianoche del día operativo en curso, en UTC.
+
+    ESTABA EN MEDIANOCHE UTC, EN TRES LUGARES, Y ES UN DÍA DISTINTO DEL QUE
+    USA EL RESTO DEL BOT. La veda horaria corre sobre hora de Argentina, así
+    que el bot ya tenía una noción de día — y el tope diario de pérdida, la
+    pausa del 2% y el resumen usaban otra.
+
+    No es cosmético. El 23/10 tres operaciones cerraron entre las 01:26 y
+    las 01:45 UTC, que son las 22:26 y 22:45 del 22/10 en Argentina: la
+    noche anterior. Con el corte en UTC esas pérdidas se cobraron contra el
+    presupuesto del 23 y dejaron el bot frenado durante casi toda la jornada
+    argentina siguiente, por algo que había pasado el día anterior. Un tope
+    "diario" que congela dos jornadas no es un tope diario.
+
+    Si la zona no se puede resolver se cae a UTC, que es el comportamiento
+    viejo: preferible un día corrido a reventar el chequeo que frena al bot.
+    """
+    from datetime import timezone
+    try:
+        from zoneinfo import ZoneInfo
+        local = ahora.astimezone(ZoneInfo(TZ_OPERATIVA))
+        return local.replace(hour=0, minute=0, second=0,
+                             microsecond=0).astimezone(timezone.utc)
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"no se pudo resolver {TZ_OPERATIVA}, el día va en UTC: {e}")
+        return ahora.replace(hour=0, minute=0, second=0, microsecond=0)
+
+
 def es_resultado_del_bot(trade: Dict) -> bool:
     """
     ¿Este trade cerrado es plata que el bot ganó o perdió?

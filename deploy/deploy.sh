@@ -418,7 +418,13 @@ echo "[3e/5] LIQ-Bot (señales + ejecución)..."
 $SSH "mkdir -p ${COLLECTOR_DIR}/signals ${COLLECTOR_DIR}/execution ${COLLECTOR_DIR}/tests"
 scp -q "${REPO_DIR}/signals/"*.py "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/signals/"
 scp -q "${REPO_DIR}/execution/"*.py "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/execution/"
-scp -q "${REPO_DIR}/tests/test_bot.py" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/tests/"
+# Todos los tests, no solo test_bot.py: los de estructura, ventanas y
+# setups C/S tambien tienen que correr en la VM, con el mismo Python que
+# va a correr el bot. Un test que solo pasa en Windows no dice nada sobre
+# el zoneinfo o la version de requests que hay alla — y justamente el de
+# la ventana de NY depende de la base de datos de zonas horarias.
+scp -q "${REPO_DIR}/tests/"test_*.py "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/tests/"
+scp -q "${REPO_DIR}/backtest_cs.py" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/"
 scp -q "${REPO_DIR}/correr_bot.sh" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/"
 $SSH "chmod +x ${COLLECTOR_DIR}/correr_bot.sh"
 
@@ -438,7 +444,7 @@ echo "      muestreador del libro en cron (cada minuto)"
 # Los tests corren EN LA VM y con el mismo Python que va a correr el bot. Que
 # pasen en Windows no dice nada sobre la versión de requests o el zoneinfo que
 # hay allá.
-if $SSH "cd ${COLLECTOR_DIR} && ./venv/bin/python3 -m pytest tests/test_bot.py -q 2>&1 | tail -3"; then
+if $SSH "cd ${COLLECTOR_DIR} && ./venv/bin/python3 -m pytest tests/ -q 2>&1 | tail -3"; then
     echo "      tests del bot OK"
 else
     echo "      ⚠ los tests del bot fallaron — el bot NO debería operar así"

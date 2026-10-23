@@ -211,7 +211,8 @@ def revisar(*, reconciliar: bool = True,
     detalle: Dict = {}
 
     # 1 y 2 — pérdida acumulada
-    r_hoy = r_del_periodo(ahora.replace(hour=0, minute=0, second=0, microsecond=0))
+    from . import modos
+    r_hoy = r_del_periodo(modos.inicio_del_dia(ahora))
     r_semana = r_del_periodo(ahora - timedelta(days=7))
     detalle["r_hoy"] = round(r_hoy, 2)
     detalle["r_semana"] = round(r_semana, 2)

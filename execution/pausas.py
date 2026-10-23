@@ -156,7 +156,8 @@ def revisar(capital_bot: Optional[float]) -> Dict:
     d = registrar_equity(capital_bot)
     maximo = d.get("maximo_capital") or capital_bot
 
-    hoy = ahora.replace(hour=0, minute=0, second=0, microsecond=0)
+    from . import modos
+    hoy = modos.inicio_del_dia(ahora)   # día operativo, no medianoche UTC
     pnl_dia = _pnl_usd_desde(hoy)
     pnl_semana = _pnl_usd_desde(ahora - timedelta(days=7))
 
