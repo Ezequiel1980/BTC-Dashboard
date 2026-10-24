@@ -116,9 +116,12 @@ BINANCE_API = "https://fapi.binance.com"
 # este archivo (`/api/liq-heatmap-index.json`), así que si éste siguiera
 # ofreciendo 25 el aviso de "esto no tiene mapa por Eventos" volvería a
 # aparecer para trece de ellos. Con las dos listas iguales, no hace falta.
+#
+# Mismo día, segundo ajuste: sale LINKUSDT, entra ZECUSDT (se había
+# olvidado en la primera elección). Ver `simbolos_mapa.py`.
 DEFAULT_SYMBOLS = [
     "BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "NEARUSDT",
-    "HYPEUSDT", "AAVEUSDT", "ARBUSDT", "XAUTUSDT", "LINKUSDT", "RUNEUSDT",
+    "HYPEUSDT", "AAVEUSDT", "ARBUSDT", "XAUTUSDT", "ZECUSDT", "RUNEUSDT",
 ]
 
 SYMBOLS = [

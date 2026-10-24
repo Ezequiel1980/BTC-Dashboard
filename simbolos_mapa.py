@@ -62,6 +62,11 @@ from typing import List
 # costo que el núcleo viejo (~210s de modelo, documentado ahí desde el
 # 2026-10-17). Los seis símbolos nuevos no salen más caros.
 #
+# 2026-10-24 (segundo cambio, mismo día): Ezequiel se había olvidado ZEC en
+# la elección de arriba. Sale LINKUSDT, entra ZECUSDT. ZEC YA estaba en el
+# núcleo viejo —no es un símbolo nuevo para este modelo, a diferencia de los
+# otros seis— así que no hace falta volver a medir el ciclo por esto.
+#
 # Lo que SÍ costaba de más —y lo que hacía parecer que este núcleo era un
 # 3x más lento en una prueba aislada— era un bug viejo y sin relación con
 # esta lista: el crontab tenía DOS entradas corriendo `liq_pools_eventos.py`
@@ -71,7 +76,7 @@ from typing import List
 # triple de esto, revisar el crontab antes que el conteo de requests.
 NUCLEO = [
     "BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "NEARUSDT",
-    "HYPEUSDT", "AAVEUSDT", "ARBUSDT", "XAUTUSDT", "LINKUSDT", "RUNEUSDT",
+    "HYPEUSDT", "AAVEUSDT", "ARBUSDT", "XAUTUSDT", "ZECUSDT", "RUNEUSDT",
 ]
 
 
