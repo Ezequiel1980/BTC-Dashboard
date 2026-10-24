@@ -1286,20 +1286,47 @@ def main() -> int:
     if args.symbols:
         simbolos = [s.strip().upper() for s in args.symbols.split(",")]
     else:
-        from signals.universo import WHITELIST
-        simbolos = list(WHITELIST)
+        # Los del MAPA, no los que opera el bot: son dos listas distintas
+        # y confundirlas dejó diez símbolos congelados el 2026-10-23. Ver
+        # simbolos_mapa.py.
+        from simbolos_mapa import simbolos_del_mapa
+        simbolos = simbolos_del_mapa()
 
     t0 = time.time()
     hechos = [s for s in simbolos if correr(s)]
+
+    # EL ÍNDICE SE FUSIONA, NO SE REEMPLAZA.
+    #
+    # El núcleo corre cada 5 minutos y los símbolos de rotación cada 20, en
+    # corridas separadas con `--symbols`. Si cada corrida pisara el índice
+    # entero, el de las 20:05 borraría del listado a los que renovó la de
+    # las 20:00 y el índice diría que existen doce o trece según el minuto
+    # en que se lo mire.
+    ruta = DATA_DIR / "liq_eventos_mapa_index.json"
+    previos = []
+    try:
+        if ruta.exists():
+            previos = (json.loads(ruta.read_text(encoding="utf-8"))
+                       .get("symbols") or [])
+    except Exception:  # noqa: BLE001
+        previos = []
+
+    vivos = {s.get("symbol") for s in previos if isinstance(s, dict)}
+    vivos.update(hechos)
+    # Sólo los que de verdad tienen archivo: así un símbolo que se saca de
+    # la lista desaparece del índice cuando su mapa se borra, en vez de
+    # quedar anunciado para siempre.
+    existentes = sorted(
+        x for x in vivos
+        if x and (DATA_DIR / f"liq_eventos_mapa_{x}.json").exists())
 
     indice = {
         "generado_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "model_version": MODEL_VERSION,
         "ventanas_h": VENTANAS_H,
-        "symbols": [{"symbol": s} for s in hechos],
+        "symbols": [{"symbol": s} for s in existentes],
     }
     try:
-        ruta = DATA_DIR / "liq_eventos_mapa_index.json"
         ruta.write_text(json.dumps(indice, ensure_ascii=False, indent=1),
                         encoding="utf-8")
         os.chmod(ruta, 0o644)

@@ -350,7 +350,9 @@ if [ "${SKIP_NGINX}" -eq 0 ]; then
     # El modelo por eventos: el mismo ciclo de 5 min que el heatmap de
     # cohortes, encadenado después porque lee su mismo interés abierto y no
     # tiene sentido que corran en paralelo pegándole dos veces a la API.
-    scp -q "${REPO_DIR}/liq_pools_eventos.py" "${REPO_DIR}/liq_pools_eventos_render.py"         "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/"
+    # `simbolos_mapa.py` va con ellos: los dos lo importan para saber qué
+    # símbolos dibujar. Sin él en la VM, el modelo no arranca.
+    scp -q "${REPO_DIR}/liq_pools_eventos.py" "${REPO_DIR}/liq_pools_eventos_render.py" "${REPO_DIR}/simbolos_mapa.py"         "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/"
     EVENTOS_CRON="2-57/5 * * * * cd ${COLLECTOR_DIR} && ${COLLECTOR_DIR}/venv/bin/python3 liq_pools_eventos.py >> ${COLLECTOR_DIR}/liq_eventos.log 2>&1 && ${COLLECTOR_DIR}/venv/bin/python3 liq_pools_eventos_render.py >> ${COLLECTOR_DIR}/liq_eventos.log 2>&1"
     $SSH "
         crontab -l 2>/dev/null | grep -v 'liq_pools_eventos' > /tmp/ce.txt || true

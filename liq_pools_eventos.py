@@ -560,7 +560,20 @@ def construir(symbol: str, dias: int = DIAS_MAXIMOS) -> Optional[Dict]:
 
     velas = klines_5m(symbol, desde)
     if len(velas) < 50:
-        logger.warning(f"{symbol}: sólo {len(velas)} velas de 5m")
+        # SE DISTINGUE "no hay datos" de "la API me frenó".
+        #
+        # Las dos daban el mismo "sólo 0 velas de 5m", y son cosas
+        # opuestas: la primera es un símbolo sin historia, la segunda es el
+        # cortacircuitos de `_get` cortando el ciclo. El 2026-10-24, once
+        # símbolos fallaron en el MISMO segundo por el freno y el log los
+        # mostró como si Binance no tuviera velas de ZEC — buscar la causa
+        # en el lugar equivocado costó un rato.
+        if _bloqueado:
+            logger.warning(
+                f"{symbol}: no se pidió, el cliente de Binance está frenado "
+                f"por peso. No es falta de datos: el cron reintenta en 5 min")
+        else:
+            logger.warning(f"{symbol}: sólo {len(velas)} velas de 5m")
         return None
 
     oi = oi_hist(symbol, desde)
@@ -1148,8 +1161,11 @@ def main() -> int:
     if args.symbols:
         simbolos = [s.strip().upper() for s in args.symbols.split(",") if s.strip()]
     else:
-        from signals.universo import WHITELIST
-        simbolos = list(WHITELIST)
+        # Los del MAPA, no los que opera el bot: son dos listas distintas
+        # y confundirlas dejó diez símbolos congelados el 2026-10-23. Ver
+        # simbolos_mapa.py.
+        from simbolos_mapa import simbolos_del_mapa
+        simbolos = simbolos_del_mapa()
 
     t0 = time.time()
     with ThreadPoolExecutor(max_workers=HILOS) as pool:
