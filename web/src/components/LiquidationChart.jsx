@@ -14,6 +14,8 @@ import { PerfilEventosPrimitive, perfilDesde } from '../lib/perfilEventos.js';
 import { BurbujasPrimitive } from '../lib/burbujasPrimitive.js';
 import { fetchKlines, INTERVALS } from '../lib/binance.js';
 import { denseProfile, expandDenseHeatmap } from '../lib/denseHeatmap.js';
+import { DrawingToolsPrimitive } from '../lib/drawingTools/DrawingToolsPrimitive.js';
+import { HERRAMIENTAS, puntosDe, tipoDe } from '../lib/drawingTools/herramientas.js';
 
 /** Niveles del heatmap del collector (el de respaldo). Mismos cuatro que la
  *  página: x3 y x5 quedan fuera por caer a más del 10% del precio. */
@@ -91,6 +93,9 @@ const MAX_MARKERS = 40;
  */
 const RANGO_VISTA = { '5m': 0.015, '15m': 0.03, '1h': 0.05, '4h': 0.05 };
 const RANGO_VISTA_DEFECTO = 0.05;
+
+/** Segundos por vela, para que la Regla pueda decir "N velas" y no sólo tiempo. */
+const TF_SEGUNDOS = { '5m': 300, '15m': 900, '1h': 3600, '4h': 14400 };
 
 const THEME = {
   bg: '#12141c',
@@ -274,6 +279,12 @@ export default function LiquidationChart({
   const priceLineRef = useRef(null);
   const markersRef = useRef(null);
   const burbujasRef = useRef(null);
+  const drawingsPrimRef = useRef(null);
+  // Los puntos que ya se clickearon para el dibujo en curso. Un ref porque
+  // el handler de mousemove lo necesita en cada frame sin volver a montar
+  // el listener — si fuera estado, cada click re-crearía la función y el
+  // listener viejo (con el array viejo) seguiría escuchando mousemove.
+  const draftPuntosRef = useRef([]);
   const lastBarRef = useRef(null);
   const flashedRef = useRef(0);
   const candlesRef = useRef(null);
@@ -380,6 +391,16 @@ export default function LiquidationChart({
   // la UI; dibujarlo en canvas obligaría a reimplementar el ajuste de línea.
   const [tipPerfil, setTipPerfil] = useState(null);
 
+  // ── Herramientas de dibujo (regla, posición, tendencia, rayo, canal,
+  // Gann, rectángulo) ──────────────────────────────────────────────────
+  // `herramienta` es el id activo del toolbar o null (modo cursor: click
+  // selecciona un dibujo existente en vez de crear uno). Se guardan por
+  // símbolo en localStorage; no por timeframe, porque una línea de
+  // tendencia trazada en 1h sigue significando lo mismo mirada en 4h.
+  const [herramienta, setHerramienta] = useState(null);
+  const [dibujos, setDibujos] = useState([]);
+  const [seleccionado, setSeleccionado] = useState(null);
+
   const [timeframe, setTimeframe] = useState('4h');
   // Contador para avisar que las velas cambiaron. `candlesRef` es un ref y
   // mutarlo no dispara ningún efecto; la regla de "la vela que mata al pool
@@ -393,6 +414,41 @@ export default function LiquidationChart({
   const textoRango = `${((RANGO_VISTA[timeframe] ?? RANGO_VISTA_DEFECTO) * 100)
     .toFixed(1).replace('.0', '').replace('.', ',')}%`;
   const [candleError, setCandleError] = useState(null);
+
+  // Cargar los dibujos del símbolo al entrar o al cambiar de símbolo.
+  // `loadedSymbolRef` evita que el efecto de guardado (de abajo) pise el
+  // storage del símbolo B con el array vacío del símbolo A en el instante
+  // en que todavía no cargó nada.
+  const loadedSymbolRef = useRef(null);
+  useEffect(() => {
+    let lista = [];
+    try {
+      const crudo = window.localStorage.getItem(`liqmap.dibujos.${symbol}`);
+      if (crudo) lista = JSON.parse(crudo);
+    } catch {
+      /* localStorage puede fallar en una pestaña privada; se arranca vacío */
+    }
+    setDibujos(Array.isArray(lista) ? lista : []);
+    setSeleccionado(null);
+    loadedSymbolRef.current = symbol;
+  }, [symbol]);
+
+  useEffect(() => {
+    if (loadedSymbolRef.current !== symbol) return; // todavía no cargó este símbolo
+    try {
+      window.localStorage.setItem(`liqmap.dibujos.${symbol}`, JSON.stringify(dibujos));
+    } catch {
+      /* ver comentario de arriba */
+    }
+  }, [dibujos, symbol]);
+
+  useEffect(() => {
+    drawingsPrimRef.current?.setData(dibujos);
+  }, [dibujos]);
+
+  useEffect(() => {
+    drawingsPrimRef.current?.setSeleccionado(seleccionado);
+  }, [seleccionado]);
 
   // --- Crear el chart una sola vez -----------------------------------------
   useEffect(() => {
@@ -554,6 +610,13 @@ export default function LiquidationChart({
     series.attachPrimitive(burbujas);
     burbujasRef.current = burbujas;
 
+    // Las herramientas de dibujo. Van últimas para quedar por encima de
+    // todo (zOrder 'top'), igual que las burbujas: una línea de tendencia
+    // debajo del heatmap no se podría ni ver.
+    const drawingTools = new DrawingToolsPrimitive();
+    series.attachPrimitive(drawingTools);
+    drawingsPrimRef.current = drawingTools;
+
     return () => {
       container.removeEventListener('mousemove', onMove);
       container.removeEventListener('mouseleave', onLeave);
@@ -565,11 +628,114 @@ export default function LiquidationChart({
       priceLineRef.current = null;
       markersRef.current = null;
       burbujasRef.current = null;
+      drawingsPrimRef.current = null;
       eventosPrimRef.current = null;
       perfilEvPrimRef.current = null;
       lastBarRef.current = null;
     };
   }, []);
+
+  // --- Herramientas de dibujo: clicks, borrador en vivo y borrado ----------
+  //
+  // Un solo listener de click cubre las ocho herramientas: cada una sólo
+  // dice cuántos puntos necesita (`puntosDe`, en herramientas.js) y el
+  // mismo código junta esa cantidad de clicks antes de cerrar el dibujo.
+  // Agregar una herramienta nueva no toca este efecto si no necesita una
+  // interacción distinta de "juntar N clicks".
+  useEffect(() => {
+    draftPuntosRef.current = [];
+    drawingsPrimRef.current?.setDraft(null);
+  }, [herramienta]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const armarDraft = (puntos) => {
+      const def = HERRAMIENTAS.find((h) => h.id === herramienta);
+      return { type: tipoDe(herramienta), points: puntos, ...(def?.side ? { side: def.side } : {}) };
+    };
+
+    const puntoDesde = (ev) => {
+      if (!chartRef.current || !seriesRef.current) return null;
+      const rect = container.getBoundingClientRect();
+      const x = ev.clientX - rect.left;
+      const y = ev.clientY - rect.top;
+      const time = chartRef.current.timeScale().coordinateToTime(x);
+      const price = seriesRef.current.coordinateToPrice(y);
+      if (time === null || price === null) return null;
+      return { time, price };
+    };
+
+    const onClick = (ev) => {
+      if (!herramienta) {
+        // Modo cursor: un click selecciona (o deselecciona) un dibujo ya
+        // puesto. No hace falta tocar `dibujos`, sólo decirle a la
+        // primitive cuál resaltar.
+        const rect = container.getBoundingClientRect();
+        const id = drawingsPrimRef.current?.buscarEn(
+          ev.clientX - rect.left, ev.clientY - rect.top,
+        ) ?? null;
+        setSeleccionado(id);
+        return;
+      }
+
+      const p = puntoDesde(ev);
+      if (!p) return;
+
+      const necesarios = puntosDe(herramienta);
+      const puntos = [...draftPuntosRef.current, p];
+      draftPuntosRef.current = puntos;
+
+      if (puntos.length < necesarios) {
+        drawingsPrimRef.current?.setDraft(armarDraft(puntos));
+        return;
+      }
+
+      const def = HERRAMIENTAS.find((h) => h.id === herramienta);
+      const nuevo = {
+        id: crypto.randomUUID(),
+        type: tipoDe(herramienta),
+        points: puntos,
+        ...(def?.side ? { side: def.side } : {}),
+        ...(herramienta === 'regla' ? { intervaloSeg: TF_SEGUNDOS[timeframe] } : {}),
+      };
+      setDibujos((prev) => [...prev, nuevo]);
+      draftPuntosRef.current = [];
+      drawingsPrimRef.current?.setDraft(null);
+      // Un dibujo por click de herramienta, sin "lock": mismo comportamiento
+      // por defecto que TradingView. Si hace falta dibujar varios seguidos,
+      // conviene agregar un botón de lock más adelante, no cambiar esto.
+      setHerramienta(null);
+    };
+
+    const onMoveDibujo = (ev) => {
+      if (!herramienta || !draftPuntosRef.current.length) return;
+      const p = puntoDesde(ev);
+      if (!p) return;
+      drawingsPrimRef.current?.setDraft(armarDraft([...draftPuntosRef.current, p]));
+    };
+
+    const onKeyDown = (ev) => {
+      if ((ev.key === 'Delete' || ev.key === 'Backspace') && seleccionado) {
+        setDibujos((prev) => prev.filter((d) => d.id !== seleccionado));
+        setSeleccionado(null);
+      } else if (ev.key === 'Escape') {
+        draftPuntosRef.current = [];
+        drawingsPrimRef.current?.setDraft(null);
+        setHerramienta(null);
+      }
+    };
+
+    container.addEventListener('click', onClick);
+    container.addEventListener('mousemove', onMoveDibujo);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      container.removeEventListener('click', onClick);
+      container.removeEventListener('mousemove', onMoveDibujo);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [herramienta, seleccionado, timeframe]);
 
   // --- Heatmap --------------------------------------------------------------
   // Dos fuentes, y gana la densa cuando existe para este timeframe:
@@ -1127,6 +1293,49 @@ export default function LiquidationChart({
           </span>
         </div>
 
+        {/* Fila dibujo — las herramientas tipo TradingView. Van en las dos
+            vistas (Eventos y Cohortes) porque una línea de tendencia no es
+            un dato del modelo, es una marca del que mira. Un click en una
+            herramienta la activa para UN dibujo; "Cursor" vuelve a
+            seleccionar en vez de dibujar. */}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
+          <Grupo titulo="Dibujo">
+            <Boton
+              activo={!herramienta}
+              onClick={() => setHerramienta(null)}
+              titulo="click para seleccionar un dibujo existente (Supr para borrarlo)"
+            >
+              Cursor
+            </Boton>
+            {HERRAMIENTAS.map((h) => (
+              <Boton
+                key={h.id}
+                activo={herramienta === h.id}
+                onClick={() => setHerramienta((v) => (v === h.id ? null : h.id))}
+                titulo={h.titulo}
+              >
+                {h.label}
+              </Boton>
+            ))}
+          </Grupo>
+          {seleccionado && (
+            <Boton
+              onClick={() => { setDibujos((prev) => prev.filter((d) => d.id !== seleccionado)); setSeleccionado(null); }}
+              titulo="borra el dibujo seleccionado (o apretá Supr)"
+            >
+              Borrar
+            </Boton>
+          )}
+          {dibujos.length > 0 && (
+            <Boton
+              onClick={() => { setDibujos([]); setSeleccionado(null); }}
+              titulo="borra todos los dibujos de este símbolo"
+            >
+              Borrar todo
+            </Boton>
+          )}
+        </div>
+
         {/* Fila 2 — cómo se muestra. Sólo en modo Eventos: los controles de
             cohortes viven en su propio panel. */}
         {modelo === 'eventos' && (
@@ -1281,10 +1490,10 @@ export default function LiquidationChart({
                 {symbol} no tiene mapa por <b>eventos</b>.
               </p>
               <p className="mt-2 text-xs leading-relaxed text-slate-400">
-                El modelo por eventos corre sobre doce símbolos: cada uno
-                cuesta unas 33 llamadas a Binance y los veinticinco no entran
-                en el límite de la API. El mapa de <b>cohortes</b> sí cubre
-                este símbolo y está igual de fresco.
+                El modelo por eventos corre sobre un núcleo fijo de doce
+                símbolos (ver <code>simbolos_mapa.py</code>) por el límite de
+                peso de la API de Binance. El mapa de <b>cohortes</b> sí
+                cubre este símbolo y está igual de fresco.
               </p>
               <button
                 type="button"

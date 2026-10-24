@@ -109,19 +109,16 @@ BINANCE_API = "https://fapi.binance.com"
 # 2026-10-14: devuelven datos. CROUSDT quedó afuera porque no cotiza en futuros
 # de Binance (el endpoint responde con lista vacía, no con error).
 #
-# La lista sale de lo que se opera de verdad (el journal) más ETH y DOGE, que
-# no se operan pero mueven al resto del mercado. Se cambia por entorno sin
-# tocar código.
-# LTCUSDT, LINKUSDT y AVAXUSDT se agregaron el 2026-10-15 al restringir el
-# universo del bot: están en su whitelist y no estaban en el mapa, así que el
-# bot no tenía niveles para operarlos. Mismo modelo y misma versión que el
-# resto — no hay nada especial en ellos, sólo faltaban.
+# 2026-10-24: Ezequiel eligió estos doce de memoria, de un selector que antes
+# ofrecía 25 (ver `simbolos_mapa.py` para el por qué de esa lista más grande y
+# por qué el modelo por Eventos no la podía cubrir completa). Achicar ACÁ
+# también, y no sólo en Eventos, importa: el selector del terminal sale de
+# este archivo (`/api/liq-heatmap-index.json`), así que si éste siguiera
+# ofreciendo 25 el aviso de "esto no tiene mapa por Eventos" volvería a
+# aparecer para trece de ellos. Con las dos listas iguales, no hace falta.
 DEFAULT_SYMBOLS = [
-    "BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "BNBUSDT", "DOGEUSDT",
-    "NEARUSDT", "HYPEUSDT", "AAVEUSDT", "HBARUSDT", "UNIUSDT", "ALGOUSDT",
-    "SUIUSDT", "ZECUSDT", "ARBUSDT", "WLDUSDT", "XPLUSDT", "XAUTUSDT",
-    "RUNEUSDT", "ADAUSDT", "BCHUSDT", "BTCUSDC",
-    "LTCUSDT", "LINKUSDT", "AVAXUSDT",
+    "BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "NEARUSDT",
+    "HYPEUSDT", "AAVEUSDT", "ARBUSDT", "XAUTUSDT", "LINKUSDT", "RUNEUSDT",
 ]
 
 SYMBOLS = [

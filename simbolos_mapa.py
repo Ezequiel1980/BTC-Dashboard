@@ -36,48 +36,42 @@ from typing import List
 
 # Los que el modelo por eventos corre cada 5 minutos.
 #
-# NO son los 25 del selector, y el motivo es de presupuesto de API.
+# 2026-10-24: Ezequiel eligió esta lista a mano —no es "los primeros doce
+# que entraron", es la que le importa de verdad— y reemplazó al núcleo
+# viejo (BTC, ETH, SOL, BNB, XRP, ZEC, LTC, LINK, BCH, ADA, AVAX, DOGE).
+# Mismo tamaño, doce, así que el presupuesto de API no cambia de golpe:
+# lo que cambiaba antes de costo por símbolo era la cantidad de requests
+# que pide `construir()` (klines 5m + sub-precios 1m + oi_hist + ls_ratio),
+# no qué tan líquido es el símbolo. Pero NEARUSDT, HYPEUSDT, AAVEUSDT,
+# ARBUSDT, XAUTUSDT y RUNEUSDT nunca corrieron en este modelo —estaban en
+# los trece sin mapa de eventos— así que hay que confirmarlo contra el
+# cron real, no asumirlo por el conteo.
 #
-# EL "~33 REQUESTS POR SÍMBOLO" DE LA VERSIÓN ANTERIOR DE ESTE COMENTARIO
-# ERA UNA CUENTA DE CABEZA, NO UNA MEDICIÓN, Y ESTABA MAL: contaba klines
-# de 5m y sub-precios de 1m pero se olvidaba de `oi_hist` y `ls_ratio`, que
-# `construir()` también pide para cada símbolo. Medido de verdad el
-# 2026-10-24, con el contador de peso aislado antes y después: los DOCE
-# juntos cuestan 169 requests y 1729 de peso — no 33 por símbolo, sino
-# ~14 requests y ~144 de peso por símbolo en promedio.
+# `liq_heatmap.py` (Cohortes) se achicó a la MISMA lista de doce: el
+# selector del terminal sale de ahí, y si seguía ofreciendo 25 el aviso de
+# "esto no tiene mapa por Eventos" iba a reaparecer para seis de éstos.
 #
-# El freno del cliente arranca al 70% de 2400 = 1680 de peso por minuto.
-# 1729 > 1680, y aun así los doce entran: el ciclo tarda 68 s, más de un
-# minuto no, pero las requests se reparten en dos minutos del reloj porque
-# `liq_pools_eventos.py` las pide con 4 hilos en paralelo y cada request
-# tarda lo que tarda la red — no caen todas en el mismo segundo.
+# EL COSTO MEDIDO (ver commit aaa72df): 169 requests y 1729 de peso para
+# los doce del núcleo viejo, ~14 requests y ~144 de peso por símbolo en
+# promedio. El freno del cliente arranca al 70% de 2400 = 1680/min; aun
+# así los doce entran porque el ciclo tarda más de un minuto y las
+# requests se reparten en dos minutos del reloj (4 hilos en paralelo).
 #
-# POR QUÉ NO SE PUEDE DAR UN NÚMERO EXACTO DE CUÁNTOS MÁS ENTRAN. El
-# presupuesto de 2400/min es de LA IP, compartido con cada cron de la VM:
-# `muestreador_libro.py` corre cada minuto, `cache_velas.py` cada 5,
-# `niveles_del_dia.py` cada 30, el bot, el collector. Probar agregar
-# símbolos en una corrida aislada mide contra lo que esos otros procesos
-# estén gastando EN ESE MOMENTO, que cambia. Se probó con 16 y con 18 —
-# los dos fallaron, 8/16 y 4/18— pero las dos corridas arrancaron con peso
-# residual de una prueba anterior en la misma sesión, así que el número
-# exacto en que empieza a fallar no quedó determinado, sólo que está
-# entre 12 y 16.
+# VERIFICADO contra el cron real el 2026-10-24: 241s (modelo 209s + render
+# 32s) contra el tope de 270s de `ciclo_eventos.sh` — prácticamente el mismo
+# costo que el núcleo viejo (~210s de modelo, documentado ahí desde el
+# 2026-10-17). Los seis símbolos nuevos no salen más caros.
 #
-# Doce es lo que está PROBADO en condiciones reales, repetido en el cron
-# de producción: 34-90 s por ciclo contra los 270 s a los que avisa
-# `ciclo_eventos.sh`. Agregar símbolos priorizados de a dos o tres y
-# mirar varios ciclos reales del cron es más confiable que una corrida
-# aislada.
-#
-# Los otros trece —NEARUSDT, HYPEUSDT, AAVEUSDT y el resto— NUNCA tuvieron
-# mapa de eventos: el selector del terminal los ofrece igual y elegirlos
-# muestra un gráfico vacío (con un aviso que explica por qué y ofrece
-# Cohortes como alternativa, que sí los cubre). Para sumar alguno al
-# núcleo hace falta sacar otro o probar con cuidado si entra, no
-# agregarlo sin más — ver el comentario de arriba.
+# Lo que SÍ costaba de más —y lo que hacía parecer que este núcleo era un
+# 3x más lento en una prueba aislada— era un bug viejo y sin relación con
+# esta lista: el crontab tenía DOS entradas corriendo `liq_pools_eventos.py`
+# en el mismo minuto, una envuelta en `ciclo_eventos.sh` (con `flock`) y
+# otra suelta, sin flock, compitiendo por el mismo presupuesto de peso.
+# Se sacó la suelta el 2026-10-24; si una corrida futura vuelve a tardar el
+# triple de esto, revisar el crontab antes que el conteo de requests.
 NUCLEO = [
-    "BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "ZECUSDT",
-    "LTCUSDT", "LINKUSDT", "BCHUSDT", "ADAUSDT", "AVAXUSDT", "DOGEUSDT",
+    "BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "NEARUSDT",
+    "HYPEUSDT", "AAVEUSDT", "ARBUSDT", "XAUTUSDT", "LINKUSDT", "RUNEUSDT",
 ]
 
 
