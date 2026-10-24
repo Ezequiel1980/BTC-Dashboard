@@ -358,6 +358,8 @@ export default function LiquidationChart({
   // Cuando se genero el mapa que esta en pantalla, para poder decir que
   // tan viejo es en vez de que el usuario lo descubra por el dibujo.
   const [generadoAt, setGeneradoAt] = useState(null);
+  // null = todavia no se sabe; true/false = la busqueda ya termino.
+  const [hayEventos, setHayEventos] = useState(null);
   const [ahora, setAhora] = useState(() => Date.now());
 
   // Un tic por minuto, solo para que la antiguedad que se muestra avance.
@@ -821,6 +823,7 @@ export default function LiquidationChart({
   useEffect(() => {
     if (modelo !== 'eventos' || !symbol) return;
     let vivo = true;
+    setHayEventos(null);
 
     (async () => {
       try {
@@ -831,11 +834,12 @@ export default function LiquidationChart({
         if (vivo) {
           setEventos(j);
           setGeneradoAt(j?.generado_at ?? null);
+          setHayEventos(true);
         }
       } catch {
         // Sin mapa de eventos para este símbolo se deja el canvas vacío: el
         // toggle sigue disponible y cohortes funciona igual.
-        if (vivo) setEventos(null);
+        if (vivo) { setEventos(null); setGeneradoAt(null); setHayEventos(false); }
       } finally {
         if (vivo) setRecargando(false);
       }
@@ -1255,10 +1259,44 @@ export default function LiquidationChart({
         )}
       </div>
 
-      <div
-        ref={containerRef}
-        className="h-[560px] w-full overflow-hidden rounded border border-[#272b38]"
-      />
+      <div className="relative">
+        <div
+          ref={containerRef}
+          className="h-[560px] w-full overflow-hidden rounded border border-[#272b38]"
+        />
+
+        {/* SIN MAPA POR EVENTOS: se dice, y se ofrece la salida.
+            Antes el canvas quedaba vacio y nada explicaba por que: trece de
+            los veinticinco simbolos del selector no tienen este modelo, y
+            elegir AAVE o SUI parecia que el terminal estuviera roto. El
+            heatmap de Cohortes SI los cubre, asi que el aviso no es una
+            disculpa, es un atajo. */}
+        {modelo === 'eventos' && hayEventos === false && (
+          // z-10: el canvas de lightweight-charts se pinta encima y se
+          // comia el click del boton. El aviso se veia perfecto y no se
+          // podia tocar, que es peor que no tenerlo.
+          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
+            <div className="pointer-events-auto max-w-md rounded border border-amber-500/30 bg-slate-900/95 p-4 text-center">
+              <p className="text-sm text-slate-200">
+                {symbol} no tiene mapa por <b>eventos</b>.
+              </p>
+              <p className="mt-2 text-xs leading-relaxed text-slate-400">
+                El modelo por eventos corre sobre doce símbolos: cada uno
+                cuesta unas 33 llamadas a Binance y los veinticinco no entran
+                en el límite de la API. El mapa de <b>cohortes</b> sí cubre
+                este símbolo y está igual de fresco.
+              </p>
+              <button
+                type="button"
+                onClick={() => setModelo('cohortes')}
+                className="mt-3 rounded border border-amber-400/40 bg-amber-500/10 px-3 py-1 text-xs text-amber-200 hover:bg-amber-500/20"
+              >
+                Ver en Cohortes
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* Tooltip del perfil. Posicionado en el DOM y no dibujado en el canvas
           para que use la tipografía del resto de la UI: hacerlo en canvas
