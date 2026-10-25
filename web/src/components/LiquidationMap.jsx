@@ -31,6 +31,18 @@ const fmtUsd = (n) =>
 const fmtBtc = (n) =>
   n.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
+/**
+ * El activo base del símbolo ("ZECUSDT" -> "ZEC"), para las etiquetas de
+ * cantidad del panel "Liquidez por lado".
+ *
+ * Antes decían "BTC" fijo porque el panel sólo existía para BTCUSDT. Al
+ * habilitarlo para los otros once símbolos del núcleo (ver
+ * `simbolos_mapa.py`), dejar el literal hubiera mostrado "200 BTC de longs"
+ * mirando el mapa de ZEC — un número que ni siquiera está en la unidad
+ * correcta, porque la división es por el precio DE ESE símbolo.
+ */
+const unidadDe = (symbol) => (symbol || 'BTC').replace(/USDT?$|USDC$/, '');
+
 /** Cantidades de BTC: 3 decimales como máximo, sin ceros de relleno ni ruido
  *  de punto flotante (0.1 + 0.2 y esas cosas). */
 /** Volumen en formato corto para la barra: 12.300 -> 12,3K */
@@ -299,8 +311,14 @@ export function LiquidationMap() {
         modeloGrafico={modeloGrafico}
       />
 
-      {isPrimary && (
-        <StatStrip data={data} pools={data.pools} price={live.price ?? data.price} resumenEventos={resumenEventos} />
+      {/* StatStrip lee del modelo por Eventos cuando hay `resumenEventos`,
+          que existe para los 12 símbolos del núcleo (ver `simbolos_mapa.py`)
+          y no sólo BTC. Fuera de BTC, sin eventos no hay nada propio del
+          símbolo que mostrar acá —`data`/`pools`/`meta` son siempre de
+          BTC— así que ahí se sigue sin mostrar nada. */}
+      {(isPrimary || resumenEventos) && (
+        <StatStrip data={data} pools={data.pools} price={live.price ?? data.price}
+                   resumenEventos={resumenEventos} isPrimary={isPrimary} symbol={symbol} />
       )}
 
       {/* Los controles de cohortes sólo cuando manda cohortes: en modo
@@ -352,9 +370,9 @@ export function LiquidationMap() {
           livePrice={live.price}
           liquidations={liquidacionesGrafico}
         />
-        {isPrimary ? (
+        {(isPrimary || resumenEventos) ? (
           <SideProfile pools={data.pools} currentPrice={live.price ?? data.price}
-                       resumenEventos={resumenEventos} />
+                       resumenEventos={resumenEventos} symbol={symbol} />
         ) : (
           <OtherSymbolNote symbol={symbol} />
         )}
@@ -565,7 +583,8 @@ function Header({
  * Barra de lectura rápida. Lo que un trader quiere saber sin buscar:
  * de qué lado hay más para barrer, y qué tan cerca está.
  */
-function StatStrip({ data, pools, price, resumenEventos = null }) {
+function StatStrip({ data, pools, price, resumenEventos = null, isPrimary, symbol }) {
+  const unidad = unidadDe(symbol);
   const stats = useMemo(() => {
     let above = 0;
     let below = 0;
@@ -619,12 +638,12 @@ function StatStrip({ data, pools, price, resumenEventos = null }) {
   const cells = [
     {
       label: 'Shorts arriba',
-      value: `${fmtBtc(S.above)} BTC`,
+      value: `${fmtBtc(S.above)} ${unidad}`,
       color: '#00e676',
     },
     {
       label: 'Longs abajo',
-      value: `${fmtBtc(S.below)} BTC`,
+      value: `${fmtBtc(S.below)} ${unidad}`,
       color: '#ff5252',
     },
     {
@@ -639,16 +658,22 @@ function StatStrip({ data, pools, price, resumenEventos = null }) {
       // que uno igual de grande a 20% — que es justamente la parte que la
       // Presión simple no distingue.
       label: 'Imán',
-      value: meta.magnet
+      // `meta` es SIEMPRE de BTC (liq_levels.json no tiene versión por
+      // símbolo): mostrar su número al lado del mapa de otro activo sería
+      // enseñar el imán de Bitcoin con el nombre de NEAR arriba. Sólo se
+      // calcula para el símbolo primario.
+      value: (isPrimary && meta.magnet)
         ? `${meta.magnet.score > 0 ? '+' : ''}${(meta.magnet.score * 100).toFixed(0)}%`
         : '—',
-      color: (meta.magnet?.score ?? 0) >= 0 ? '#00e676' : '#ff5252',
-      hint: ev
-        ? 'modelo clásico'
-        : (meta.magnet
-            ? (meta.magnet.score > 0 ? 'liquidez cercana tira arriba'
-                                     : 'liquidez cercana tira abajo')
-            : null),
+      color: (isPrimary && (meta.magnet?.score ?? 0) >= 0) ? '#00e676' : '#ff5252',
+      hint: !isPrimary
+        ? null
+        : (ev
+            ? 'modelo clásico'
+            : (meta.magnet
+                ? (meta.magnet.score > 0 ? 'liquidez cercana tira arriba'
+                                         : 'liquidez cercana tira abajo')
+                : null)),
     },
     {
       label: 'Nivel más cercano',
@@ -663,14 +688,18 @@ function StatStrip({ data, pools, price, resumenEventos = null }) {
     },
     {
       label: 'Longs',
-      value: `${(meta.long_share * 100).toFixed(0)}%`,
-      color: meta.long_share >= 0.5 ? '#00e676' : '#ff5252',
+      // Mismo motivo que Imán: `meta.long_share` es el posicionamiento de
+      // BTC, no del símbolo que se está mirando.
+      value: isPrimary ? `${(meta.long_share * 100).toFixed(0)}%` : '—',
+      color: (isPrimary && meta.long_share >= 0.5) ? '#00e676' : '#ff5252',
       // "real" = dato de posicionamiento de Binance; "funding" = estimado,
       // sólo aparece si ese endpoint falló en la corrida del collector.
-      hint: ev
-        ? 'modelo clásico'
-        : (meta.long_share_source === 'position_ratio'
-            ? 'dato real' : 'estimado (funding)'),
+      hint: !isPrimary
+        ? null
+        : (ev
+            ? 'modelo clásico'
+            : (meta.long_share_source === 'position_ratio'
+                ? 'dato real' : 'estimado (funding)')),
     },
 
   ];
@@ -699,7 +728,8 @@ function StatStrip({ data, pools, price, resumenEventos = null }) {
  * Perfil de liquidez: cuánto volumen hay arriba (shorts) y abajo (longs) del
  * precio, por apalancamiento. Barras en CSS — no justifica un motor de gráficos.
  */
-function SideProfile({ pools, currentPrice, resumenEventos = null }) {
+function SideProfile({ pools, currentPrice, resumenEventos = null, symbol }) {
+  const unidad = unidadDe(symbol);
   const rows = useMemo(() => {
     // Con el modelo por eventos activo, los números salen de ESE modelo.
     //
@@ -765,7 +795,7 @@ function SideProfile({ pools, currentPrice, resumenEventos = null }) {
                 <div
                   className="rounded-l-sm bg-bear"
                   style={{ width: `${(below / max) * 100}%` }}
-                  title={`${fmtBtc(below)} BTC de longs abajo`}
+                  title={`${fmtBtc(below)} ${unidad} de longs abajo`}
                 />
               </div>
               <div className="w-px bg-gray-600" />
@@ -773,7 +803,7 @@ function SideProfile({ pools, currentPrice, resumenEventos = null }) {
                 <div
                   className="rounded-r-sm bg-bull"
                   style={{ width: `${(above / max) * 100}%` }}
-                  title={`${fmtBtc(above)} BTC de shorts arriba`}
+                  title={`${fmtBtc(above)} ${unidad} de shorts arriba`}
                 />
               </div>
             </div>
@@ -785,13 +815,13 @@ function SideProfile({ pools, currentPrice, resumenEventos = null }) {
         <div className="flex justify-between">
           <span className="text-bull">Shorts arriba</span>
           <span className="font-mono tabular-nums text-gray-300">
-            {fmtBtc(totalAbove)} BTC
+            {fmtBtc(totalAbove)} {unidad}
           </span>
         </div>
         <div className="flex justify-between">
           <span className="text-bear">Longs abajo</span>
           <span className="font-mono tabular-nums text-gray-300">
-            {fmtBtc(totalBelow)} BTC
+            {fmtBtc(totalBelow)} {unidad}
           </span>
         </div>
         <div className="flex justify-between pt-1 text-gray-500">
