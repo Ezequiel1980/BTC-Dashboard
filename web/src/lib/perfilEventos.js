@@ -129,11 +129,15 @@ class PerfilEventosRenderer {
       // son las que uno busca, salían todas del mismo largo y no se podía
       // decir cuál era mayor. El recorte también mentía sobre el total.
       //
-      // El p95 estaba ahí por un motivo real —la distribución es muy
-      // sesgada y con el máximo todo lo demás medía menos de un píxel— y
-      // ese motivo se resuelve con la raíz cuadrada de más abajo, que es
-      // una compresión y no un recorte: la barra grande sigue siendo la más
-      // larga y las chicas se ven.
+      // 2026-10-25: el largo total YA NO se comprime con raíz cuadrada.
+      // Esa compresión boosteaba las barras chicas —sqrt(0,05) = 0,22, un
+      // nivel con 5% del máximo se veía con 22% del largo— y el perfil
+      // entero se leía parejo, "chato", sin que las zonas de verdad
+      // concentradas se distinguieran del resto. Es exactamente lo
+      // contrario de la referencia (Trading Different): ahí la mayoría del
+      // carril es casi invisible y sólo las zonas de concentración real
+      // salen como puntas. Esa diferencia entre "casi nada" y "una pared"
+      // ES la lectura — suavizarla es borrar el dato, no mejorarlo.
       const visibles = [];
       for (const n of niveles) {
         const y = series.priceToCoordinate(n.precio);
@@ -150,13 +154,13 @@ class PerfilEventosRenderer {
 
       // ── Barras apiladas por tier ──────────────────────────────────────
       //
-      // El LARGO TOTAL se comprime con raíz cuadrada y los tramos se
-      // reparten dentro de ese largo en proporción a su notional. Al revés
-      // —comprimiendo cada tramo por separado— la suma de los tramos no
-      // daría el largo del total y la barra mediría cualquier cosa.
+      // El LARGO TOTAL es lineal contra el máximo y los tramos se reparten
+      // dentro de ese largo en proporción a su notional. Si se comprimiera
+      // cada tramo por separado, la suma de los tramos no daría el largo
+      // del total y la barra mediría cualquier cosa.
       const cajas = [];
       for (const { n, yTop } of visibles) {
-        const largo = Math.sqrt(n.total / maxNivel) * anchoBarras;
+        const largo = (n.total / maxNivel) * anchoBarras;
         let x = xAncla;
         for (const tier of ORDEN_TIER) {
           const v = n.porTier?.[tier];

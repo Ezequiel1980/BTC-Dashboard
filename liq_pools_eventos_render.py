@@ -113,17 +113,29 @@ CELDA_PCT = CELDA_PCT_POR_TF["5m"]
 
 # Rango vertical de los DATOS, como fracción del precio.
 #
-# ±10% y no ±4%, aunque la vista muestre ±4%. El motivo es que la banda se
-# ancla al precio del momento de generar y el archivo vive hasta 5 minutos:
-# con ±4% justo, un movimiento de 4% deja el mapa entero fuera del rango
-# visible. Pasó medido — el render corrió con BTC en 84.347, el precio se
-# fue a 81.136 y la banda 80.974-87.721 quedó casi toda por encima de la
-# pantalla, con cero celdas visibles.
+# ±20% y no ±4%, aunque la vista muestre ±4% por defecto. Dos motivos:
 #
-# El costo de ensanchar son filas de más en el archivo, que el front recorta
-# al viewport igual. El costo de no hacerlo es un mapa en blanco cada vez que
-# el precio se mueve rápido, que es justo cuando uno lo mira.
-RANGO_PCT = float(os.environ.get("LIQ_EVENTOS_RANGO_PCT", "0.10"))
+# 1) La banda se ancla al precio del momento de generar y el archivo vive
+#    hasta 5 minutos: con un rango justo, un movimiento rápido deja el mapa
+#    entero fuera de lo visible. Pasó medido — el render corrió con BTC en
+#    84.347, el precio se fue a 81.136 y la banda quedó casi toda arriba de
+#    la pantalla, con cero celdas visibles.
+#
+# 2) 2026-10-25: Ezequiel pidió ver más lejos, comparando contra Trading
+#    Different (que al alejar la vista muestra pools bastante más allá del
+#    precio actual). Con ±10% el archivo cortaba la banda MUCHO antes de
+#    donde el propio modelo calcula pools de verdad: el tier x10 reparte
+#    apalancamiento entre 5x y 15x (ver TIERS en liq_pools_eventos.py), y
+#    5x liquida a un 20% de distancia. El dato ya existía — `construir()`
+#    no tiene este corte, es sólo `armar_timeframe()` el que lo aplicaba
+#    antes de escribir el JSON. Subir a ±20% no agrega cómputo nuevo, deja
+#    de tirar a la basura lo que ya se calculó.
+#
+# El costo de ensanchar son filas de más en el archivo (el doble, a celda
+# igual), que el front recorta al viewport igual. El costo de no hacerlo es
+# un mapa en blanco cuando el precio se mueve rápido, o alejar la vista y no
+# encontrar nada.
+RANGO_PCT = float(os.environ.get("LIQ_EVENTOS_RANGO_PCT", "0.20"))
 
 # Columnas que se proyecta un pool vivo más allá del presente. Mismo valor
 # que COLUMNAS_EXTENSION_EVENTOS en layoutDerecha.js.

@@ -94,6 +94,31 @@ const MAX_MARKERS = 40;
 const RANGO_VISTA = { '5m': 0.015, '15m': 0.03, '1h': 0.05, '4h': 0.05 };
 const RANGO_VISTA_DEFECTO = 0.05;
 
+/**
+ * Alcance vertical del modelo por Eventos: cuánto del eje de precios se
+ * fuerza a mostrar, más allá del default de `RANGO_VISTA`.
+ *
+ * El eje no se puede hacer zoom libre con la rueda — `autoscaleInfoProvider`
+ * lo pisa en cada frame a propósito, para que el mapa no se vaya de
+ * pantalla cuando el precio se mueve rápido (ver el comentario de arriba).
+ * Sin un control explícito, ensanchar sólo el archivo (`RANGO_PCT` en
+ * liq_pools_eventos_render.py, ahora ±20%) no cambiaría nada en pantalla:
+ * los datos de más estarían ahí pero el eje seguiría cortando en ±5%.
+ *
+ * 'maximo' = 0.20 porque es el tope real del archivo (ver RANGO_PCT): pedir
+ * más que eso mostraría un hueco vacío, no más pools.
+ */
+const ALCANCE_EV = { auto: null, amplio: 0.10, maximo: 0.20 };
+
+/** El rango vertical a forzar: el alcance manual pisa el default del tf,
+ *  pero sólo en Eventos — Cohortes no tiene este control. */
+function rangoVertical(timeframe, modelo, alcance) {
+  const base = RANGO_VISTA[timeframe] ?? RANGO_VISTA_DEFECTO;
+  if (modelo !== 'eventos') return base;
+  const forzado = ALCANCE_EV[alcance];
+  return forzado ?? base;
+}
+
 /** Segundos por vela, para que la Regla pueda decir "N velas" y no sólo tiempo. */
 const TF_SEGUNDOS = { '5m': 300, '15m': 900, '1h': 3600, '4h': 14400 };
 
@@ -401,6 +426,12 @@ export default function LiquidationChart({
   const [dibujos, setDibujos] = useState([]);
   const [seleccionado, setSeleccionado] = useState(null);
 
+  // Alcance vertical del modelo por Eventos ('auto'|'amplio'|'maximo'), ver
+  // ALCANCE_EV. Sólo pisa el rango de 1h/4h: en 5m y 15m el rango por
+  // defecto ya es chico porque ahí importa el detalle cerca del precio, no
+  // alejar la vista.
+  const [alcanceEv, setAlcanceEv] = useState('auto');
+
   const [timeframe, setTimeframe] = useState('4h');
   // Contador para avisar que las velas cambiaron. `candlesRef` es un ref y
   // mutarlo no dispara ningún efecto; la regla de "la vela que mata al pool
@@ -410,8 +441,10 @@ export default function LiquidationChart({
   // El mismo número que impone el encuadre, para el texto de la barra. Sale
   // de la constante y no de un literal: la etiqueta decía "±5%" en los
   // cuatro timeframes cuando 5m ya mostraba ±1,5%, que es peor que no poner
-  // nada — el que lee la pantalla no tiene cómo saber que miente.
-  const textoRango = `${((RANGO_VISTA[timeframe] ?? RANGO_VISTA_DEFECTO) * 100)
+  // nada — el que lee la pantalla no tiene cómo saber que miente. Pasa por
+  // `rangoVertical` y no por `RANGO_VISTA` directo para que el "Alcance"
+  // manual (Amplio/Máximo) también se refleje acá.
+  const textoRango = `${(rangoVertical(timeframe, modelo, alcanceEv) * 100)
     .toFixed(1).replace('.0', '').replace('.', ',')}%`;
   const [candleError, setCandleError] = useState(null);
 
@@ -929,7 +962,7 @@ export default function LiquidationChart({
         if (cancelled || !seriesRef.current) return;
         seriesRef.current.setData(candles);
         const cierre = candles[candles.length - 1]?.close;
-        rangoRef.current = RANGO_VISTA[timeframe] ?? RANGO_VISTA_DEFECTO;
+        rangoRef.current = rangoVertical(timeframe, modelo, alcanceEv);
         if (Number.isFinite(cierre)) {
           anclaRef.current = cierre;
           // El provider ya está puesto, pero sólo se consulta cuando la
@@ -955,6 +988,15 @@ export default function LiquidationChart({
       cancelled = true;
     };
   }, [symbol, timeframe, reloadToken, recarga, modelo]);
+
+  // Cambiar el alcance NO vuelve a pedir velas — serían las mismas — sólo
+  // fuerza al eje a recalcular con el nuevo rango. Por eso va en un efecto
+  // aparte del de arriba y no agregado a sus dependencias.
+  useEffect(() => {
+    if (!seriesRef.current || !Number.isFinite(anclaRef.current)) return;
+    rangoRef.current = rangoVertical(timeframe, modelo, alcanceEv);
+    seriesRef.current.priceScale().applyOptions({ autoScale: true });
+  }, [alcanceEv, timeframe, modelo]);
 
   // --- Perfil de liquidez lateral -------------------------------------------
   // Del mapa denso cuando hay (misma resolución y mismos datos que el heatmap);
@@ -1349,6 +1391,33 @@ export default function LiquidationChart({
                 titulo="x50 + x100: los que se liquidan a 1-2% del precio"
               >
                 Scalping
+              </Boton>
+            </Grupo>
+
+            {/* El eje vertical está fijo a propósito (ver ALCANCE_EV): sin
+                este control no hay forma de ver más lejos aunque el archivo
+                tenga datos hasta ±20%. */}
+            <Grupo titulo="Alcance">
+              <Boton
+                activo={alcanceEv === 'auto'}
+                onClick={() => setAlcanceEv('auto')}
+                titulo={`el encuadre normal del timeframe (±${((RANGO_VISTA[timeframe] ?? RANGO_VISTA_DEFECTO) * 100).toFixed(1).replace('.0', '')}%)`}
+              >
+                Auto
+              </Boton>
+              <Boton
+                activo={alcanceEv === 'amplio'}
+                onClick={() => setAlcanceEv('amplio')}
+                titulo="±10% del precio"
+              >
+                Amplio
+              </Boton>
+              <Boton
+                activo={alcanceEv === 'maximo'}
+                onClick={() => setAlcanceEv('maximo')}
+                titulo="±20%, el límite de lo que calcula el modelo — más que esto no hay dato"
+              >
+                Máximo
               </Boton>
             </Grupo>
 
