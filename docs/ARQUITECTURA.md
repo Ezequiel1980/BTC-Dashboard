@@ -35,7 +35,6 @@ nginx. **No hay router SPA**: cada sección es un documento y el sidebar navega 
 | `/` | `main` | `components/LiquidationMap.jsx` |
 | `/smart-money/` | `smart-money` | `pages/SmartMoneyPage.jsx` |
 | `/contexto/` | `contexto` | `pages/ContextoPage.jsx` |
-| `/quant/` | `quant` | `pages/QuantPage.jsx` |
 | `/journal/` | `journal` | `pages/JournalPage.jsx` |
 
 **Rutas fusionadas (2026-10-15).** `/whales/` + `/whale-tracker/` →
@@ -88,17 +87,17 @@ path traversal (`../` sin normalizar → 400; codificado → fallback inocuo).
 
 | Endpoint | Contenedor | Puerto | Estado al relevar |
 |---|---|---|---|
-| `/api/hl/*` | `hyperliquid-monitor` | 8088 | up 2 semanas, healthy |
-| `/api/hlpaper/*` | `hyperliquid-paper-trader` | 8089 | up 2 semanas, healthy |
 | `/api/hlwhale/*` | `hyperliquid-whale-tracker` | 8090 | up 2 semanas, healthy |
 | `/api/journal/*` | `trading-journal` | 8091 | up 5 horas, healthy |
 
 Todos bindean `127.0.0.1`: al exterior sólo se llega por nginx.
 
-> **Dato para la Fase 2.4:** `hyperliquid-paper-trader` aparece **sin puertos
-> publicados** en `docker ps`, pero `curl http://127.0.0.1:8089/api/summary`
-> devuelve **200**. O sea que el contenedor responde y el error de `/quant` no es
-> "el servicio está caído". Hay que mirar qué pide exactamente la página.
+**`/quant/`, `hyperliquid-monitor` (8088) y `hyperliquid-paper-trader` (8089)
+se dieron de baja el 2026-10-24.** Esa página existía para validar si el
+divergence score de Hyperliquid predecía algo; con 1203 trades simulados en
+~7 semanas el PnL relativo al mercado salió negativo (−0,11%) — sin ventaja,
+y la pregunta que la página hacía ya tiene respuesta. Ver
+`hl-score-momentum-no-reversion` en memoria.
 
 ---
 

@@ -109,7 +109,6 @@ export default defineConfig(() => {
       rollupOptions: {
         input: {
           main: fileURLToPath(new URL('./index.html', import.meta.url)),
-          quant: fileURLToPath(new URL('./quant/index.html', import.meta.url)),
           journal: fileURLToPath(new URL('./journal/index.html', import.meta.url)),
           // Páginas fusionadas: /whales/ + /whale-tracker/ -> /smart-money/,
           // /cycle/ + /informe/ -> /contexto/. Las viejas siguen existiendo

@@ -89,22 +89,6 @@ const PAGES = [
       '/api/ciclo.json': 'dev-data/cycle-data.json',
       '/api/bot-status.json': 'dev-data/bot-status.json',
     } },
-  // El fixture de quant va POBLADO, no vacío: el estado vacío es el camino
-  // trivial y no ejercita el render de la tabla ni los tres estados de celda,
-  // que es justo donde se puede romper.
-  { entry: 'src/main-quant.jsx', label: 'Quant · Forward', fixtures: {
-      '/api/liq-levels.json': 'dev-data/liq-levels.json',
-      '/api/informe.json': 'dev-data/informe-data.json',
-      '/api/ciclo.json': 'dev-data/cycle-data.json',
-      '/api/hl/forward-returns': 'dev-data/hl-forward-returns.json',
-      '/api/hl/health': 'dev-data/hl-health.json',
-      '/api/hlpaper/summary': 'dev-data/hlpaper-summary.json',
-      '/api/hlpaper/positions': 'dev-data/hlpaper-positions.json',
-      // Los dos bloques del fixture traen veredictos DISTINTOS
-      // (sin_evidencia / sin_muestra) para que el render de ambos estados se
-      // ejercite, no sólo el camino feliz.
-      '/api/hlpaper/significance': 'dev-data/hlpaper-significance.json',
-    } },
 ];
 
 /**
@@ -114,7 +98,7 @@ const PAGES = [
  * rutas equivocadas. '/contexto/data.json' incluye 'data.json', así que un
  * fixture con esa clave respondía a una URL que en producción devuelve HTML.
  *
- * La query string se ignora (el journal y quant pasan filtros por query), y
+ * La query string se ignora (el journal pasa filtros por query), y
  * las URLs absolutas a dominios externos se dejan pasar como no encontradas:
  * las APIs de terceros se stubean aparte o no se piden en el test.
  */

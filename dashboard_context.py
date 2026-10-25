@@ -27,8 +27,6 @@ no la detección de una falla.
 import json
 import logging
 import os
-import urllib.error
-import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
@@ -43,15 +41,6 @@ LIQ_LEVELS_PATH = HOME / "liq-collector" / "liq_levels.json"
 CYCLE_DATA_PATH = HOME / "btc-cycle-collector" / "data.json"
 INFORME_DATA_PATH = HOME / "informe-collector" / "data.json"
 WHALE_STATE_PATH = HOME / "whale-collector" / "whale_state.json"
-
-# Este no tiene un JSON en disco como los de arriba: hyperliquid-paper-trader
-# lo calcula al vuelo contra su SQLite, igual que hace hyperliquid-monitor con
-# el retorno forward. Se pide por HTTP a su puerto de loopback (no por nginx,
-# para no depender de que esté arriba) con timeout corto: si el servicio está
-# caído, el resumen del dashboard no tiene por qué colgarse esperándolo.
-PAPER_TRADER_SUMMARY_URL = "http://127.0.0.1:8089/api/summary"
-PAPER_TRADER_SIGNIF_URL = "http://127.0.0.1:8089/api/significance"
-HTTP_TIMEOUT_S = 3
 
 MARKER_START = "<!-- DASHBOARD_CONTEXT:START (autogenerado, no editar a mano — lo pisa dashboard_context.py) -->"
 MARKER_END = "<!-- DASHBOARD_CONTEXT:END -->"
@@ -68,12 +57,6 @@ def read_json_safe(path: Path) -> Optional[dict]:
         return None
 
 
-def read_http_json_safe(url: str, timeout: float = HTTP_TIMEOUT_S) -> Optional[dict]:
-    try:
-        with urllib.request.urlopen(url, timeout=timeout) as resp:
-            return json.loads(resp.read().decode("utf-8"))
-    except (urllib.error.URLError, TimeoutError, ValueError, OSError):
-        return None
 
 
 def age_minutes(iso_ts: Optional[str]) -> Optional[float]:
@@ -162,54 +145,6 @@ def build_summary() -> str:
         for name, m in (whale.get("markets") or {}).items():
             if not m.get("synced"):
                 lines.append(f"Ballenas {name}: book desconectado ahora mismo, sin dato de paredes")
-
-    paper = read_http_json_safe(PAPER_TRADER_SUMMARY_URL)
-    if paper is None:
-        lines.append("Paper trading (Hyperliquid): servicio no disponible ahora mismo")
-    elif paper.get("n_open", 0) == 0 and paper.get("n_closed", 0) == 0:
-        lines.append("Paper trading (Hyperliquid): sin posiciones simuladas todavía (recién arrancó)")
-    else:
-        pnl = paper.get("total_pnl_usd")
-        win = paper.get("win_rate_pct")
-        unreal = paper.get("open_unrealized_pnl_usd")
-        # El signo va ANTES del "$" ("-$5.00", no "$-5.00"), por eso no alcanza
-        # con anteponer '+' cuando el número ya trae su propio '-'.
-        pnl_txt = f"{'-' if pnl < 0 else '+'}${abs(pnl):.2f}" if pnl is not None else "—"
-        win_txt = f"{win:.0f}%" if win is not None else "sin cerradas todavía"
-        unreal_txt = f", no realizado ahora mismo {'-' if unreal < 0 else '+'}${abs(unreal):.2f}" if unreal is not None else ""
-        lines.append(
-            f"Paper trading (Hyperliquid, SIMULADO, sin dinero real): {paper.get('n_open', 0)} abiertas, "
-            f"{paper.get('n_closed', 0)} cerradas, PnL realizado {pnl_txt}{unreal_txt}, win rate {win_txt}"
-        )
-
-        # El PnL crudo sin este contexto se lee como "la estrategia funciona",
-        # cuando con pocos días lo que domina es hacia dónde fue el mercado.
-        rel = paper.get("avg_market_relative_pnl_pct")
-        if rel is not None:
-            lines.append(
-                f"  Descontando el movimiento del mercado: {rel:+.2f}% promedio "
-                f"(esto es lo que dice si la señal aportó algo, el PnL crudo mezcla señal y deriva)"
-            )
-
-        sig = read_http_json_safe(PAPER_TRADER_SIGNIF_URL)
-        if sig:
-            r = sig.get("market_relative") or {}
-            v = r.get("verdict")
-            if v == "sin_muestra":
-                lines.append(
-                    f"  ¿La señal sirve? Todavía no se puede afirmar nada: "
-                    f"{r.get('n_cycles', 0)} ciclos independientes de los {r.get('min_cycles', 30)} necesarios."
-                )
-            elif v == "sin_evidencia":
-                lines.append(
-                    "  ¿La señal sirve? Medido contra la tasa base: SIN EVIDENCIA — "
-                    "indistinguible de asignar los scores al azar."
-                )
-            elif v == "significativo":
-                lines.append(
-                    f"  ¿La señal sirve? Resultado significativo (p={r.get('p_value'):.3f}) "
-                    f"sobre {r.get('n_cycles')} ciclos, ya descontada la deriva del mercado."
-                )
 
     lines.append("")
     lines.append(

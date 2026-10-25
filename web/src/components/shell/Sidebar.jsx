@@ -29,17 +29,7 @@ const MODULES = [
     items: [{ label: 'Informe y ciclo', href: '/contexto/' }],
   },
   {
-    // Quinto módulo, agregado al integrar el servicio de Hyperliquid. Va
-    // aparte de los otros cuatro a propósito: los de arriba MUESTRAN el
-    // mercado; este MIDE si nuestras propias señales sirven. Mezclarlo con
-    // "Derivatives" lo haría parecer un dato más de mercado.
-    id: 'quant',
-    label: 'Quant & Validación',
-    icon: 'gamma',
-    items: [{ label: 'Retorno forward', href: '/quant/' }],
-  },
-  {
-    // Sexto módulo, mismo motivo que Quant: es un dominio propio (traders
+    // Quinto módulo (antes sexto): es un dominio propio (traders
     // de Hyperliquid, no BTC/derivados), no una vista más del mercado.
     id: 'smart-money',
     label: 'Smart Money',
@@ -47,7 +37,7 @@ const MODULES = [
     items: [{ label: 'Book y ballenas', href: '/smart-money/' }],
   },
   {
-    // Séptimo módulo. No es mercado ni validación de señales: es la operativa
+    // Sexto módulo. No es mercado ni validación de señales: es la operativa
     // propia. Va último porque se mira después de operar, no antes.
     id: 'journal',
     label: 'Operativa propia',
