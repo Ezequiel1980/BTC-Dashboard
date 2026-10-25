@@ -63,14 +63,6 @@ const ORDEN_TIER = ['x10', 'x25', 'x50', 'x100'];
 const COLOR_ACUM_ARRIBA = 'rgb(239,68,68)';   // shorts, hacia arriba
 const COLOR_ACUM_ABAJO = 'rgb(34,197,94)';    // longs, hacia abajo
 
-// Las paredes van en NARANJA, un color que ninguna otra capa del carril usa
-// (las barras son violeta, las curvas rojo/verde): tienen que leerse como
-// "esto es distinto de lo demás", que es justo lo que son —no el nivel más
-// grande, sino el primer salto brusco del acumulado (ver `_detectar_paredes`
-// en liq_pools_eventos_render.py)— y Trading Different las resalta con el
-// mismo criterio: un color aparte, no un violeta más oscuro.
-const COLOR_PARED = '#fb923c';
-
 /**
  * Qué parte del carril ocupa la barra MÁS LARGA visible.
  *
@@ -98,7 +90,7 @@ class PerfilEventosRenderer {
     const d = src._data;
     if (!d || !src._series) return;
 
-    const { niveles, acumulados, bucket, paredes } = d;
+    const { niveles, acumulados, bucket } = d;
     if (!niveles?.length) return;
 
     const series = src._series;
@@ -236,47 +228,6 @@ class PerfilEventosRenderer {
       dibujarCurva(acumulados?.short, COLOR_ACUM_ARRIBA);
       dibujarCurva(acumulados?.long, COLOR_ACUM_ABAJO);
 
-      // ── Paredes ─────────────────────────────────────────────────────
-      //
-      // Van AL FRENTE de todo —después de las barras y las curvas— y a un
-      // largo fijo, casi el ancho entero del carril. No se escalan contra
-      // el máximo como las barras: son como máximo dos por lado, ya
-      // filtradas por `_detectar_paredes` como "la zona que importa", así
-      // que competir por altura con una barra vecina más grande es
-      // exactamente el problema que vienen a resolver. Si se escalaran
-      // igual que las barras, una pared angosta pero con salto brusco
-      // podría perderse al lado de una banda ancha y mediocre.
-      const dibujarParedes = (lista) => {
-        if (!lista?.length) return;
-        const anchoPared = carril.ancho * 0.94;
-        for (const p of lista) {
-          const y0 = series.priceToCoordinate(p.hasta);
-          const y1 = series.priceToCoordinate(p.desde);
-          if (y0 === null || y1 === null) continue;
-          const yTop = Math.min(y0, y1);
-          const alto = Math.max(Math.abs(y1 - y0), MIN_ALTO_BARRA);
-          if (yTop + alto < 0 || yTop > H) continue;
-
-          ctx.fillStyle = COLOR_PARED;
-          ctx.fillRect(xAncla - anchoPared, yTop, anchoPared, alto);
-
-          // La etiqueta sólo si la pared mide más de unos pocos píxeles:
-          // con el alto mínimo el texto no entra y se superpone con la
-          // próxima pared en vez de identificarla.
-          if (alto >= 11) {
-            ctx.fillStyle = '#1a0f02';
-            ctx.font = 'bold 10px ui-sans-serif, system-ui, sans-serif';
-            ctx.fillText(
-              `${(p.notional / 1e6).toFixed(1)}M · ${p.niveles.join('/')}`,
-              xAncla - anchoPared + 4, yTop + alto / 2 + 3,
-            );
-          }
-        }
-      };
-
-      dibujarParedes(paredes?.arriba);
-      dibujarParedes(paredes?.abajo);
-
       src._cajas = cajas;
       src._carril = carril;
 
@@ -386,15 +337,5 @@ export function perfilDesde(tf, { niveles: filtro = null,
     acumulados.long.push({ precio: n.precio, acumulado: acum });
   }
 
-  // Las paredes: `liq_pools_eventos_render.py` ya las calcula —son las
-  // zonas donde el ACUMULADO salta de golpe, no el nivel más grande suelto,
-  // que es justo la diferencia que hace que Trading Different marque una
-  // pared donde el mapa por nivel mostraba una banda del medio (ver
-  // `_detectar_paredes`)— pero hasta ahora se quedaban en el JSON sin que
-  // nada del front las leyera. Se pasan tal cual: `PerfilEventosPrimitive`
-  // decide cómo dibujarlas.
-  return {
-    niveles: lista, acumulados, bucket: tf.bucket, precio,
-    paredes: tf.paredes || null,
-  };
+  return { niveles: lista, acumulados, bucket: tf.bucket, precio };
 }
