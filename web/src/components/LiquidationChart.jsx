@@ -1142,12 +1142,61 @@ export default function LiquidationChart({
       .sort((a, b) => Math.abs(a.precio - tf.price)
                     - Math.abs(b.precio - tf.price))[0] || null;
 
+    // Imán: el mismo modelo de gravedad que `magnet_score()` en
+    // collector.py (peso ∝ 1/(1+d/d0)², d0 = 2%), para que el panel diga
+    // lo mismo en cualquiera de los doce símbolos y no sólo en BTC —que lo
+    // saca de ESE pipeline, que no corre para el resto. `tf.acumulados` ya
+    // trae precio + notional por nivel, que es justo el insumo que pide la
+    // fórmula.
+    const D0 = 0.02;
+    let pullUp = 0;
+    let pullDown = 0;
+    for (const n of [...(tf.acumulados?.short || []), ...(tf.acumulados?.long || [])]) {
+      const d = Math.abs(n.precio - tf.price) / tf.price;
+      const w = (n.notional || 0) / (1 + d / D0) ** 2;
+      if (n.precio > tf.price) pullUp += w; else pullDown += w;
+    }
+    const totalPull = pullUp + pullDown;
+    const magnet = {
+      score: totalPull > 0 ? (pullUp - pullDown) / totalPull : 0,
+      pull_up: pullUp, pull_down: pullDown,
+    };
+
+    // Longs: longAccount/shortAccount de Binance (ver liq_pools_eventos.py),
+    // convertido a fracción de longs. null si el símbolo no tiene el dato
+    // (ventana sin histora suficiente), igual que en BTC.
+    const r = tf.ratio_largos;
+    const longShare = (typeof r === 'number') ? r / (1 + r) : null;
+
+    // Por tier: total y nivel más cercano, para las cuatro tarjetas de
+    // abajo (x10/x25/x50/x100) — antes sólo existían para BTC, con datos
+    // del pipeline viejo. `perfilDesde` ya separa por `porTier` fila por
+    // fila; acá sólo se agrega por tier en vez de por precio.
+    const perfilTodo = perfilDesde(tf, { sides: ['long', 'short'] });
+    const porTier = {};
+    for (const tier of ['x10', 'x25', 'x50', 'x100']) {
+      let total = 0;
+      let nearest = null;
+      for (const n of perfilTodo?.niveles || []) {
+        const v = n.porTier?.[tier];
+        if (!v) continue;
+        total += v;
+        if (!nearest || Math.abs(n.precio - tf.price) < Math.abs(nearest.precio - tf.price)) {
+          nearest = { precio: n.precio, lado: n.lado };
+        }
+      }
+      porTier[tier] = { total, nearest };
+    }
+
     onResumenEventos({
       porNivel: tf.totales_lado_nivel || null,
       arriba,
       abajo,
       precio: tf.price,
       cercano,
+      magnet,
+      longShare,
+      porTier,
       timeframe,
     });
   }, [modelo, eventos, timeframe, onResumenEventos]);

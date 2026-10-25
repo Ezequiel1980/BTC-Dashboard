@@ -881,9 +881,19 @@ def construir(symbol: str, dias: int = DIAS_MAXIMOS) -> Optional[Dict]:
                 vivos.append(p)
             else:
                 cerrados_por_oi += 1
+    # El long/short ratio más reciente, para que el panel "Longs" del
+    # terminal pueda mostrar un número real en cualquiera de los doce
+    # símbolos y no sólo en BTC —que lo saca de otro pipeline,
+    # collector.py, que no corre para el resto. El dato ya se pedía (lo usa
+    # `_reparto` para repartir cada delta de OI entre longs y shorts) y se
+    # tiraba apenas se consumía; acá se guarda el último antes de que eso
+    # pase.
+    ratio_actual = ratios[max(ratios)] if ratios else None
+
     return _resumir(symbol, velas, vivos, muertos, nacidos_por_dia,
                     muertos_por_dia, ultimo_precio, dias,
-                    cerrados_por_oi, notional_cerrado, n_slices)
+                    cerrados_por_oi, notional_cerrado, n_slices,
+                    ratio_actual=ratio_actual)
 
 
 def _agrupar_barridos(muertos: List[Dict], precio: float) -> List[Dict]:
@@ -979,7 +989,7 @@ def _muestrear_precios(velas, cada: int) -> List[List]:
 
 def _resumir(symbol, velas, vivos, muertos, nacidos_por_dia, muertos_por_dia,
              precio, dias, cerrados_por_oi=0, notional_cerrado=0.0,
-             n_slices=0) -> Dict:
+             n_slices=0, ratio_actual: Optional[float] = None) -> Dict:
     """Agrupa, poda y calcula las métricas del modelo."""
     # Agrupar por BUCKET de precio y COHORTE de nacimiento.
     #
@@ -1055,6 +1065,10 @@ def _resumir(symbol, velas, vivos, muertos, nacidos_por_dia, muertos_por_dia,
         "generado_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "precio": precio,
         "dias": dias,
+        # longAccount/shortAccount de Binance, no longAccount solo: por eso
+        # el front lo convierte con ratio/(1+ratio) y no lo usa directo
+        # como fracción. Ver el comentario en `construir()`.
+        "ratio_largos": round(ratio_actual, 4) if ratio_actual is not None else None,
         "velas": len(velas),
         "desde": datetime.fromtimestamp(int(velas[0][0]) / 1000,
                                         tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),

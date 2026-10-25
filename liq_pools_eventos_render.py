@@ -966,6 +966,8 @@ def construir(symbol: str, timeframe: str,
     if not precio:
         return None
 
+    ratio_largos = d.get("ratio_largos")
+
     paso_ms = PASO_MIN[timeframe] * 60 * 1000
     ventana_ms = VENTANAS_H[timeframe] * 3600 * 1000
 
@@ -1203,6 +1205,11 @@ def construir(symbol: str, timeframe: str,
         "bucket": round(alto_celda, 8),
         "bucket_pct": celda_pct * 100,
         "price": precio,
+        # longAccount/shortAccount de Binance (ver liq_pools_eventos.py): el
+        # front lo convierte a fracción de longs con ratio/(1+ratio). Es el
+        # mismo dato que usa la tarjeta "Longs" de BTC, pero por este
+        # pipeline llega a los doce símbolos del núcleo, no sólo a BTC.
+        "ratio_largos": ratio_largos,
         "rango_pct": RANGO_PCT * 100,
         "segments": segments,
         "pools_en_ventana": dentro,

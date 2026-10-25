@@ -378,14 +378,16 @@ export function LiquidationMap() {
         )}
       </div>
 
-      {isPrimary && (
+      {(isPrimary || resumenEventos) && (
         <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
           {LEVERAGES.map((lev) => (
             <LeverageStats
               key={lev}
               leverage={lev}
-              pool={data.pools[lev]}
-              currentPrice={data.price}
+              pool={isPrimary ? data.pools[lev] : null}
+              currentPrice={isPrimary ? data.price : (live.price ?? resumenEventos?.precio)}
+              resumen={resumenEventos?.porTier?.[lev]}
+              unidad={unidadDe(symbol)}
             />
           ))}
         </div>
@@ -635,6 +637,12 @@ function StatStrip({ data, pools, price, resumenEventos = null, isPrimary, symbo
   } : null;
   const S = evStats || stats;
 
+  // `meta` es SIEMPRE de BTC (liq_levels.json no tiene versión por
+  // símbolo): usarla fuera de BTC sin `ev` sería enseñar el imán o el
+  // posicionamiento de Bitcoin con el nombre de otro activo arriba.
+  const magnetSrc = ev?.magnet ?? (isPrimary ? meta.magnet : null);
+  const longShareSrc = ev ? ev.longShare : (isPrimary ? meta.long_share : null);
+
   const cells = [
     {
       label: 'Shorts arriba',
@@ -657,23 +665,22 @@ function StatStrip({ data, pools, price, resumenEventos = null, isPrimary, symbo
       // sólo por volumen como "Presión". Un pool grande a 2% pesa más acá
       // que uno igual de grande a 20% — que es justamente la parte que la
       // Presión simple no distingue.
+      //
+      // Con el modelo por Eventos activo (`ev`), sale de ESE modelo —mismo
+      // cálculo que `magnet_score()` en collector.py, hecho de nuevo sobre
+      // los acumulados del símbolo que se está mirando (ver el efecto de
+      // `onResumenEventos` en LiquidationChart.jsx)— así que funciona en
+      // cualquiera de los doce, no sólo BTC. Sin `ev` (Cohortes), sigue
+      // siendo el de `meta`, que es BTC-only porque ese pipeline no corre
+      // para el resto.
       label: 'Imán',
-      // `meta` es SIEMPRE de BTC (liq_levels.json no tiene versión por
-      // símbolo): mostrar su número al lado del mapa de otro activo sería
-      // enseñar el imán de Bitcoin con el nombre de NEAR arriba. Sólo se
-      // calcula para el símbolo primario.
-      value: (isPrimary && meta.magnet)
-        ? `${meta.magnet.score > 0 ? '+' : ''}${(meta.magnet.score * 100).toFixed(0)}%`
+      value: magnetSrc
+        ? `${magnetSrc.score > 0 ? '+' : ''}${(magnetSrc.score * 100).toFixed(0)}%`
         : '—',
-      color: (isPrimary && (meta.magnet?.score ?? 0) >= 0) ? '#00e676' : '#ff5252',
-      hint: !isPrimary
-        ? null
-        : (ev
-            ? 'modelo clásico'
-            : (meta.magnet
-                ? (meta.magnet.score > 0 ? 'liquidez cercana tira arriba'
-                                         : 'liquidez cercana tira abajo')
-                : null)),
+      color: magnetSrc ? (magnetSrc.score >= 0 ? '#00e676' : '#ff5252') : '#d1d5db',
+      hint: magnetSrc
+        ? (magnetSrc.score > 0 ? 'liquidez cercana tira arriba' : 'liquidez cercana tira abajo')
+        : null,
     },
     {
       label: 'Nivel más cercano',
@@ -687,17 +694,18 @@ function StatStrip({ data, pools, price, resumenEventos = null, isPrimary, symbo
         : null,
     },
     {
+      // Mismo patrón que Imán: con `ev` sale del long/short ratio que
+      // `liq_pools_eventos.py` ya pide por símbolo (ver `ratio_largos` en
+      // el JSON); sin `ev`, el de `meta`, BTC-only.
       label: 'Longs',
-      // Mismo motivo que Imán: `meta.long_share` es el posicionamiento de
-      // BTC, no del símbolo que se está mirando.
-      value: isPrimary ? `${(meta.long_share * 100).toFixed(0)}%` : '—',
-      color: (isPrimary && meta.long_share >= 0.5) ? '#00e676' : '#ff5252',
-      // "real" = dato de posicionamiento de Binance; "funding" = estimado,
-      // sólo aparece si ese endpoint falló en la corrida del collector.
-      hint: !isPrimary
+      value: (longShareSrc != null) ? `${(longShareSrc * 100).toFixed(0)}%` : '—',
+      color: (longShareSrc != null && longShareSrc >= 0.5) ? '#00e676' : '#ff5252',
+      hint: longShareSrc == null
         ? null
         : (ev
-            ? 'modelo clásico'
+            ? 'posicionamiento real'
+            // "real" = dato de posicionamiento de Binance; "funding" =
+            // estimado, sólo aparece si ese endpoint falló en collector.py.
             : (meta.long_share_source === 'position_ratio'
                 ? 'dato real' : 'estimado (funding)')),
     },
@@ -837,8 +845,31 @@ function SideProfile({ pools, currentPrice, resumenEventos = null, symbol }) {
   );
 }
 
-function LeverageStats({ leverage, pool, currentPrice }) {
-  if (!pool || pool.length === 0) {
+/**
+ * `resumen` es `ev.porTier[leverage]` del modelo por Eventos —funciona en
+ * cualquiera de los doce símbolos— y manda sobre `pool` cuando está. `pool`
+ * (el array BTC-only de `data.pools`) queda como fallback para Cohortes en
+ * BTC, donde `resumen` no existe.
+ */
+function LeverageStats({ leverage, pool, currentPrice, resumen = null, unidad = 'BTC' }) {
+  let total = null;
+  let nearestPrice = null;
+  let nearestSide = null;
+
+  if (resumen?.nearest) {
+    total = (resumen.total || 0) / (currentPrice || 1);
+    nearestPrice = resumen.nearest.precio;
+    nearestSide = resumen.nearest.lado;
+  } else if (pool?.length) {
+    total = pool.reduce((s, p) => s + p.volume, 0);
+    const nearest = pool.reduce((closest, p) =>
+      Math.abs(p.price - currentPrice) < Math.abs(closest.price - currentPrice) ? p : closest
+    );
+    nearestPrice = nearest.price;
+    nearestSide = nearest.side;
+  }
+
+  if (total == null || nearestPrice == null) {
     return (
       <div className="rounded border border-line bg-surface p-3">
         <div className="text-sm font-semibold text-gray-600">{leverage}</div>
@@ -847,11 +878,7 @@ function LeverageStats({ leverage, pool, currentPrice }) {
     );
   }
 
-  const total = pool.reduce((s, p) => s + p.volume, 0);
-  const nearest = pool.reduce((closest, p) =>
-    Math.abs(p.price - currentPrice) < Math.abs(closest.price - currentPrice) ? p : closest
-  );
-  const distance = ((Math.abs(nearest.price - currentPrice) / currentPrice) * 100).toFixed(1);
+  const distance = ((Math.abs(nearestPrice - currentPrice) / currentPrice) * 100).toFixed(1);
 
   return (
     <div
@@ -863,7 +890,7 @@ function LeverageStats({ leverage, pool, currentPrice }) {
           {leverage}
         </span>
         <span className="font-mono text-xs tabular-nums text-gray-400">
-          {fmtBtc(total)} BTC
+          {fmtBtc(total)} {unidad}
         </span>
       </div>
 
@@ -871,16 +898,16 @@ function LeverageStats({ leverage, pool, currentPrice }) {
         <div className="flex justify-between">
           <span className="text-gray-600">Nivel más cercano</span>
           <span className="font-mono tabular-nums text-gray-300">
-            ${fmtUsd(nearest.price)}
+            ${fmtUsd(nearestPrice)}
           </span>
         </div>
         <div className="flex justify-between">
           <span className="text-gray-600">Distancia</span>
           <span
             className="font-mono tabular-nums"
-            style={{ color: nearest.side === 'long' ? '#ff5252' : '#00e676' }}
+            style={{ color: nearestSide === 'long' ? '#ff5252' : '#00e676' }}
           >
-            {nearest.side === 'long' ? '−' : '+'}
+            {nearestSide === 'long' ? '−' : '+'}
             {distance}%
           </span>
         </div>
