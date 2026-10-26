@@ -353,13 +353,28 @@ if [ "${SKIP_NGINX}" -eq 0 ]; then
     # `simbolos_mapa.py` va con ellos: los dos lo importan para saber qué
     # símbolos dibujar. Sin él en la VM, el modelo no arranca.
     scp -q "${REPO_DIR}/liq_pools_eventos.py" "${REPO_DIR}/liq_pools_eventos_render.py" "${REPO_DIR}/simbolos_mapa.py"         "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/"
-    EVENTOS_CRON="2-57/5 * * * * cd ${COLLECTOR_DIR} && ${COLLECTOR_DIR}/venv/bin/python3 liq_pools_eventos.py >> ${COLLECTOR_DIR}/liq_eventos.log 2>&1 && ${COLLECTOR_DIR}/venv/bin/python3 liq_pools_eventos_render.py >> ${COLLECTOR_DIR}/liq_eventos.log 2>&1"
+
+    # SIEMPRE por `ciclo_eventos.sh`, nunca el comando suelto.
+    #
+    # Hasta el 2026-10-24 este paso instalaba la línea de cron directa (sin
+    # flock). `ciclo_eventos.sh` existe justo para reemplazarla —toma un
+    # candado, así una corrida lenta no se pisa con la siguiente, y avisa
+    # por Telegram si el ciclo se pasa de tiempo— y se arregló ESE día. Pero
+    # este bloque no se tocó entonces: cada deploy sin --web-only seguía
+    # reinstalando la línea suelta al lado de la de ciclo_eventos.sh, las
+    # dos corriendo cada 5 minutos, compitiendo por el mismo presupuesto de
+    # peso. Reapareció el 2026-10-26, con 8 de los 12 símbolos sin
+    # refrescar en todo el día, y esta vez el deploy fue el que lo trajo de
+    # vuelta.
+    scp -q "${REPO_DIR}/deploy/ciclo_eventos.sh" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/"
+    $SSH "chmod +x ${COLLECTOR_DIR}/ciclo_eventos.sh"
+    EVENTOS_CRON="2-57/5 * * * * ${COLLECTOR_DIR}/ciclo_eventos.sh"
     $SSH "
-        crontab -l 2>/dev/null | grep -v 'liq_pools_eventos' > /tmp/ce.txt || true
+        crontab -l 2>/dev/null | grep -v 'liq_pools_eventos.py\|ciclo_eventos.sh' > /tmp/ce.txt || true
         echo '${EVENTOS_CRON}' >> /tmp/ce.txt
         crontab /tmp/ce.txt && rm -f /tmp/ce.txt
     "
-    echo "      modelo por eventos en cron (cada 5 min)"
+    echo "      modelo por eventos en cron (cada 5 min, vía ciclo_eventos.sh)"
 
     # Los crons van DESFASADOS, no todos en el minuto cero.
 #
