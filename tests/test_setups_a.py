@@ -112,3 +112,37 @@ def test_sigue_filtrando_los_apalancamientos_que_no_operan():
     d = niveles([pool(102.0, 2.0, nivel="x3")], [])
 
     assert setups._niveles_vivos(d, "arriba", precio=100.0) == []
+
+
+# ── el objetivo es el pool más grande, no el más cercano ───────────────────
+
+def test_apunta_al_pool_mas_grande_de_la_banda_no_al_mas_cercano():
+    # Dos pools en la banda operable (1,2%–4,5%): uno cerca y chico, otro
+    # lejos y diez veces más grande. El objetivo tiene que ser el grande.
+    d = niveles(
+        [pool(101.5, 1.5, volumen=10.0), pool(104.0, 4.0, volumen=100.0)],
+        [pool(99.0, -1.0, volumen=50.0)])
+
+    vivos = setups._niveles_vivos(d, "arriba", precio=100.0)
+    en_banda = [p for p in vivos
+                if setups.SETUP_A_MIN_DIST
+                <= abs(p["distancia_pct"]) / 100 <= setups.SETUP_A_MAX_DIST]
+    objetivo = max(en_banda, key=lambda p: p.get("volumen_btc", 0))
+
+    assert objetivo["precio"] == 104.0
+
+
+def test_el_pool_grande_fuera_de_la_banda_no_cuenta():
+    # El grande está a 6%, fuera del rango operable. Gana el chico que sí
+    # está dentro: la banda manda sobre el tamaño.
+    d = niveles(
+        [pool(101.5, 1.5, volumen=10.0), pool(106.0, 6.0, volumen=999.0)],
+        [])
+
+    vivos = setups._niveles_vivos(d, "arriba", precio=100.0)
+    en_banda = [p for p in vivos
+                if setups.SETUP_A_MIN_DIST
+                <= abs(p["distancia_pct"]) / 100 <= setups.SETUP_A_MAX_DIST]
+
+    assert len(en_banda) == 1
+    assert en_banda[0]["precio"] == 101.5

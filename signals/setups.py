@@ -305,14 +305,26 @@ def detectar_a(symbol: str, niveles: Dict, basis: Dict,
     direccion = "long" if desbalance > 0 else "short"
     candidatos = arriba if direccion == "long" else abajo
 
-    objetivo = None
-    for p in candidatos:
-        d = abs(p.get("distancia_pct", 0)) / 100
-        if SETUP_A_MIN_DIST <= d <= SETUP_A_MAX_DIST:
-            objetivo = p
-            break
-    if not objetivo:
+    # De los pools en la banda operable se apunta al MÁS GRANDE, no al más
+    # cercano.
+    #
+    # `candidatos` viene ordenado por cercanía, y antes se tomaba el primero
+    # que cayera en la banda. Medido el 2026-10-29 sobre 28 días de BTC y ETH
+    # (`carrera_test.py`): a igual distancia y misma dirección, apuntar a los
+    # pools de notional por encima de la mediana en vez de a los de abajo vale
+    # entre +0,07R y +0,45R — positivo en las 16 celdas medidas, típicamente
+    # +0,2 a +0,4R.
+    #
+    # Es el único aporte del mapa que sobrevive al régimen. La dirección NO
+    # sale de acá: eso lo decide el sesgo, y por eso la diferencia se midió
+    # restando grandes menos chicos DENTRO de cada dirección, donde las dos
+    # mitades vivieron el mismo mercado.
+    en_banda = [p for p in candidatos
+                if SETUP_A_MIN_DIST <= abs(p.get("distancia_pct", 0)) / 100
+                <= SETUP_A_MAX_DIST]
+    if not en_banda:
         return []
+    objetivo = max(en_banda, key=lambda p: p.get("volumen_btc", 0) or 0)
 
     # Entrada LÍMITE: a mitad de camino entre el precio y el nivel opuesto más
     # cercano. Se espera el retroceso en vez de perseguir.
