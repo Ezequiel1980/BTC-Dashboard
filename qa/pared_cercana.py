@@ -15,7 +15,7 @@ tf = d["timeframes"][TF]
 precio = tf["price"]
 cands = []
 for lado in ("arriba", "abajo"):
-    for w in (tf.get("paredes", {}).get(lado) or [])[:1]:
+    for w in (tf.get("paredes", {}).get(lado) or []):
         borde = w["desde"] if lado == "arriba" else w["hasta"]
         dist = abs(borde - precio) / precio
         cands.append((borde, w["notional"], dist,

@@ -172,6 +172,19 @@ export function LiquidationMap() {
   // Precio y liquidaciones vienen directo de Binance, sin pasar por la VM
   const live = useLiveMarket(symbol.toLowerCase());
 
+  // El precio del símbolo que se está mirando.
+  //
+  // `data.price` es SIEMPRE de BTC —lo escribe el collector, que sólo corre
+  // para BTC—, así que usarlo de respaldo fuera de BTC mostraba 81.000 en el
+  // encabezado de ZEC. Fuera de BTC el respaldo correcto es el precio del
+  // propio mapa por eventos, que sí es del símbolo. Mientras el socket no
+  // mandó su primer trade, eso es lo único cierto que hay.
+  // `data?` y no `data.`: esto corre ANTES del guard de carga de más abajo,
+  // así que en el primer render `data` todavía es null.
+  const precioVivo = isPrimary
+    ? (live.price ?? data?.price ?? null)
+    : (live.price ?? resumenEventos?.precio ?? null);
+
   // Las liquidaciones que van al gráfico: las del feed en vivo MÁS las que
   // dejó el collector.
   //
@@ -300,6 +313,7 @@ export function LiquidationMap() {
       <Header
         data={data}
         live={live}
+        precio={precioVivo}
         selectedLeverage={selectedLeverage}
         onSelectLeverage={setSelectedLeverage}
         sideFilter={sideFilter}
@@ -317,7 +331,7 @@ export function LiquidationMap() {
           símbolo que mostrar acá —`data`/`pools`/`meta` son siempre de
           BTC— así que ahí se sigue sin mostrar nada. */}
       {(isPrimary || resumenEventos) && (
-        <StatStrip data={data} pools={data.pools} price={live.price ?? data.price}
+        <StatStrip data={data} pools={data.pools} price={precioVivo}
                    resumenEventos={resumenEventos} isPrimary={isPrimary} symbol={symbol} />
       )}
 
@@ -366,7 +380,7 @@ export function LiquidationMap() {
           // `data.price` es siempre BTC (lo escribe el collector), así que
           // fuera de BTC dibujaba una línea en 81.700 sobre un gráfico de
           // NEAR a 4,81 y estiraba el eje.
-          currentPrice={isPrimary ? live.price ?? data.price : live.price}
+          currentPrice={precioVivo}
           selectedLeverage={selectedLeverage}
           sides={sides}
           onModeloChange={setModeloGrafico}
@@ -378,7 +392,7 @@ export function LiquidationMap() {
 
       <div className="mt-4">
         {(isPrimary || resumenEventos) ? (
-          <SideProfile pools={data.pools} currentPrice={live.price ?? data.price}
+          <SideProfile pools={data.pools} currentPrice={precioVivo}
                        resumenEventos={resumenEventos} symbol={symbol} />
         ) : (
           <OtherSymbolNote symbol={symbol} />
@@ -392,7 +406,7 @@ export function LiquidationMap() {
               key={lev}
               leverage={lev}
               pool={isPrimary ? data.pools[lev] : null}
-              currentPrice={isPrimary ? data.price : (live.price ?? resumenEventos?.precio)}
+              currentPrice={isPrimary ? data.price : precioVivo}
               resumen={resumenEventos?.porTier?.[lev]}
               unidad={unidadDe(symbol)}
             />
@@ -467,6 +481,9 @@ const SIDE_OPTIONS = [
 function Header({
   data,
   live,
+  // El precio del símbolo que se mira. Llega resuelto desde arriba porque
+  // `data.price` es siempre de BTC y acá no hay forma de saberlo.
+  precio,
   selectedLeverage,
   onSelectLeverage,
   sideFilter,
@@ -481,7 +498,7 @@ function Header({
   modeloGrafico = 'cohortes',
 }) {
   const status = STATUS_STYLE[live.status] ?? STATUS_STYLE.connecting;
-  const price = live.price ?? data.price;
+  const price = precio;
   const tickColor =
     live.tick > 0 ? 'text-bull' : live.tick < 0 ? 'text-bear' : 'text-gray-100';
 
@@ -557,7 +574,11 @@ function Header({
         <div
           className={`font-mono text-3xl font-semibold tabular-nums transition-colors duration-150 ${tickColor}`}
         >
-          ${fmtUsd(price)}
+          {/* Puede no haber precio todavía: al cambiar de símbolo el socket
+              arranca de cero y el mapa por eventos quizá no llegó. Antes
+              nunca era null porque caía al precio de BTC, que era justamente
+              el bug. Un guion es correcto; 81.000 en ZEC no. */}
+          {price == null ? '—' : `$${fmtUsd(price)}`}
         </div>
         <p className={`flex items-center justify-end gap-1.5 text-xs ${status.text}`}>
           <span className={`inline-block h-1.5 w-1.5 rounded-full ${status.dot}`} />
@@ -698,10 +719,14 @@ function StatStrip({ data, pools, price, resumenEventos = null, isPrimary, symbo
       label: ev?.cercano?.esPared ? 'Pared más fuerte' : 'Nivel más cercano',
       value: S.nearest ? `$${fmtUsd(S.nearest.price)}` : '—',
       color: S.nearest?.side === 'long' ? '#ff5252' : '#00e676',
-      hint: S.nearest
+      // La distancia se mide contra el precio del propio mapa cuando lo hay:
+      // es el mismo contra el que se detectaron las paredes. Si se midiera
+      // contra un precio nulo saldría NaN, y contra el de otro símbolo salían
+      // los 637% que se veían al cambiar de activo.
+      hint: S.nearest && (ev?.precio ?? price)
         ? `${S.nearest.lev} · ${(
-            (Math.abs(S.nearest.price - price) / price) *
-            100
+            (Math.abs(S.nearest.price - (ev?.precio ?? price)) /
+              (ev?.precio ?? price)) * 100
           ).toFixed(1)}%`
         : null,
     },
@@ -884,7 +909,9 @@ function LeverageStats({ leverage, pool, currentPrice, resumen = null, unidad = 
     nearestSide = nearest.side;
   }
 
-  if (total == null || nearestPrice == null) {
+  // Sin precio no se puede convertir el notional a unidades ni medir la
+  // distancia: daría un total en USD disfrazado de BTC y un "NaN%".
+  if (total == null || nearestPrice == null || !currentPrice) {
     return (
       <div className="rounded border border-line bg-surface p-3">
         <div className="text-sm font-semibold text-gray-600">{leverage}</div>

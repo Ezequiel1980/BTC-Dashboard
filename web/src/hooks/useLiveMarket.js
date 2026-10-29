@@ -56,6 +56,25 @@ export function useLiveMarket(symbol = 'btcusdt') {
   }, []);
 
   useEffect(() => {
+    // Al cambiar de símbolo hay que soltar TODO lo del anterior.
+    //
+    // El efecto se recreaba con el símbolo nuevo pero el precio, los refs y
+    // las liquidaciones seguían siendo los de antes, y como el volcado sólo
+    // escribe cuando el precio CAMBIA (`p === shown.current` corta), el
+    // encabezado se quedaba mostrando el precio del símbolo anterior hasta
+    // que llegara un trade del nuevo. En un activo de poco volumen eso son
+    // segundos, y lo que se veía era BNB a 101,47 —el precio de SOL— con la
+    // distancia a la pared dando 637%, porque se calculaba contra el precio
+    // equivocado.
+    //
+    // Las liquidaciones también son del símbolo viejo: quedarse con ellas
+    // pinta marcadores de otro activo sobre este gráfico.
+    latest.current = null;
+    shown.current = null;
+    setPrice(null);
+    setTick(0);
+    setLiquidations([]);
+
     const dispose = createMarketSocket({
       symbol,
       onStatus: setStatus,

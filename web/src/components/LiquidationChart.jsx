@@ -1156,9 +1156,14 @@ export default function LiquidationChart({
       niveles: p.niveles,
       esPared: true,
     });
+    // TODAS las paredes, no sólo la primera de cada lado. El backend devuelve
+    // dos por lado y la segunda suele ser la grande: en ETH la primera de
+    // abajo tenía 1,9M a 0,23% y la segunda 55,4M a 2,27%. Quedarse con la
+    // primera descartaba 29 veces más liquidez por estar dos puntos más
+    // lejos, que es exactamente el problema que esto venía a resolver.
     const candidatos = [
-      ...(tf.paredes?.arriba || []).slice(0, 1).map((p) => bordeDePared(p, true)),
-      ...(tf.paredes?.abajo || []).slice(0, 1).map((p) => bordeDePared(p, false)),
+      ...(tf.paredes?.arriba || []).map((p) => bordeDePared(p, true)),
+      ...(tf.paredes?.abajo || []).map((p) => bordeDePared(p, false)),
     ];
     // Sin paredes detectadas, la primera fila que al menos TENGA liquidez.
     // Sigue siendo peor que una pared, pero nunca es una fila vacía.
