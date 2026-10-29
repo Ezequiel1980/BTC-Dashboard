@@ -1231,6 +1231,82 @@ def construir(symbol: str, timeframe: str,
     }
 
 
+# Dónde se anota la lectura del imán en cada ciclo. Una línea por símbolo y
+# por corrida, que es lo que después permite preguntarle al histórico si el
+# imán anticipaba algo.
+BITACORA_IMAN = DATA_DIR / "iman_bitacora.jsonl"
+
+# Distancia de referencia del modelo de gravedad, igual que en collector.py:
+# un pool al 2% pesa la cuarta parte de uno pegado al precio.
+IMAN_D0 = float(os.environ.get("LIQ_IMAN_D0", "0.02"))
+
+
+def iman(acumulados: Dict, precio: float, d0: float = IMAN_D0) -> Dict:
+    """
+    Hacia dónde tira la liquidez cercana, ponderando volumen Y cercanía.
+
+    Misma fórmula de gravedad que `collector.magnet_score` —peso ∝
+    1/(1+d/d0)²— pero sobre los acumulados del modelo por eventos, que
+    existen para los doce símbolos. La de collector.py es sólo de BTC y
+    sale de otro modelo; se replica en vez de importarse porque los dos
+    pipelines no comparten proceso ni dependencias.
+
+    score > 0: tira hacia arriba (hay más shorts para barrer cerca).
+    """
+    pull_up = pull_down = 0.0
+    for lado, niveles in (acumulados or {}).items():
+        for n in niveles:
+            p = n.get("precio")
+            v = n.get("notional") or 0.0
+            if not p or v <= 0:
+                continue
+            d = abs(p - precio) / precio
+            w = v / (1 + d / d0) ** 2
+            if p > precio:
+                pull_up += w
+            else:
+                pull_down += w
+
+    total = pull_up + pull_down
+    return {
+        "score": round((pull_up - pull_down) / total, 4) if total > 0 else 0.0,
+        "pull_up": round(pull_up, 2),
+        "pull_down": round(pull_down, 2),
+    }
+
+
+def _anotar_iman(symbol: str, precio: float, tfs: Dict) -> None:
+    """
+    Deja la lectura del imán en la bitácora, con el precio del momento.
+
+    POR QUÉ SE GUARDA EN VEZ DE CALCULARSE CUANDO HAGA FALTA
+    --------------------------------------------------------
+    El imán se viene calculando cada cinco minutos para el panel y se tira.
+    Sin registro no hay forma de preguntar si anticipaba algo: el modelo
+    reconstruye el pasado de los pools, pero reconstruir la lectura de hace
+    un mes exigiría correrlo una vez por cada momento. Anotar la línea cuesta
+    microsegundos y es lo único que convierte esto en una serie medible.
+
+    Falla en silencio a propósito: que no se pueda anotar la bitácora no es
+    motivo para perder el render, que es lo que la página necesita.
+    """
+    if not precio:
+        return
+    try:
+        fila = {
+            "symbol": symbol,
+            "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "precio": precio,
+            "model_version": MODEL_VERSION,
+        }
+        for tf, m in tfs.items():
+            fila[tf] = iman(m.get("acumulados") or {}, precio)
+        with BITACORA_IMAN.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(fila, ensure_ascii=False) + "\n")
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"{symbol}: no se pudo anotar el imán: {e}")
+
+
 def correr(symbol: str) -> Optional[Dict]:
     # Una sola carga para los cuatro timeframes: son los mismos pools.
     d = _cargar(symbol)
@@ -1263,6 +1339,8 @@ def correr(symbol: str) -> Optional[Dict]:
 
     if not tfs:
         return None
+
+    _anotar_iman(symbol, d.get("precio"), tfs)
 
     salida = {
         "symbol": symbol,
