@@ -77,6 +77,30 @@ def _ts(s: str) -> int:
                .replace(tzinfo=timezone.utc).timestamp() * 1000)
 
 
+def regimen_4h(symbol: str) -> Optional[Tuple[np.ndarray, np.ndarray]]:
+    """
+    El sesgo de 4h en cada momento: alcista, lateral o bajista.
+
+    Misma definición que `collector.regimen_btc` — el cierre contra la media
+    de 50 barras, con una banda de +-1% que es lo que cuenta como lateral.
+    Se devuelve como (tiempos, codigo) con 1/0/-1 para poder buscar por
+    bisección el régimen vigente cuando nació cada pool.
+    """
+    ruta = DATA_DIR / f"historia_velas_{symbol}_4h.json"
+    if not ruta.exists():
+        return None
+    v = json.loads(ruta.read_text(encoding="utf-8"))
+    t = np.array([int(k[0]) for k in v], dtype=np.int64)
+    c = np.array([float(k[4]) for k in v], dtype=np.float64)
+    if len(c) < 60:
+        return None
+    media = np.convolve(c, np.ones(50) / 50, mode="valid")
+    t, c = t[49:], c[49:]
+    dist = 100 * (c - media) / media
+    cod = np.where(dist > 1, 1, np.where(dist < -1, -1, 0)).astype(np.int8)
+    return t, cod
+
+
 def cargar_velas(symbol: str) -> Optional[Tuple[np.ndarray, np.ndarray,
                                                 np.ndarray, np.ndarray]]:
     """Las velas de 5m como arrays: tiempos, cierres, máximos, mínimos."""
@@ -141,7 +165,8 @@ def atr_por_vela(h: np.ndarray, l: np.ndarray, c: np.ndarray,
 
 
 def correr_carrera(pools: List[Dict], velas, rr: float,
-                   piso_atr: bool = True, retroceso: float = 0.0) -> List[Dict]:
+                   piso_atr: bool = True, retroceso: float = 0.0,
+                   reg=None) -> List[Dict]:
     """
     Para cada pool: ¿llegó al nivel antes que al stop?
 
@@ -231,8 +256,15 @@ def correr_carrera(pools: List[Dict], velas, rr: float,
         else:
             resultado = 1
 
+        codigo = None
+        if reg is not None:
+            rt, rc = reg
+            j = int(np.searchsorted(rt, p["t"])) - 1
+            if 0 <= j < len(rc):
+                codigo = int(rc[j])
         out.append({"r": resultado, "notional": p["notional"],
                     "dia": p["t"] // 86_400_000, "largo": bool(largo),
+                    "regimen": codigo,
                     "dist": abs(dist) * 100, "rr_real": rr_real})
 
     return out
