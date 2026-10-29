@@ -1137,10 +1137,58 @@ export default function LiquidationChart({
       (a, x) => a + (x.notional || 0), 0);
     const arriba = sumar(tf.acumulados?.short);
     const abajo = sumar(tf.acumulados?.long);
-    const cercano = [...(tf.acumulados?.short || []).slice(0, 1),
-                     ...(tf.acumulados?.long || []).slice(0, 1)]
-      .sort((a, b) => Math.abs(a.precio - tf.price)
-                    - Math.abs(b.precio - tf.price))[0] || null;
+    // El nivel más cercano es la PARED más cercana, no la primera fila de
+    // `acumulados`.
+    //
+    // Antes se tomaba `acumulados.short[0]` y `acumulados.long[0]`, que son
+    // las filas pegadas al precio porque la curva se acumula DESDE el precio
+    // hacia afuera. En BTC esas filas suelen tener notional 0,0: el panel
+    // mostraba una fila vacía a 0,1% y decía que ahí estaba el nivel, mientras
+    // la liquidez de verdad estaba a 400 USD de distancia.
+    //
+    // `tf.paredes` ya trae lo que hace falta — el backend las detecta por
+    // salto del acumulado (ver `_detectar_paredes`) y son justo las zonas que
+    // se ven pintadas en el mapa. Se usa el borde CERCANO de la pared, que es
+    // donde el precio se encuentra primero con la concentración.
+    const bordeDePared = (p, arriba) => ({
+      precio: arriba ? p.desde : p.hasta,
+      notional: p.notional,
+      niveles: p.niveles,
+      esPared: true,
+    });
+    const candidatos = [
+      ...(tf.paredes?.arriba || []).slice(0, 1).map((p) => bordeDePared(p, true)),
+      ...(tf.paredes?.abajo || []).slice(0, 1).map((p) => bordeDePared(p, false)),
+    ];
+    // Sin paredes detectadas, la primera fila que al menos TENGA liquidez.
+    // Sigue siendo peor que una pared, pero nunca es una fila vacía.
+    if (!candidatos.length) {
+      const conLiquidez = (lista) => (lista || []).find((x) => (x.notional || 0) > 0);
+      for (const lista of [tf.acumulados?.short, tf.acumulados?.long]) {
+        const x = conLiquidez(lista);
+        if (x) candidatos.push({ precio: x.precio, notional: x.notional, niveles: null });
+      }
+    }
+    // Entre las dos paredes NO gana la más cercana sino la más relevante, con
+    // la misma ponderación de gravedad que el Imán (peso ∝ notional/(1+d/d0)²).
+    //
+    // Ordenar sólo por distancia elegía cualquier cosa: medido en BTC había
+    // una pared arriba de 100,6M a 0,19% y otra abajo de 0,6M a 0,20%, y
+    // ganaba la de 0,6M por un centésimo de punto porcentual. El panel
+    // señalaba el lado equivocado teniendo 167 veces más liquidez del otro.
+    //
+    // La distancia sigue pesando —y mucho, va al cuadrado— pero ya no decide
+    // sola. Sin pared, el peso es el mismo sobre la fila con liquidez.
+    // Distancia de referencia del modelo de gravedad, compartida con el Imán
+    // de más abajo: un nivel al 2% pesa la cuarta parte de uno pegado al
+    // precio. Una sola constante para que las dos lecturas del panel no
+    // puedan decir cosas distintas sobre la misma liquidez.
+    const D0 = 0.02;
+    const peso = (x) => {
+      const d = Math.abs(x.precio - tf.price) / (tf.price || 1);
+      return (x.notional || 0) / ((1 + d / D0) ** 2);
+    };
+    const cercano = candidatos.sort((a, b) => peso(b) - peso(a))[0] || null;
 
     // Imán: el mismo modelo de gravedad que `magnet_score()` en
     // collector.py (peso ∝ 1/(1+d/d0)², d0 = 2%), para que el panel diga
@@ -1148,7 +1196,6 @@ export default function LiquidationChart({
     // saca de ESE pipeline, que no corre para el resto. `tf.acumulados` ya
     // trae precio + notional por nivel, que es justo el insumo que pide la
     // fórmula.
-    const D0 = 0.02;
     let pullUp = 0;
     let pullDown = 0;
     for (const n of [...(tf.acumulados?.short || []), ...(tf.acumulados?.long || [])]) {

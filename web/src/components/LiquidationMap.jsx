@@ -344,7 +344,11 @@ export function LiquidationMap() {
         onOpacity={setHeatOpacity}
       />}
 
-      <div className="mt-3 grid grid-cols-1 gap-4 xl:grid-cols-[1fr_260px]">
+      {/* El gráfico va a ancho completo. "Liquidez por lado" vivía en una
+          columna de 260px a la derecha y le comía ese ancho al mapa en todas
+          las pantallas; abajo, como franja horizontal, entra igual y el mapa
+          gana el espacio. */}
+      <div className="mt-3">
         <LiquidationChart
           symbol={symbol}
           heatmap={isPrimary ? data.heatmap : null}
@@ -370,6 +374,9 @@ export function LiquidationMap() {
           livePrice={live.price}
           liquidations={liquidacionesGrafico}
         />
+      </div>
+
+      <div className="mt-4">
         {(isPrimary || resumenEventos) ? (
           <SideProfile pools={data.pools} currentPrice={live.price ?? data.price}
                        resumenEventos={resumenEventos} symbol={symbol} />
@@ -632,7 +639,9 @@ function StatStrip({ data, pools, price, resumenEventos = null, isPrimary, symbo
     nearest: ev.cercano
       ? { price: ev.cercano.precio,
           side: ev.cercano.precio >= (ev.precio ?? price) ? 'short' : 'long',
-          lev: '—' }
+          // La pared trae de qué apalancamientos está hecha; sin pared no
+          // hay nada que decir y queda el guion de antes.
+          lev: (ev.cercano.niveles || []).join('/') || '—' }
       : null,
   } : null;
   const S = evStats || stats;
@@ -683,7 +692,10 @@ function StatStrip({ data, pools, price, resumenEventos = null, isPrimary, symbo
         : null,
     },
     {
-      label: 'Nivel más cercano',
+      // El nombre cambia con lo que se está mostrando: con el modelo por
+      // eventos esto es la pared que más pesa, no la fila más cercana, y
+      // llamarla "más cercano" sería mentir sobre cómo se eligió.
+      label: ev?.cercano?.esPared ? 'Pared más fuerte' : 'Nivel más cercano',
       value: S.nearest ? `$${fmtUsd(S.nearest.price)}` : '—',
       color: S.nearest?.side === 'long' ? '#ff5252' : '#00e676',
       hint: S.nearest
@@ -783,7 +795,9 @@ function SideProfile({ pools, currentPrice, resumenEventos = null, symbol }) {
         </span>
       </h2>
 
-      <div className="mt-3 space-y-3">
+      {/* En franja horizontal los cuatro apalancamientos van uno al lado del
+          otro. Apilados ocupaban alto sin usar el ancho que ahora sobra. */}
+      <div className="mt-3 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
         {rows.map(({ lev, above, below }) => (
           <div key={lev}>
             <div className="flex items-baseline justify-between text-xs">
@@ -819,27 +833,28 @@ function SideProfile({ pools, currentPrice, resumenEventos = null, symbol }) {
         ))}
       </div>
 
-      <div className="mt-4 space-y-1 border-t border-line pt-3 text-xs">
-        <div className="flex justify-between">
+      <div className="mt-3 flex flex-wrap items-baseline gap-x-8 gap-y-1
+                      border-t border-line pt-3 text-xs">
+        <span className="flex items-baseline gap-2">
           <span className="text-bull">Shorts arriba</span>
           <span className="font-mono tabular-nums text-gray-300">
             {fmtBtc(totalAbove)} {unidad}
           </span>
-        </div>
-        <div className="flex justify-between">
+        </span>
+        <span className="flex items-baseline gap-2">
           <span className="text-bear">Longs abajo</span>
           <span className="font-mono tabular-nums text-gray-300">
             {fmtBtc(totalBelow)} {unidad}
           </span>
-        </div>
-        <div className="flex justify-between pt-1 text-gray-500">
+        </span>
+        <span className="flex items-baseline gap-2 text-gray-500">
           <span>Desbalance</span>
           <span className="font-mono tabular-nums">
             {totalAbove + totalBelow === 0
               ? '—'
               : `${(((totalAbove - totalBelow) / (totalAbove + totalBelow)) * 100).toFixed(0)}%`}
           </span>
-        </div>
+        </span>
       </div>
     </div>
   );
