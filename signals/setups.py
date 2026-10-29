@@ -55,15 +55,54 @@ SETUP_A_MAX_DIST = 0.045
 MARGEN_OBJETIVO = 0.003
 
 
-def _niveles_vivos(niveles: Dict, lado: str, solo_medidos: bool = True) -> List[Dict]:
-    """Los pools de un lado, ordenados por cercanía, filtrando los estimados."""
+def _niveles_vivos(niveles: Dict, lado: str, precio: float,
+                   solo_medidos: bool = True) -> List[Dict]:
+    """
+    Los pools de un lado, ordenados por cercanía al precio EN VIVO.
+
+    POR QUÉ NO SE USA LA DISTANCIA DEL ARCHIVO
+    ------------------------------------------
+    `distancia_pct` viene calculada contra el precio del momento en que
+    `niveles_del_dia.py` escribió el archivo, y ese cron corre cada 30
+    minutos mientras el bot decide cada 15. Usarla tal cual significaba
+    filtrar por una distancia de hace media hora y después calcular la
+    entrada y el stop con el precio de ahora: dos precios distintos en la
+    misma señal.
+
+    En un movimiento rápido eso deja pasar pools que ya quedaron fuera del
+    rango operable y descarta otros que recién entraron — justo cuando más
+    señales habría.
+
+    Y UN POOL DEL LADO EQUIVOCADO NO ES UN POOL DE ESE LADO
+    -------------------------------------------------------
+    Si el precio ya perforó un nivel que el archivo lista como "abajo", esa
+    liquidez se ejecutó o dejó de estar debajo. Se descarta en vez de
+    reordenarse, porque el que manda el stop del Setup A es `opuestos[0]`:
+    con un pool cruzado, la referencia queda del lado contrario y la entrada
+    límite sale por encima del precio en un long. Eso ya estaba pasando —
+    cinco rechazos por "compra límite por encima del precio" en dos días.
+    """
+    if not precio or precio <= 0:
+        return []
+
     out = []
     for p in (niveles.get("pools") or {}).get(lado, []):
         if solo_medidos and p.get("medido") is False:
             continue
         if p.get("nivel") not in NIVELES_SETUP_B and p.get("nivel") != "x10":
             continue
-        out.append(p)
+        precio_pool = p.get("precio")
+        if not precio_pool:
+            continue
+        if lado == "arriba" and precio_pool <= precio:
+            continue
+        if lado == "abajo" and precio_pool >= precio:
+            continue
+        # Mismo signo que traía el archivo: arriba positivo, abajo negativo.
+        out.append({**p, "distancia_pct": round(
+            100 * (precio_pool - precio) / precio, 3)})
+
+    out.sort(key=lambda p: abs(p["distancia_pct"]))
     return out
 
 
@@ -247,8 +286,9 @@ def detectar_a(symbol: str, niveles: Dict, basis: Dict,
     pesaba más y la señal salía short el 100% de las veces. Con reparto
     neutral, el desbalance vuelve a significar algo.
     """
-    arriba = _niveles_vivos(niveles, "arriba")
-    abajo = _niveles_vivos(niveles, "abajo")
+    precio = basis["precio_binance"]
+    arriba = _niveles_vivos(niveles, "arriba", precio)
+    abajo = _niveles_vivos(niveles, "abajo", precio)
     if not arriba and not abajo:
         return []
 
@@ -273,8 +313,6 @@ def detectar_a(symbol: str, niveles: Dict, basis: Dict,
             break
     if not objetivo:
         return []
-
-    precio = basis["precio_binance"]
 
     # Entrada LÍMITE: a mitad de camino entre el precio y el nivel opuesto más
     # cercano. Se espera el retroceso en vez de perseguir.
@@ -328,7 +366,7 @@ def _objetivos_opuestos(niveles: Dict, direccion: str, entrada: float,
     poner un objetivo donde no hay nada que lo sostenga.
     """
     lado = "arriba" if direccion == "long" else "abajo"
-    candidatos = _niveles_vivos(niveles, lado)
+    candidatos = _niveles_vivos(niveles, lado, basis["precio_binance"])
 
     out = []
     for p in candidatos[:2]:
