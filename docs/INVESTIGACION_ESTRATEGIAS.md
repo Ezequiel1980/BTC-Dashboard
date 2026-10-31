@@ -190,19 +190,33 @@ Lo que el backtest promedio no ve:
 El último es el más importante **y hoy no lo podemos correr**: los 28 días de
 pools son todos bajistas. **Es el cuello de botella de todo el proyecto.**
 
-### 3.3 El cuello de botella, dicho sin vueltas
+### 3.3 El cuello de botella — y por qué no tiene la salida que yo creía
 
 Casi todas las preguntas abiertas terminan en lo mismo: **sólo tenemos 28 días
 de datos de pools, de un solo régimen.**
 
-El modelo por eventos es determinístico —reconstruye el pasado desde klines y
-OI—, así que **se puede replayar sobre ventanas anteriores**. Cuesta cómputo
-(215s por corrida de 12 símbolos) pero es el único camino.
+**La primera versión de este plan decía que se podía replayar el modelo sobre
+ventanas anteriores. Es falso, y conviene dejar escrito por qué.**
 
-> **Entregable, y es la tarea de mayor valor del plan:** un script que corra
-> `liq_pools_eventos.py` con la ventana cortada en fechas pasadas y genere
-> histórico de pools de varios meses. Sin eso, todo lo demás se mide sobre una
-> muestra que no alcanza.
+`openInterestHist` con `period=5m` **retiene 29 días**. Está medido contra la
+API el 2026-10-16 y verificado el 2026-10-31: un `startTime` de 29 días atrás
+responde 200 y uno de 30 devuelve 400 con código -1130. El modelo es
+determinístico, sí, pero su insumo no existe más allá de ese borde. **El pasado
+no se puede reconstruir: se perdió.**
+
+Y `liq_pools_eventos.py` baja 28 días de OI cada cinco minutos y los descarta.
+Nada se persiste. Lo que cae por el borde de la ventana no vuelve nunca.
+
+> **Lo único que se puede hacer es dejar de perder lo nuevo**, y cada día sin
+> hacerlo es un día perdido. De ahí `oi_archivo.py`: guarda OI y long/short en
+> `oi_historico_<SYMBOL>.jsonl`, incremental, en su propio espacio de nombres.
+> Las velas no hacen falta: Binance las retiene para siempre y
+> `historia_velas.py` ya las guarda.
+
+**Consecuencia para el calendario:** la ventana crece **un día por día**. Para
+tener un régimen alcista con el que comparar hay que esperar a que ocurra y
+tenerlo archivado. No hay atajo, y ninguna cantidad de análisis sobre los
+mismos 28 días lo reemplaza.
 
 ---
 
@@ -210,20 +224,43 @@ OI—, así que **se puede replayar sobre ventanas anteriores**. Cuesta cómputo
 
 Cada fase termina en algo medible. No se pasa a la siguiente sin eso.
 
-### Fase 1 — Desbloquear los datos (prerrequisito de todo)
+### Fase 1 — Dejar de perder datos (hecha, y es lo único que destraba el resto)
 
-1. Script de replay del modelo por eventos sobre ventanas pasadas.
-2. Generar **6 meses** de histórico de pools para BTC y ETH como mínimo.
-3. Rehacer `iman_test`, `carrera_test` y `rango_test` sobre esa ventana.
-4. **Puerta:** ¿el efecto del tamaño (+0,2 a +0,4R) sobrevive en un mercado
-   alcista? Si no sobrevive, era régimen y hay que decirlo.
+1. `oi_archivo.py` guardando OI y long/short por símbolo. **Hecho.**
+2. Relleno inicial de los 28 días disponibles. **Hecho para BTC y ETH**, los
+   otros diez pendientes.
+3. Cron diario. **Pendiente de aprobación** — instalar crontab requiere permiso
+   explícito.
+4. **Puerta:** no hay puerta que cruzar; es esperar. La ventana crece un día
+   por día y recién sirve para comparar regímenes cuando haya un tramo alcista
+   adentro.
 
-### Fase 2 — El horizonte (barato y puede reordenar todo)
+> **Cuidado medido el 2026-10-31:** el relleno inicial de dos símbolos consumió
+> cuota suficiente para que el ciclo del mapa se quedara en **4/12 símbolos
+> durante cuatro corridas** (23:02 a 23:17). Se recuperó solo en la siguiente.
+> Por eso `oi_archivo.py` ahora cede al 40% del peso, muy por debajo del freno
+> del cliente (70%), y por eso el relleno de los diez restantes va de a poco y
+> mirando el log del mapa.
 
-1. Rehacer la carrera a 4h, 8h y 12h, no sólo 24h.
-2. Contrastar con el *Quarter-Hour Effect*: si la señal vive a 4–12h, el bot
-   está operando en la banda equivocada.
-3. **Puerta:** ¿cambia de signo la expectativa en algún horizonte?
+### Fase 2 — El horizonte (hecha, y reordenó el diagnóstico)
+
+Rehecha la carrera a 4, 8, 12, 24, 48, 72 y 120 horas.
+
+**La hipótesis del *Quarter-Hour Effect* quedó descartada:** no hay pico en
+4–12h. La expectativa **crece monótonamente con el horizonte** y hace plateau
+en **48–72h**.
+
+Restando grandes − chicos dentro de cada dirección, que cancela el régimen:
+
+    horizonte     4h     8h    12h    24h    48h    72h   120h
+    media      +0.07  +0.17  +0.21  +0.25  +0.29  +0.31  +0.34
+
+**Lo que esto dice del bot:** opera a 5m–4h, que es **la banda donde el mapa
+casi no aporta** (+0,07R a 4h contra +0,31R a 72h). Un bot basado en el mapa
+debería ser de varios días, no intradía.
+
+> **Reparo:** a 120h las observaciones se solapan mucho dentro de una ventana
+> de 28 días, así que ese n está inflado. El plateau defendible es 48–72h.
 
 ### Fase 3 — Lectura dirigida
 
