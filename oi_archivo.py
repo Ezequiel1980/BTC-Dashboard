@@ -141,7 +141,21 @@ def guardar(symbol: str, filas: List[Dict]) -> None:
     os.replace(tmp, p)
 
 
+# Ventana completa que se pide cuando un símbolo todavía no tiene archivo.
+DIAS_RELLENO = 28
+
+
 def archivar(symbol: str, dias: float) -> Dict:
+    previas = leer_existente(symbol)
+
+    # Un símbolo sin archivo se rellena con la ventana ENTERA, no con los dos
+    # días del incremental. Si el techo de peso cortó el relleno inicial a la
+    # mitad, el cron del día siguiente retoma por los que faltan y se cura
+    # solo: pedir sólo dos días dejaría sin guardar para siempre los que ya
+    # estaban por caerse del borde de retención.
+    if not previas:
+        dias = max(dias, DIAS_RELLENO)
+
     desde = datetime.now(timezone.utc) - timedelta(days=dias)
 
     try:
@@ -151,7 +165,6 @@ def archivar(symbol: str, dias: float) -> Dict:
         logger.error(f"{symbol}: no se pudo bajar: {e!r}")
         return {"symbol": symbol, "error": str(e)}
 
-    previas = leer_existente(symbol)
     antes = len(previas)
 
     for t, v in oi.items():
