@@ -377,18 +377,108 @@ como independientes daría un stress optimista. Hace falta un bot del mapa de
 varios días, con pocas operaciones por semana, para que esto se pueda aplicar
 sin trampa. Eso es exactamente lo que la Fase 2 ya apuntaba.
 
-### Fase 5 — Bots nuevos, uno por vez
+### Fase 5 — El filtro de tamaño del mapa, con UNA hipótesis preescrita
 
-Para cada candidato, en este orden y sin saltear:
+**Escrita el 2026-11-01, antes de tener un solo dato nuevo.** Lo que sigue no se
+cambia después de ver resultados; si hay que cambiarlo, se anota como un
+intento nuevo en `investigacion/intentos.jsonl`.
+
+**Por qué no se valida un bot sino un filtro.** Un bot del mapa tiene dos
+preguntas independientes: (A) ¿el filtro de tamaño elige mejores niveles? y
+(B) ¿de dónde sale la dirección? La Fase 5 prueba sólo (A). La (B) son los
+candidatos de la Fase 6.
+
+Y no se puede probar (A) con las operaciones de un bot. Muestra mínima para
+distinguir la expectativa de cero al 95%, R:R 3 y costo 0,19R
+(`investigacion/potencia.py`):
+
+    exp. neta real    operaciones    a 2 por semana
+         +0,20R            234          117 semanas
+         +0,10R            936          468 semanas
+
+Y la familia `mapa/carrera` lleva ~200 intentos: harían falta unos 10 años de
+historia para que un Sharpe de 1,0 no sea esperable por azar. **El
+descubrimiento ya gastó esa cuenta.** La salida legítima es **datos nuevos y
+una sola hipótesis**: sobre datos que no se usaron para elegir, N vuelve a ser 1.
+
+**Lo que la medición diaria corrige de lo ya dicho.** Las "60 de 60 celdas" y
+las "16 de 16" contaban observaciones de un mismo día como independientes, y no
+lo son. La unidad honesta es el día (`investigacion/potencia_spread.py`, 20
+días, R:R 3, 72 h):
+
+    BTC  +0,170R · t = 3,1 · autocorrelación +0,61 (t efectivo ≈ 1,5) · 13/20 días positivos
+    ETH  +0,103R · t = 1,9 · autocorrelación −0,23                    · 13/20 días positivos
+
+Positivo en 13 de 20 días no es significativo. El efecto es probablemente real
+en dirección, pero **con la evidencia a nivel día es débil**, y el valor
+observado está inflado por haberse elegido entre ~200 variantes.
+
+**Una duda de método que la prueba nueva elimina.** El notional de un pool es
+`norm × escala_actual / escala_al_nacer` y la escala baja con cada cierre de OI
+*posterior* al nacimiento: el descubrimiento evaluó pools desde su nacimiento
+con un notional que incluye futuro. La normalización por la mediana del día lo
+absorbe en primer orden (la escala es común a los pools que nacen juntos), pero
+no se confía en eso: `snapshot_pools.py` guarda los pools con el notional que
+**existe al decidir**, que no se puede reconstruir después.
+
+#### Preregistro (inmutable desde acá)
+
+**H1, la única.** En BTC y ETH, en cada instante de decisión, entre los pools
+vivos de un mismo lado a 1,2%–4,5% del precio, los de notional por encima de la
+mediana de ese grupo alcanzan su precio antes que un stop a distancia/3 dentro
+de 72 h con una expectativa mayor que los de notional por debajo.
+
+| Elemento | Definición fija |
+|---|---|
+| Datos | `snapshots_pools/<SYM>/` (instantáneas con el notional vigente) y velas de 5m |
+| Muestra fuera de muestra | instantáneas con hora de dato ≥ **2026-11-02 00:00 UTC**. Todo lo anterior es descubrimiento y no cuenta |
+| Entrada | apertura de la primera vela de 5m posterior a la hora del dato |
+| Objetivo / stop | el precio del pool / distancia ÷ 3 (R:R 3). Horizonte 72 h |
+| Resultados | gana +R, pierde −1R; **un empate dentro de la misma vela cuenta como pérdida**; sin resolver = 0 |
+| Grande / chico | notional > / ≤ la mediana de (símbolo, instantánea, lado) |
+| Valor del día | promedio de (grandes − chicos) sobre las instantáneas del día, luego sobre los dos lados, luego sobre BTC y ETH |
+| Estadístico | media de esos valores diarios |
+| Inferencia | permutación de signos por **bloques de 5 días** (respeta la autocorrelación observada), 10.000 repeticiones, unilateral |
+| Costos | no entran: se cancelan en la diferencia |
+
+**Regla de decisión, fija.** Se evalúa **una sola vez, a los 120 días de datos
+fuera de muestra**. Éxito si la media ≥ **+0,05R** y p < 0,05. A los 60 días se
+revisa únicamente la integridad de los datos (huecos, días presentes) y **no se
+decide nada**: mirar antes y parar si sale bien es la forma de fabricarse un
+resultado. Si faltan más del 15% de los días, se extiende hasta completar 120.
+
+| Resultado | Qué se hace |
+|---|---|
+| Éxito | El filtro entra como componente de cualquier bot del mapa. Ese bot todavía necesita una fuente de dirección (Fase 6) y pasa las puertas de la Fase 4 por su cuenta |
+| Fracaso | La línea "tamaño del pool" se da por descartada. **No se prueban variantes** para rescatarla |
+| Intermedio (media > 0 y p entre 0,05 y 0,20) | Se extiende **una vez** a 240 días y se decide ahí, sin más prórrogas |
+
+**Potencia.** Con la desviación diaria y la autocorrelación medidas, detectar
++0,10R con 80% de potencia pide ~49 días (ETH) a ~105 (BTC), y +0,05R pide
+~180. Con 120 días se detecta un efecto de +0,09R o más. **Un efecto real de
++0,05R no se detectaría con 120 días**: el piso de +0,05R de la regla es una
+condición necesaria, no una promesa de poder verlo.
+
+**Qué NO prueba.** No dice que haya un bot rentable: el filtro mejora el nivel,
+no da la dirección, y la expectativa absoluta neta de comisiones sigue sin
+demostrarse.
+
+**Estado:** `snapshot_pools.py` escrito y probado (8 tests); la corrida manual
+del 2026-11-01 guardó 24.835 pools de BTC y 18.986 de ETH (~530 KB). **Falta el
+cron** (4 por día: 00, 06, 12 y 18 UTC), que requiere aprobación. Cada día sin
+él es un día de los 120 que no corre; la fecha de arranque del preregistro
+(2026-11-02) se mueve en consecuencia y se anota acá.
+
+#### Pipeline por bot (sigue valiendo para cualquier bot nuevo)
 
 ```
 nulo declarado por escrito
         ↓
-backtest con la ventana larga de la Fase 1
+backtest con la ventana larga disponible
         ↓
-DSR descontado por intentos  +  PBO
+DSR descontado por intentos  +  permutación fuera de muestra  +  PBO vs su ruido
         ↓
-stress test completo
+stress test completo (incluye corte por régimen)
         ↓
 paper trading con scorecard propio
         ↓
@@ -400,6 +490,46 @@ El portón de LIVE ya existe en `modos.puede_ir_live` y no se toca.
 **Regla:** un bot nuevo arranca en OFF, no en PAPER. Para un setup recién
 escrito, simular resultados ya es demasiado cuando todavía no se sabe si
 dispara cuando tiene que disparar.
+
+### Fase 6 — Otras estrategias, desde papers (planificada, nada leído todavía)
+
+**Lo que se pidió:** investigar estrategias distintas basadas en papers, porque
+hay quien opera con muchas.
+
+**El principio detrás de operar con muchas** (Grinold, *ley fundamental de la
+gestión activa*): el ratio de información crece con la **raíz del número de
+apuestas independientes**. N estrategias con edge y poca correlación entre sí
+rinden más ajustadas por riesgo que una sola. Dos reparos propios de este
+mercado:
+
+- En cripto casi todo comparte un factor común (el mercado). Dos estrategias
+  direccionales largas no son dos apuestas independientes. Las que sí aportan
+  son las **neutrales al mercado** (carry, pares).
+- Cada estrategia agregada trae su propia carga de validación. **Cada una va en
+  su propia familia de `intentos.jsonl`**, y el portafolio se arma *antes*, con
+  datos fuera de muestra: elegir las que mejor salieron de entre muchas es una
+  selección más, y el DSR la tiene que descontar.
+
+**Candidatos.** *La columna de literatura sale de memoria o de las búsquedas de
+esta sesión y NO está verificada: ninguno de estos papers se leyó. El primer paso
+de cada candidato es leerlo completo, con la regla de siempre (texto del PDF, no
+resúmenes de herramientas).*
+
+| # | Estrategia | Literatura a leer | Datos | ¿Los tenemos? | Por qué es distinta de lo probado |
+|---|---|---|---|---|---|
+| 1 | **Carry / captura de funding** (largo spot, corto perpetuo) | "Crypto Carry" (Schmeling, Schrimpf, Todorov); "Fundamentals of Perpetual Futures" (He, Manela, Ross, von Wachter) | funding y basis históricos de Binance | Sí, la retención del funding es larga | **Neutral al mercado, rotación baja** (el costo deja de ser el problema) y sin dirección que adivinar |
+| 2 | **Tendencia con volatilidad objetivo** | Moskowitz, Ooi, Pedersen (2012); Liu & Tsyvinski | cierres diarios desde 2017 | Sí | Reusa `validar_momentum.py`. El momentum a secas dio sesgo débil; el escalado por volatilidad no se probó |
+| 3 | **Pares BTC–ETH y alt contra BTC** | Gatev, Goetzmann, Rouwenhorst (2006), en acciones; buscar versiones cripto | cierres diarios y de 4h | Sí | Neutral al mercado; el edge, si hay, es de reversión del spread, no de dirección |
+| 4 | **Funding extremo como señal de aglomeración** | por buscar | funding y OI | Funding sí; OI desde 2026-10-03 | Mide posicionamiento, es lo más cercano a nuestro dominio y sin pasar por pools |
+| 5 | **Factores transversales** (tamaño, momentum) | Liu, Tsyvinski & Wu (2022) | historia de muchas monedas | Parcial, con **sesgo de supervivencia** (las deslistadas no están) | Cross-section en vez de series de tiempo |
+| 6 | **Rebote tras cascada** | los tres de cascadas ya leídos dicen que las señales son heterogéneas | caídas de OI en el archivo | Muestra muy chica | Poca muestra: sólo observación hasta que el archivo crezca |
+| 7 | **Estacionalidad** (fin de semana, hora) | por buscar | velas | Sí | Máximo riesgo de minería de datos: **sólo con preregistro**, y última |
+
+**Orden propuesto:** 1 (carry), 2, 3, 4. La razón del 1 primero: es el único con
+rotación baja, o sea el único donde el hallazgo recurrente de este plan —*el
+edge intradía es menor que el costo*— no aplica. Cada uno repite el mismo
+ciclo: leer el paper completo → preregistrar el nulo → probarlo con
+`validacion.py` sobre historia larga → recién entonces paper trading.
 
 ---
 
