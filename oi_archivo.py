@@ -45,6 +45,7 @@ import json
 import logging
 import os
 import sys
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Dict, List
@@ -89,19 +90,44 @@ DIAS_INCREMENTAL = float(os.environ.get("OI_ARCHIVO_DIAS", "2"))
 TECHO_PESO = float(os.environ.get("OI_ARCHIVO_TECHO", "0.40"))
 
 
+# Cuánto espera, como máximo, a que el ciclo del mapa suelte la cuota.
+ESPERA_MAX_S = float(os.environ.get("OI_ARCHIVO_ESPERA_S", "720"))
+
+
 def hay_lugar() -> bool:
     """Si el archivo puede pedir sin estorbarle al ciclo del mapa."""
     p = peso_actual()
     if p["bloqueo_restante_s"] > 0:
-        logger.warning(f"Binance bloqueado {p['bloqueo_restante_s']}s más, "
-                       f"no se archiva")
         return False
-    techo = p["limite"] * TECHO_PESO
-    if p["peso"] >= techo:
-        logger.warning(f"peso en {p['peso']}/{p['limite']} y el techo del "
-                       f"archivo es {techo:.0f}: le cedo el turno al mapa")
-        return False
-    return True
+    return p["peso"] < p["limite"] * TECHO_PESO
+
+
+def esperar_lugar() -> bool:
+    """
+    Espera a que haya cuota, hasta ESPERA_MAX_S. Devuelve si la hubo.
+
+    Antes el guard abortaba a la primera: el ciclo del mapa ocupa unos 200 de
+    cada 300 segundos y consume ~1.300 de peso por minuto mientras corre, así
+    que un cron que cae adentro del ciclo —el de las 04:50 caía— se iba sin
+    archivar nada. Ceder sigue siendo lo correcto, pero hay que ceder ESPERANDO:
+    el render del ciclo (~45 s) no pide nada y deja la cuota libre, y el peso
+    es por minuto, así que casi siempre se abre una ventana en un par de
+    minutos.
+    """
+    desde = time.time()
+    avisado = False
+    while time.time() - desde < ESPERA_MAX_S:
+        if hay_lugar():
+            return True
+        if not avisado:
+            logger.info("peso alto, el ciclo del mapa está usando la cuota: "
+                        "espero mi turno")
+            avisado = True
+        time.sleep(15)
+    p = peso_actual()
+    logger.warning(f"sin lugar tras {ESPERA_MAX_S:.0f}s (peso {p['peso']}/"
+                   f"{p['limite']}, techo {p['limite'] * TECHO_PESO:.0f})")
+    return False
 
 
 def ruta(symbol: str) -> Path:
@@ -199,7 +225,7 @@ def main() -> int:
                 f"{a.dias} días")
 
     for s in symbols:
-        if not hay_lugar():
+        if not esperar_lugar():
             logger.warning("se corta acá; el cron de mañana retoma")
             break
         r = archivar(s, a.dias)
