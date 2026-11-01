@@ -295,17 +295,19 @@ PDF. **No se usaron resúmenes de herramientas**: ver el recuadro de abajo.
 
 **Momentum semanal** (Liu & Tsyvinski, 2021, muestra original 2014–2018),
 probado **fuera de su muestra** con 480 semanas de BTC y ETH (2017–2026), 8
-lookbacks de 1 a 8 semanas:
+lookbacks de 1 a 8 semanas. *Este párrafo se corrigió en la Fase 4: la primera
+versión decía que "ninguna sobrevive a corregir por 16 pruebas", usando
+Bonferroni, que es demasiado conservador cuando los 8 lookbacks están muy
+correlacionados. Con el test de permutación el cuadro es otro:*
 
-- El signo es consistente: el spread (retorno semanal tras señal positiva menos
-  tras negativa) es positivo en **16 de 16** celdas, y también en las 16 del
-  tramo 2019+. Va de +0,5% a +2,6% por semana.
-- **La significancia es débil:** t entre 0,49 y 2,42. Sólo 5 de 16 pasan |t|>2
-  y **ninguna sobrevive a corregir por 16 pruebas** (el umbral rondaría 2,9).
-  En 2019+, t entre 0,58 y 2,14.
-- **No le gana a comprar y mantener:** el Sharpe long/short supera al de
-  buy-and-hold en 1 de 8 celdas de BTC y en 4 de 8 de ETH.
-- Conclusión: es un sesgo débil, no un filtro direccional con el que contar.
+- El signo es consistente: el spread entre semanas tras señal positiva y tras
+  negativa es positivo en las 16 combinaciones, de +0,5% a +2,6% por semana.
+- **Muestra completa:** p de permutación del mejor de 8 ≈ 0,02 en BTC y en ETH.
+- **Pero todo viene de 2017–2018.** Fuera de la muestra del paper (2019+, 408
+  semanas): **p = 0,052 en BTC y 0,078 en ETH**, y el Sharpe queda **por debajo
+  de comprar y mantener** (0,89 contra 0,95 en BTC; 0,79 contra 0,86 en ETH).
+- Conclusión: es un sesgo débil que no se distingue del azar fuera de la
+  muestra donde se publicó, y no mejora a no hacer nada.
 
 > **Lección de método, medida hoy:** una herramienta de resumen web devolvió
 > para el paper de reversión "horizonte de 1 a 5 segundos, edge de 1–5 pb que
@@ -320,12 +322,60 @@ resultado, no un fracaso: siete cosas medidas dieron nulo antes de esto, y la
 literatura recorrida es consistente con que el edge intradía en cripto es
 menor que el costo.
 
-### Fase 4 — Infraestructura de validación
+### Fase 4 — Infraestructura de validación (hecha el 2026-10-31)
 
-1. `intentos.jsonl` y cálculo de DSR.
-2. PBO por validación cruzada combinatoria.
-3. Batería de stress de la tabla de 3.2.
-4. **Puerta:** las tres corren solas sobre cualquier setup.
+Todo en [validacion.py](../validacion.py), con 36 tests sobre series sintéticas
+donde la respuesta correcta se conoce de antemano.
+
+| Pieza | Qué hace | Archivo |
+|---|---|---|
+| Registro de intentos | Cuenta cuántas configuraciones se probaron, incluidas las descartadas. Idempotente: volver a correr un script no suma. | `investigacion/intentos.jsonl` |
+| Deflated Sharpe, PSR, MinTRL, MinBTL | El Sharpe descontado por intentos, asimetría y curtosis | `validacion.dsr` |
+| PBO por CSCV | Probabilidad de que la mejor adentro quede bajo la mediana afuera, **con su referencia de ruido** | `validacion.pbo_con_nulo` |
+| Permutación | Sharpe de la mejor contra la misma búsqueda con el orden barajado | `validacion.permutacion_max_sharpe` |
+| Stress | Costos x1/x2/x3, sin los mejores, peor ventana, remuestreo por bloques, corte por régimen | `validacion.estres` |
+
+**El registro está sembrado con lo ya probado**, marcado como reconstruido y,
+cuando el conteo no es exacto, como aproximado y redondeado hacia arriba:
+237 configuraciones en 6 familias (la mayor, `mapa/carrera`, con ~200). No se
+anotó Fibonacci porque no hay forma de saber cuántas variantes se probaron.
+
+**Tres cosas que el propio módulo enseñó al probarlo, y que cambian cómo se lee:**
+
+1. **Un PBO suelto es ilegible.** Sobre ruido puro (20 configuraciones, 1.600
+   períodos) promedia 0,55 pero con desvío de 0,18: va de 0,23 a 0,89 según el
+   dataset. Un 0,69 sobre ruido es normal. Por eso el veredicto lo compara
+   siempre con el PBO de ruido de la misma forma y no con un corte fijo.
+2. **El PBO no detecta un edge que vive en un solo tramo** (los bloques de ese
+   tramo caen a ambos lados de la partición; sólo el 3,8% de las combinaciones
+   los deja todos adentro). Ese caso —el de "era la tendencia de octubre"— lo
+   atrapa el corte por régimen del stress, no el PBO.
+3. **El DSR asume que sin habilidad el Sharpe es cero**, y eso es falso para
+   una estrategia long/short sobre un activo con deriva. Por eso existe la
+   permutación. Hay un test que fija el caso: retornos iid con deriva y cero
+   predictibilidad dan PSR > 0,99 y p de permutación > 0,10.
+
+**Primera aplicación real: momentum semanal** (`validar_momentum.py`, 16
+intentos). Las tres puertas dicen cosas distintas, y esa es la razón de tenerlas:
+
+    BTC · DSR 0,971 → "pasa"
+          permutación 2019+ p=0,052 → no pasa
+          PBO 0,364 con ruido p5 0,19 / p95 0,90 → dentro del ruido
+    ETH · DSR 0,966 → "pasa"
+          permutación 2019+ p=0,078 → no pasa
+          PBO 0,720 → dentro del ruido
+
+**Sólo el DSR habría dicho que pasa.** Además el stress muestra que sin el 5% de
+mejores semanas el edge se vuelve negativo (−0,33% por semana en BTC, −0,55% en
+ETH) y que la probabilidad de tocar −20% acumulado ronda el 60%.
+
+**Puerta:** cumplida para setups que se expresan como una serie de retornos por
+período. **NO está aplicada todavía a los setups del mapa**, por una razón que
+conviene no esconder: las operaciones de `carrera_test` se solapan mucho en el
+tiempo (cada pool es una operación y nacen miles al día), así que remuestrearlas
+como independientes daría un stress optimista. Hace falta un bot del mapa de
+varios días, con pocas operaciones por semana, para que esto se pueda aplicar
+sin trampa. Eso es exactamente lo que la Fase 2 ya apuntaba.
 
 ### Fase 5 — Bots nuevos, uno por vez
 
