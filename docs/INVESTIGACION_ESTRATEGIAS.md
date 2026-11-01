@@ -520,12 +520,12 @@ resúmenes de herramientas).*
 | 1 | **Carry / captura de funding** (largo spot, corto perpetuo) | *Fundamentals of Perpetual Futures* (He, Manela, Ross, von Wachter): **leído completo**. *Crypto Carry* (Schmeling, Schrimpf, Todorov, BIS 1087): **NO leído**, el sitio del BIS bloqueó la descarga automática | funding de Binance | Sí | Neutral al mercado. **MEDIDO el 2026-11-01: el funding se comprimió a ~5% anual fuera de la muestra del paper y ~2-3% en 2026; neto de costo de capital queda en cero** (ver abajo) |
 | 2 | **Tendencia con volatilidad objetivo** | Moskowitz, Ooi, Pedersen (2012); Liu & Tsyvinski | cierres diarios desde 2017 | Sí | Reusa `validar_momentum.py`. El momentum a secas dio sesgo débil; el escalado por volatilidad no se probó |
 | 3 | **Pares BTC–ETH y alt contra BTC** | Gatev, Goetzmann, Rouwenhorst (2006), en acciones; buscar versiones cripto | cierres diarios y de 4h | Sí | Neutral al mercado; el edge, si hay, es de reversión del spread, no de dirección |
-| 4 | **Funding como señal direccional** (aglomeración o tendencia) | Búsqueda hecha el 2026-11-01: **ningún paper encontrado prueba el funding como predictor de retornos** (los que aparecen predicen el funding mismo o son comentario de mercado). El paper de perpetuos muestra que el funding *sigue* a los retornos pasados | funding y velas diarias | Sí, desde 2019 | **Preregistrado abajo, bilateral.** Hipótesis sin respaldo publicado: prior débil y riesgo alto de minería de datos |
+| 4 | **Funding como señal direccional** (aglomeración o tendencia) | Búsqueda del 2026-11-01: **ningún paper encontrado prueba el funding como predictor de retornos** | funding y velas diarias | Sí, desde 2019 | **MEDIDO el 2026-11-01: FRACASO.** Spearman −0,019, p = 0,46 (abajo) |
 | 5 | **Factores transversales** (tamaño, momentum) | Liu, Tsyvinski & Wu (2022) | historia de muchas monedas | Parcial, con **sesgo de supervivencia** (las deslistadas no están) | Cross-section en vez de series de tiempo |
 | 6 | **Rebote tras cascada** | los tres de cascadas ya leídos dicen que las señales son heterogéneas | caídas de OI en el archivo | Muestra muy chica | Poca muestra: sólo observación hasta que el archivo crezca |
 | 7 | **Estacionalidad** (fin de semana, hora) | por buscar | velas | Sí | Máximo riesgo de minería de datos: **sólo con preregistro**, y última |
 
-**Orden propuesto (revisado el 2026-11-01):** 2, 4, 3. El carry era el primero
+**Orden propuesto (revisado el 2026-11-01, tras medir 1 y 4):** 2, 3. El 4 se midió y fracasó. El carry era el primero
 por una razón que resultó cierta pero insuficiente: sí tiene rotación baja (el
 costo deja de ser el problema), pero **el edge mismo ya no está**. Cada
 candidato repite el ciclo: leer el paper completo → preregistrar el nulo →
@@ -628,6 +628,47 @@ convertir después en una regla elegida a posteriori.
 **Lo que no prueba aunque dé éxito:** que haya una estrategia rentable. Una
 correlación de 0,05 no paga costos por sí sola; es sólo la condición para que
 valga la pena intentar una regla.
+
+#### Resultado del candidato 4: el funding no predice el retorno a 3 días (2026-11-01)
+
+Corrido con `funding_senal_test.py`, que implementa el preregistro de arriba tal
+cual (commit e94c7d3, anterior al código). 14 tests sobre datos sintéticos
+verifican, entre otras cosas, que la señal no mire el futuro y que dos series
+persistentes e independientes no den "significativo".
+
+    muestra: 2.438 días comunes a BTC y ETH, 2020-02-26 a 2026-10-29
+
+    Spearman     BTC −0,0244 · ETH −0,0140 · promedio −0,0192
+    nula por desplazamientos (p5 / p95 del promedio): −0,0451 / +0,0425
+    p bilateral = 0,464
+
+    2019-09 a 2023-12   n=1.405   promedio −0,0315
+    2024-01 en adelante n=1.033   promedio −0,0095
+
+**Criterio preregistrado:** (1) |rho| ≥ 0,05 y p < 0,05 → **NO**; (2) mismo signo
+en los dos tramos → sí (los dos negativos, y chicos). **FRACASO.** Según lo
+fijado, el funding como señal direccional se descarta y **no se prueban otras
+ventanas, horizontes ni umbrales**.
+
+**Una cosa que hay que decir, porque es tentadora.** El descriptivo, declarado
+de antemano como sin valor de decisión, muestra retornos a 3 días mayores tras
+funding extremo alto:
+
+    BTC  incondicional +0,27%  ·  z > +2: +1,57% (n=92)  ·  z < −2: +0,86% (n=71)
+    ETH  incondicional +0,28%  ·  z > +2: +0,91% (n=90)  ·  z < −2: +0,21% (n=64)
+
+**No se debe leer como una regla.** El funding es muy persistente, así que esos
+92 días no son 92 observaciones independientes (no se midió en cuántos episodios
+se agrupan); y los dos extremos quedan por encima del promedio incondicional, lo
+que no encaja con una relación monótona. Elegirlo ahora sería exactamente la
+selección a posteriori que el preregistro prohíbe. Para probarlo con honestidad
+haría falta una hipótesis nueva, preescrita, sobre datos posteriores a hoy, y con
+extremos que ocurren en ~4% de los días no habría muestra útil en años.
+
+**Lo que se aprendió del método:** la prueba por desplazamientos circulares
+exige el *mismo* corrimiento para BTC y ETH. Desplazarlos por separado rompe la
+dependencia entre ellos y da una nula demasiado angosta (p-valores demasiado
+chicos); hay un test que lo fija.
 
 ---
 
