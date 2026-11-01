@@ -520,7 +520,7 @@ resúmenes de herramientas).*
 | 1 | **Carry / captura de funding** (largo spot, corto perpetuo) | *Fundamentals of Perpetual Futures* (He, Manela, Ross, von Wachter): **leído completo**. *Crypto Carry* (Schmeling, Schrimpf, Todorov, BIS 1087): **NO leído**, el sitio del BIS bloqueó la descarga automática | funding de Binance | Sí | Neutral al mercado. **MEDIDO el 2026-11-01: el funding se comprimió a ~5% anual fuera de la muestra del paper y ~2-3% en 2026; neto de costo de capital queda en cero** (ver abajo) |
 | 2 | **Tendencia con volatilidad objetivo** | Moskowitz, Ooi, Pedersen (2012); Liu & Tsyvinski | cierres diarios desde 2017 | Sí | Reusa `validar_momentum.py`. El momentum a secas dio sesgo débil; el escalado por volatilidad no se probó |
 | 3 | **Pares BTC–ETH y alt contra BTC** | Gatev, Goetzmann, Rouwenhorst (2006), en acciones; buscar versiones cripto | cierres diarios y de 4h | Sí | Neutral al mercado; el edge, si hay, es de reversión del spread, no de dirección |
-| 4 | **Funding extremo como señal de aglomeración** | por buscar | funding y OI | Funding sí; OI desde 2026-10-03 | Mide posicionamiento, es lo más cercano a nuestro dominio y sin pasar por pools |
+| 4 | **Funding como señal direccional** (aglomeración o tendencia) | Búsqueda hecha el 2026-11-01: **ningún paper encontrado prueba el funding como predictor de retornos** (los que aparecen predicen el funding mismo o son comentario de mercado). El paper de perpetuos muestra que el funding *sigue* a los retornos pasados | funding y velas diarias | Sí, desde 2019 | **Preregistrado abajo, bilateral.** Hipótesis sin respaldo publicado: prior débil y riesgo alto de minería de datos |
 | 5 | **Factores transversales** (tamaño, momentum) | Liu, Tsyvinski & Wu (2022) | historia de muchas monedas | Parcial, con **sesgo de supervivencia** (las deslistadas no están) | Cross-section en vez de series de tiempo |
 | 6 | **Rebote tras cascada** | los tres de cascadas ya leídos dicen que las señales son heterogéneas | caídas de OI en el archivo | Muestra muy chica | Poca muestra: sólo observación hasta que el archivo crezca |
 | 7 | **Estacionalidad** (fin de semana, hora) | por buscar | velas | Sí | Máximo riesgo de minería de datos: **sólo con preregistro**, y última |
@@ -577,10 +577,57 @@ de pagos negativos seguidos fue de 6 días.
   propios autores, así que **no se replica**: lo que quedaba por medir lo
   midieron ellos.
 
+**Corroboración independiente (leída completa):** el survey de Borri, Liu, Tsyvinski y Wu (*Cryptocurrency as an Investable Asset Class*, arXiv 2510.14435v4, feb. 2026) documenta lo mismo con la definición de Schmeling et al.: Sharpe del carry 6,45 en 2020-2025, **4,06 desde 2024 y negativo en 2025**, funding medio ~8% con volatilidad 0,8%, y advierte sobre los productos de rendimiento construidos sobre ese funding.
+
 **Lo que NO se pudo hacer:** leer *Crypto Carry*. El BIS devolvió una página
 HTML en lugar del PDF; reintentar con otro user-agent habría sido eludir una
 protección del sitio y no se hizo. Para leerlo: bajarlo a mano del sitio del BIS
 (documento 1087) y dejarlo en una carpeta local; no depende de nada más.
+
+#### Candidato 4: funding como señal direccional — PREREGISTRO
+
+**Escrito el 2026-11-01 ANTES de calcular ninguna relación entre funding y
+retornos futuros.** Lo único que se vio de la serie de funding fue su nivel por
+año (carry de arriba); no su relación con el precio.
+
+**Por qué es bilateral.** No hay paper que fije el signo. Hay dos historias
+opuestas: (a) *aglomeración*: funding muy alto = largos apalancados que se
+liquidan después, retorno futuro menor; (b) *tendencia*: el funding sigue a los
+retornos pasados (lo muestra el paper de perpetuos) y la tendencia continúa,
+retorno futuro mayor. Elegir una después de ver los datos sería fabricarse el
+resultado, así que se prueba **si hay relación** y el signo se reporta como
+hallazgo, no como supuesto.
+
+**H1, la única.** En BTC y ETH, el funding diario estandarizado tiene una
+relación no nula con el retorno de los 3 días siguientes.
+
+| Elemento | Definición fija |
+|---|---|
+| Datos | funding de Binance (`fundingRate`) y cierres diarios UTC de los perpetuos USDT-M, 2019-09 a 2026-11-01 |
+| Señal del día t | suma de los 3 pagos de funding del día UTC t, estandarizada con la media y el desvío de los **90 días anteriores** (sin incluir t) |
+| Retorno a predecir | logaritmo del cierre de t+3 sobre el cierre de t. El funding de las 16:00 UTC ya se conoce al cierre de t: no hay mirada al futuro |
+| Estadístico | correlación de Spearman entre la señal y el retorno, promediada entre BTC y ETH |
+| Inferencia | desplazamientos circulares de la señal respecto de los retornos (10.000, desplazamiento mínimo de 30 días), bilateral. Conserva la autocorrelación de las dos series, que es alta |
+| Tamaños | un solo horizonte (3 días), una sola ventana de estandarización (90 días): **N = 1** en el registro |
+
+**Criterio de éxito, fijo.** Los tres a la vez:
+1. |Spearman promedio| ≥ **0,05** y p bilateral < **0,05** en la muestra completa.
+2. **El mismo signo** en los dos tramos: 2019-09 a 2023-12 y 2024-01 en adelante.
+3. El signo se reporta; no se usa para decidir.
+
+**Descriptivo, NO decide nada:** media del retorno a 3 días cuando la señal es
+mayor que +2 y menor que −2, contra la media incondicional, con la cantidad de
+días en cada caso. Se declara de antemano como descriptivo para que no se pueda
+convertir después en una regla elegida a posteriori.
+
+| Resultado | Qué se hace |
+|---|---|
+| Éxito | Recién entonces se diseña una regla operable, que **cuenta como familia nueva** y pasa las puertas de la Fase 4 con sus propios intentos y costos |
+| Fracaso | El funding como señal direccional se da por descartado. **No se prueban otras ventanas, horizontes ni umbrales** |
+
+**Lo que no prueba aunque dé éxito:** que haya una estrategia rentable. Una
+correlación de 0,05 no paga costos por sí sola; es sólo la condición para que
+valga la pena intentar una regla.
 
 ---
 
@@ -608,4 +655,6 @@ protección del sitio y no se hizo. Para leerlo: bajarlo a mano del sitio del BI
 - [*Where does the criticality live?* (arXiv 2607.27070)](https://arxiv.org/pdf/2607.27070)
 - [*The Quarter-Hour Effect* (arXiv 2607.09426)](https://arxiv.org/pdf/2607.09426)
 - [*High-frequency dynamics of Bitcoin futures* (ScienceDirect)](https://www.sciencedirect.com/science/article/pii/S2214845025001188)
+- [Borri, Liu, Tsyvinski & Wu, *Cryptocurrency as an Investable Asset Class* (arXiv 2510.14435)](https://arxiv.org/pdf/2510.14435)
+- [He, Manela, Ross & von Wachter, *Fundamentals of Perpetual Futures* (arXiv 2212.06888)](https://arxiv.org/pdf/2212.06888)
 - [Bailey & López de Prado, *The Deflated Sharpe Ratio* (SSRN 2460551)](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2460551)
