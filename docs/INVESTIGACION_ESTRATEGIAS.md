@@ -56,23 +56,32 @@ lado, y ahí es donde los papers pueden aportar algo que nosotros no tenemos.
 No es una bibliografía: es una lista de lectura con un motivo cada una y un
 entregable. Ordenada por lo que más puede cambiar el bot.
 
-### 2.1 El que más nos pega — horizonte de predictibilidad
+### 2.1 Order flow a 4–12 horas — leído completo el 2026-10-31
 
-**"The Quarter-Hour Effect: Periodic Algorithmic Trading and Return
-Predictability in Cryptocurrency Futures"** (arXiv 2607.09426) y la literatura
-de *order flow imbalance* en cripto.
+**"The Quarter-Hour Effect"** (Kim & Hansen, arXiv 2607.09426, 76 páginas).
 
-El hallazgo central: **el desbalance de flujo predice retornos a 4–12 horas, y
-mucho más débilmente en frecuencias más finas.**
+Lo que dice de verdad: el desbalance de órdenes medido en los **primeros 10
+segundos de cada cuarto de hora** predice retornos acumulados a 4–12 horas;
+significativo al 95% en 4 de 6 contratos en cada horizonte de ese rango, con
+pico entre 8 y 12 horas. Muestra enero 2021–octubre 2024, seis perpetuos de
+Binance.
 
-Por qué importa tanto: **nuestro bot opera a 5m–4h.** Medimos expectativa ≈ 0 y
-asumimos que era un problema de la estrategia. Puede ser un problema de
-**horizonte**: estaríamos operando justo en la banda donde la literatura dice
-que la señal es más débil.
+**Lo que NO dice, y la primera versión de este plan pasó por alto:**
 
-> **Entregable:** rehacer `carrera_test.py` con horizontes de 4h, 8h y 12h
-> además de 24h, y ver si la expectativa cambia de signo. Es barato —los datos
-> ya están— y puede reordenar todo el proyecto.
+- **No hay una sola mención de costos de transacción ni de Sharpe** (cero
+  apariciones en 76 páginas). No se sabe si es operable.
+- Los coeficientes son pendientes de regresión; el propio paper aclara que no
+  deben leerse como impacto causal. El R² de 3,4% y el AUC de 0,60 que reporta
+  son del retorno de apertura de 10 segundos, **no** del horizonte de 4–12h.
+- **Necesita datos de operación a nivel de segundos.** Nuestras velas de 5m
+  agregan todo el tramo y no permiten aislar los 10 segundos. No lo podemos
+  replicar con lo que tenemos.
+
+> **Corrección a un error mío:** el plan decía que si nuestro mapa rinde a
+> 4–12h entonces "el bot opera en la banda equivocada" según este paper. Es una
+> conflación: el paper mide desbalance de órdenes, no distancia a un pool.
+> Nuestro barrido de horizontes (Fase 2) no confirma ni refuta nada de este
+> paper.
 
 ### 2.2 Los de cascadas de liquidación — nuestro terreno
 
@@ -227,10 +236,11 @@ Cada fase termina en algo medible. No se pasa a la siguiente sin eso.
 ### Fase 1 — Dejar de perder datos (hecha, y es lo único que destraba el resto)
 
 1. `oi_archivo.py` guardando OI y long/short por símbolo. **Hecho.**
-2. Relleno inicial de los 28 días disponibles. **Hecho para BTC y ETH**, los
-   otros diez pendientes.
-3. Cron diario. **Pendiente de aprobación** — instalar crontab requiere permiso
-   explícito.
+2. Relleno inicial de los 28 días disponibles. **Hecho para los 12 símbolos.**
+   Los primeros 7 arrancan el 03/10 y los últimos 5 el 04/10: un día de OI de
+   esos 5 se perdió por la demora y no se recupera.
+3. Cron diario a las 04:50 UTC. **Instalado el 2026-10-31.** Espera su turno
+   hasta 12 minutos si el ciclo del mapa está usando la cuota.
 4. **Puerta:** no hay puerta que cruzar; es esperar. La ventana crece un día
    por día y recién sirve para comparar regímenes cuando haya un tramo alcista
    adentro.
@@ -242,13 +252,14 @@ Cada fase termina en algo medible. No se pasa a la siguiente sin eso.
 > del cliente (70%), y por eso el relleno de los diez restantes va de a poco y
 > mirando el log del mapa.
 
-### Fase 2 — El horizonte (hecha, y reordenó el diagnóstico)
+### Fase 2 — El horizonte (hecha)
 
 Rehecha la carrera a 4, 8, 12, 24, 48, 72 y 120 horas.
 
-**La hipótesis del *Quarter-Hour Effect* quedó descartada:** no hay pico en
-4–12h. La expectativa **crece monótonamente con el horizonte** y hace plateau
-en **48–72h**.
+**Para el mapa, no hay pico en 4–12h:** la expectativa **crece
+monótonamente con el horizonte** y hace plateau en **48–72h**. (Esto es sobre
+nuestro mapa de pools. No es una prueba del paper de Kim & Hansen, que mide
+otra cosa; ver 2.1.)
 
 Restando grandes − chicos dentro de cada dirección, que cancela el régimen:
 
@@ -262,14 +273,52 @@ debería ser de varios días, no intradía.
 > **Reparo:** a 120h las observaciones se solapan mucho dentro de una ventana
 > de 28 días, así que ese n está inflado. El plateau defendible es 48–72h.
 
-### Fase 3 — Lectura dirigida
+### Fase 3 — Lectura dirigida (hecha el 2026-10-31)
 
-1. Los tres papers de cascadas (2.2) → lista de variables de alerta temprana.
-2. Liu & Tsyvinski → implementar momentum semanal como sesgo direccional
-   alternativo al actual.
-3. Microestructura HF → calibrar costos reales.
-4. **Puerta:** cada variable nueva se mide contra su tasa base antes de entrar
-   a ningún setup.
+Se leyeron los textos completos de tres papers, extraídos localmente de los
+PDF. **No se usaron resúmenes de herramientas**: ver el recuadro de abajo.
+
+**Resultado, paper por paper:**
+
+| Paper | Lo que dice | Qué se hizo con nuestros datos | Veredicto |
+|---|---|---|---|
+| *Where does the criticality live?* (Garcia Seuma, 7 cascadas) | **Ninguna variable es invariante entre eventos.** Única regularidad: la varianza del flujo de takers *baja* antes de las seis cascadas con datos, pasa un placebo de 300 ventanas, pero es "precursor poblacional, no alarma por evento". | — | **No usable como alarma.** |
+| *Short-horizon mean reversion* (Kitron & Wengrowicz) | A 15 min hay reversión direccional en 90% de 183 pares. **Edge bruto máximo 1,3 pb contra 5 pb de costo: "demasiado chico para cubrir los costos".** | Replicado: BTC 52,03% y ETH 52,88% de acierto apostando contra la vela previa (IC95 sobre 50%), pero **+0,30 y +0,35 pb brutos**. Neto de 5 pb: −4,7 pb. Neto de 11 pb (taker Bybit): −10,7 pb. | **Real y no operable.** |
+| *Quarter-Hour Effect* (Kim & Hansen) | Ver 2.1: sin costos, sin Sharpe, necesita datos de segundos. | No replicable con velas de 5m. | **Sin evidencia de que sea operable.** |
+
+**Detalles de la replicación de reversión a 15 minutos** (13 meses de velas):
+- **Se está apagando:** de agosto a octubre de 2026 el acierto de BTC es
+  50,7–50,9% y el edge ≈ 0. Son meses sueltos con n chico, pero van todos en la
+  misma dirección.
+- **El condicionamiento por flujo agresivo replica sólo a medias:** en BTC sube
+  de 51,2% a 54,5%; en ETH el edge bruto *baja* (0,15 contra 0,41 pb).
+
+**Momentum semanal** (Liu & Tsyvinski, 2021, muestra original 2014–2018),
+probado **fuera de su muestra** con 480 semanas de BTC y ETH (2017–2026), 8
+lookbacks de 1 a 8 semanas:
+
+- El signo es consistente: el spread (retorno semanal tras señal positiva menos
+  tras negativa) es positivo en **16 de 16** celdas, y también en las 16 del
+  tramo 2019+. Va de +0,5% a +2,6% por semana.
+- **La significancia es débil:** t entre 0,49 y 2,42. Sólo 5 de 16 pasan |t|>2
+  y **ninguna sobrevive a corregir por 16 pruebas** (el umbral rondaría 2,9).
+  En 2019+, t entre 0,58 y 2,14.
+- **No le gana a comprar y mantener:** el Sharpe long/short supera al de
+  buy-and-hold en 1 de 8 celdas de BTC y en 4 de 8 de ETH.
+- Conclusión: es un sesgo débil, no un filtro direccional con el que contar.
+
+> **Lección de método, medida hoy:** una herramienta de resumen web devolvió
+> para el paper de reversión "horizonte de 1 a 5 segundos, edge de 1–5 pb que
+> *supera* los costos". El paper dice 15 minutos y 1,3 pb contra 5 pb de costo,
+> *demasiado chico para cubrir los costos*. Es la conclusión opuesta. Otra
+> descarga devolvió texto inventado ("likely test…") en vez de reconocer que
+> no podía leer el PDF. Cualquier cifra de un paper tiene que salir del texto
+> completo.
+
+**Puerta (Fase 3):** ninguna de las variables candidatas pasó a un setup. Es un
+resultado, no un fracaso: siete cosas medidas dieron nulo antes de esto, y la
+literatura recorrida es consistente con que el edge intradía en cripto es
+menor que el costo.
 
 ### Fase 4 — Infraestructura de validación
 
