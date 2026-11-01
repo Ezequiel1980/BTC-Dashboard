@@ -57,6 +57,21 @@ ATR_PERIODOS = 14
 # Cuántos ATR como mínimo tiene que estar el stop de la entrada.
 MIN_ATR_STOP = float(os.environ.get("BOT_MIN_ATR_STOP", "1.0"))
 
+# Piso del stop como PORCENTAJE del precio de entrada, en puntos porcentuales.
+#
+# El costo de operar es fijo en puntos básicos del nocional: medido el
+# 2026-11-01 sobre los trades reales, ~7,5 pb en casi todos (una pata maker de
+# 0,02% más una taker de 0,055%). En R eso vale `7,5 pb / distancia al stop`: un
+# stop a 0,28% cuesta 0,27R y uno a 0,73% cuesta 0,10R (correlación -0,82 entre
+# el costo en R y la distancia del stop en los siete trades con dólares).
+#
+# 0,375% es donde el costo llega a 0,20R. Repetido sobre las 1.758 señales
+# históricas que pasan la regla de R:R, alejar los stops hasta ese piso saca el
+# 7% de las señales (las que quedan con R:R < 3) y baja el costo medio de
+# 0,181R a 0,159R. Un piso de 0,6% ahorraría 0,069R pero descartaría el 57%.
+# 0 lo desactiva.
+MIN_STOP_PCT = float(os.environ.get("BOT_MIN_STOP_PCT", "0.375"))
+
 # Buffer extra más allá del nivel barrido, como fracción del ATR. El stop va
 # del otro lado del nivel y además un poco más: justo en el nivel es donde se
 # concentran las mechas.
@@ -131,25 +146,35 @@ def stop_minimo(entrada: float, lado: str, atr_valor: float,
     """
     Dónde tiene que estar el stop como mínimo.
 
-    Dos criterios y gana el más lejano:
+    Tres criterios y gana el más lejano:
 
       1. A 1 ATR de la entrada — el ruido normal no lo toca.
       2. Más allá del nivel barrido, con un buffer de 0,25 ATR — si el precio
          vuelve a cruzar el nivel en serio, la tesis murió.
+      3. A MIN_STOP_PCT% de la entrada — para que el costo fijo de operar no
+         pese más de ~0,2R (ver el comentario de MIN_STOP_PCT).
 
     El segundo sólo aplica si hay nivel; el Setup A no siempre tiene uno.
     """
-    por_atr = entrada - MIN_ATR_STOP * atr_valor if lado == "long" \
-        else entrada + MIN_ATR_STOP * atr_valor
+    por_atr = (entrada - MIN_ATR_STOP * atr_valor if lado == "long"
+               else entrada + MIN_ATR_STOP * atr_valor)
 
-    if nivel is None:
-        return por_atr
+    # El piso en porcentaje compite con los otros dos y gana el más lejano.
+    por_pct = None
+    if MIN_STOP_PCT > 0:
+        por_pct = (entrada * (1 - MIN_STOP_PCT / 100) if lado == "long"
+                   else entrada * (1 + MIN_STOP_PCT / 100))
 
-    buffer_ = BUFFER_ATR * atr_valor
-    por_nivel = nivel - buffer_ if lado == "long" else nivel + buffer_
+    candidatos = [por_atr]
+    if por_pct is not None:
+        candidatos.append(por_pct)
+
+    if nivel is not None:
+        buffer_ = BUFFER_ATR * atr_valor
+        candidatos.append(nivel - buffer_ if lado == "long" else nivel + buffer_)
 
     # El más lejano de la entrada.
-    return min(por_atr, por_nivel) if lado == "long" else max(por_atr, por_nivel)
+    return min(candidatos) if lado == "long" else max(candidatos)
 
 
 def ajustar_stop(señal, atr_valor: Optional[float] = None) -> Dict:
@@ -172,6 +197,7 @@ def ajustar_stop(señal, atr_valor: Optional[float] = None) -> Dict:
     dist_original = abs(señal.entry - señal.stop)
     dist_minima = abs(señal.entry - minimo)
     atr_del_stop = dist_original / atr_valor if atr_valor else 0
+    stop_pct = 100 * dist_original / señal.entry if señal.entry else 0
 
     resultado = {
         "ok": True,
@@ -199,9 +225,12 @@ def ajustar_stop(señal, atr_valor: Optional[float] = None) -> Dict:
         "rr_original": round(señal.rr, 2),
         "rr_final": round(nuevo_rr, 2) if nuevo_rr else None,
         "motivo_ajuste": (
-            f"el stop estaba a {atr_del_stop:.2f} ATR y el mínimo es "
-            f"{MIN_ATR_STOP} ATR"
+            f"el stop estaba a {atr_del_stop:.2f} ATR y {stop_pct:.3f}% del precio; "
+            f"los mínimos son {MIN_ATR_STOP} ATR y {MIN_STOP_PCT}%"
         ),
+        "piso_pct_aplicado": bool(
+            MIN_STOP_PCT > 0 and dist_minima <= señal.entry * MIN_STOP_PCT / 100 * (1 + 1e-9)
+            and dist_minima > MIN_ATR_STOP * atr_valor),
     })
 
     señal.rr = nuevo_rr or 0.0

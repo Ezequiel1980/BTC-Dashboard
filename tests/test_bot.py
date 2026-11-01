@@ -364,6 +364,108 @@ def test_stop_ya_lejano_no_se_toca():
     assert s.stop == 95.0
 
 
+# ── 2b. Piso del stop en porcentaje ────────────────────────────────────────
+#
+# El costo de operar es fijo en pb del nocional (~7,5 pb medidos), así que en R
+# vale 7,5 pb / distancia al stop. El piso evita los stops donde ese costo se
+# come más de ~0,2R.
+
+def test_el_piso_en_porcentaje_manda_cuando_el_atr_es_chico():
+    from signals import volatilidad as v
+    # ATR de 0,1 -> piso por ATR en 99,9 (0,1%); el piso de 0,375% queda más lejos.
+    s = v.stop_minimo(100.0, "long", 0.1)
+    assert s == pytest.approx(100.0 * (1 - v.MIN_STOP_PCT / 100))
+    assert v.stop_minimo(100.0, "short", 0.1) == pytest.approx(
+        100.0 * (1 + v.MIN_STOP_PCT / 100))
+
+
+def test_el_atr_manda_cuando_esta_mas_lejos_que_el_piso():
+    from signals import volatilidad as v
+    # ATR de 2 -> 98; el piso de 0,375% sólo llegaría a 99,625.
+    assert v.stop_minimo(100.0, "long", 2.0) == pytest.approx(98.0)
+
+
+def test_el_nivel_manda_cuando_esta_mas_lejos_que_el_piso():
+    from signals import volatilidad as v
+    s = v.stop_minimo(100.0, "long", 0.1, nivel=95.0)
+    assert s < 95.0
+
+
+def test_el_piso_se_puede_desactivar(monkeypatch):
+    from signals import volatilidad as v
+    monkeypatch.setattr(v, "MIN_STOP_PCT", 0.0)
+    assert v.stop_minimo(100.0, "long", 0.1) == pytest.approx(99.9)
+
+
+def test_ajustar_stop_aleja_un_stop_demasiado_angosto_y_recalcula_el_rr():
+    """
+    Un stop a 0,2% con R:R 6 pasa a 0,375% y el R:R baja a 3,2: sigue cumpliendo
+    la regla de 3, y el R:R reportado es el corregido.
+    """
+    from signals import volatilidad as v
+    from signals.modelo import Signal
+    s = Signal(symbol="BTCUSDT", setup="A", side="long", entry=100.0,
+               entry_type="limit", stop=99.8, targets=[101.2], rr=6.0)
+    r = v.ajustar_stop(s, atr_valor=0.05)        # el ATR no ata: manda el piso
+    assert r["ok"] and r["ajustado"]
+    assert s.stop == pytest.approx(100.0 * (1 - v.MIN_STOP_PCT / 100))
+    assert s.rr == pytest.approx(1.2 / (100.0 * v.MIN_STOP_PCT / 100), abs=0.01)
+    assert s.rr >= 3.0
+    assert r["piso_pct_aplicado"] is True
+    assert "0.375" in r["motivo_ajuste"]
+
+
+def test_ajustar_stop_deja_el_rr_por_debajo_de_3_si_el_objetivo_esta_cerca():
+    """El piso puede convertir una señal en una que no vale la pena: lo dice el R:R."""
+    from signals import volatilidad as v
+    from signals.modelo import Signal
+    # Objetivo a 1,0: con el stop en 0,375 el R:R es 2,67; con 1,2 daría 3,2.
+    s = Signal(symbol="BTCUSDT", setup="A", side="short", entry=100.0,
+               entry_type="limit", stop=100.2, targets=[99.0], rr=5.0)
+    r = v.ajustar_stop(s, atr_valor=0.05)
+    assert s.rr == pytest.approx(1.0 / 0.375, abs=0.01)   # el R:R se guarda con 2 decimales
+    assert s.rr < 3.0                              # la regla de R:R la va a rechazar
+    assert r["rr_original"] == pytest.approx(5.0)
+
+
+def test_un_stop_que_ya_cumple_el_piso_no_se_toca():
+    from signals import volatilidad as v
+    from signals.modelo import Signal
+    s = Signal(symbol="BTCUSDT", setup="A", side="long", entry=100.0,
+               entry_type="limit", stop=99.0, targets=[104.0], rr=4.0)
+    r = v.ajustar_stop(s, atr_valor=0.05)
+    assert not r["ajustado"] and s.stop == 99.0
+
+
+# ── 2c. Versión de la configuración ────────────────────────────────────────
+
+def test_los_parametros_de_tamano_y_de_stop_estan_en_el_hash():
+    """
+    El tope de riesgo y el piso del stop cambian qué se opera y de qué tamaño.
+    Si no entran en el hash, cambiarlos no genera versión nueva y el scorecard
+    mezcla dos estrategias: es el problema que este mecanismo existe para evitar.
+    """
+    from execution import config_version as cv
+    assert "BOT_RIESGO_MAX_USD" in cv.PARAMETROS
+    assert "BOT_MIN_STOP_PCT" in cv.PARAMETROS
+
+
+def test_cambiar_el_tope_o_el_piso_cambia_el_hash(monkeypatch):
+    from execution import config_version as cv
+    base = cv.hash_actual()
+    monkeypatch.setenv("BOT_RIESGO_MAX_USD", "80")
+    assert cv.hash_actual() != base
+    monkeypatch.delenv("BOT_RIESGO_MAX_USD")
+    assert cv.hash_actual() == base
+    monkeypatch.setenv("BOT_MIN_STOP_PCT", "0.6")
+    assert cv.hash_actual() != base
+
+
+def test_la_version_de_la_logica_se_subio_a_4():
+    from execution import config_version as cv
+    assert int(cv.LOGICA_VERSION) >= 4
+
+
 # ── 3. Kill switch ─────────────────────────────────────────────────────────
 
 def test_kill_switch_arranca_apagado():

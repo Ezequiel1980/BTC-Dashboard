@@ -63,7 +63,18 @@ HISTORIAL_PATH = DATA_DIR / "bot_config_versions.json"
 #   3  Setup B APAGADO. El scorecard con modelo nulo lo midió en 72
 #      configuraciones y dio expectativa negativa en las 72, con IC 95% < 0
 #      en todas. El código queda; sólo deja de generar señales.
-LOGICA_VERSION = "3"
+#   4  Tres cambios que NO bumpearon la versión cuando se hicieron y se
+#      agrupan acá, con sus fechas. Es el caso que este mecanismo existe para
+#      evitar, y falló:
+#        2026-10-29  Setup A apunta al pool MÁS GRANDE de la banda, no al más
+#                    cercano, y los pools se miden contra el precio en vivo
+#                    (descartando los que el precio ya cruzó)
+#        2026-10-31  tope de riesgo de 55 USD por trade (BOT_RIESGO_MAX_USD):
+#                    un stop ancho achica la posición
+#        2026-11-01  piso del stop en porcentaje (BOT_MIN_STOP_PCT = 0,375%)
+#      Los trades anteriores al 2026-10-29 son de la v3; los tomados entre esa
+#      fecha y hoy son de la lógica nueva aunque el hash diga lo contrario.
+LOGICA_VERSION = "4"
 
 PARAMETROS = {
     # La versión de la lógica entra al hash como un parámetro más.
@@ -74,6 +85,7 @@ PARAMETROS = {
     "BOT_MARGEN_POR_TRADE_PCT": "0.05",
     "BOT_APALANCAMIENTO": "3",
     "BOT_MULTIPLO_LIQUIDACION": "3",
+    "BOT_RIESGO_MAX_USD": "55",
     # Qué setups operan
     "BOT_SETUP_B": "off",
     # Reglas duras
@@ -85,6 +97,7 @@ PARAMETROS = {
     "BOT_CORRELACION_UMBRAL": "0.5",
     # Volatilidad y stop
     "BOT_MIN_ATR_STOP": "1.0",
+    "BOT_MIN_STOP_PCT": "0.375",
     "BOT_BUFFER_ATR": "0.25",
     # Sesgo
     "BOT_SESGO_ENTRADA_ATR": "1.0",

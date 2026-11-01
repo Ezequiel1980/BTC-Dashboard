@@ -543,6 +543,28 @@ Es también el motivo por el que las pausas de abajo existen en porcentaje
 además de en R: los topes en R miden el desempeño del setup, los de porcentaje
 miden el daño a la cuenta, y con margen fijo dejaron de ser lo mismo.
 
+### El tope de riesgo (2026-10-31)
+
+Con margen fijo, 1R valía entre $38 y $109 según la distancia al stop (2,9
+veces), y un +3R en BTC (~$190) y un −1R en ETH (~$110) no eran comparables en
+dólares. Ahora el nocional es el **menor** entre el del margen y
+`BOT_RIESGO_MAX_USD / distancia al stop`:
+
+```
+nocional = min( margen × 3x ,  55 USD / distancia_al_stop% )
+```
+
+Un stop ancho achica la posición; uno corto la deja igual. **Nunca la agranda:**
+el 5% sigue siendo techo duro, así que con stops por debajo de ~0,4% manda el
+margen y el 1R queda por debajo del tope.
+
+| Variable | Default |
+|---|---|
+| `BOT_RIESGO_MAX_USD` | `55` (0 lo desactiva) |
+
+No toca señales, R ni scorecard: sólo cuánto dinero pesa cada R. Se registra en
+`riesgo_objetivo_usd` y `tope_riesgo_aplicado`.
+
 ### Sin equity no se opera
 
 Si la consulta del equity falla, la señal se **rechaza**. El fallback obvio
@@ -557,6 +579,40 @@ corrida no haga 21 llamadas idénticas.
 
 El margen real queda por debajo del 5% objetivo, nunca por encima. Pasarse
 del 5% para "aprovechar" el `qtyStep` sería operar más grande de lo decidido.
+
+## El costo de operar, medido (2026-11-01)
+
+**Es fijo en puntos básicos del nocional y casi no se puede bajar.** Reconstruido
+sobre los 7 trades reales con dólares (pnl de precio menos pnl registrado):
+
+| | |
+|---|---|
+| Costo por trade | ~7,5 pb del nocional ($10 sobre $13.500) en 6 de 7; uno de 11,1 pb |
+| Qué es | una pata **maker** de 0,02% (la entrada es `Limit` GTC) más una **taker** de 0,055% (el stop y el take profit se adjuntan a la orden y Bybit los ejecuta a mercado al dispararse) |
+| En R | `7,5 pb ÷ distancia al stop`: 0,28% de stop cuesta 0,27R; 0,73% cuesta 0,10R |
+| Correlación | −0,82 entre el costo en R y la distancia del stop |
+
+Por eso el **−1R no es alcanzable**: un stop perfecto cuesta entre −1,10R y
+−1,27R según su distancia. Y por eso el acierto de equilibrio sube: con R:R 3 y
+0,19R de costo hace falta 29,8%, no 25%.
+
+### Qué se puede recortar, medido sobre 1.758 señales históricas que pasan la regla de R:R
+
+| Palanca | Efecto | Estado |
+|---|---|---|
+| **Piso del stop en % del precio** (`BOT_MIN_STOP_PCT`) | 0,375% saca el 6,5% de las señales y baja el costo medio de 0,181R a **0,159R** (−0,021R). Con 0,45%: −0,040R y se pierde el 26%. Con 0,60%: −0,069R y se pierde el 57% | **Activo en 0,375%** |
+| Take profit como orden límite (maker) | ahorra 3,5 pb sólo en los ganadores, ~0,025R promedio | **No se hace**: un límite en el nivel se toca y a veces no se llena, y eso convierte ganadores en perdedores; el riesgo supera el ahorro |
+| Stop como stop-limit | ahorra 3,5 pb en los perdedores | **No se hace**: si el mercado salta el límite la posición queda sin stop |
+| Comisiones de la cuenta | la API de demo no soporta `/v5/account/fee-rate` (código 10001): no se pudo leer la tarifa real | sin medir |
+
+**El techo de esta línea es bajo:** ~0,02R gratis, ~0,07R a costa de más de la
+mitad de las operaciones. Hay un piso estructural (maker + taker) que no se
+mueve. Reducir el costo mejora el resultado exactamente lo que se ahorra; no
+crea una ventaja que la estrategia no tenga.
+
+El piso se aplica en `volatilidad.stop_minimo`, junto con el de 1 ATR y el del
+nivel barrido, y gana el más lejano. Alejar el stop baja el R:R, que se
+recalcula y se vuelve a exigir ≥ 3.
 
 ## Pausas por porcentaje del capital
 
