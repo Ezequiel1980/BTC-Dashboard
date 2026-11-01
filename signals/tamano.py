@@ -17,11 +17,24 @@ fija el margen y deriva el riesgo, así que **cada trade tiene su propio valor
 de R en USD**: un stop a 3% arriesga el triple que un stop a 1% con el mismo
 margen.
 
+EL TOPE DE RIESGO (2026-10-31)
+------------------------------
+Con margen fijo, 1R valía entre $38 y $109 según la distancia al stop —2,9
+veces— y eso volvía incomparables un +3R en BTC (stop 0,4%, ~$190) y un −1R en
+ETH (stop 0,8%, ~$110): el 3:1 planeado ya no se cumplía en dólares entre
+operaciones. Medido sobre los trades reales, siete trades daban +0,62R y
+−$41,52.
+
+Ahora el nocional es el MENOR entre el que da el margen y el que da
+`RIESGO_MAX_USD / distancia_al_stop`. Un stop ancho achica la posición; uno
+corto la deja como estaba. Nunca la agranda: el 5% sigue siendo techo duro. La
+consecuencia es que con stops por debajo de ~0,4% el margen manda y el 1R
+queda por debajo del tope, y por encima el tope manda y el 1R vale RIESGO_MAX_USD.
+
 Medir en R sigue siendo correcto para juzgar el setup —normaliza cada
-operación contra lo que se arriesgó en ella—, pero la suma de R ya no se
-traduce linealmente al P&L de la cuenta. Por eso cada trade registra su riesgo
-en USD y en porcentaje del capital: con esos dos campos la conversión queda
-disponible cuando haga falta, en vez de tener que reconstruirla después.
+operación contra lo que se arriesgó en ella— y el tope no cambia ninguna R:
+sólo cuánto dinero pesa cada una. Cada trade registra su riesgo en USD y en
+porcentaje del capital, y si el tope fue lo que lo limitó.
 
 LA SEGUNDA RED: LA LIQUIDACIÓN
 ------------------------------
@@ -49,6 +62,11 @@ logger = logging.getLogger(__name__)
 # Apalancamiento objetivo. Define la distancia a liquidación.
 APALANCAMIENTO = float(os.environ.get("BOT_APALANCAMIENTO", "3"))
 
+# Lo máximo que puede costar 1R en una operación, en USD. 0 desactiva el tope.
+# 55 es lo que costaba 1R en BTC con un stop típico (0,4%) y el valor al que
+# Ezequiel quiere que se parezca todo trade, sea del símbolo que sea.
+RIESGO_MAX_USD = float(os.environ.get("BOT_RIESGO_MAX_USD", "55"))
+
 # Cuántas veces más lejos tiene que estar la liquidación que el stop.
 MULTIPLO_LIQUIDACION = float(os.environ.get("BOT_MULTIPLO_LIQUIDACION", "3"))
 
@@ -60,7 +78,8 @@ MMR = float(os.environ.get("BOT_MMR", "0.004"))
 
 def calcular(entrada: float, stop: float, symbol: str,
              margen_usd: Optional[float] = None,
-             capital_bot: Optional[float] = None) -> Dict:
+             capital_bot: Optional[float] = None,
+             riesgo_max_usd: Optional[float] = None) -> Dict:
     """
     Cuántos contratos comprar con el 5% del capital del bot como margen.
 
@@ -93,6 +112,17 @@ def calcular(entrada: float, stop: float, symbol: str,
     distancia_pct = distancia / entrada
 
     nocional_objetivo = margen_usd * APALANCAMIENTO
+
+    # El tope de riesgo. `None` toma el de entorno y 0 lo desactiva, que es lo
+    # que usan los tests que fijan la mecánica pura del margen.
+    tope = RIESGO_MAX_USD if riesgo_max_usd is None else riesgo_max_usd
+    tope_aplicado = False
+    if tope and tope > 0:
+        nocional_por_riesgo = tope / distancia_pct
+        if nocional_por_riesgo < nocional_objetivo:
+            nocional_objetivo = nocional_por_riesgo
+            tope_aplicado = True
+
     cantidad_teorica = nocional_objetivo / entrada
 
     info = bybit.instrumentos().get(symbol)
@@ -111,7 +141,9 @@ def calcular(entrada: float, stop: float, symbol: str,
             "motivo": (
                 f"el mínimo del exchange ({info['min_qty']} {symbol[:-4]} = "
                 f"{nocional_minimo:.2f} USD de nocional) supera el nocional "
-                f"de {nocional_objetivo:.2f} USD que permite el 5% del capital"
+                f"de {nocional_objetivo:.2f} USD que permite "
+                + (f"el tope de riesgo de {tope:g} USD con este stop"
+                   if tope_aplicado else "el 5% del capital")
             ),
             "cantidad_teorica": round(cantidad_teorica, 8),
             "min_qty": info["min_qty"],
@@ -138,6 +170,8 @@ def calcular(entrada: float, stop: float, symbol: str,
         # tomadas con capitales distintos, que es lo que pasa cuando el
         # capital se recalcula en cada entrada.
         "riesgo_usd": round(riesgo_usd, 2),
+        "riesgo_objetivo_usd": tope if tope and tope > 0 else None,
+        "tope_riesgo_aplicado": tope_aplicado,
         "riesgo_pct_capital": round(100 * riesgo_usd / capital_bot, 3),
         "distancia_stop_pct": round(distancia_pct * 100, 3),
         "apalancamiento": APALANCAMIENTO,

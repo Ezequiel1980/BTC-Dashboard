@@ -103,7 +103,8 @@ def test_el_margen_define_el_tamano(sin_red):
     from signals import tamano
 
     r = tamano.calcular(entrada=100.0, stop=98.0, symbol="BTCUSDT",
-                        margen_usd=MARGEN_TEST, capital_bot=CAPITAL_TEST)
+                        margen_usd=MARGEN_TEST, capital_bot=CAPITAL_TEST,
+                        riesgo_max_usd=0)
     assert r["ok"], r
     # 2.500 de margen x 3x = 7.500 de nocional / 100 = 75 unidades.
     assert r["cantidad"] == pytest.approx(75.0)
@@ -123,9 +124,11 @@ def test_el_riesgo_es_consecuencia_del_stop(sin_red):
     """
     from signals import tamano
     cerca = tamano.calcular(entrada=100.0, stop=98.0, symbol="BTCUSDT",
-                            margen_usd=MARGEN_TEST, capital_bot=CAPITAL_TEST)
+                            margen_usd=MARGEN_TEST, capital_bot=CAPITAL_TEST,
+                        riesgo_max_usd=0)
     lejos = tamano.calcular(entrada=100.0, stop=96.0, symbol="BTCUSDT",
-                            margen_usd=MARGEN_TEST, capital_bot=CAPITAL_TEST)
+                            margen_usd=MARGEN_TEST, capital_bot=CAPITAL_TEST,
+                        riesgo_max_usd=0)
 
     # Misma cantidad: el margen es el mismo.
     assert cerca["cantidad"] == lejos["cantidad"]
@@ -134,6 +137,89 @@ def test_el_riesgo_es_consecuencia_del_stop(sin_red):
     # 7.500 x 2% = 150 USD, que es 0,3% de 50.000.
     assert cerca["riesgo_usd"] == pytest.approx(150.0)
     assert cerca["riesgo_pct_capital"] == pytest.approx(0.3)
+
+
+# ── 1b. El tope de riesgo ──────────────────────────────────────────────────
+#
+# Medido el 2026-10-31: con margen fijo, 1R valia de $38 a $109 segun la
+# distancia al stop, y un +3R en BTC y un -1R en ETH ya no eran comparables en
+# dolares. El tope hace que un stop ancho achique la posicion.
+
+def test_el_tope_achica_la_posicion_cuando_el_stop_es_ancho(sin_red):
+    """Un stop a 2% con 7.500 de nocional arriesgaria 150: el tope lo baja a 55."""
+    from signals import tamano
+    r = tamano.calcular(entrada=100.0, stop=98.0, symbol="BTCUSDT",
+                        margen_usd=MARGEN_TEST, capital_bot=CAPITAL_TEST,
+                        riesgo_max_usd=55.0)
+    assert r["ok"], r
+    assert r["tope_riesgo_aplicado"] is True
+    assert r["riesgo_usd"] <= 55.0
+    # 55 / 2% = 2.750 de nocional / 100 = 27,5 unidades, no las 75 del margen.
+    assert r["cantidad"] == pytest.approx(27.5, abs=0.01)
+    assert r["riesgo_objetivo_usd"] == 55.0
+
+
+def test_el_tope_no_toca_un_stop_corto(sin_red):
+    """
+    Nunca agranda la posicion: con un stop corto manda el margen, como antes.
+
+    Un stop a 0,2% con 7.500 de nocional arriesga 15 USD, bien por debajo de
+    55. El tope tendria que dejar esa posicion exactamente como estaba.
+    """
+    from signals import tamano
+    con = tamano.calcular(entrada=100.0, stop=99.8, symbol="BTCUSDT",
+                          margen_usd=MARGEN_TEST, capital_bot=CAPITAL_TEST,
+                          riesgo_max_usd=55.0)
+    sin = tamano.calcular(entrada=100.0, stop=99.8, symbol="BTCUSDT",
+                          margen_usd=MARGEN_TEST, capital_bot=CAPITAL_TEST,
+                          riesgo_max_usd=0)
+    assert con["tope_riesgo_aplicado"] is False
+    assert con["cantidad"] == sin["cantidad"]
+    assert con["riesgo_usd"] == sin["riesgo_usd"]
+
+
+def test_con_tope_dos_stops_distintos_cuestan_lo_mismo(sin_red):
+    """
+    Lo que se queria: un stop a 1% y uno a 4% arriesgan lo mismo en dolares.
+
+    Sin tope el segundo arriesgaba el cuádruple. Con tope, mientras el stop sea
+    lo bastante ancho como para que mande el tope, 1R vale lo mismo en los dos.
+    """
+    from signals import tamano
+    a = tamano.calcular(entrada=100.0, stop=99.0, symbol="BTCUSDT",
+                        margen_usd=MARGEN_TEST, capital_bot=CAPITAL_TEST,
+                        riesgo_max_usd=55.0)
+    b = tamano.calcular(entrada=100.0, stop=96.0, symbol="BTCUSDT",
+                        margen_usd=MARGEN_TEST, capital_bot=CAPITAL_TEST,
+                        riesgo_max_usd=55.0)
+    assert a["riesgo_usd"] == pytest.approx(b["riesgo_usd"], abs=0.5)
+    assert b["cantidad"] < a["cantidad"]
+
+
+def test_el_tope_nunca_supera_el_margen_del_5_por_ciento(sin_red):
+    """El 5% sigue siendo techo duro: el tope solo puede achicar, no agrandar."""
+    from signals import tamano
+    for stop in (99.9, 99.0, 98.0, 95.0):
+        r = tamano.calcular(entrada=100.0, stop=stop, symbol="BTCUSDT",
+                            margen_usd=MARGEN_TEST, capital_bot=CAPITAL_TEST,
+                            riesgo_max_usd=55.0)
+        assert r["ok"], r
+        assert r["margen_pct_capital"] <= 5.0 + 1e-9
+        assert r["riesgo_usd"] <= 55.0 + 1e-9 or r["tope_riesgo_aplicado"] is False
+
+
+def test_el_rechazo_por_minimo_dice_que_fue_el_tope(sin_red):
+    """Si el tope deja la posicion bajo el minimo del exchange, se explica."""
+    from signals import tamano
+    # Short a 100k con stop a 250k (150%): 55 / 1,5 = 36,7 USD de nocional,
+    # o 0,00037 BTC, bien bajo el minimo de 0,001. Hace falta ir tan lejos
+    # porque el redondeo del simulador `sin_red` es al mas cercano: con 55 USD
+    # (0,00055 BTC) daba 0,001 y pasaba el minimo.
+    r = tamano.calcular(entrada=100_000.0, stop=250_000.0, symbol="BTCUSDT",
+                        margen_usd=MARGEN_TEST, capital_bot=CAPITAL_TEST,
+                        riesgo_max_usd=55.0)
+    assert not r["ok"]
+    assert "tope de riesgo" in r["motivo"]
 
 
 def test_la_cantidad_se_redondea_hacia_abajo(sin_red):
@@ -145,7 +231,8 @@ def test_la_cantidad_se_redondea_hacia_abajo(sin_red):
     """
     from signals import tamano
     r = tamano.calcular(entrada=33_333.0, stop=32_000.0, symbol="BTCUSDT",
-                        margen_usd=MARGEN_TEST, capital_bot=CAPITAL_TEST)
+                        margen_usd=MARGEN_TEST, capital_bot=CAPITAL_TEST,
+                        riesgo_max_usd=0)
     assert r["ok"], r
     assert r["margen_usd"] <= r["margen_objetivo_usd"]
     assert r["margen_pct_capital"] <= 5.0
@@ -159,7 +246,7 @@ def test_minimo_del_exchange_mayor_al_nocional_se_rechaza(sin_red):
     from signals import tamano
     # Con 1 USD de margen, el nocional es 3 USD: menos que 0,001 BTC.
     r = tamano.calcular(entrada=100_000.0, stop=98_000.0, symbol="BTCUSDT",
-                        margen_usd=1.0, capital_bot=20.0)
+                        margen_usd=1.0, capital_bot=20.0, riesgo_max_usd=0)
     assert not r["ok"]
     assert "exchange" in r["motivo"]
 
@@ -184,7 +271,8 @@ def test_stop_pegado_a_la_entrada_no_da_tamano_infinito(sin_red):
     """Distancia cero al stop tiene que fallar, no dividir por cero."""
     from signals import tamano
     r = tamano.calcular(entrada=100.0, stop=100.0, symbol="BTCUSDT",
-                        margen_usd=MARGEN_TEST, capital_bot=CAPITAL_TEST)
+                        margen_usd=MARGEN_TEST, capital_bot=CAPITAL_TEST,
+                        riesgo_max_usd=0)
     assert not r["ok"]
 
 
