@@ -54,3 +54,6 @@ liq_heatmap.json
 
 # Credenciales de los servicios: nunca al repo.
 trading-journal/.env
+
+# fotos de datos del estudio de factores (reproducibilidad local)
+investigacion/cache/

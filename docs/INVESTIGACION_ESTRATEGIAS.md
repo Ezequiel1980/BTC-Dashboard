@@ -780,6 +780,86 @@ cabe esperar que el modelo no se distinga del azar. Si es así, el resultado út
 es saberlo con esta claridad y no seguir gastando tiempo en predicción
 direccional con datos de precio.
 
+#### Resultado de la Fase 7: el modelo de factores fue anti-predictivo (2026-11-01)
+
+Corrido con `factores_estudio.py`, que implementa el preregistro tal cual
+(commit 36f7ee8, anterior a los datos). 23 tests sobre datos sintéticos: que
+ningún factor ni reajuste mire el futuro, que sobre ruido no dé significativo y
+que una señal plantada sí se detecte.
+
+    datos: 2019-09-01 a 2026-11-01 · fuera de muestra: 2022-03-08 a 2026-10-28
+    339 períodos de 5 días · cartera 50/50 BTC + ETH
+
+    Sharpe neto anualizado:  −1,020
+    nulo (500 barajadas, procedimiento completo): mediana −0,134 · p95 +0,585 · máx +1,240
+    p unilateral = 0,980   (el observado queda en el 2% inferior del nulo)
+    por mitades: −0,536% / −0,667% por período
+
+**Criterio preregistrado, los tres:** Sharpe ≥ 0,5 → NO · p < 0,05 → NO · media
+positiva en las dos mitades → NO. **FRACASO.** Según lo fijado, el modelo se
+descarta y **no se prueban otros alfas, ventanas, horizontes ni factores**.
+
+**Esto no es "cero", es al revés.** Descriptivo, sin valor de decisión:
+
+| | acierto de dirección | bruto por período | costo | neto |
+|---|---|---|---|---|
+| BTC | 47,2% | −0,787% | 0,034% | −0,820% |
+| ETH | 45,4% | −0,346% | 0,037% | −0,382% |
+
+El costo explica el 6% de la pérdida. El Sharpe **sin costos** es −0,96. La
+pérdida es de dirección, y está a 2,2 errores estándar de cero. Perdió en cada
+año calendario del período.
+
+**La tentación de invertirlo, y por qué no.** Con la señal al revés el Sharpe
+bruto sería +0,96. No es un resultado utilizable: (1) se elegiría **después de
+ver** que perdió, que es exactamente la selección que el preregistro prohíbe;
+(2) lo que se mostró es que *este procedimiento de entrenamiento* aprende
+relaciones que luego se invierten, no que "lo contrario" sea una señal estable;
+(3) ya hubo un caso así en este proyecto, el score de Hyperliquid, y la lección
+fue no invertir una estrategia por una muestra corta. Si el efecto fuera real
+aparecería en datos posteriores a hoy.
+
+**Tres cosas del código que el estudio enseñó, ninguna a favor del resultado:**
+
+1. **Un recorte de datos "inocente" cambió el resultado preregistrado.** Para
+   arreglar el nulo recorté los datos al primer día con perpetuo de *ambos*
+   símbolos; eso le quitó a BTC 87 días de historia, corrió su primer reajuste
+   de 2021-12 a 2022-03 y el Sharpe observado pasó de −1,020 a −0,982. El
+   preregistro dice "desde 2019-09", así que el recorte era una desviación. Se
+   revirtió y el nulo se arregló barajando sólo la ventana común, con un test que
+   fija que el tramo previo de BTC no se toca.
+2. **Los NaN del tramo previo contaminaban todo el precio reconstruido** en cada
+   barajada, y la primera corrida devolvió 0 repeticiones válidas. Ahora el nulo
+   se niega a seguir si descarta más del 5%, en vez de calcular un p-valor sobre
+   un subconjunto sesgado.
+3. **El mismo corrimiento de bloques para BTC y ETH** conserva su dependencia; por
+   separado la nula queda demasiado angosta.
+
+#### Balance de todo lo medido (Fases 2 a 7)
+
+| Qué | Resultado | Estado |
+|---|---|---|
+| Filtro de tamaño de pools (descubrimiento) | probable en dirección; a nivel día débil (BTC t efectivo ≈ 1,5, ETH 1,9) y elegido entre ~200 variantes | **Fase 5 en curso**, evaluación a los 120 días de datos nuevos |
+| Mapa con dirección propia (imán) | contaminado por la dirección reciente | descartado como señal |
+| Barridos de pools | 44,2% contra tasa base 47,4% (p = 0,73) | sin evidencia |
+| Fade del rango | acierta 58,5% con R:R 1,1; neto +0,05R en BTC | no operable |
+| Reversión a 15 min | real (52,0% y 52,9%), +0,3 pb contra 5–11 pb de costo, y se apaga | no operable |
+| Momentum semanal | fuera de muestra p = 0,052 y 0,078; no le gana a comprar y mantener | sesgo débil |
+| Carry de funding | de ~15–19% anual a ~5,4% y ~2–3% en 2026; neto de capital ≈ 0 | comprimido |
+| Funding como señal | Spearman −0,019, p = 0,46 | descartado |
+| **Seis factores combinados** | **Sharpe −1,02, p = 0,98, anti-predictivo** | **descartado** |
+
+**Lo que dice el conjunto.** Con precio, funding, flujo y basis a horizontes de
+horas a una semana, en BTC y ETH, no apareció una fuente de dirección que supere
+el costo. Cada candidato dio cero, algo menor que el costo, o al revés. Eso no
+prueba que no exista; prueba que **no está en estas variables con estos métodos**,
+y la literatura leída (cascadas, reversión, perpetuos, carry) apunta en la misma
+dirección: lo publicado ya fue arbitrado.
+
+**Lo que sigue en pie:** el filtro de tamaño del mapa, que es el único con
+evidencia positiva —débil— y que ya tiene su prueba nueva corriendo. El resto de
+la predicción direccional con datos públicos de precio se da por agotado.
+
 ---
 
 ## 5. Lo que este plan NO promete
