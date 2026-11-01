@@ -670,6 +670,116 @@ exige el *mismo* corrimiento para BTC y ETH. Desplazarlos por separado rompe la
 dependencia entre ellos y da una nula demasiado angosta (p-valores demasiado
 chicos); hay un test que lo fija.
 
+### Fase 7 — Modelo de factores combinados (PREREGISTRO, 2026-11-01)
+
+**Pedido:** algo que dé resultado y tenga en cuenta todos los factores. Se
+asume desde el principio que es buscar el santo grial, y este documento está
+escrito para poder decir *no* con la misma claridad con la que dice *sí*.
+
+**Escrito ANTES de bajar un solo dato del estudio.** Lo que sigue es inmutable;
+cualquier cambio es un intento nuevo y se anota en `investigacion/intentos.jsonl`.
+
+#### Qué entra y qué no
+
+Entran sólo los factores con **historia larga y pública**. Eso deja afuera, a
+propósito y por ahora:
+
+| Factor | Por qué no entra |
+|---|---|
+| Interés abierto de 5 min | Binance lo retiene 29 días; el archivo propio tiene semanas |
+| Pools del mapa y su tamaño | 28 días de historia y un preregistro propio en curso (Fase 5) |
+| Ratio long/short de cuentas | Misma retención corta |
+
+Entran seis, todos calculables al cierre de cada día UTC con datos de ese día o
+anteriores:
+
+| # | Factor | Definición fija |
+|---|---|---|
+| 1 | Momentum | log(cierre_t / cierre_{t−28}) |
+| 2 | Reversión corta | log(cierre_t / cierre_{t−3}) |
+| 3 | Régimen de volatilidad | log( desvío 30 d de retornos diarios / desvío 180 d ) |
+| 4 | Funding | promedio de los últimos 7 días del funding diario (suma de los 3 pagos) |
+| 5 | Flujo de takers | promedio de los últimos 7 días de (2·compra_taker/volumen − 1) |
+| 6 | Basis | promedio de los últimos 7 días de (cierre perpetuo / cierre spot − 1) |
+
+Cada uno se estandariza con la media y el desvío de los **180 días anteriores**
+(sin incluir el día t), y exige al menos 90% de la ventana con datos.
+
+**Contaminación declarada.** Dos de estos factores ya se miraron solos en este
+trabajo: el momentum semanal (sesgo débil fuera de muestra) y el funding (sin
+relación a 3 días, p = 0,46). No es un descubrimiento limpio de cada uno: el
+modelo los hereda con el conocimiento de que, aislados, no daban nada. El
+punto de la combinación es probar si **juntos** hacen algo que por separado no.
+
+#### El modelo
+
+| Elemento | Definición fija |
+|---|---|
+| Activos | BTCUSDT y ETHUSDT (perpetuos USDT-M), cada uno con su modelo; cartera 50/50 |
+| Datos | velas diarias del perpetuo (cierre, volumen, compra de takers), cierre diario spot, funding de Binance; desde 2019-09 |
+| A predecir | y_t = log(cierre_{t+5} / cierre_t), retorno de **5 días** |
+| Regresión | **cresta** (ridge) sobre los 6 factores estandarizados, **alfa = 10**, sin tunearlo |
+| Entrenamiento | ventana móvil de **540 días**, reajustada cada **30 días**. Sólo con pares (t) cuyo objetivo ya está realizado en la fecha de reajuste (t ≤ T − 5) |
+| Predicción | X_t · β, con y centrado en la media de la ventana de entrenamiento y **sin intercepto**: el modelo no puede ganar sólo por la deriva |
+| Posición | cada 5 días: +1 si la predicción es > 0, −1 si es ≤ 0, 0 si falta algún factor |
+| Costo | 7 pb por unidad de cambio de posición (un giro de largo a corto cuesta 14 pb) |
+| Retorno del período | posición × y_t − costo × |posición − posición anterior| |
+| Muestra fuera de muestra | **todo lo posterior al primer reajuste**: no hay parte "de entrenamiento" separada, cada predicción se hace con un modelo que no vio ese tramo |
+
+Primer reajuste esperado hacia mediados de 2022, lo que deja ~4,4 años de
+predicciones: el segundo tramo del mercado bajista de 2022, 2023 lateral, el
+alcista de 2024 y 2025-2026.
+
+#### Cómo se juzga
+
+**Estadístico:** Sharpe anualizado de los retornos de 5 días **netos de costo**
+de la cartera 50/50, `media / desvío × √(365/5)`.
+
+**Nulo:** barajar bloques de **20 días** de los retornos diarios (el **mismo**
+orden de bloques para BTC y ETH, para conservar su dependencia), reconstruir los
+precios y los tres factores que salen del precio, dejar el funding, el flujo y
+el basis alineados al calendario, y **rehacer todo el procedimiento**
+(estandarización, reajustes, posiciones). 500 repeticiones. Conserva la deriva
+y la distribución de retornos y destruye cualquier relación predictiva. Como se
+rehace el ajuste completo en cada barajada, no hace falta descontar la
+selección por separado.
+
+**Criterio de éxito, los tres a la vez:**
+
+1. Sharpe neto anualizado ≥ **0,5**.
+2. p unilateral del Sharpe por el nulo de arriba < **0,05**.
+3. Media neta **positiva en las dos mitades** del período fuera de muestra
+   (partido en la fecha central).
+
+**Descriptivo, NO decide nada** (declarado de antemano para que no se pueda
+convertir después en una regla elegida a posteriori): Sharpe de comprar y
+mantener 50/50 en el mismo período y correlación con la estrategia, retorno por
+año calendario, fracción del tiempo largo y corto, rotación, y el signo medio de
+cada coeficiente. **No se leen coeficientes para quedarse con "los factores que
+funcionan"**: eso sería elegir sobre la misma muestra.
+
+| Resultado | Qué se hace |
+|---|---|
+| Éxito | Se aplican las puertas de la Fase 4 (costos ×2 y ×3, sin los mejores períodos, corte por régimen, PBO, DSR) **antes** de pensar en operar. Un éxito acá no es un bot |
+| Fracaso | El modelo de factores diarios con estos seis se da por descartado. **No se prueban otros alfas, ventanas, horizontes ni factores** para rescatarlo |
+| Éxito del 1 y 2 pero no del 3 | Se anota como "depende del régimen" y se trata como fracaso |
+
+**Cómo entra el mapa después.** El filtro de tamaño de pools sigue su propio
+preregistro (Fase 5, 120 días). Si confirma, se agrega como un séptimo factor en
+un **estudio nuevo y preescrito**, con su propia familia en el registro. No se
+agrega a éste.
+
+**Intentos:** familia `factores/combinados`, **N = 1** (un modelo, una
+configuración). Las familias de los factores que ya se probaron solos no se
+reinician.
+
+**Expectativa honesta, escrita antes de medir.** Probabilidad baja. Todos los
+factores individuales dieron cero o casi cero; combinar sólo ayuda si hay señales
+débiles pero *independientes*, y con seis factores diarios y horizonte de 5 días
+cabe esperar que el modelo no se distinga del azar. Si es así, el resultado útil
+es saberlo con esta claridad y no seguir gastando tiempo en predicción
+direccional con datos de precio.
+
 ---
 
 ## 5. Lo que este plan NO promete
