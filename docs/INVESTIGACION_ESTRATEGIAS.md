@@ -517,7 +517,7 @@ resúmenes de herramientas).*
 
 | # | Estrategia | Literatura a leer | Datos | ¿Los tenemos? | Por qué es distinta de lo probado |
 |---|---|---|---|---|---|
-| 1 | **Carry / captura de funding** (largo spot, corto perpetuo) | "Crypto Carry" (Schmeling, Schrimpf, Todorov); "Fundamentals of Perpetual Futures" (He, Manela, Ross, von Wachter) | funding y basis históricos de Binance | Sí, la retención del funding es larga | **Neutral al mercado, rotación baja** (el costo deja de ser el problema) y sin dirección que adivinar |
+| 1 | **Carry / captura de funding** (largo spot, corto perpetuo) | *Fundamentals of Perpetual Futures* (He, Manela, Ross, von Wachter): **leído completo**. *Crypto Carry* (Schmeling, Schrimpf, Todorov, BIS 1087): **NO leído**, el sitio del BIS bloqueó la descarga automática | funding de Binance | Sí | Neutral al mercado. **MEDIDO el 2026-11-01: el funding se comprimió a ~5% anual fuera de la muestra del paper y ~2-3% en 2026; neto de costo de capital queda en cero** (ver abajo) |
 | 2 | **Tendencia con volatilidad objetivo** | Moskowitz, Ooi, Pedersen (2012); Liu & Tsyvinski | cierres diarios desde 2017 | Sí | Reusa `validar_momentum.py`. El momentum a secas dio sesgo débil; el escalado por volatilidad no se probó |
 | 3 | **Pares BTC–ETH y alt contra BTC** | Gatev, Goetzmann, Rouwenhorst (2006), en acciones; buscar versiones cripto | cierres diarios y de 4h | Sí | Neutral al mercado; el edge, si hay, es de reversión del spread, no de dirección |
 | 4 | **Funding extremo como señal de aglomeración** | por buscar | funding y OI | Funding sí; OI desde 2026-10-03 | Mide posicionamiento, es lo más cercano a nuestro dominio y sin pasar por pools |
@@ -525,11 +525,62 @@ resúmenes de herramientas).*
 | 6 | **Rebote tras cascada** | los tres de cascadas ya leídos dicen que las señales son heterogéneas | caídas de OI en el archivo | Muestra muy chica | Poca muestra: sólo observación hasta que el archivo crezca |
 | 7 | **Estacionalidad** (fin de semana, hora) | por buscar | velas | Sí | Máximo riesgo de minería de datos: **sólo con preregistro**, y última |
 
-**Orden propuesto:** 1 (carry), 2, 3, 4. La razón del 1 primero: es el único con
-rotación baja, o sea el único donde el hallazgo recurrente de este plan —*el
-edge intradía es menor que el costo*— no aplica. Cada uno repite el mismo
-ciclo: leer el paper completo → preregistrar el nulo → probarlo con
-`validacion.py` sobre historia larga → recién entonces paper trading.
+**Orden propuesto (revisado el 2026-11-01):** 2, 4, 3. El carry era el primero
+por una razón que resultó cierta pero insuficiente: sí tiene rotación baja (el
+costo deja de ser el problema), pero **el edge mismo ya no está**. Cada
+candidato repite el ciclo: leer el paper completo → preregistrar el nulo →
+probarlo con `validacion.py` sobre historia larga → recién entonces paper
+trading. El 4 (funding como señal de aglomeración) pasa a ser barato de
+probar: ya existe la serie de funding y el cliente para bajarla.
+
+#### Resultado del candidato 1: carry de funding (medido el 2026-11-01)
+
+**Lo que dice el paper de perpetuos, leído completo** (109 páginas):
+
+- Su estrategia **no es el carry a secas**: es una convergencia perpetuo/spot
+  que abre cuando la desviación del precio teórico supera el costo y cierra
+  cuando vuelve a cero, con posiciones abiertas **~5 horas en promedio**. Es de
+  rotación alta. *La primera versión de este plan decía lo contrario.*
+- Sharpe 3,35 en BTC con costos altos de minorista; 11,65 sin costos. Sample
+  2020-07 a ~2024-03.
+- **Su propia descomposición muestra el decaimiento:** el retorno por
+  convergencia de precio en BTC fue 55,9% (2022), 36,2% (2023) y **3,3%
+  (2024)**; el de funding 4,1%, 5,5% y 18,2%. Los autores escriben que "los
+  spreads se vuelven mucho más cercanos y anclados a 0... el mercado es cada vez
+  más eficiente".
+
+**Lo medido** (`carry_test.py`, funding de Binance, largo spot + corto
+perpetuo, "estar siempre", sin parámetros, N = 2 en el registro):
+
+| | Hasta 2024-03 (muestra del paper) | 2024-04 en adelante (fuera) | 2026 hasta hoy |
+|---|---|---|---|
+| BTC, funding anual | +14,9% | **+5,5%** | +3,1% |
+| ETH, funding anual | +18,6% | **+5,4%** | +2,1% |
+| BTC, pagos negativos | 13,1% | 16,3% | 25,0% |
+
+Restando 0 / 3 / 5 puntos de costo de capital del colateral en spot, el carry
+fuera de muestra queda en **+5,5% / +2,5% / +0,5%** en BTC. La racha más larga
+de pagos negativos seguidos fue de 6 días.
+
+**Cómo leer esto:**
+
+- El carry puro **dejó de pagar por encima de una tasa libre de riesgo**. Cargar
+  riesgo de contraparte, de ADL y de liquidación del lado corto por 0–2,5%
+  anual no es un negocio.
+- **Los "Sharpe" de 20 a 37 de la tabla son un artefacto.** El funding casi no
+  tiene volatilidad, y la serie no incluye el marcado a mercado ni el margen de
+  las dos patas. No se deben leer como Sharpe de una estrategia.
+- No se midió el resultado de precio de las dos patas, ni Bybit (el dato es de
+  Binance), ni el costo de capital real: se muestra el neto para tres valores
+  en vez de suponer uno.
+- La parte de convergencia de precio del paper ya valía 3,3% en 2024 según los
+  propios autores, así que **no se replica**: lo que quedaba por medir lo
+  midieron ellos.
+
+**Lo que NO se pudo hacer:** leer *Crypto Carry*. El BIS devolvió una página
+HTML en lugar del PDF; reintentar con otro user-agent habría sido eludir una
+protección del sitio y no se hizo. Para leerlo: bajarlo a mano del sitio del BIS
+(documento 1087) y dejarlo en una carpeta local; no depende de nada más.
 
 ---
 
