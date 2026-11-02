@@ -11,6 +11,7 @@ import { carrilPerfil, offsetDerechoSugerido } from '../lib/layoutDerecha.js';
 import { EventosPrimitive } from '../lib/eventosPrimitive.js';
 import { expandirEventos } from '../lib/eventosMapa.js';
 import { PerfilEventosPrimitive, perfilDesde } from '../lib/perfilEventos.js';
+import { paredMasFuerte } from '../lib/nivelesVivos.js';
 import { BurbujasPrimitive } from '../lib/burbujasPrimitive.js';
 import { fetchKlines, INTERVALS } from '../lib/binance.js';
 import { denseProfile, expandDenseHeatmap } from '../lib/denseHeatmap.js';
@@ -1155,6 +1156,7 @@ export default function LiquidationChart({
       notional: p.notional,
       niveles: p.niveles,
       esPared: true,
+      arriba,
     });
     // TODAS las paredes, no sólo la primera de cada lado. El backend devuelve
     // dos por lado y la segunda suele ser la grande: en ETH la primera de
@@ -1171,7 +1173,10 @@ export default function LiquidationChart({
       const conLiquidez = (lista) => (lista || []).find((x) => (x.notional || 0) > 0);
       for (const lista of [tf.acumulados?.short, tf.acumulados?.long]) {
         const x = conLiquidez(lista);
-        if (x) candidatos.push({ precio: x.precio, notional: x.notional, niveles: null });
+        if (x) {
+          candidatos.push({ precio: x.precio, notional: x.notional, niveles: null,
+                            arriba: x.precio > tf.price });
+        }
       }
     }
     // Entre las dos paredes NO gana la más cercana sino la más relevante, con
@@ -1188,12 +1193,12 @@ export default function LiquidationChart({
     // de más abajo: un nivel al 2% pesa la cuarta parte de uno pegado al
     // precio. Una sola constante para que las dos lecturas del panel no
     // puedan decir cosas distintas sobre la misma liquidez.
+    //
+    // La elección final se rehace en el panel contra el precio EN VIVO (ver
+    // lib/nivelesVivos.js): ésta, contra el precio del render, es sólo el
+    // valor de respaldo mientras no hay precio vivo.
     const D0 = 0.02;
-    const peso = (x) => {
-      const d = Math.abs(x.precio - tf.price) / (tf.price || 1);
-      return (x.notional || 0) / ((1 + d / D0) ** 2);
-    };
-    const cercano = candidatos.sort((a, b) => peso(b) - peso(a))[0] || null;
+    const cercano = paredMasFuerte(candidatos, tf.price);
 
     // Imán: el mismo modelo de gravedad que `magnet_score()` en
     // collector.py (peso ∝ 1/(1+d/d0)², d0 = 2%), para que el panel diga
@@ -1224,20 +1229,20 @@ export default function LiquidationChart({
     // abajo (x10/x25/x50/x100) — antes sólo existían para BTC, con datos
     // del pipeline viejo. `perfilDesde` ya separa por `porTier` fila por
     // fila; acá sólo se agrega por tier en vez de por precio.
+    //
+    // Se pasan los niveles por tier y no el cercano ya elegido: el cercano
+    // depende del precio, y el panel lo elige contra el precio en vivo (ver
+    // lib/nivelesVivos.js). Elegirlo acá, contra el precio del render, daba
+    // pools que el precio ya había cruzado.
     const perfilTodo = perfilDesde(tf, { sides: ['long', 'short'] });
     const porTier = {};
     for (const tier of ['x10', 'x25', 'x50', 'x100']) {
-      let total = 0;
-      let nearest = null;
+      const niveles = [];
       for (const n of perfilTodo?.niveles || []) {
-        const v = n.porTier?.[tier];
-        if (!v) continue;
-        total += v;
-        if (!nearest || Math.abs(n.precio - tf.price) < Math.abs(nearest.precio - tf.price)) {
-          nearest = { precio: n.precio, lado: n.lado };
-        }
+        const valor = n.porTier?.[tier];
+        if (valor > 0) niveles.push({ precio: n.precio, lado: n.lado, valor });
       }
-      porTier[tier] = { total, nearest };
+      porTier[tier] = { niveles };
     }
 
     onResumenEventos({
@@ -1246,6 +1251,7 @@ export default function LiquidationChart({
       abajo,
       precio: tf.price,
       cercano,
+      paredes: candidatos,
       magnet,
       longShare,
       porTier,

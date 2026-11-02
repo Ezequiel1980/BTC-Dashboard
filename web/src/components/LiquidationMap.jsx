@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import LiquidationChart from './LiquidationChart.jsx';
 import { totalesVivos } from '../lib/denseHeatmap.js';
+import { paredMasFuerte, resumenTier } from '../lib/nivelesVivos.js';
 import StrategyPanel from './StrategyPanel.jsx';
 import { useLiveMarket } from '../hooks/useLiveMarket.js';
 
@@ -406,7 +407,7 @@ export function LiquidationMap() {
               key={lev}
               leverage={lev}
               pool={isPrimary ? data.pools[lev] : null}
-              currentPrice={isPrimary ? data.price : precioVivo}
+              currentPrice={precioVivo}
               resumen={resumenEventos?.porTier?.[lev]}
               unidad={unidadDe(symbol)}
             />
@@ -652,17 +653,22 @@ function StatStrip({ data, pools, price, resumenEventos = null, isPrimary, symbo
   // cercanía sobre los pools de cohortes, y el % de longs, que sale del
   // funding— quedan etiquetadas como modelo clásico en vez de disfrazadas.
   const ev = resumenEventos;
+  // La pared se elige contra el precio vivo (`price`), no contra el del
+  // render: entre ciclos el precio puede cruzarla. Sin precio vivo queda la
+  // elegida en el render.
+  const pared = ev ? (price ? paredMasFuerte(ev.paredes, price) : ev.cercano) : null;
+  const precioRef = price ?? ev?.precio;
   const evStats = ev ? {
     above: ev.arriba / (price || 1),
     below: ev.abajo / (price || 1),
     skew: (ev.arriba + ev.abajo)
       ? ((ev.arriba - ev.abajo) / (ev.arriba + ev.abajo)) * 100 : 0,
-    nearest: ev.cercano
-      ? { price: ev.cercano.precio,
-          side: ev.cercano.precio >= (ev.precio ?? price) ? 'short' : 'long',
+    nearest: pared
+      ? { price: pared.precio,
+          side: pared.precio >= precioRef ? 'short' : 'long',
           // La pared trae de qué apalancamientos está hecha; sin pared no
           // hay nada que decir y queda el guion de antes.
-          lev: (ev.cercano.niveles || []).join('/') || '—' }
+          lev: (pared.niveles || []).join('/') || '—' }
       : null,
   } : null;
   const S = evStats || stats;
@@ -716,17 +722,16 @@ function StatStrip({ data, pools, price, resumenEventos = null, isPrimary, symbo
       // El nombre cambia con lo que se está mostrando: con el modelo por
       // eventos esto es la pared que más pesa, no la fila más cercana, y
       // llamarla "más cercano" sería mentir sobre cómo se eligió.
-      label: ev?.cercano?.esPared ? 'Pared más fuerte' : 'Nivel más cercano',
+      label: pared?.esPared ? 'Pared más fuerte' : 'Nivel más cercano',
       value: S.nearest ? `$${fmtUsd(S.nearest.price)}` : '—',
       color: S.nearest?.side === 'long' ? '#ff5252' : '#00e676',
-      // La distancia se mide contra el precio del propio mapa cuando lo hay:
-      // es el mismo contra el que se detectaron las paredes. Si se midiera
-      // contra un precio nulo saldría NaN, y contra el de otro símbolo salían
-      // los 637% que se veían al cambiar de activo.
-      hint: S.nearest && (ev?.precio ?? price)
+      // La distancia se mide contra el mismo precio contra el que se eligió
+      // la pared: el vivo si lo hay, si no el del render. Medirla contra
+      // otro precio daba distancias que no correspondían a nada (y contra el
+      // de otro símbolo, los 637% que se veían al cambiar de activo).
+      hint: S.nearest && precioRef
         ? `${S.nearest.lev} · ${(
-            (Math.abs(S.nearest.price - (ev?.precio ?? price)) /
-              (ev?.precio ?? price)) * 100
+            (Math.abs(S.nearest.price - precioRef) / precioRef) * 100
           ).toFixed(1)}%`
         : null,
     },
@@ -896,10 +901,14 @@ function LeverageStats({ leverage, pool, currentPrice, resumen = null, unidad = 
   let nearestPrice = null;
   let nearestSide = null;
 
-  if (resumen?.nearest) {
-    total = (resumen.total || 0) / (currentPrice || 1);
-    nearestPrice = resumen.nearest.precio;
-    nearestSide = resumen.nearest.lado;
+  // Los niveles por tier se filtran contra el precio vivo: un long por
+  // encima del precio o un short por debajo ya fueron barridos (ver
+  // lib/nivelesVivos.js).
+  const vivo = resumen?.niveles ? resumenTier(resumen.niveles, currentPrice) : null;
+  if (vivo?.nearest) {
+    total = vivo.total / currentPrice;
+    nearestPrice = vivo.nearest.precio;
+    nearestSide = vivo.nearest.lado;
   } else if (pool?.length) {
     total = pool.reduce((s, p) => s + p.volume, 0);
     const nearest = pool.reduce((closest, p) =>
