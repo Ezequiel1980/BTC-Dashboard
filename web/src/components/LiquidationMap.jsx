@@ -3,6 +3,7 @@ import LiquidationChart from './LiquidationChart.jsx';
 import { totalesVivos } from '../lib/denseHeatmap.js';
 import { paredMasFuerte, resumenTier } from '../lib/nivelesVivos.js';
 import StrategyPanel from './StrategyPanel.jsx';
+import { fmtPrecio } from '../lib/fmtPrecio.js';
 import { useLiveMarket } from '../hooks/useLiveMarket.js';
 
 /**
@@ -26,8 +27,8 @@ const LEV_COLOR = {
   x100: '#b14aed',
 };
 
-const fmtUsd = (n) =>
-  n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// Precios: decimales según la magnitud (ver lib/fmtPrecio.js).
+const fmtUsd = fmtPrecio;
 
 const fmtBtc = (n) =>
   n.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });

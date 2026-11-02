@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { usePaperTrades } from '../hooks/usePaperTrades.js';
 import Icon from './ui/Icon.jsx';
+import { fmtPrecio } from '../lib/fmtPrecio.js';
 import Badge from './ui/Badge.jsx';
 
 /**
@@ -20,7 +21,8 @@ import Badge from './ui/Badge.jsx';
 
 const fmtPct = (x) => (x === null || x === undefined ? '—' : `${(x * 100).toFixed(0)}%`);
 const fmtR = (x) => (x === null || x === undefined ? '—' : `${x >= 0 ? '+' : ''}${x.toFixed(2)}R`);
-const fmtUsd = (n) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+// Precios: decimales según la magnitud (ver lib/fmtPrecio.js).
+const fmtUsd = fmtPrecio;
 
 const SETUP_LABEL = { A: 'A · Deriva al imán', B: 'B · Reversión post-barrido' };
 
