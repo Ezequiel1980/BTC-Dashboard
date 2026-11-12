@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import LiquidationChart from './LiquidationChart.jsx';
 import { totalesVivos } from '../lib/denseHeatmap.js';
-import { paredMasFuerte, resumenTier } from '../lib/nivelesVivos.js';
+import { paredMasFuerte, resumenTier, mayorPool } from '../lib/nivelesVivos.js';
 import StrategyPanel from './StrategyPanel.jsx';
 import { fmtPrecio } from '../lib/fmtPrecio.js';
 import { useLiveMarket } from '../hooks/useLiveMarket.js';
@@ -659,6 +659,8 @@ function StatStrip({ data, pools, price, resumenEventos = null, isPrimary, symbo
   // elegida en el render.
   const pared = ev ? (price ? paredMasFuerte(ev.paredes, price) : ev.cercano) : null;
   const precioRef = price ?? ev?.precio;
+  const mayor = ev && precioRef ? mayorPool(ev.filas, precioRef) : null;
+  const fmtCorto = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(0)}k` : n.toFixed(0));
   const evStats = ev ? {
     above: ev.arriba / (price || 1),
     below: ev.abajo / (price || 1),
@@ -723,7 +725,11 @@ function StatStrip({ data, pools, price, resumenEventos = null, isPrimary, symbo
       // El nombre cambia con lo que se está mostrando: con el modelo por
       // eventos esto es la pared que más pesa, no la fila más cercana, y
       // llamarla "más cercano" sería mentir sobre cómo se eligió.
-      label: pared?.esPared ? 'Pared más fuerte' : 'Nivel más cercano',
+      // Es la pared más relevante CERCA del precio (pondera por cercanía, y el
+      // detector sólo mira las primeras de cada lado): por eso se llama así y
+      // no "la más fuerte". El mayor pool a cualquier distancia es la celda
+      // siguiente.
+      label: pared?.esPared ? 'Pared cercana' : 'Nivel más cercano',
       value: S.nearest ? `$${fmtUsd(S.nearest.price)}` : '—',
       color: S.nearest?.side === 'long' ? '#ff5252' : '#00e676',
       // La distancia se mide contra el mismo precio contra el que se eligió
@@ -736,6 +742,14 @@ function StatStrip({ data, pools, price, resumenEventos = null, isPrimary, symbo
           ).toFixed(1)}%`
         : null,
     },
+    ...(mayor ? [{
+      label: 'Mayor pool ±5%',
+      value: `$${fmtUsd(mayor.precio)}`,
+      color: mayor.lado === 'long' ? '#ff5252' : '#00e676',
+      hint: `${mayor.lado === 'long' ? 'longs' : 'shorts'} · ${(
+        (Math.abs(mayor.precio - precioRef) / precioRef) * 100
+      ).toFixed(1)}% · $${fmtCorto(mayor.notional)}`,
+    }] : []),
     {
       // Mismo patrón que Imán: con `ev` sale del long/short ratio que
       // `liq_pools_eventos.py` ya pide por símbolo (ver `ratio_largos` en
@@ -756,7 +770,7 @@ function StatStrip({ data, pools, price, resumenEventos = null, isPrimary, symbo
   ];
 
   return (
-    <div className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded border border-line bg-line sm:grid-cols-3 lg:grid-cols-6">
+    <div className={`mt-3 grid grid-cols-2 gap-px overflow-hidden rounded border border-line bg-line sm:grid-cols-3 ${cells.length > 6 ? 'lg:grid-cols-7' : 'lg:grid-cols-6'}`}>
       {cells.map((c) => (
         <div key={c.label} className="bg-surface px-3 py-2">
           <div className="text-[10px] uppercase tracking-wider text-gray-600">

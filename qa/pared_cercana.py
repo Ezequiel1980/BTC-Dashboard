@@ -41,7 +41,7 @@ with sync_playwright() as pw:
     pg.wait_for_timeout(5000)
 
     cuerpo = pg.inner_text("body")
-    m = re.search(r"PARED M[ÁA]S FUERTE\s*\$?([\d.,]+)", cuerpo, re.I)
+    m = re.search(r"PARED (?:CERCANA|M[ÁA]S FUERTE)\s*\$?([\d.,]+)", cuerpo, re.I)
     if not m:
         print("FALLA: no aparece 'Pared más fuerte'"); sys.exit(1)
     visto = float(m.group(1).replace(",", ""))

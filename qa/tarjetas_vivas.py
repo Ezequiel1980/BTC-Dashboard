@@ -48,7 +48,7 @@ with sync_playwright() as pw:
             print(f"   {marca:5} {tier:>4} {'long ' if es_long else 'short'} {nivel:>12,.4f}  "
                   f"dice {signo}{dist}%  real {real:.2f}%")
             fallas += marca == "FALLA"
-        m = re.search(r"PARED M[ÁA]S FUERTE\s*\$?([\d.,]+)\s*\S+\s*·\s*([\d.]+)%", cuerpo, re.I)
+        m = re.search(r"PARED (?:CERCANA|M[ÁA]S FUERTE)\s*\$?([\d.,]+)\s*\S+\s*·\s*([\d.]+)%", cuerpo, re.I)
         if m:
             p, d = num(m.group(1)), float(m.group(2))
             real = abs(p - px) / px * 100

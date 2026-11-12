@@ -3,7 +3,7 @@
  *
  *     node test-niveles-vivos.mjs
  */
-import { resumenTier, paredMasFuerte, sigueVivo } from './src/lib/nivelesVivos.js';
+import { resumenTier, paredMasFuerte, sigueVivo, mayorPool } from './src/lib/nivelesVivos.js';
 
 let fallas = 0;
 const ok = (c, msg) => { if (!c) { console.log(`  FALLA: ${msg}`); fallas++; } };
@@ -41,6 +41,23 @@ const paredes = [
 ok(paredMasFuerte(paredes, 1130)?.precio === 1161.8, 'la pared cruzada no se ofrece');
 ok(paredMasFuerte(paredes, 1140)?.precio === 1136.2, 'sin cruzar, gana la que más pesa');
 ok(paredMasFuerte([], 1140) === null, 'sin candidatos, null');
+
+// Mayor pool: gana la zona con más liquidez aunque esté lejos, dentro de la banda.
+const filas = [
+  { precio: 99.8, lado: 'long', valor: 100 },     // cerca, chico
+  { precio: 97.0, lado: 'long', valor: 400 },     // lejos, grande (zona de 3 filas)
+  { precio: 96.95, lado: 'long', valor: 300 },
+  { precio: 96.9, lado: 'long', valor: 300 },
+  { precio: 100.5, lado: 'short', valor: 500 },
+  { precio: 93.0, lado: 'long', valor: 9999 },    // fuera de la banda de 5%
+  { precio: 101.0, lado: 'long', valor: 9999 },   // long por encima del precio: barrido
+];
+const m = mayorPool(filas, 100);
+ok(m && m.lado === 'long' && Math.abs(m.notional - 1000) < 1e-9, `mayor pool: esperaba 1000 de longs, dio ${JSON.stringify(m)}`);
+ok(m && m.precio > 96.9 && m.precio < 97.0, 'el precio de la zona es el promedio ponderado');
+ok(mayorPool(filas, 100, 0.01)?.lado === 'short', 'con banda de 1% sólo entra el short de 100,5');
+ok(mayorPool([], 100) === null && mayorPool(filas, null) === null, 'sin filas o sin precio, null');
+ok(mayorPool([{ precio: 100.2, lado: 'long', valor: 50 }], 100) === null, 'un long por encima del precio no cuenta');
 
 console.log(fallas ? `\n${fallas} fallas` : '  ok: niveles vivos');
 process.exit(fallas ? 1 : 0);

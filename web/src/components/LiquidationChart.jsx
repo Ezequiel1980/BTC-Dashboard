@@ -1252,6 +1252,9 @@ export default function LiquidationChart({
       precio: tf.price,
       cercano,
       paredes: candidatos,
+      // Filas con su liquidez total, para el "mayor pool" del panel (se
+      // calcula contra el precio vivo, ver lib/nivelesVivos.js).
+      filas: (perfilTodo?.niveles || []).map((n) => ({ precio: n.precio, lado: n.lado, valor: n.total })),
       magnet,
       longShare,
       porTier,

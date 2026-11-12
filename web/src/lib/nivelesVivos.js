@@ -56,3 +56,43 @@ export function paredMasFuerte(candidatos, precio) {
     c.arriba == null ? true : (c.arriba ? c.precio > precio : c.precio < precio));
   return vivas.sort((a, b) => peso(b) - peso(a))[0] || null;
 }
+
+/**
+ * El mayor pool VIVO dentro de ±`banda` del precio, a cualquier distancia dentro
+ * de esa banda.
+ *
+ * Es la contracara de `paredMasFuerte`: aquélla busca "el primer lugar donde la
+ * liquidez se amontona" desde el precio hacia afuera y pesa por cercanía, así
+ * que casi siempre devuelve algo a menos de 2%. Acá no se pondera nada: se
+ * suma la liquidez de las filas dentro de una ventana de `ancho` de precio y
+ * gana la ventana con más. Un long sólo cuenta por debajo del precio y un
+ * short sólo por encima (misma regla que el resto).
+ *
+ * @param {Array<{precio:number,lado:string,valor:number}>} filas
+ * @returns {{precio:number, desde:number, hasta:number, notional:number, lado:string}|null}
+ */
+export function mayorPool(filas, precio, banda = 0.05, ancho = 0.003) {
+  if (!precio) return null;
+  let mejor = null;
+  for (const lado of ['long', 'short']) {
+    const f = (filas || [])
+      .filter((n) => n.lado === lado && n.valor > 0 && sigueVivo(n, precio)
+        && Math.abs(n.precio - precio) / precio <= banda)
+      .sort((a, b) => a.precio - b.precio);
+    let j = 0;
+    let suma = 0;
+    for (let i = 0; i < f.length; i += 1) {
+      suma += f[i].valor;
+      while (f[i].precio - f[j].precio > ancho * precio) {
+        suma -= f[j].valor;
+        j += 1;
+      }
+      if (!mejor || suma > mejor.notional) {
+        let pw = 0;
+        for (let k = j; k <= i; k += 1) pw += f[k].precio * f[k].valor;
+        mejor = { precio: pw / suma, desde: f[j].precio, hasta: f[i].precio, notional: suma, lado };
+      }
+    }
+  }
+  return mejor;
+}
