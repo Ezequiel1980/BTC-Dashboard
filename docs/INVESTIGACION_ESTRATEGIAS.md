@@ -1545,6 +1545,57 @@ R:R, eso no se discute. Probabilidad **baja** de que alguna alternativa gane má
 la actual con evidencia: sin ventaja de dirección, menos R:R sólo cambia la forma de
 no perder.
 
+### Fase 13b — ¿Serviría un bot scalper? La aritmética por temporalidad (PREREGISTRO, 2026-11-12)
+
+**Pregunta:** repetir el análisis de R:R en varias temporalidades para saber si un
+scalper tendría sentido. El bot actual no sirve de muestra: sus señales viven en
+4 h y sus trades duran horas. Así que esto **no busca una señal**: mide el terreno
+en el que cualquier scalper tendría que operar, con **entradas al azar**.
+
+**Lo que se mide por temporalidad** (1 min, 5 min, 15 min, 1 h, 4 h):
+
+1. **El stop natural**: 1 ATR de esa temporalidad, y el **costo en R** que implica.
+   El costo del bot es ~7,5 pb por operación (entrada límite 2 pb + salida a
+   mercado 5,5 pb); en R es 7,5 pb dividido por el stop en %. Cuanto más corto el
+   stop, más R se come el costo.
+2. **Si el precio se comporta como un paseo aleatorio a esa escala**: el acierto de
+   entradas al azar con objetivo en k veces el stop (k = 0,5, 1, 1,5, 2, 3) tiene
+   que acercarse a 1/(1+k). **Es también la validación del simulador.** Si en
+   alguna escala el acierto al azar se aparta del teórico, ahí hay estructura de
+   microprecio, y es el único lugar donde un scalper podría encontrar algo gratis.
+3. **El acierto por encima del azar que haría falta** para no perder dinero:
+   costo en R / (1 + k).
+4. **El resultado neto** con dos estructuras de costo: la del bot (7,5 pb) y una
+   optimista (objetivo también como orden límite: 4 pb al ganar, 7,5 pb al
+   perder).
+
+#### Diseño
+
+| | |
+|---|---|
+| Datos | velas de **1 min** de BTCUSDT y ETHUSDT de Binance, últimos 90 días; las demás temporalidades se arman de ellas |
+| Entradas | 6.000 por temporalidad y activo, en instantes al azar, **mitad largos y mitad cortos** (la deriva se cancela), a mercado en la apertura de la vela de 1 min |
+| ATR | 14 velas **cerradas** de la temporalidad, hasta el instante de entrada (nada de futuro) |
+| Resolución | camino de 1 min; si una vela toca el stop y el objetivo a la vez cuenta como stop; horizonte de 50 velas de la temporalidad (si no toca nada, sale a mercado) |
+| Limitación | **1 min es la resolución más fina**: en la temporalidad de 1 min el stop (1 ATR de 1 min) es del tamaño de la propia vela y el orden dentro de la vela no se puede resolver. Esa fila se informa **sólo por su aritmética de costos** y no por su acierto |
+
+**Qué decide (nada se "aprueba")**: este estudio no recomienda una estrategia.
+Responde dos cosas: (a) cuánto edge necesita cada temporalidad para cubrir el
+costo y (b) si en alguna escala el azar ya acierta de forma distinta a la teoría.
+Un bot scalper sólo tendría sentido en una escala donde exista una **señal con un
+acierto sobre el azar mayor al exigido**, y esa señal se probaría con su propio
+preregistro. Se compara con lo ya medido: la reversión a 15 min acertó 52,0% y
+52,9% pero ganó +0,3 pb por operación contra 5 a 11 pb de costo.
+
+**Intentos:** familia `scalper/aritmetica`, N = 25 celdas (5 temporalidades × 5
+valores de k), descriptivas.
+
+**Expectativa honesta, escrita antes de medir.** Con el costo del bot, el costo en R
+va a ser enorme en 1 y 5 minutos (stops de 0,03% a 0,15%) y razonable sólo desde 1
+hora. El acierto al azar va a estar cerca del teórico. La conclusión más probable es
+que **un scalper con las comisiones de este bot no tiene margen**, salvo que exista
+una señal de mucho acierto.
+
 ---
 
 ## 5. Lo que este plan NO promete
