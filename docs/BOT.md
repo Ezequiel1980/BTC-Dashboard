@@ -608,6 +608,23 @@ corrida no haga 21 llamadas idénticas.
 El margen real queda por debajo del 5% objetivo, nunca por encima. Pasarse
 del 5% para "aprovechar" el `qtyStep` sería operar más grande de lo decidido.
 
+## Otros bots en el panel (2026-11-12)
+
+El panel del LIQ-Bot tiene una sección **Otros bots** (enlace "ver otros bots ↓" arriba). La arma `otros_bots.py`
+(cron cada 30 min, minutos 24 y 54) y la publica nginx en `/api/otros-bots.json`. Ninguno opera en el exchange
+y todos miden **R neto**, igual que los trades reales:
+
+| Bot | Qué es | Qué muestra |
+|---|---|---|
+| **Paper A/B** | el seguidor original de los setups A y B (`signal_tracker.py`, `paper_state.json`) | trades, acierto, R neto total y medio, drawdown, por setup, últimos 7 días, curva de R, abiertos y las últimas 25 operaciones |
+| **Tendencia diaria (sombra)** | las 3 mejores configuraciones de la Fase 11, BTC y ETH (`tendencia_sombra.py`) | posición de hoy de cada una; desde el 13/11, retorno, caída máxima y comparación con comprar y mantener; las operaciones (cambios de posición) |
+| **Sombra de monedas volátiles** | el motor de señales sobre 10 monedas más volátiles, sin credenciales (Fase 9) | cuántas señales cuentan para la evaluación (0 de 250), por moneda, y las últimas señales con el motivo por el que no pasaron |
+
+**La sombra de monedas volátiles no muestra resultados, a propósito:** su preregistro pide evaluarla una sola vez (≥ 250
+señales, ≥ 45 días, desde el 15/01/2027). Un R acumulado en pantalla sería mirar el resultado todos los días. Hay un test
+que impide que se publique cualquier campo de rendimiento. Las variantes V1–V4 siguen en su tabla propia más arriba.
+El Hyperliquid paper trader del repositorio no está corriendo en la VM, así que no aparece.
+
 ## El capital incluye BTC y ETH, y eso no es resultado del bot (2026-11-12)
 
 **Decisión posterior (v6, 2026-11-12): el capital se calcula sobre el saldo en USDT.** `BOT_BASE_CAPITAL=usdt`:
