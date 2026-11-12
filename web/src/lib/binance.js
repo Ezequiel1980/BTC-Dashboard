@@ -86,6 +86,19 @@ async function fetchCache(symbol, interval) {
 export let ultimaFuenteVelas = 'binance';
 
 /**
+ * Las últimas `limit` velas, sin la paginación ni el respaldo de la VM de
+ * `fetchKlines`. Es para corregir la cola del gráfico: la vela en vivo se
+ * arma con muestras del precio cada 250 ms (y con la pestaña en segundo
+ * plano el navegador las espacia hasta un minuto), así que pierde mechas y
+ * puede abrir la vela siguiente lejos del cierre real. Binance tiene la
+ * versión oficial.
+ */
+export async function fetchUltimasVelas(symbol, interval, limit = 3) {
+  const filas = await fetchPage(symbol, interval, { limit: String(Math.min(1500, limit)) });
+  return filas.map(toCandle);
+}
+
+/**
  * Velas en el formato que espera lightweight-charts, cubriendo la MISMA
  * profundidad calendario en cualquier timeframe — antes `limit` era un
  * número de velas fijo (500), así que 15m mostraba 5 días y 4H mostraba 83:

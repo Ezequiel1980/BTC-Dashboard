@@ -13,7 +13,7 @@ import { expandirEventos } from '../lib/eventosMapa.js';
 import { PerfilEventosPrimitive, perfilDesde } from '../lib/perfilEventos.js';
 import { paredMasFuerte } from '../lib/nivelesVivos.js';
 import { BurbujasPrimitive } from '../lib/burbujasPrimitive.js';
-import { fetchKlines, INTERVALS } from '../lib/binance.js';
+import { fetchKlines, fetchUltimasVelas, INTERVALS } from '../lib/binance.js';
 import { denseProfile, expandDenseHeatmap } from '../lib/denseHeatmap.js';
 import { DrawingToolsPrimitive } from '../lib/drawingTools/DrawingToolsPrimitive.js';
 import { HERRAMIENTAS, puntosDe, tipoDe } from '../lib/drawingTools/herramientas.js';
@@ -1271,6 +1271,71 @@ export default function LiquidationChart({
     }
   }, [modelo, prepared]);
 
+  // --- Corrección de la cola con Binance ------------------------------------
+  // La vela en vivo es una aproximación: el precio llega muestreado cada
+  // 250 ms, y con la pestaña en segundo plano el navegador frena ese
+  // muestreo hasta una vez por minuto. Resultado, en 5m y 15m: mechas que
+  // faltan, y una vela nueva que abre lejos del cierre de la anterior y
+  // queda "flotando". Cada minuto, al cambiar de período y al volver a la
+  // pestaña se piden las últimas velas a Binance y se reemplaza la cola.
+  const sincronizarColaRef = useRef(() => {});
+  useEffect(() => {
+    const clave = `${symbol}|${timeframe}`;
+    let vivo = true;
+    let enCurso = false;
+    const sincronizar = async () => {
+      const velas = candlesRef.current;
+      if (enCurso || document.hidden || !velas?.length || loadedRef.current !== clave) return;
+      enCurso = true;
+      try {
+        const step = TF_SECONDS[timeframe];
+        const ultima = velas[velas.length - 1].time;
+        // Las que faltan desde la última que tenemos, más dos para cubrir
+        // la cerrada anterior y la actual.
+        const limit = Math.max(3, Math.ceil((Date.now() / 1000 - ultima) / step) + 2);
+        const frescas = await fetchUltimasVelas(symbol, timeframe, limit);
+        if (!vivo || !frescas.length || loadedRef.current !== clave || candlesRef.current !== velas) return;
+
+        let i = velas.length;
+        while (i > 0 && velas[i - 1].time >= frescas[0].time) i -= 1;
+        const viejas = velas.slice(i);
+        // La vela en curso puede tener un tick más nuevo que la respuesta
+        // REST: se conserva el extremo más amplio y el cierre en vivo.
+        const vivaAntes = lastBarRef.current;
+        const ult = frescas[frescas.length - 1];
+        if (vivaAntes && vivaAntes.time === ult.time) {
+          ult.high = Math.max(ult.high, vivaAntes.high);
+          ult.low = Math.min(ult.low, vivaAntes.low);
+          ult.close = vivaAntes.close;
+        }
+        const igual = viejas.length === frescas.length && viejas.every((v, k) => {
+          const f = frescas[k];
+          return v.time === f.time && v.open === f.open && v.high === f.high
+            && v.low === f.low && v.close === f.close;
+        });
+        if (igual) return;
+        velas.splice(i, velas.length - i, ...frescas);
+        lastBarRef.current = velas[velas.length - 1];
+        seriesRef.current?.setData(velas);
+        setVelasVersion((n) => n + 1);
+      } catch {
+        // Sin Binance queda la vela aproximada; se reintenta en el próximo turno.
+      } finally {
+        enCurso = false;
+      }
+    };
+    sincronizarColaRef.current = sincronizar;
+    const intervalo = window.setInterval(sincronizar, 60_000);
+    const alVolver = () => { if (!document.hidden) sincronizar(); };
+    document.addEventListener('visibilitychange', alVolver);
+    return () => {
+      vivo = false;
+      sincronizarColaRef.current = () => {};
+      window.clearInterval(intervalo);
+      document.removeEventListener('visibilitychange', alVolver);
+    };
+  }, [symbol, timeframe]);
+
   // --- Vela en vivo ---------------------------------------------------------
   // Cada tick del WebSocket extiende la última vela. Cuando el precio cruza al
   // siguiente período, se abre una vela nueva sin volver a pedir el histórico.
@@ -1291,6 +1356,9 @@ export default function LiquidationChart({
     if (barStart > bar.time) {
       next = { time: barStart, open: livePrice, high: livePrice, low: livePrice, close: livePrice };
       cambioRango = true;
+      // Al abrir período, la vela que cerró se corrige con la oficial (unos
+      // segundos después, para que Binance ya la tenga cerrada).
+      window.setTimeout(() => sincronizarColaRef.current(), 3000);
     } else {
       next = {
         ...bar,
