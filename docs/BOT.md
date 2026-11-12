@@ -416,6 +416,34 @@ cd ~/liq-collector
 
 ---
 
+## La sombra: los otros diez símbolos, sin dinero (Fase 9)
+
+El bot real opera BTC y ETH. Para medir sobre una muestra más grande qué habría
+pasado con los otros diez símbolos del mapa existe una **instancia de sombra**
+(`correr_sombra.sh`, directorio `~/liq-sombra`):
+
+| | |
+|---|---|
+| Qué hace | el mismo motor de señales y la misma variante V1, y archiva cada señal en `sombra_archivo.jsonl` |
+| Qué NO puede hacer | operar: no carga `~/liq-bot/.env` (sin credenciales de Bybit) y no corre nada de `execution/` |
+| Qué no toca | `bot_trades.json`, `bot_signals.json`, el kill switch ni la versión de config del bot real |
+| Qué lee | el mapa del bot real, por enlaces simbólicos de sólo lectura |
+| Cron | señales a los minutos 3, 18, 33 y 48; muestra del libro cada minuto; archivo diario del log de decisiones del bot real en `~/liq-archivo` |
+
+Símbolos: AAVE, ARB, BNB, HYPE, NEAR, RUNE, SOL, XAUT, XRP, ZEC.
+
+Se evalúa **una sola vez** con `sombra_evaluar.py --evaluar`, con ≥ 250 señales, ≥ 45
+días distintos y a partir del 2027-01-15 (preregistro en
+`docs/INVESTIGACION_ESTRATEGIAS.md`, Fase 9). Antes de eso `sombra_evaluar.py` sin
+argumentos sólo muestra conteos, tasas de llenado y spreads. Los activos más
+volátiles entran con costo por señal (su spread más deslizamiento en los stops) y
+con los stops anchos medidos en ATR.
+
+Para **apagarla**: sacar las tres líneas de la Fase 9 del crontab. No deja nada
+colgado en el bot real.
+
+---
+
 # Fase 4 — Ejecución
 
 Todo lo de esta fase está aprobado **sólo en demo** (`BYBIT_ENV=demo`). El
