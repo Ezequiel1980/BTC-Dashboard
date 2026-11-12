@@ -38,6 +38,10 @@ PASO_S = 300                 # velas de 5 minutos
 
 REGLAS = ("B0", "W75", "W100", "M15", "M20", "P20")
 STOP_ANCHO = {"W75": 0.0075, "W100": 0.0100}
+# Fase 9: el stop ancho en múltiplos de ATR 1h, no en % fijo (en un activo volátil
+# 0,75% es menos de un ATR). 1,6 y 2,1 ATR equivalen a W75 y W100 en BTC/ETH.
+STOP_ATR = {"WA16": 1.6, "WA21": 2.1}
+REGLAS_F9 = ("B0", "WA16", "WA21", "M15", "M20", "P20")
 DISPARO_BE = {"M15": 1.5, "M20": 2.0, "P20": 2.0}
 
 
@@ -85,13 +89,19 @@ def extraer_senales(filas: Sequence[Dict], simbolos: Sequence[str]) -> List[Dict
 
 # --- Simulación ------------------------------------------------------------
 
-def simular(senal: Dict, velas: Sequence[Sequence[float]], regla: str) -> Dict:
+def simular(senal: Dict, velas: Sequence[Sequence[float]], regla: str, *,
+            extra_salida_pb: float = 0.0, extra_stop_pb: float = 0.0,
+            mult_costo: float = 1.0) -> Dict:
     """
     `velas`: [t_apertura_s, open, high, low, close], ordenadas, de 5 minutos.
     Devuelve {"llenado": bool, "r": float (neto de costos, 0 si no operó),
     "motivo": str}.
+
+    Costos extra, por señal (Fase 9): `extra_salida_pb` se suma a cada salida
+    (el spread de la señal) y `extra_stop_pb` a la fracción que sale por stop o
+    break-even (deslizamiento). `mult_costo` multiplica el costo total.
     """
-    if regla not in REGLAS:
+    if regla not in REGLAS and regla not in STOP_ATR:
         raise ValueError(regla)
     s = 1 if senal["side"] == "long" else -1
     e, tg = senal["entry"], senal["target"]
@@ -101,6 +111,11 @@ def simular(senal: Dict, velas: Sequence[Sequence[float]], regla: str) -> Dict:
     d0 = abs(e - senal["stop"]) / e
     if regla in STOP_ANCHO:
         d = max(d0, STOP_ANCHO[regla])
+    elif regla in STOP_ATR:
+        atr = senal.get("atr_pct")
+        if not atr:
+            return {"llenado": False, "r": 0.0, "motivo": "sin ATR"}
+        d = max(d0, STOP_ATR[regla] * atr)
     else:
         d = max(d0, PISO_STOP)
         if abs(tg - e) / (e * d) < RR_MIN:
@@ -129,6 +144,7 @@ def simular(senal: Dict, velas: Sequence[Sequence[float]], regla: str) -> Dict:
     restante = 1.0
     bruto = 0.0
     salidas = 0.0            # fracción total que salió (para el costo)
+    frac_stop = 0.0          # la parte que salió por stop o break-even
     armado = False
     motivo = "horizonte"
     fin = min(len(velas), idx + HORIZONTE_H * 3600 // PASO_S)
@@ -143,6 +159,7 @@ def simular(senal: Dict, velas: Sequence[Sequence[float]], regla: str) -> Dict:
         _, _, hi, lo, cl = velas[j]
         if (lo <= stop_act) if s == 1 else (hi >= stop_act):
             motivo = "stop" if stop_act != e else "entrada"
+            frac_stop = restante
             sale(stop_act, restante)
             break
         ext = hi if s == 1 else lo
@@ -159,7 +176,9 @@ def simular(senal: Dict, velas: Sequence[Sequence[float]], regla: str) -> Dict:
     else:
         sale(velas[fin - 1][4], restante)
 
-    costo_pb = COSTO_ENTRADA_PB + COSTO_SALIDA_PB * salidas
+    costo_pb = mult_costo * (COSTO_ENTRADA_PB
+                             + (COSTO_SALIDA_PB + extra_salida_pb) * salidas
+                             + extra_stop_pb * frac_stop)
     r = bruto - (costo_pb / 1e4) / d
     return {"llenado": True, "r": r, "motivo": motivo}
 
@@ -187,7 +206,8 @@ def contraste_dias(dif_por_dia: Dict[str, float], n_senales: int,
     return {"media": obs, "p": (mayores + 1) / (n_perm + 1), "n_dias": len(dias)}
 
 
-def evaluar(resultados: Dict[str, List[float]], dias: List[str]) -> Dict[str, Dict]:
+def evaluar(resultados: Dict[str, List[float]], dias: List[str],
+            reglas: Sequence[str] = REGLAS) -> Dict[str, Dict]:
     """
     `resultados[regla]` = R por señal (0 si no operó), alineado con `dias`.
     Aplica las cuatro condiciones del preregistro a cada alternativa a B0.
@@ -196,7 +216,7 @@ def evaluar(resultados: Dict[str, List[float]], dias: List[str]) -> Dict[str, Di
     base = resultados["B0"]
     mediana = sorted(set(dias))[len(set(dias)) // 2] if dias else ""
     out: Dict[str, Dict] = {}
-    for regla in REGLAS:
+    for regla in reglas:
         r = resultados[regla]
         info = {
             "r_medio": sum(r) / n if n else 0.0,
