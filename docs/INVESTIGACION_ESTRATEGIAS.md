@@ -1262,7 +1262,7 @@ calcula si hay un sobreviviente.
     Donchian 100 días       Sharpe 1,10   DD 23%   4 de 6 años+   con costos x3: 0,82
     cruce 50/200            Sharpe 1,00   DD 31%   4 de 6 años+   con costos x3: 0,75
 
-Pasan las condiciones 1 a 4 de desarrollo 17 de las 28. Gana **Donchian 20 días**
+Pasan las condiciones 1 a 4 de desarrollo 11 de las 28. Gana **Donchian 20 días**
 (Sharpe 1,19). Y ahí se cae:
 
     DSR con N = 44:          0,910     (se pedía ≥ 0,95)
