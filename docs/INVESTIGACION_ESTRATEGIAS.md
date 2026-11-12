@@ -1346,6 +1346,83 @@ config "sostiene el perfil" si:
 `tendencia_sombra.py evaluar` se niega a dar veredicto antes de 180 días: sólo
 muestra el avance.
 
+### Fase 12 — Búsqueda con presupuesto, ronda 2: factores entre monedas (PREREGISTRO, 2026-11-12)
+
+**Qué se prueba.** Estrategias **neutrales al mercado** (largo en unas monedas y corto
+en otras, con el mismo capital de cada lado): no dependen de si el mercado sube, que
+fue lo que hizo trabajar a la tendencia de la ronda 1. Es el tipo de apuesta que
+agrega algo distinto a lo que ya tenemos (Grinold: apuestas poco correlacionadas).
+
+**Lo que la lista de datos dice antes de empezar** (conteo, no resultado): de los 522
+perpetuos USDT que hoy operan en Binance, **3 existían antes de 2020, 56 antes de
+2021, 89 antes de 2022 y 171 antes de 2024.** Un corte transversal serio necesita
+al menos una docena de monedas líquidas a la vez, y eso recién existe desde
+**2021**. El desarrollo son por lo tanto **4 años (~200 semanas)**: con esa muestra
+el error del Sharpe anual ronda ±0,5, y sólo se pueden detectar efectos grandes.
+
+**Sesgo de supervivencia, declarado.** Sólo están las monedas que **todavía** cotizan;
+las que se deslistaron no. Para una apuesta que **compra perdedoras** (reversión)
+eso infla el resultado: las perdedoras que murieron faltan. Para una que **vende
+perdedoras** (momentum) lo resta. Por eso: **si la ganadora es de reversión, se le
+exige un Sharpe ≥ 1,0 en vez de 0,7.**
+
+#### Datos, reserva y costos
+
+| | |
+|---|---|
+| Universo | perpetuos USDT de Binance dados de alta hasta 2024-10; **en cada semana** entran las 20 de mayor volumen medio de los 30 días previos, con ≥ 91 días de historia y precio no atado (desvío diario de 90 días ≥ 0,5%). Si hay menos de 12 elegibles, esa semana no se opera |
+| Rebalanceo | cada lunes 00:00 UTC con los cierres del domingo; se mantiene 7 días |
+| Cartera | quintil superior (largo) e inferior (corto) de la señal, mínimo 3 por lado, pesos iguales; **neutral en dólares**, bruto 1 (0,5 por lado) |
+| **Desarrollo** | semanas que terminan hasta 2024-12-31 (desde 2021-01-04) |
+| **Reserva** | desde 2025-01-06. **Se abre una sola vez**, sólo si hay un sobreviviente. La semana que cruza el año no se usa |
+| Costos | **15 pb** por unidad de cambio de posición (las monedas menores son más caras de operar que BTC) y el **funding real** de cada pata (un largo paga el funding, un corto lo cobra) |
+
+#### Candidatas (12, lista cerrada)
+
+| Familia | Señal (puntaje; se va largo en el más alto) | Configuraciones |
+|---|---|---|
+| **M** momentum | retorno de los últimos L días, L = 7, 30, 90 | 3 |
+| **R** reversión | el mismo puntaje con el signo cambiado | 3 |
+| **C** carry cruzado | −(funding medio de los últimos L días), L = 7, 30: largo en las de funding bajo, corto en las de funding alto | 2 |
+| **V** baja volatilidad | −(desvío de los retornos diarios de los últimos L días), L = 30, 90 | 2 |
+| **HV** alta volatilidad | el signo contrario de V | 2 |
+
+**Intentos:** familia `transversal/semanal` N = 12. Para el DSR cuenta **todo lo
+probado en este programa de búsqueda**: 12 + 28 (tendencia) + 16 (momentum semanal)
+= **N efectivo 56**.
+
+#### Qué tiene que cumplir una candidata
+
+Sobre el **desarrollo**:
+
+1. Sharpe neto anualizado (√52) ≥ **0,7** (≥ **1,0** si es de reversión).
+2. Drawdown máximo ≤ **35%**.
+3. Retorno neto positivo en ≥ **3 de los 4** años (2021 a 2024).
+4. Con costos ×3 y funding ×2 el Sharpe sigue > 0.
+
+De las que pasan, **gana la de mayor Sharpe.** A ella:
+
+5. **DSR con N = 56 ≥ 0,95.**
+6. **Permutación:** el máximo Sharpe de la búsqueda contra el de la misma búsqueda
+   cuando, **en cada semana, el puntaje de cada configuración se reparte al azar
+   entre las monedas** (destruye la relación señal-futuro y conserva la
+   distribución de retornos y la estructura de cada corte), 300 repeticiones,
+   p < 0,05.
+
+Y recién entonces la **reserva**, una vez:
+
+7. Sharpe > 0 y ≥ 50% del de desarrollo, drawdown ≤ 35%.
+
+| Resultado | Qué se hace |
+|---|---|
+| Sobrevive | A la sombra hacia adelante ≥ 180 días; nunca directo a dinero |
+| Ninguna sobrevive | Se anota y se pasa a la ronda 3 (estacionalidad). Sin variantes nuevas |
+
+**Expectativa honesta, escrita antes de medir.** Probabilidad **baja**. La muestra
+es corta, hay costos altos (rotación semanal de monedas menores) y los factores
+cripto publicados ya fueron arbitrados en buena parte. El resultado más probable es
+que la ronda termine sin ganadora, y es un resultado válido.
+
 ---
 
 ## 5. Lo que este plan NO promete
