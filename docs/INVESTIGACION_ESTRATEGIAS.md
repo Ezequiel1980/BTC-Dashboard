@@ -974,6 +974,76 @@ las que ayudan ahí empeoran en BTC y ETH, y al revés.
 4. El reproductor es optimista en un punto: asume que tocar el límite es llenarse.
    En el exchange una parte de esos toques no se llena.
 
+### Fase 9 — Sombra con activos más volátiles (PREREGISTRO, 2026-11-12)
+
+**Para qué.** La Fase 8 dio un resultado inconcluyente por falta de muestra (173
+señales, 23 días, un régimen). Con BTC y ETH solos, la muestra crece unos 5
+trades por semana. Se agregan los otros diez símbolos del mapa **sin dinero y sin
+tocar el bot real**, y se repite la comparación sobre datos **posteriores a hoy**.
+
+**Los activos volátiles cambian tres cosas, y se tratan desde el diseño:**
+
+| Qué cambia | Cómo se trata |
+|---|---|
+| El stop fijo en % no significa lo mismo (0,75% es 1,6 ATR en ETH y menos de 1 ATR en un alt) | Las reglas de stop ancho pasan a **múltiplos de ATR 1h**: WA16 = 1,6 ATR y WA21 = 2,1 ATR, que en BTC/ETH equivalen a las W75/W100 de la Fase 8 |
+| El spread y el libro son peores: el 23/10 se achicó el universo por eso | El costo de cada señal usa **su** spread medido al generarla; las señales rechazadas por liquidez (volumen, spread, profundidad, muestras) **se excluyen y se cuentan** |
+| Los stops a mercado se deslizan más cuando el activo se mueve | Se suma deslizamiento en las salidas por stop (o break-even) de **10% del ATR 1h** |
+
+**Cómo se recolecta.** Instancia de sombra con su propio directorio
+(`~/liq-sombra`): el mismo motor de señales y la misma variante V1, **sin
+credenciales de Bybit y sin ejecutor**, así que no puede abrir una orden. Lee el
+mapa del bot real por enlaces de sólo lectura. Cada corrida archiva sus señales
+(el log de decisiones del bot está acotado a 5.000 filas). Símbolos: AAVE, ARB,
+BNB, HYPE, NEAR, RUNE, SOL, XAUT, XRP y ZEC. BTC y ETH salen del bot real.
+
+**Universo evaluado.** Señales **generadas desde 2026-11-13 00:00 UTC**, de BTC y
+ETH (bot real) y de los diez de la sombra. Misma regla de extracción que la
+Fase 8 (V1 aprobada, R:R ≥ 3 al emitirse, límite, setup A, primera fila de cada
+(símbolo, lado, nivel) con hueco de 12 h), **más** el filtro de liquidez. Los
+rechazos por tamaño y capital se ignoran: la sombra no tiene cuenta.
+
+**Reglas (seis, fijas):** B0 (la actual, con piso 0,375% y R:R ≥ 3 tras el piso),
+WA16, WA21, M15, M20, P20. Todo lo demás es como en la Fase 8 (entrada límite en 4
+h, velas de 5 min, stop primero, break-even desde la vela siguiente, 72 h).
+
+**Costo por señal (fijo).** Entrada maker 2 pb. Cada salida, 5,5 pb + spread de la
+señal (en pb) sobre la fracción que sale. Las salidas por stop o break-even, además,
+10% del ATR 1h. En R, dividido por la distancia del stop.
+
+**Cuándo se evalúa: una sola vez**, con **≥ 250 señales** y **≥ 45 días distintos** y
+no antes del **2027-01-15**. Antes sólo se miran conteos, tasas de llenado y
+distribución de spreads: **ningún resultado**.
+
+**Una regla pasa si cumple las cinco:**
+
+1. diferencia media (regla − B0) por señal ≥ **+0,15R**;
+2. p unilateral < **0,01** por inversión de signo de las sumas **diarias** (los
+   símbolos de un mismo día se mueven juntos: el día es la unidad);
+3. R neto medio de la regla **> 0**;
+4. la diferencia es positiva en las **dos mitades** del período;
+5. el R neto medio sigue **> 0 con el costo al doble**.
+
+Descriptivo (no decide): resultado por símbolo, acierto, drawdown, señales
+excluidas por liquidez, y cuánto aporta un solo día.
+
+| Resultado | Qué se hace |
+|---|---|
+| Alguna pasa | Se pasa al bot **como variante en sombra dentro del bot real**, no como regla. Nunca directamente |
+| Ninguna pasa | El bot sigue igual. No se prueban otras reglas sobre estos datos |
+
+**Intentos:** se suman **2** a la familia `bot/gestion-salidas` (WA16 y WA21 son
+variantes nuevas; las otras cuatro ya estaban contadas). Total: 8.
+
+**Límites conocidos de antemano.** El régimen puede cambiar el sentido del
+resultado: si el mercado es bajista todo el período, la muestra sigue siendo de
+un solo régimen. Los símbolos no son independientes entre sí (por eso se agrupa
+por día). La sombra asume que tocar el límite es llenarse, lo que en un activo
+más ilíquido es más optimista que en BTC. Y una sombra sin ejecutor no mide la
+fricción real de una orden.
+
+**Expectativa honesta, escrita antes de medir.** Probabilidad baja. Lo único que
+esto puede dar es una muestra más grande para decir con claridad que sí o que no.
+
 ---
 
 ## 5. Lo que este plan NO promete
