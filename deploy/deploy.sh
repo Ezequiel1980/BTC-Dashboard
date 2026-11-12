@@ -395,7 +395,10 @@ if [ "${SKIP_NGINX}" -eq 0 ]; then
     # peso. Reapareció el 2026-10-26, con 8 de los 12 símbolos sin
     # refrescar en todo el día, y esta vez el deploy fue el que lo trajo de
     # vuelta.
-    scp -q "${REPO_DIR}/deploy/ciclo_eventos.sh" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/"
+    # Los .sh se copian pasando por `sed 's/\r$//'`: una copia de trabajo con finales de línea de Windows
+    # (un editor, un parche hecho desde Windows) llega al servidor como "#!/bin/bash^M" y TODO lo que
+    # llama el cron falla con "bad interpreter". Ya pasó con correr_bot.sh (2026-11-12).
+    sed 's/\r$//' "${REPO_DIR}/deploy/ciclo_eventos.sh" | $SSH "cat > ${COLLECTOR_DIR}/ciclo_eventos.sh"
     $SSH "chmod +x ${COLLECTOR_DIR}/ciclo_eventos.sh"
     EVENTOS_CRON="2-57/5 * * * * ${COLLECTOR_DIR}/ciclo_eventos.sh"
     $SSH "
@@ -471,7 +474,8 @@ scp -q "${REPO_DIR}/execution/"*.py "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/exec
 # la ventana de NY depende de la base de datos de zonas horarias.
 scp -q "${REPO_DIR}/tests/"test_*.py "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/tests/"
 scp -q "${REPO_DIR}/backtest_cs.py" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/"
-scp -q "${REPO_DIR}/correr_bot.sh" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/"
+# Con los finales de línea normalizados: ver el comentario de ciclo_eventos.sh más arriba.
+sed 's/\r$//' "${REPO_DIR}/correr_bot.sh" | $SSH "cat > ${COLLECTOR_DIR}/correr_bot.sh"
 $SSH "chmod +x ${COLLECTOR_DIR}/correr_bot.sh"
 
 # El muestreador del libro va en cron cada minuto, SIEMPRE: no ejecuta nada,
