@@ -69,6 +69,8 @@ case "${1:-ciclo}" in
     # Sólo LEE el equity. `bot_signals.py` no importa `execution` ni coloca
     # nada: el que manda órdenes es `ciclo`.
     senales)  exec "${PY}" bot_signals.py "${@:2}" ;;
+    # Corre por su propio cron: avisa si el ciclo dejó de correr.
+    vigia)    exec "${PY}" -m execution.cli vigia ;;
     resumen)  exec "${PY}" -m execution.cli resumen --enviar ;;
     estado)   exec "${PY}" -m execution.cli estado ;;
     reanudar) exec "${PY}" -m execution.cli reanudar "${2:-manual}" ;;

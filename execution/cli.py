@@ -114,6 +114,11 @@ def main(argv=None) -> int:
         _p(ciclo.publicar_estado())
         return 0
 
+    if cmd == "vigia":
+        from . import vigia
+        _p(vigia.revisar())
+        return 0
+
     if cmd == "ciclo":
         from . import ciclo
         _p(ciclo.correr(saltear_horario="--saltear-horario" in resto))
