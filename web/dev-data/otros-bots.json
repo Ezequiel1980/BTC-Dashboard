@@ -1,0 +1,847 @@
+{
+ "generado_at": "2026-11-12T15:34:07Z",
+ "bots": [
+  {
+   "id": "paper_ab",
+   "nombre": "Paper A/B (seguidor original)",
+   "estado": "activo",
+   "dinero": "simulado",
+   "descripcion": "Simula los setups A (imán de liquidez) y B (reversión tras barrido) con velas de 15 min. No manda órdenes: mide qué habría pasado.",
+   "resumen": {
+    "n": 58,
+    "ganadores": 21,
+    "perdedores": 37,
+    "acierto_pct": 36.2,
+    "r_total": 5.2,
+    "r_medio": 0.09,
+    "profit_factor": 1.16,
+    "drawdown_r": 12.97
+   },
+   "ultimos_7_dias": {
+    "n": 5,
+    "ganadores": 2,
+    "perdedores": 3,
+    "acierto_pct": 40.0,
+    "r_total": 0.93,
+    "r_medio": 0.185,
+    "profit_factor": 1.55,
+    "drawdown_r": 1.7
+   },
+   "por_setup": {
+    "A": {
+     "n": 36,
+     "ganadores": 12,
+     "perdedores": 24,
+     "acierto_pct": 33.3,
+     "r_total": -2.22,
+     "r_medio": -0.062,
+     "profit_factor": 0.91,
+     "drawdown_r": 11.87
+    },
+    "B": {
+     "n": 22,
+     "ganadores": 9,
+     "perdedores": 13,
+     "acierto_pct": 40.9,
+     "r_total": 7.42,
+     "r_medio": 0.337,
+     "profit_factor": 2.01,
+     "drawdown_r": 2.89
+    }
+   },
+   "operaciones": [
+    {
+     "setup": "B",
+     "lado": "long",
+     "entrada": 72614.5,
+     "salida": 71982.1,
+     "motivo": "stop",
+     "r": -1.1161,
+     "r_bruto": -1.0,
+     "peso": 0.5,
+     "rr_planeado": 5.12,
+     "abierto_at": "2026-11-12T13:13:05Z",
+     "cerrado_at": "2026-11-12T14:28:05Z"
+    },
+    {
+     "setup": "B",
+     "lado": "long",
+     "entrada": 73156.6,
+     "salida": 72767.26,
+     "motivo": "stop",
+     "r": -1.1709,
+     "r_bruto": -1.0,
+     "peso": 0.5,
+     "rr_planeado": 7.17,
+     "abierto_at": "2026-11-10T15:43:04Z",
+     "cerrado_at": "2026-11-10T16:43:04Z"
+    },
+    {
+     "setup": "B",
+     "lado": "long",
+     "entrada": 73952.9,
+     "salida": 73203.84,
+     "motivo": "stop",
+     "r": -1.104,
+     "r_bruto": -1.0,
+     "peso": 0.5,
+     "rr_planeado": 4.13,
+     "abierto_at": "2026-11-08T21:58:04Z",
+     "cerrado_at": "2026-11-10T15:43:04Z"
+    },
+    {
+     "setup": "B",
+     "lado": "long",
+     "entrada": 75376.8,
+     "salida": 75704.2,
+     "motivo": "time_stop",
+     "r": 0.4764,
+     "r_bruto": 0.5758,
+     "peso": 0.5,
+     "rr_planeado": 12.86,
+     "abierto_at": "2026-11-05T23:13:04Z",
+     "cerrado_at": "2026-11-07T23:13:04Z"
+    },
+    {
+     "setup": "B",
+     "lado": "short",
+     "entrada": 80512.7,
+     "salida": 75437.5,
+     "motivo": "target_t2",
+     "r": 4.7668,
+     "r_bruto": 4.8308,
+     "peso": 0.5,
+     "rr_planeado": 5.38,
+     "abierto_at": "2026-11-04T15:28:04Z",
+     "cerrado_at": "2026-11-05T23:13:04Z"
+    },
+    {
+     "setup": "B",
+     "lado": "short",
+     "entrada": 79150.0,
+     "salida": 79885.31,
+     "motivo": "stop",
+     "r": -1.1107,
+     "r_bruto": -1.0,
+     "peso": 0.5,
+     "rr_planeado": 5.05,
+     "abierto_at": "2026-11-04T14:58:04Z",
+     "cerrado_at": "2026-11-04T15:13:04Z"
+    },
+    {
+     "setup": "B",
+     "lado": "long",
+     "entrada": 75981.1,
+     "salida": 78312.5,
+     "motivo": "target_t2",
+     "r": 3.8896,
+     "r_bruto": 4.0033,
+     "peso": 0.5,
+     "rr_planeado": 4.65,
+     "abierto_at": "2026-11-04T03:13:05Z",
+     "cerrado_at": "2026-11-04T07:28:04Z"
+    },
+    {
+     "setup": "B",
+     "lado": "long",
+     "entrada": 76788.6,
+     "salida": 77861.6,
+     "motivo": "time_stop",
+     "r": 1.1867,
+     "r_bruto": 1.254,
+     "peso": 0.5,
+     "rr_planeado": 3.24,
+     "abierto_at": "2026-10-30T18:58:03Z",
+     "cerrado_at": "2026-11-01T18:58:03Z"
+    },
+    {
+     "setup": "B",
+     "lado": "long",
+     "entrada": 77070.4,
+     "salida": 76428.21,
+     "motivo": "stop",
+     "r": -1.12,
+     "r_bruto": -1.0,
+     "peso": 0.5,
+     "rr_planeado": 8.75,
+     "abierto_at": "2026-10-30T00:43:04Z",
+     "cerrado_at": "2026-10-30T18:58:03Z"
+    },
+    {
+     "setup": "B",
+     "lado": "long",
+     "entrada": 78896.5,
+     "salida": 77947.82,
+     "motivo": "stop",
+     "r": -1.0924,
+     "r_bruto": -1.0,
+     "peso": 0.5,
+     "rr_planeado": 4.0,
+     "abierto_at": "2026-10-29T20:58:04Z",
+     "cerrado_at": "2026-10-30T00:13:03Z"
+    },
+    {
+     "setup": "B",
+     "lado": "long",
+     "entrada": 79859.9,
+     "salida": 79334.78,
+     "motivo": "stop",
+     "r": -1.1441,
+     "r_bruto": -1.0,
+     "peso": 0.5,
+     "rr_planeado": 5.38,
+     "abierto_at": "2026-10-24T16:13:03Z",
+     "cerrado_at": "2026-10-26T03:58:05Z"
+    },
+    {
+     "setup": "B",
+     "lado": "long",
+     "entrada": 80153.6,
+     "salida": 79621.62,
+     "motivo": "stop",
+     "r": -1.143,
+     "r_bruto": -1.0,
+     "peso": 0.5,
+     "rr_planeado": 4.76,
+     "abierto_at": "2026-10-24T14:43:03Z",
+     "cerrado_at": "2026-10-24T15:28:04Z"
+    },
+    {
+     "setup": "B",
+     "lado": "short",
+     "entrada": 84643.6,
+     "salida": 81187.5,
+     "motivo": "target_t2",
+     "r": 6.2658,
+     "r_bruto": 6.4131,
+     "peso": 0.5,
+     "rr_planeado": 8.02,
+     "abierto_at": "2026-10-21T16:43:04Z",
+     "cerrado_at": "2026-10-22T16:58:04Z"
+    },
+    {
+     "setup": "B",
+     "lado": "long",
+     "entrada": 80680.0,
+     "salida": 81476.1,
+     "motivo": "time_stop",
+     "r": 0.8171,
+     "r_bruto": 0.8843,
+     "peso": 0.5,
+     "rr_planeado": null,
+     "abierto_at": "2026-10-15T13:45:04Z",
+     "cerrado_at": "2026-10-17T13:58:03Z"
+    },
+    {
+     "setup": "B",
+     "lado": "long",
+     "entrada": 81647.7,
+     "salida": 83033.8,
+     "motivo": "time_stop",
+     "r": 2.0012,
+     "r_bruto": 2.0937,
+     "peso": 0.5,
+     "rr_planeado": null,
+     "abierto_at": "2026-10-08T19:30:04Z",
+     "cerrado_at": "2026-10-10T19:45:04Z"
+    },
+    {
+     "setup": "B",
+     "lado": "long",
+     "entrada": 81202.2,
+     "salida": 80673.58,
+     "motivo": "stop",
+     "r": -1.1452,
+     "r_bruto": -1.0,
+     "peso": 0.5,
+     "rr_planeado": null,
+     "abierto_at": "2026-10-08T15:45:03Z",
+     "cerrado_at": "2026-10-08T17:15:04Z"
+    },
+    {
+     "setup": "A",
+     "lado": "short",
+     "entrada": 82842.4,
+     "salida": 81706.89,
+     "motivo": "target",
+     "r": 1.3497,
+     "r_bruto": 1.4278,
+     "peso": 1.0,
+     "rr_planeado": null,
+     "abierto_at": "2026-10-08T04:30:03Z",
+     "cerrado_at": "2026-10-08T15:30:03Z"
+    },
+    {
+     "setup": "A",
+     "lado": "short",
+     "entrada": 83780.9,
+     "salida": 82408.99,
+     "motivo": "target",
+     "r": 1.5198,
+     "r_bruto": 1.5928,
+     "peso": 1.0,
+     "rr_planeado": null,
+     "abierto_at": "2026-10-07T10:15:03Z",
+     "cerrado_at": "2026-10-08T04:30:03Z"
+    },
+    {
+     "setup": "B",
+     "lado": "long",
+     "entrada": 83150.0,
+     "salida": 82824.11,
+     "motivo": "stop",
+     "r": -1.2214,
+     "r_bruto": -1.0,
+     "peso": 0.5,
+     "rr_planeado": null,
+     "abierto_at": "2026-10-07T14:00:04Z",
+     "cerrado_at": "2026-10-08T03:30:03Z"
+    },
+    {
+     "setup": "A",
+     "lado": "short",
+     "entrada": 85678.1,
+     "salida": 83499.75,
+     "motivo": "target",
+     "r": 2.5544,
+     "r_bruto": 2.632,
+     "peso": 1.0,
+     "rr_planeado": null,
+     "abierto_at": "2026-10-06T16:45:04Z",
+     "cerrado_at": "2026-10-07T10:15:03Z"
+    },
+    {
+     "setup": "A",
+     "lado": "short",
+     "entrada": 85621.9,
+     "salida": 86314.79,
+     "motivo": "stop",
+     "r": -1.1227,
+     "r_bruto": -1.0,
+     "peso": 1.0,
+     "rr_planeado": null,
+     "abierto_at": "2026-10-06T01:45:04Z",
+     "cerrado_at": "2026-10-06T11:30:04Z"
+    },
+    {
+     "setup": "A",
+     "lado": "short",
+     "entrada": 86321.1,
+     "salida": 85171.2,
+     "motivo": "time_stop",
+     "r": 1.1075,
+     "r_bruto": 1.1736,
+     "peso": 1.0,
+     "rr_planeado": null,
+     "abierto_at": "2026-10-02T14:15:04Z",
+     "cerrado_at": "2026-10-04T14:15:05Z"
+    },
+    {
+     "setup": "A",
+     "lado": "short",
+     "entrada": 86069.7,
+     "salida": 86979.47,
+     "motivo": "stop",
+     "r": -1.101,
+     "r_bruto": -1.0,
+     "peso": 1.0,
+     "rr_planeado": null,
+     "abierto_at": "2026-10-02T08:00:05Z",
+     "cerrado_at": "2026-10-02T12:45:04Z"
+    },
+    {
+     "setup": "A",
+     "lado": "short",
+     "entrada": 84595.8,
+     "salida": 85547.21,
+     "motivo": "stop",
+     "r": -1.0967,
+     "r_bruto": -1.0,
+     "peso": 1.0,
+     "rr_planeado": null,
+     "abierto_at": "2026-10-01T20:00:04Z",
+     "cerrado_at": "2026-10-02T04:00:05Z"
+    },
+    {
+     "setup": "A",
+     "lado": "short",
+     "entrada": 83715.8,
+     "salida": 84695.01,
+     "motivo": "stop",
+     "r": -1.0941,
+     "r_bruto": -1.0,
+     "peso": 1.0,
+     "rr_planeado": null,
+     "abierto_at": "2026-09-30T14:30:04Z",
+     "cerrado_at": "2026-10-01T17:30:04Z"
+    }
+   ],
+   "abiertas": [],
+   "candidatas_b_esperando": 2,
+   "curva_r": [
+    {
+     "t": "2026-08-24T11:45:03Z",
+     "r": -1.086
+    },
+    {
+     "t": "2026-08-27T00:00:04Z",
+     "r": -2.161
+    },
+    {
+     "t": "2026-08-28T01:30:04Z",
+     "r": -3.25
+    },
+    {
+     "t": "2026-08-28T16:30:03Z",
+     "r": -0.417
+    },
+    {
+     "t": "2026-08-30T12:15:04Z",
+     "r": -1.501
+    },
+    {
+     "t": "2026-08-30T16:30:03Z",
+     "r": -0.713
+    },
+    {
+     "t": "2026-09-02T16:15:04Z",
+     "r": 0.978
+    },
+    {
+     "t": "2026-09-03T12:45:03Z",
+     "r": -0.117
+    },
+    {
+     "t": "2026-09-03T14:30:03Z",
+     "r": -1.213
+    },
+    {
+     "t": "2026-09-04T14:45:03Z",
+     "r": 0.699
+    },
+    {
+     "t": "2026-09-04T15:00:04Z",
+     "r": 5.021
+    },
+    {
+     "t": "2026-09-07T00:00:04Z",
+     "r": 4.338
+    },
+    {
+     "t": "2026-09-08T12:15:04Z",
+     "r": 3.734
+    },
+    {
+     "t": "2026-09-09T05:15:04Z",
+     "r": 2.611
+    },
+    {
+     "t": "2026-09-10T13:00:04Z",
+     "r": 5.711
+    },
+    {
+     "t": "2026-09-11T12:45:04Z",
+     "r": 4.611
+    },
+    {
+     "t": "2026-09-11T14:00:06Z",
+     "r": 3.515
+    },
+    {
+     "t": "2026-09-13T14:30:04Z",
+     "r": 5.348
+    },
+    {
+     "t": "2026-09-14T03:15:04Z",
+     "r": 4.232
+    },
+    {
+     "t": "2026-09-15T14:45:04Z",
+     "r": 8.336
+    },
+    {
+     "t": "2026-09-15T17:45:04Z",
+     "r": 7.242
+    },
+    {
+     "t": "2026-09-15T22:15:04Z",
+     "r": 8.726
+    },
+    {
+     "t": "2026-09-16T18:15:03Z",
+     "r": 7.641
+    },
+    {
+     "t": "2026-09-17T12:30:04Z",
+     "r": 6.558
+    },
+    {
+     "t": "2026-09-18T08:15:04Z",
+     "r": 5.467
+    },
+    {
+     "t": "2026-09-20T16:45:04Z",
+     "r": 4.369
+    },
+    {
+     "t": "2026-09-21T00:15:04Z",
+     "r": 3.246
+    },
+    {
+     "t": "2026-09-21T09:45:04Z",
+     "r": 2.699
+    },
+    {
+     "t": "2026-09-21T14:00:05Z",
+     "r": 2.147
+    },
+    {
+     "t": "2026-09-25T14:30:04Z",
+     "r": 2.394
+    },
+    {
+     "t": "2026-09-27T08:00:04Z",
+     "r": 1.306
+    },
+    {
+     "t": "2026-09-28T16:30:05Z",
+     "r": 0.183
+    },
+    {
+     "t": "2026-09-30T12:45:04Z",
+     "r": -0.933
+    },
+    {
+     "t": "2026-10-01T17:30:04Z",
+     "r": -2.027
+    },
+    {
+     "t": "2026-10-02T04:00:05Z",
+     "r": -3.124
+    },
+    {
+     "t": "2026-10-02T12:45:04Z",
+     "r": -4.225
+    },
+    {
+     "t": "2026-10-04T14:15:05Z",
+     "r": -3.117
+    },
+    {
+     "t": "2026-10-06T11:30:04Z",
+     "r": -4.24
+    },
+    {
+     "t": "2026-10-07T10:15:03Z",
+     "r": -1.685
+    },
+    {
+     "t": "2026-10-08T03:30:03Z",
+     "r": -2.296
+    },
+    {
+     "t": "2026-10-08T04:30:03Z",
+     "r": -0.776
+    },
+    {
+     "t": "2026-10-08T15:30:03Z",
+     "r": 0.573
+    },
+    {
+     "t": "2026-10-08T17:15:04Z",
+     "r": 0.001
+    },
+    {
+     "t": "2026-10-10T19:45:04Z",
+     "r": 1.001
+    },
+    {
+     "t": "2026-10-17T13:58:03Z",
+     "r": 1.41
+    },
+    {
+     "t": "2026-10-22T16:58:04Z",
+     "r": 4.543
+    },
+    {
+     "t": "2026-10-24T15:28:04Z",
+     "r": 3.971
+    },
+    {
+     "t": "2026-10-26T03:58:05Z",
+     "r": 3.399
+    },
+    {
+     "t": "2026-10-30T00:13:03Z",
+     "r": 2.853
+    },
+    {
+     "t": "2026-10-30T18:58:03Z",
+     "r": 2.293
+    },
+    {
+     "t": "2026-11-01T18:58:03Z",
+     "r": 2.886
+    },
+    {
+     "t": "2026-11-04T07:28:04Z",
+     "r": 4.831
+    },
+    {
+     "t": "2026-11-04T15:13:04Z",
+     "r": 4.276
+    },
+    {
+     "t": "2026-11-05T23:13:04Z",
+     "r": 6.659
+    },
+    {
+     "t": "2026-11-07T23:13:04Z",
+     "r": 6.897
+    },
+    {
+     "t": "2026-11-10T15:43:04Z",
+     "r": 6.345
+    },
+    {
+     "t": "2026-11-10T16:43:04Z",
+     "r": 5.76
+    },
+    {
+     "t": "2026-11-12T14:28:05Z",
+     "r": 5.202
+    }
+   ],
+   "sin_convertir_a_neto": 0,
+   "nota": "R neto de comisiones y deslizamiento, como los trades reales del LIQ-Bot. B opera con la mitad del tamaño, por eso sus R pesan la mitad en los totales."
+  },
+  {
+   "id": "tendencia",
+   "nombre": "Tendencia diaria (sombra)",
+   "dinero": "ninguno",
+   "descripcion": "Las 3 mejores configuraciones de tendencia de la ronda 1 (Donchian 20 y 55 días, y retorno de 50 días), largo o fuera, con volatilidad objetivo, sobre BTC y ETH 50/50. Se registra una posición por día, desde el 13/11/2026.",
+   "primer_registro": "2026-11-13 00:12 UTC",
+   "veredicto": "Sin veredicto hasta 180 días de datos (12/05/2027): con menos, el error del Sharpe es mayor que el efecto que se busca.",
+   "configs": [
+    {
+     "id": "T2_N20_LF_vt",
+     "dias": 0,
+     "posicion_hoy": {
+      "btc": 0.0,
+      "eth": 0.0
+     }
+    },
+    {
+     "id": "T2_N55_LF_vt",
+     "dias": 0,
+     "posicion_hoy": {
+      "btc": 0.0,
+      "eth": 0.0
+     }
+    },
+    {
+     "id": "T1_k50_LF_vt",
+     "dias": 0,
+     "posicion_hoy": {
+      "btc": 0.0,
+      "eth": 0.0
+     }
+    }
+   ],
+   "ultimo_cierre": "2026-11-11",
+   "estado": "esperando_primer_dato",
+   "operaciones": []
+  },
+  {
+   "id": "sombra_volatiles",
+   "nombre": "Sombra de monedas volátiles",
+   "estado": "recolectando",
+   "dinero": "ninguno",
+   "descripcion": "El mismo motor de señales del LIQ-Bot corre sobre AAVE, ARB, BNB, HYPE, NEAR, RUNE, SOL, XAUT, XRP y ZEC, sin credenciales ni órdenes. Sirve para juntar una muestra más grande de señales y probar reglas de salida con costos ajustados a la volatilidad.",
+   "senales_validas_para_evaluar": 0,
+   "por_simbolo": {},
+   "filas_antes_de_empezar": 188,
+   "excluidas_por_liquidez": 0,
+   "ultima_corrida": "2026-11-12T15:33:23Z",
+   "ultimas_senales": [
+    {
+     "symbol": "RUNEUSDT",
+     "lado": "long",
+     "entrada": 0.575,
+     "stop": 0.5698,
+     "objetivo": 0.5992,
+     "rr": 4.65,
+     "ts": "2026-11-12T15:33:14Z",
+     "cuenta": false,
+     "rechazos": [
+      "liquidez: volumen 24h 1.2M USD < 20M · spread mediano 0.0863% > 0.05%",
+      "basis +0.173% entre Binance y Bybit supera el máximo de 0.10%"
+     ]
+    },
+    {
+     "symbol": "HYPEUSDT",
+     "lado": "short",
+     "entrada": 70.995,
+     "stop": 71.709,
+     "objetivo": 69.534,
+     "rr": 2.05,
+     "ts": "2026-11-12T15:33:07Z",
+     "cuenta": false,
+     "rechazos": [
+      "R:R 2.05 < 3.0 al T1",
+      "tamaño: sin capital: no se pudo leer el equity de la cuenta"
+     ]
+    },
+    {
+     "symbol": "SOLUSDT",
+     "lado": "short",
+     "entrada": 81.8,
+     "stop": 83.07,
+     "objetivo": 79.95,
+     "rr": 1.46,
+     "ts": "2026-11-12T15:03:27Z",
+     "cuenta": false,
+     "rechazos": [
+      "R:R 1.46 < 3.0 al T1",
+      "tamaño: sin capital: no se pudo leer el equity de la cuenta"
+     ]
+    },
+    {
+     "symbol": "RUNEUSDT",
+     "lado": "short",
+     "entrada": 0.5947,
+     "stop": 0.6116,
+     "objetivo": 0.5721,
+     "rr": 1.34,
+     "ts": "2026-11-12T15:03:21Z",
+     "cuenta": false,
+     "rechazos": [
+      "R:R 1.34 < 3.0 al T1",
+      "liquidez: volumen 24h 1.2M USD < 20M · spread mediano 0.1030% > 0.05%"
+     ]
+    },
+    {
+     "symbol": "NEARUSDT",
+     "lado": "short",
+     "entrada": 3.427,
+     "stop": 3.484,
+     "objetivo": 3.337,
+     "rr": 1.58,
+     "ts": "2026-11-12T15:03:14Z",
+     "cuenta": false,
+     "rechazos": [
+      "R:R 1.58 < 3.0 al T1",
+      "tamaño: sin capital: no se pudo leer el equity de la cuenta"
+     ]
+    },
+    {
+     "symbol": "HYPEUSDT",
+     "lado": "short",
+     "entrada": 70.944,
+     "stop": 71.666,
+     "objetivo": 69.491,
+     "rr": 2.01,
+     "ts": "2026-11-12T15:03:08Z",
+     "cuenta": false,
+     "rechazos": [
+      "R:R 2.01 < 3.0 al T1",
+      "tamaño: sin capital: no se pudo leer el equity de la cuenta"
+     ]
+    },
+    {
+     "symbol": "XRPUSDT",
+     "lado": "short",
+     "entrada": 1.0344,
+     "stop": 1.0424,
+     "objetivo": 1.0133,
+     "rr": 2.64,
+     "ts": "2026-11-12T14:48:32Z",
+     "cuenta": false,
+     "rechazos": [
+      "R:R 2.64 < 3.0 al T1",
+      "tamaño: sin capital: no se pudo leer el equity de la cuenta"
+     ]
+    },
+    {
+     "symbol": "SOLUSDT",
+     "lado": "short",
+     "entrada": 82.1,
+     "stop": 83.07,
+     "objetivo": 80.24,
+     "rr": 1.92,
+     "ts": "2026-11-12T14:48:25Z",
+     "cuenta": false,
+     "rechazos": [
+      "R:R 1.92 < 3.0 al T1",
+      "tamaño: sin capital: no se pudo leer el equity de la cuenta"
+     ]
+    },
+    {
+     "symbol": "RUNEUSDT",
+     "lado": "short",
+     "entrada": 0.5979,
+     "stop": 0.6122,
+     "objetivo": 0.5726,
+     "rr": 1.77,
+     "ts": "2026-11-12T14:48:19Z",
+     "cuenta": false,
+     "rechazos": [
+      "R:R 1.77 < 3.0 al T1",
+      "liquidez: volumen 24h 1.2M USD < 20M · spread mediano 0.0943% > 0.05%"
+     ]
+    },
+    {
+     "symbol": "NEARUSDT",
+     "lado": "short",
+     "entrada": 3.44,
+     "stop": 3.487,
+     "objetivo": 3.34,
+     "rr": 2.13,
+     "ts": "2026-11-12T14:48:14Z",
+     "cuenta": false,
+     "rechazos": [
+      "R:R 2.13 < 3.0 al T1",
+      "tamaño: sin capital: no se pudo leer el equity de la cuenta"
+     ]
+    },
+    {
+     "symbol": "HYPEUSDT",
+     "lado": "short",
+     "entrada": 71.117,
+     "stop": 71.7345714286,
+     "objetivo": 69.528,
+     "rr": 2.57,
+     "ts": "2026-11-12T14:48:07Z",
+     "cuenta": false,
+     "rechazos": [
+      "R:R 2.57 < 3.0 al T1",
+      "tamaño: sin capital: no se pudo leer el equity de la cuenta"
+     ]
+    },
+    {
+     "symbol": "XRPUSDT",
+     "lado": "short",
+     "entrada": 1.0337,
+     "stop": 1.0422,
+     "objetivo": 1.0131,
+     "rr": 2.42,
+     "ts": "2026-11-12T14:33:32Z",
+     "cuenta": false,
+     "rechazos": [
+      "R:R 2.42 < 3.0 al T1",
+      "tamaño: sin capital: no se pudo leer el equity de la cuenta"
+     ]
+    }
+   ],
+   "sin_resultados": true,
+   "veredicto": "Sin resultados a propósito: el preregistro (Fase 9) pide evaluarla UNA vez, con al menos 250 señales y 45 días distintos, y no antes del 15/01/2027. Mirar un resultado cada día es lo que se acordó no hacer.",
+   "requisitos": {
+    "senales": 250,
+    "dias": 45,
+    "fecha": "2027-01-15"
+   },
+   "cuentan_desde": "2026-11-13"
+  }
+ ],
+ "aclaracion": "Ninguno de estos bots opera en el exchange. Miden estrategias con las mismas reglas de R neto que el LIQ-Bot (comisiones y deslizamiento incluidos)."
+}
