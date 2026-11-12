@@ -1044,6 +1044,75 @@ fricción real de una orden.
 **Expectativa honesta, escrita antes de medir.** Probabilidad baja. Lo único que
 esto puede dar es una muestra más grande para decir con claridad que sí o que no.
 
+### Fase 10 — Wyckoff y estructura (PREREGISTRO, 2026-11-12)
+
+**Pedido:** una capa de análisis de gráficos con Wyckoff y Smart Money, y poder
+probarla como un bot más en paralelo. **Lo que ya se midió y no se repite:** los
+Setups C (retroceso a FVG) y S (barrido de rango en la apertura de NY) y la batería
+de `estrategias.py` (barridos de pools, spike de iniciación, continuación):
+acierto alto con objetivos cercanos, expectativa neta ≤ 0 al resolver bien las
+velas ambiguas. **Lo que nunca se probó:** rangos con spring/upthrust (Wyckoff) y la
+estructura de mercado (BOS/CHoCH). Para eso hay **7 años** de velas de 1H y 4H.
+
+**Escrito ANTES de detectar un solo evento.** Los parámetros son convenciones, no
+se tunean.
+
+#### Qué se detecta (todo con velas cerradas, sin mirar adelante)
+
+| Evento | Definición fija |
+|---|---|
+| Pivote | máximo (mínimo) mayor que los 3 anteriores y los 3 posteriores; se conoce 3 velas después |
+| BOS | cierre más allá del último pivote en el sentido de la tendencia |
+| CHoCH | cierre más allá del último pivote contrario: la tendencia se da vuelta |
+| Rango | las 40 velas previas con altura ≤ 6 ATR(14), al menos 2 toques (separados ≥ 3 velas) a cada extremo, a ≤ 15% de la altura |
+| **Spring** | la vela perfora el mínimo del rango en ≥ 0,1 ATR y **cierra de vuelta adentro** |
+| **Upthrust** | simétrico: perfora el máximo y cierra adentro |
+
+La tendencia se inicializa con la primera ruptura de un pivote (esa no cuenta como
+evento). Las fases completas de Wyckoff (clímax, test, SOS, LPS) **no se
+automatizan**: son juicio visual y cualquier regla sería una elección sin
+respaldo. Sólo se mide el subconjunto objetivo.
+
+**Sin superposición:** entre dos eventos aceptados del mismo símbolo y timeframe
+tienen que pasar ≥ 24 velas, para que los horizontes no se pisen.
+
+#### Hipótesis principal (la única que decide)
+
+**H1:** el retorno a **24 velas** después de un Spring es mayor que después de un
+Upthrust. Estadístico: D = media(ret. bruto tras Spring) − media(ret. bruto tras
+Upthrust), en log-retorno **sin firmar**: la deriva del mercado es común a los dos
+y se cancela. BTC y ETH juntos, **cada timeframe por separado** (1H y 4H).
+
+**Nulo:** se barajan las etiquetas Spring/Upthrust **dentro de cada (símbolo,
+trimestre)**, 10.000 veces; p unilateral.
+
+**H1 se cumple en un timeframe si pasa las cuatro:**
+
+1. D > 0 con p < **0,025** (0,05 repartido entre los dos timeframes);
+2. D ≥ **+0,30%** (el doble del costo de ida y vuelta de 0,15%: por debajo de eso
+   no se puede operar aunque sea real);
+3. D > 0 en BTC y en ETH **por separado**;
+4. D > 0 en las dos mitades de los 7 años.
+
+#### Secundario (se informa, no decide)
+
+El mismo contraste para BOS_UP − BOS_DOWN y CHoCH_UP − CHoCH_DOWN, en cada
+timeframe; retorno firmado contra entradas al azar de la misma dirección; y el
+efecto del volumen (Wyckoff pide volumen bajo en el spring y alto en el upthrust).
+
+| Resultado | Qué se hace |
+|---|---|
+| H1 se cumple en algún timeframe | Recién ahí se define un **bot aparte** con entrada, stop y objetivo, y se prueba con costos y R:R en un estudio nuevo y preregistrado |
+| H1 no se cumple | La capa de análisis se hace igual, **marcada "sin ventaja medida"**; no hay bot Wyckoff |
+
+**Intentos:** familia `wyckoff/eventos`, N = 6 (H1 y los dos secundarios, por
+timeframe).
+
+**Expectativa honesta, escrita antes de medir.** Probabilidad baja de que H1 se
+cumpla: hay 7 años de datos y es un patrón popular y muy mirado, y lo popular suele
+estar arbitrado. Aun así es la primera vez que se mide con una muestra grande, así
+que el resultado va a valer en las dos direcciones.
+
 ---
 
 ## 5. Lo que este plan NO promete
