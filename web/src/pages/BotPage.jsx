@@ -972,20 +972,24 @@ export default function BotPage() {
                 {res.capital?.composicion && (
                   <div className="mt-2 border-t border-slate-800 pt-2 text-xs">
                     <p className="mb-1 text-slate-400">Qué hay en la billetera</p>
-                    <table className="w-full">
-                      <tbody>
-                        {res.capital.composicion.monedas.map((m) => (
-                          <tr key={m.moneda} className={m.se_revalua ? 'text-amber-300' : 'text-slate-400'}>
-                            <td>{m.moneda}</td>
-                            <td className="text-right font-mono">
-                              {Number(m.cantidad).toLocaleString('es-AR', { maximumFractionDigits: 4 })}
-                            </td>
-                            <td className="text-right font-mono">{fmtUsd(m.usd)}</td>
-                            <td className="text-right text-slate-600">{m.pct}%</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                    <div className="space-y-0.5">
+                      {res.capital.composicion.monedas.map((m) => (
+                        <div
+                          key={m.moneda}
+                          className={`grid grid-cols-[2.75rem_1fr_2.75rem] gap-x-2 ${m.se_revalua ? 'text-amber-300' : 'text-slate-400'}`}
+                        >
+                          <span>{m.moneda}</span>
+                          <span className="text-right font-mono">
+                            {Number(m.cantidad) < 100
+                              ? Number(m.cantidad).toLocaleString('es-AR', { maximumFractionDigits: 2 })
+                              : Number(m.cantidad).toLocaleString('es-AR', { maximumFractionDigits: 0 })}
+                            {' \u00b7 '}
+                            {Number(m.usd).toLocaleString('es-AR', { maximumFractionDigits: 0 })} USD
+                          </span>
+                          <span className="text-right text-slate-600">{m.pct}%</span>
+                        </div>
+                      ))}
+                    </div>
                     {res.capital.composicion.expuesto_a_precio_pct > 5 && (
                       <p className="mt-1.5 leading-relaxed text-amber-200/80">
                         El {res.capital.composicion.expuesto_a_precio_pct}% de la billetera

@@ -608,6 +608,27 @@ corrida no haga 21 llamadas idénticas.
 El margen real queda por debajo del 5% objetivo, nunca por encima. Pasarse
 del 5% para "aprovechar" el `qtyStep` sería operar más grande de lo decidido.
 
+## El capital incluye BTC y ETH, y eso no es resultado del bot (2026-11-12)
+
+**Qué pasó.** El panel mostraba el capital del bot bajando de ~89.900 a ~87.250 USD sin que el bot
+operara. La billetera demo no es sólo USDT: hay **1 BTC, 1 ETH, 50.000 USDC y ~49.600 USDT**.
+El capital del bot es el 50% del equity **total**, así que sube y baja con el precio del BTC y el ETH
+(43% de la billetera) aunque no se abra ni una operación. Entre el 3/11 y el 12/11 el equity bajó
+5.270 USD y **todo** fue precio (BTC −4.900, ETH −250): el bot no tomó ningún trade en ese período.
+
+**Lo que se corrigió:**
+
+| | Antes | Ahora |
+|---|---|---|
+| Qué hay en la billetera | no se mostraba | tabla por moneda, con el aviso de cuánto cambia el capital si BTC y ETH se mueven 10% |
+| Pausa por drawdown (10%) | sobre el **capital total**: una caída del BTC la hubiera disparado (a ~66.500) **sin pérdidas reales**, justo cuando un bot de cortos opera | sobre el **saldo en USDT** del bot, en % del capital. El drawdown del capital total queda como dato informativo |
+| P&L en USD del panel | sumaba trades virtuales (R × riesgo teórico): −74 USD cuando los reales perdieron −230 | sólo trades reales; los virtuales aparte |
+| Estadísticas del panel | 14 trades con 28,6% de acierto (reales + virtuales) | 10 trades reales, 20% de acierto; los virtuales en una línea aparte |
+| Cambio de un día al otro | no se explicaba | historial horario (`bot_equity_historial.jsonl`) y, con 24 h de datos, "por el bot / por precio" |
+
+El **tamaño de las posiciones** sigue calculándose sobre el 50% del equity total (no se tocó).
+La pérdida diaria y semanal ya medían trades reales en USD y no cambian.
+
 ## Una sola definición de R (2026-11-12)
 
 **Qué estaba mal.** Había dos R distintos en el mismo scorecard:
