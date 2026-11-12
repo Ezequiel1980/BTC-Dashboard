@@ -47,6 +47,8 @@ import requests
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from signals import costos_r  # noqa: E402  (la definición única de R)
 # Las requests a Binance pasan por el cliente único: lee
 # X-MBX-USED-WEIGHT-1M, frena al 70% del límite y respeta Retry-After. Acá
 # el navegador, la VM y el desarrollo comparten IP, así que el límite es uno
@@ -197,9 +199,36 @@ def _r_de(trade: Dict, precio_salida: float) -> float:
     return ganancia / riesgo
 
 
-def _resolver_paper(trade: Dict) -> Optional[Dict]:
+def _a_r_neto(trade: Dict, res: Optional[Dict]) -> Optional[Dict]:
     """
-    Reconstruye qué le pasó a un trade de paper con las velas de 15m.
+    Pasa el R de precios de un trade simulado a R NETO (comisiones y deslizamiento).
+
+    Los trades reales ya miden R neto (PnL del exchange / riesgo planeado); los
+    simulados medían sólo precios, y el scorecard mezclaba las dos definiciones.
+    Ver signals/costos_r.py. El R de precios queda en `r_bruto`.
+    """
+    if not res or res.get("estado") != "cerrado" or res.get("r_multiple") is None:
+        return res
+    # Con TP1 parcial el stop se mueve a break-even: la distancia de riesgo es la original.
+    stop = trade.get("stop_inicial", trade.get("stop"))
+    try:
+        entrada, stop = float(trade["entry"]), float(stop)
+    except (KeyError, TypeError, ValueError):
+        return res
+    motivo = str(res.get("motivo_cierre") or "")
+    # Un stop corta todo y paga deslizamiento; el break-even tras TP1 y el resto no.
+    fraccion_stop = 1.0 if motivo.startswith("stop") else 0.0
+    res.update(costos_r.a_neto(res["r_multiple"], entrada, stop, fraccion_stop))
+    return res
+
+
+def _resolver_paper(trade: Dict) -> Optional[Dict]:
+    return _a_r_neto(trade, _resolver_paper_bruto(trade))
+
+
+def _resolver_paper_bruto(trade: Dict) -> Optional[Dict]:
+    """
+    Reconstruye qué le pasó a un trade de paper con las velas de 15m (R de precios).
 
     Devuelve None si todavía no se resolvió — ni llenó, ni cerró, ni venció.
     """
@@ -318,6 +347,8 @@ def _resolver_paper(trade: Dict) -> Optional[Dict]:
                 r_tp1 = _r_de(trade, tp1)
                 trade["parcial_tp1_at"] = _ts(cuando)
                 trade["parcial_r"] = round(r_tp1, 3)
+                # El stop pasa a break-even: se guarda el original para medir el costo en R.
+                trade.setdefault("stop_inicial", trade["stop"])
                 trade["stop"] = round(stop, 8)
                 continue
 

@@ -74,7 +74,15 @@ HISTORIAL_PATH = DATA_DIR / "bot_config_versions.json"
 #        2026-11-01  piso del stop en porcentaje (BOT_MIN_STOP_PCT = 0,375%)
 #      Los trades anteriores al 2026-10-29 son de la v3; los tomados entre esa
 #      fecha y hoy son de la lógica nueva aunque el hash diga lo contrario.
-LOGICA_VERSION = "4"
+#   5  DEFINICIÓN ÚNICA DE R (2026-11-12, signals/costos_r.py). No cambia qué
+#      se opera: cambia cómo se MIDE. Los trades virtuales y paper pasan a R
+#      neto (comisiones y deslizamiento), igual que los reales. Antes los
+#      simulados medían sólo precios (un stop = -1,000R) y los reales R neto
+#      (un stop = -1,2R): el scorecard que decide si un setup pasa a LIVE
+#      mezclaba las dos y sobreestimaba ~0,18R por operación. El R de precios
+#      queda en `r_bruto`. Los trades simulados cerrados antes de hoy se
+#      convirtieron con recalcular_r.py (backup al lado).
+LOGICA_VERSION = "5"
 
 PARAMETROS = {
     # La versión de la lógica entra al hash como un parámetro más.

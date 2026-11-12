@@ -1037,7 +1037,7 @@ def test_paper_cierra_en_el_stop(trade_paper, monkeypatch):
     assert r["cambios"], r
     c = r["cambios"][0]
     assert c["a"] == "cerrado"
-    assert c["r_multiple"] == pytest.approx(-1.0)
+    assert c["r_multiple"] == pytest.approx(-1.0 - 0.0375 - 0.03, abs=1e-3)   # R neto
 
 
 def test_paper_cierra_en_el_objetivo(trade_paper, monkeypatch):
@@ -1049,7 +1049,7 @@ def test_paper_cierra_en_el_objetivo(trade_paper, monkeypatch):
     c = seguimiento.actualizar()["cambios"][0]
     assert c["a"] == "cerrado"
     # Entrada 100, stop 98 (R = 2), objetivo 106 → +3R.
-    assert c["r_multiple"] == pytest.approx(3.0)
+    assert c["r_multiple"] == pytest.approx(3.0 - 0.0375, abs=1e-3)           # el objetivo no desliza
 
 
 def test_el_empate_en_una_vela_cuenta_como_stop(trade_paper, monkeypatch):
@@ -1066,7 +1066,7 @@ def test_el_empate_en_una_vela_cuenta_como_stop(trade_paper, monkeypatch):
         (107, 97, 100.0),   # llena, toca stop Y objetivo en la misma vela
     ]))
     c = seguimiento.actualizar()["cambios"][0]
-    assert c["r_multiple"] == pytest.approx(-1.0)
+    assert c["r_multiple"] == pytest.approx(-1.0 - 0.0375 - 0.03, abs=1e-3)
     assert "empate" in c["motivo"]
 
 
@@ -1756,7 +1756,9 @@ def test_despues_de_tp1_el_stop_no_pierde_1r(datos_aislados, monkeypatch):
     assert "break-even" in r["motivo_cierre"]
     # 0,5 × 2R del primer tramo + 0,5 × 0 del segundo. Exacto, no aproximado:
     # si da 1,038 es que el BE se corrió por comisiones que nadie descontó.
-    assert r["r_multiple"] == pytest.approx(1.0, abs=0.001)
+    assert r["r_bruto"] == pytest.approx(1.0, abs=0.001)
+    # R neto: las comisiones de ida y vuelta (0,075R), sin deslizamiento (el BE no es un stop completo)
+    assert r["r_multiple"] == pytest.approx(1.0 - 0.075, abs=0.001)
 
 
 def test_tp2_paga_el_promedio_de_los_dos_tramos(datos_aislados, monkeypatch):
@@ -1770,7 +1772,8 @@ def test_tp2_paga_el_promedio_de_los_dos_tramos(datos_aislados, monkeypatch):
     r = seguimiento._resolver_paper(trade)
 
     # 0,5 × 2R + 0,5 × 6R = 4R
-    assert r["r_multiple"] == pytest.approx(4.0, abs=0.01)
+    assert r["r_bruto"] == pytest.approx(4.0, abs=0.01)
+    assert r["r_multiple"] == pytest.approx(4.0 - 0.075, abs=0.01)
 
 
 def test_a_y_b_no_cambian_de_gestion(datos_aislados, monkeypatch):
@@ -1789,7 +1792,8 @@ def test_a_y_b_no_cambian_de_gestion(datos_aislados, monkeypatch):
     r = seguimiento._resolver_paper(trade)
 
     assert r["estado"] == "cerrado", "A tiene que cerrar entero en el objetivo"
-    assert r["r_multiple"] == 2.0
+    assert r["r_bruto"] == 2.0
+    assert r["r_multiple"] == pytest.approx(2.0 - 0.075, abs=1e-3)
     assert "parcial_tp1_at" not in trade
 
 

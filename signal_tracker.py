@@ -49,6 +49,9 @@ from typing import Dict, List, Optional
 
 import numpy as np
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from signals import costos_r  # noqa: E402  (la definición única de R)
+
 # ============================================================================
 # CONFIGURACIÓN
 # ============================================================================
@@ -619,7 +622,13 @@ def close_trade(state: Dict, key: str, trade: Dict, exit_price: float, exit_reas
     trade["exit_price"] = round(exit_price, 2)
     trade["exit_at"] = iso_z(now)
     trade["exit_reason"] = exit_reason
-    trade["r_multiple"] = round(r_multiple, 4)
+    # R NETO, como los trades reales (ver signals/costos_r.py). `r_bruto` conserva el de precios.
+    # Un stop con la mitad ya tomada en T1 sólo desliza en la otra mitad.
+    fraccion_stop = 0.0
+    if exit_reason == "stop":
+        fraccion_stop = 0.5 if trade.get("t1_hit") else 1.0
+    trade.update(costos_r.a_neto(r_multiple, trade["entry_price"], trade["stop"], fraccion_stop))
+    r_multiple = trade["r_multiple"]
     state["closed_trades"].append(trade)
     state["closed_trades"] = state["closed_trades"][-CLOSED_TRADES_MAX_LEN:]
     del state["open"][key]
