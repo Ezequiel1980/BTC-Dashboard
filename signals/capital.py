@@ -81,7 +81,47 @@ def equity_total(forzar: bool = False) -> Optional[float]:
 
     valor = float(eq)
     _CACHE["equity"] = (time.time(), valor)
+    _CACHE["saldo"] = (time.time(), s)
     return valor
+
+
+# Monedas que NO se revalúan con el mercado: lo que hay en ellas sólo se mueve por lo que hace
+# el bot (ganancias, pérdidas, comisiones, funding) o por quien deposita o retira.
+ESTABLES = ("USDT", "USDC")
+
+
+def composicion(forzar: bool = False) -> Optional[Dict]:
+    """
+    Qué hay en la billetera y cuánto vale, en USD.
+
+    El capital del bot es el 50% del equity TOTAL de la cuenta, y la cuenta demo no tiene sólo
+    USDT: tiene BTC, ETH y USDC. El BTC y el ETH se revalúan con el mercado, así que el
+    capital sube y baja con su precio aunque el bot no abra ni una operación. Esto lo separa:
+    el saldo en USDT es lo que mueve el bot; el resto es precio.
+    """
+    if equity_total(forzar=forzar) is None:
+        return None
+    s = (_CACHE.get("saldo") or (0, {}))[1]
+    monedas = s.get("monedas") or {}
+    total = float(s.get("equity_total") or 0)
+    filas = []
+    for nombre, c in monedas.items():
+        usd = float(c.get("usd") or 0)
+        if not usd and not c.get("saldo"):
+            continue
+        filas.append({"moneda": nombre, "cantidad": c.get("saldo"), "usd": round(usd, 2),
+                      "pct": round(100 * usd / total, 1) if total else 0.0,
+                      "se_revalua": nombre not in ESTABLES})
+    filas.sort(key=lambda x: -x["usd"])
+    usdt = float((monedas.get("USDT") or {}).get("equity") or 0)
+    expuesto = sum(f["usd"] for f in filas if f["se_revalua"])
+    btc = float((monedas.get("BTC") or {}).get("usd") or 0)
+    return {"usdt_equity": round(usdt, 2), "monedas": filas,
+            "expuesto_a_precio_usd": round(expuesto, 2),
+            "expuesto_a_precio_pct": round(100 * expuesto / total, 1) if total else 0.0,
+            # Cuánto cambia el capital del bot si BTC y ETH se mueven 10% (los dos juntos).
+            "capital_por_10pct": round(expuesto * 0.10 * CAPITAL_PCT, 2),
+            "btc_usd": round(btc, 2)}
 
 
 def capital_del_bot(forzar: bool = False) -> Optional[float]:
@@ -105,6 +145,7 @@ def resumen(forzar: bool = False) -> Dict:
     from .tamano import APALANCAMIENTO
     return {
         "ok": True,
+        "composicion": composicion(),
         "equity_total": round(eq, 2),
         "capital_pct": CAPITAL_PCT,
         "capital_bot": round(cap, 2),

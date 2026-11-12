@@ -45,6 +45,9 @@ MAX_PERDIDA_DIARIA_PCT = float(os.environ.get("BOT_MAX_PERDIDA_DIARIA_PCT", "2.0
 MAX_PERDIDA_SEMANAL_PCT = float(os.environ.get("BOT_MAX_PERDIDA_SEMANAL_PCT", "5.0"))
 MAX_DRAWDOWN_PCT = float(os.environ.get("BOT_MAX_DRAWDOWN_PCT", "10.0"))
 
+HISTORIAL_PATH = DATA_DIR / "bot_equity_historial.jsonl"
+INTERVALO_HISTORIAL_MIN = 55
+
 
 def _ahora() -> datetime:
     return datetime.now(timezone.utc)
@@ -114,17 +117,28 @@ def _pnl_usd_desde(desde: datetime) -> float:
     return total
 
 
-def registrar_equity(capital_bot: Optional[float]) -> Dict:
+def registrar_equity(capital_bot: Optional[float], equity_usdt: Optional[float] = None) -> Dict:
     """
-    Anota el capital actual y actualiza el máximo histórico.
+    Anota el capital actual y actualiza los máximos históricos.
 
     El máximo es lo único que hace falta guardar para el drawdown, y se guarda
     porque no se puede reconstruir: el capital depende del equity de la cuenta
     en cada momento, y el exchange no da ese histórico.
+
+    Dos máximos, porque miden cosas distintas: el del CAPITAL TOTAL (que se mueve con el
+    precio del BTC y el ETH que hay en la billetera) y el del SALDO EN USDT (que sólo se
+    mueve por lo que hace el bot). El drawdown que pausa las entradas usa el segundo.
     """
     d = _leer()
     if not capital_bot:
         return d
+
+    if equity_usdt is not None:
+        maximo_u = d.get("maximo_usdt")
+        if maximo_u is None or equity_usdt > maximo_u:
+            d["maximo_usdt"] = round(equity_usdt, 2)
+            d["maximo_usdt_at"] = _ts(_ahora())
+        d["usdt_actual"] = round(equity_usdt, 2)
 
     maximo = d.get("maximo_capital")
     if maximo is None or capital_bot > maximo:
@@ -136,7 +150,7 @@ def registrar_equity(capital_bot: Optional[float]) -> Dict:
     return d
 
 
-def revisar(capital_bot: Optional[float]) -> Dict:
+def revisar(capital_bot: Optional[float], equity_usdt: Optional[float] = None) -> Dict:
     """
     ¿Hay que pausar las entradas nuevas?
 
@@ -153,7 +167,7 @@ def revisar(capital_bot: Optional[float]) -> Dict:
         return {"pausado": False, "motivos": [],
                 "sin_evaluar": "no se pudo leer el capital del bot"}
 
-    d = registrar_equity(capital_bot)
+    d = registrar_equity(capital_bot, equity_usdt)
     maximo = d.get("maximo_capital") or capital_bot
 
     from . import modos
@@ -167,7 +181,23 @@ def revisar(capital_bot: Optional[float]) -> Dict:
     # cuando están en el mismo punto la resta puede dar un negativo mínimo.
     # Un drawdown negativo no existe: el capital por encima del máximo ES el
     # máximo nuevo.
-    drawdown = max(0.0, 100 * (maximo - capital_bot) / maximo) if maximo else 0.0
+    drawdown_total = max(0.0, 100 * (maximo - capital_bot) / maximo) if maximo else 0.0
+    # EL DRAWDOWN QUE PAUSA SE MIDE SOBRE EL SALDO EN USDT, no sobre el capital total.
+    #
+    # El capital total incluye el BTC y el ETH de la billetera (en demo, 1 BTC y 1 ETH reales),
+    # que se revalúan con el mercado: un BTC que cae 9% daba un "drawdown" de ~5% sin que el bot
+    # hubiera perdido un dólar, y a 66.500 hubiera pausado las entradas del bot de cortos justo
+    # cuando el mercado cae. El saldo en USDT sólo se mueve por las operaciones, las comisiones y
+    # el funding, que es el daño que este tope quiere medir. Se expresa en % del capital del bot
+    # para que los topes (2% / 5% / 10%) sigan significando lo mismo que en la pérdida diaria y
+    # semanal, que ya se miden en USD de trades sobre ese mismo capital.
+    maximo_usdt = d.get("maximo_usdt")
+    if equity_usdt is not None and maximo_usdt:
+        drawdown = max(0.0, 100 * (maximo_usdt - equity_usdt) / capital_bot)
+        base = "usdt"
+    else:
+        drawdown = drawdown_total
+        base = "capital_total"
 
     motivos: List[str] = []
     if pct_dia <= -MAX_PERDIDA_DIARIA_PCT:
@@ -177,8 +207,12 @@ def revisar(capital_bot: Optional[float]) -> Dict:
         motivos.append(f"pérdida semanal {pct_semana:.2f}% del capital "
                        f"(tope {MAX_PERDIDA_SEMANAL_PCT}%)")
     if drawdown >= MAX_DRAWDOWN_PCT:
-        motivos.append(f"drawdown {drawdown:.2f}% desde el máximo de "
-                       f"{maximo:.2f} USD (tope {MAX_DRAWDOWN_PCT}%)")
+        if base == "usdt":
+            motivos.append(f"drawdown {drawdown:.2f}% del capital: el saldo en USDT del bot bajó de "
+                           f"{maximo_usdt:.2f} a {equity_usdt:.2f} (tope {MAX_DRAWDOWN_PCT}%)")
+        else:
+            motivos.append(f"drawdown {drawdown:.2f}% desde el máximo de "
+                           f"{maximo:.2f} USD (tope {MAX_DRAWDOWN_PCT}%)")
 
     estado = {
         "pausado": bool(motivos),
@@ -190,6 +224,11 @@ def revisar(capital_bot: Optional[float]) -> Dict:
         "pnl_semana_usd": round(pnl_semana, 2),
         "pnl_semana_pct": round(pct_semana, 3),
         "drawdown_pct": round(drawdown, 3),
+        "drawdown_base": base,
+        # Informativo: lo que cayó el capital TOTAL desde su máximo, incluido el precio del BTC/ETH.
+        "drawdown_capital_total_pct": round(drawdown_total, 3),
+        "maximo_usdt": d.get("maximo_usdt"),
+        "usdt_actual": round(equity_usdt, 2) if equity_usdt is not None else None,
         "topes": {
             "diaria_pct": MAX_PERDIDA_DIARIA_PCT,
             "semanal_pct": MAX_PERDIDA_SEMANAL_PCT,
@@ -198,8 +237,8 @@ def revisar(capital_bot: Optional[float]) -> Dict:
         "revisado_at": _ts(ahora),
     }
 
-    d.update({k: estado[k] for k in ("pausado", "motivos", "drawdown_pct",
-                                     "pnl_dia_pct", "pnl_semana_pct")})
+    d.update({k: estado[k] for k in ("pausado", "motivos", "drawdown_pct", "drawdown_base",
+                                     "drawdown_capital_total_pct", "pnl_dia_pct", "pnl_semana_pct")})
     d["ultima_revision"] = _ts(ahora)
     _guardar(d)
 
@@ -217,9 +256,80 @@ def estado_legible() -> Dict:
         "capital_actual": d.get("capital_actual"),
         "maximo_capital": d.get("maximo_capital"),
         "drawdown_pct": d.get("drawdown_pct"),
+        "drawdown_base": d.get("drawdown_base"),
+        "drawdown_capital_total_pct": d.get("drawdown_capital_total_pct"),
+        "usdt_actual": d.get("usdt_actual"),
+        "maximo_usdt": d.get("maximo_usdt"),
         "topes": {
             "diaria_pct": MAX_PERDIDA_DIARIA_PCT,
             "semanal_pct": MAX_PERDIDA_SEMANAL_PCT,
             "drawdown_pct": MAX_DRAWDOWN_PCT,
         },
     }
+
+
+# ── Historial del equity, para explicar el cambio de un día al otro ────────────────────────
+
+def _lineas_historial() -> List[Dict]:
+    try:
+        if HISTORIAL_PATH.exists():
+            return [json.loads(x) for x in HISTORIAL_PATH.read_text(encoding="utf-8").splitlines() if x.strip()]
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"historial de equity ilegible: {e}")
+    return []
+
+
+def _parse_ts(t: str) -> datetime:
+    return datetime.strptime(t, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+
+
+def anotar_historial(detalle: Dict) -> bool:
+    """
+    Una línea por hora con el equity total, el saldo en USDT y lo expuesto al precio.
+
+    Sin esto no hay forma de contestar "¿por qué bajó el capital?": el exchange no da el
+    histórico del equity. Sólo se agrega; nunca se reescribe.
+    """
+    ahora = _ahora()
+    previas = _lineas_historial()
+    if previas:
+        try:
+            if (ahora - _parse_ts(previas[-1]["ts"])).total_seconds() < INTERVALO_HISTORIAL_MIN * 60:
+                return False
+        except Exception:  # noqa: BLE001
+            pass
+    try:
+        with open(HISTORIAL_PATH, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"ts": _ts(ahora), **detalle}, ensure_ascii=False) + "\n")
+        return True
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"no se pudo anotar el historial de equity: {e}")
+        return False
+
+
+def cambio_desde(horas: float, actual: Dict, ahora: Optional[datetime] = None) -> Optional[Dict]:
+    """
+    Cuánto cambió el capital en las últimas `horas` y de dónde salió.
+
+    `actual` trae `equity_total` y `usdt`. Se compara contra el registro más cercano a
+    `ahora - horas` (que tenga al menos el 75% de esa antigüedad). El cambio del saldo en USDT es
+    lo que hizo el bot (operaciones, comisiones, funding); el resto del cambio es precio.
+    Devuelve None si todavía no hay historial tan viejo.
+    """
+    ahora = ahora or _ahora()
+    objetivo = ahora - timedelta(hours=horas)
+    candidatos = []
+    for r in _lineas_historial():
+        try:
+            t = _parse_ts(r["ts"])
+        except Exception:  # noqa: BLE001
+            continue
+        if (ahora - t).total_seconds() >= 0.75 * horas * 3600:
+            candidatos.append((abs((t - objetivo).total_seconds()), t, r))
+    if not candidatos:
+        return None
+    _, t, r = min(candidatos, key=lambda x: x[0])
+    total = float(actual["equity_total"]) - float(r["equity_total"])
+    bot = float(actual["usdt"]) - float(r["usdt"])
+    return {"desde": r["ts"], "horas": round((ahora - t).total_seconds() / 3600, 1),
+            "total": round(total, 2), "bot_usdt": round(bot, 2), "precio_y_otros": round(total - bot, 2)}

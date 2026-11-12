@@ -91,6 +91,12 @@ def _oculto(valor):
 
 # ── Resumen ────────────────────────────────────────────────────────────────
 
+def _es_real(t: Dict) -> bool:
+    """Un trade que movió plata de la cuenta (no virtual). Ver `modos.es_resultado_del_bot`."""
+    from . import modos
+    return modos.es_resultado_del_bot(t)
+
+
 def _periodo(trades: List[Dict], desde: Optional[datetime]) -> Dict:
     """Métricas de los trades cerrados desde una fecha (None = todos)."""
     sel = []
@@ -182,8 +188,14 @@ def resumen() -> Dict:
     ahora = _ahora()
     hoy = ahora.replace(hour=0, minute=0, second=0, microsecond=0)
 
-    cerrados = [t for t in trades
-                if t.get("estado") == "cerrado" and t.get("r_multiple") is not None]
+    # Reales y virtuales por separado. Un trade virtual es una señal que el bot NO tomó: no movió un
+    # dólar de la cuenta. Antes se sumaban juntos, y el "P&L en USD" incluía los dólares teóricos de
+    # los virtuales (R x riesgo): daba -74 USD cuando los trades reales habían perdido 230.
+    todos_cerrados = [t for t in trades
+                      if t.get("estado") == "cerrado" and t.get("r_multiple") is not None]
+    cerrados = [t for t in todos_cerrados if _es_real(t)]
+    virtuales = [t for t in todos_cerrados if not _es_real(t)]
+    trades = [t for t in trades if _es_real(t)]
     rs = [float(t["r_multiple"]) for t in cerrados]
     ganadores = [r for r in rs if r > 0]
     perdedores = [r for r in rs if r < 0]
@@ -197,8 +209,18 @@ def resumen() -> Dict:
     costo_total = (costos.get("comisiones_usd", 0) or 0) + \
                   (costos.get("funding_usd", 0) or 0) if costos.get("ok") else 0
 
+    rv = [float(t["r_multiple"]) for t in virtuales]
+    cambio = None
+    comp = (cap or {}).get("composicion") if isinstance(cap, dict) else None
+    if comp and cap.get("equity_total"):
+        cambio = pausas.cambio_desde(24, {"equity_total": cap["equity_total"], "usdt": comp["usdt_equity"]})
+
     return {
         "capital": cap,
+        "cambio_24h": cambio,
+        "virtuales": {"n": len(virtuales), "r": round(sum(rv), 3),
+                      "ganadores": sum(1 for r in rv if r > 0),
+                      "nota": "señales que el bot no tomó: no movieron plata, sólo miden la estrategia"},
         "pausa": pausas.estado_legible(),
         "pnl": {
             "hoy": _periodo(trades, hoy),

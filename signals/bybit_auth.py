@@ -173,6 +173,7 @@ def saldo(moneda: str = "USDT") -> Dict:
                 "saldo": float(c.get("walletBalance") or 0),
                 "disponible": float(c.get("availableToWithdraw") or c.get("walletBalance") or 0),
                 "equity": float(c.get("equity") or 0),
+                "usd": float(c.get("usdValue") or 0),
             }
         except (TypeError, ValueError):
             continue

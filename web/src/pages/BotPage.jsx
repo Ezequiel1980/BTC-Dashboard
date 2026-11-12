@@ -969,11 +969,58 @@ export default function BotPage() {
                     {res.capital?.apalancamiento}x
                   </li>
                 </ul>
+                {res.capital?.composicion && (
+                  <div className="mt-2 border-t border-slate-800 pt-2 text-xs">
+                    <p className="mb-1 text-slate-400">Qué hay en la billetera</p>
+                    <table className="w-full">
+                      <tbody>
+                        {res.capital.composicion.monedas.map((m) => (
+                          <tr key={m.moneda} className={m.se_revalua ? 'text-amber-300' : 'text-slate-400'}>
+                            <td>{m.moneda}</td>
+                            <td className="text-right font-mono">
+                              {Number(m.cantidad).toLocaleString('es-AR', { maximumFractionDigits: 4 })}
+                            </td>
+                            <td className="text-right font-mono">{fmtUsd(m.usd)}</td>
+                            <td className="text-right text-slate-600">{m.pct}%</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    {res.capital.composicion.expuesto_a_precio_pct > 5 && (
+                      <p className="mt-1.5 leading-relaxed text-amber-200/80">
+                        El {res.capital.composicion.expuesto_a_precio_pct}% de la billetera
+                        (en amarillo) se revalúa con el mercado: el capital sube y baja con el
+                        precio del BTC y el ETH <b>aunque el bot no opere</b>. Si se mueven 10%,
+                        el capital del bot cambia{' '}
+                        {fmtUsd(res.capital.composicion.capital_por_10pct)} USD. Lo que sí
+                        mueve el bot es el saldo en USDT.
+                      </p>
+                    )}
+                  </div>
+                )}
+                {res.cambio_24h ? (
+                  <div className="mt-2 border-t border-slate-800 pt-2 text-xs text-slate-400">
+                    <p>Últimas {res.cambio_24h.horas} h (capital total):{' '}
+                      <span className={res.cambio_24h.total >= 0 ? 'text-emerald-300' : 'text-rose-300'}>
+                        {fmtUsd(res.cambio_24h.total)}
+                      </span>
+                    </p>
+                    <p className="pl-2">por el bot (saldo en USDT):{' '}
+                      <span className="text-slate-200">{fmtUsd(res.cambio_24h.bot_usdt)}</span></p>
+                    <p className="pl-2">por precio de BTC/ETH y otros:{' '}
+                      <span className="text-slate-200">{fmtUsd(res.cambio_24h.precio_y_otros)}</span></p>
+                  </div>
+                ) : (
+                  <p className="mt-2 text-[11px] text-slate-600">
+                    El detalle de qué parte del cambio fue del bot y cuál del precio aparece
+                    cuando hay 24 h de historial.
+                  </p>
+                )}
               </>
             )}
           </Tarjeta>
 
-          <Tarjeta titulo="P&L">
+          <Tarjeta titulo="P&L de operaciones reales">
             <table className="w-full text-xs">
               <tbody className="text-slate-300">
                 {[
@@ -993,9 +1040,13 @@ export default function BotPage() {
                 ))}
               </tbody>
             </table>
+            <p className="mt-1.5 text-[11px] leading-relaxed text-slate-600">
+              Sólo lo que movió plata de la cuenta. No incluye el efecto del precio del BTC y
+              el ETH de la billetera.
+            </p>
           </Tarjeta>
 
-          <Tarjeta titulo="Estadisticas">
+          <Tarjeta titulo="Estadisticas (reales)">
             <ul className="space-y-0.5 text-xs text-slate-400">
               <li>
                 trades: <span className="text-slate-200">{est.trades ?? 0}</span>{' '}
@@ -1019,6 +1070,12 @@ export default function BotPage() {
                 drawdown: max {est.drawdown?.maximo_r ?? '\u2014'}R &middot; actual{' '}
                 {est.drawdown?.actual_r ?? '\u2014'}R
               </li>
+              {res.virtuales?.n > 0 && (
+                <li className="pt-1 text-slate-500" title={res.virtuales.nota}>
+                  virtuales (no tomados, no movieron plata): {res.virtuales.n} &middot;{' '}
+                  {fmtR(res.virtuales.r)}
+                </li>
+              )}
             </ul>
           </Tarjeta>
 

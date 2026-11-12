@@ -135,6 +135,16 @@ def _capital() -> Optional[float]:
     return capital.capital_del_bot()
 
 
+def _composicion() -> Optional[Dict]:
+    """Qué hay en la billetera (USDT vs. monedas que se revalúan). None si no se pudo leer."""
+    try:
+        from signals import capital
+        return capital.composicion()
+    except Exception as e:  # noqa: BLE001 — una lectura que falla nunca tumba el ciclo
+        logger.warning(f"no se pudo leer la composición de la billetera: {e}")
+        return None
+
+
 def correr(*, saltear_horario: bool = False,
            symbols: Optional[List[str]] = None) -> Dict:
     """Una pasada. Devuelve qué hizo y por qué."""
@@ -223,8 +233,16 @@ def correr(*, saltear_horario: bool = False,
     # Van después del kill switch y antes de generar señales. A diferencia del
     # freno, una pausa NO corta el ciclo: el seguimiento tiene que correr igual
     # para cerrar lo que terminó. Lo único que impide es abrir algo nuevo.
-    pausa = pausas.revisar(equity)
+    comp = _composicion()
+    equity_usdt = comp["usdt_equity"] if comp else None
+    pausa = pausas.revisar(equity, equity_usdt)
     out["pausa"] = pausa
+    if comp and equity:
+        pausas.anotar_historial({
+            "equity_total": round(equity / (float(os.environ.get("BOT_CAPITAL_PCT", "0.50")) or 1), 2),
+            "capital_bot": round(equity, 2), "usdt": comp["usdt_equity"],
+            "expuesto_usd": comp["expuesto_a_precio_usd"], "btc_usd": comp["btc_usd"],
+        })
     if pausa.get("pausado"):
         avisos.pausa_por_perdida(pausa)
 

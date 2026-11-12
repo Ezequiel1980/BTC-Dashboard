@@ -304,10 +304,17 @@ def formatear(d: Dict) -> str:
         + (f" · virtuales: {d['virtuales_hoy']}"
            if d.get("virtuales_hoy") else ""),
         f"R hoy: {d['r_hoy']:+.2f} · R últimos 7 días: {d['r_semana']:+.2f}",
-        (f"capital del bot: {pausa.get('capital_actual')} USD · drawdown "
-         f"{pausa.get('drawdown_pct')}%"
+        (f"capital del bot: {pausa.get('capital_actual')} USD"
          if pausa.get("capital_actual") else "capital del bot: sin leer"),
     ]
+    # Qué mueve el capital: el saldo en USDT (lo que hace el bot) o el precio de las monedas de la billetera.
+    if pausa.get("usdt_actual") is not None:
+        lineas.append(f"  · saldo en USDT del bot: {pausa.get('usdt_actual'):,.2f} · drawdown de ese saldo "
+                      f"{pausa.get('drawdown_pct')}% (tope {pausa.get('topes', {}).get('drawdown_pct')}%)")
+        total_dd = pausa.get("drawdown_capital_total_pct")
+        if total_dd:
+            lineas.append(f"  · el capital total cayó {total_dd}% desde su máximo, pero eso incluye el "
+                          f"precio del BTC y ETH de la billetera: no es resultado del bot")
 
     if d.get("evaluadas") is not None:
         lineas.append(f"última corrida: {d['evaluadas']} evaluadas, "
