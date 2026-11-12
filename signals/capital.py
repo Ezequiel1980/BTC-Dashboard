@@ -38,11 +38,24 @@ from typing import Dict, Optional
 
 logger = logging.getLogger(__name__)
 
-# Qué fracción del equity total maneja el bot.
-CAPITAL_PCT = float(os.environ.get("BOT_CAPITAL_PCT", "0.50"))
+# SOBRE QUÉ SE CALCULA EL CAPITAL DEL BOT.
+#
+#   "usdt"          el saldo en USDT de la billetera. Es lo que el bot gana y pierde: no se mueve con
+#                   el precio del BTC ni del ETH que haya en la cuenta.
+#   "equity_total"  el equity de toda la cuenta (el esquema anterior). En la cuenta demo incluye 1 BTC
+#                   y 1 ETH, así que el tamaño de las posiciones subía y bajaba con el precio.
+#
+# Se cambió a "usdt" el 2026-11-12 (LOGICA_VERSION 6).
+BASE_CAPITAL = os.environ.get("BOT_BASE_CAPITAL", "usdt").strip().lower()
+if BASE_CAPITAL not in ("usdt", "equity_total"):
+    raise ValueError(f"BOT_BASE_CAPITAL debe ser 'usdt' o 'equity_total', no {BASE_CAPITAL!r}")
+
+# Qué fracción de esa base maneja el bot.
+CAPITAL_PCT = float(os.environ.get("BOT_CAPITAL_PCT", "1.00" if BASE_CAPITAL == "usdt" else "0.50"))
 
 # Cuánto margen compromete cada operación, como fracción del capital del bot.
-MARGEN_POR_TRADE_PCT = float(os.environ.get("BOT_MARGEN_POR_TRADE_PCT", "0.05"))
+MARGEN_POR_TRADE_PCT = float(os.environ.get("BOT_MARGEN_POR_TRADE_PCT",
+                                            "0.10" if BASE_CAPITAL == "usdt" else "0.05"))
 
 _CACHE: Dict[str, tuple] = {}
 _TTL = 60
@@ -116,7 +129,7 @@ def composicion(forzar: bool = False) -> Optional[Dict]:
     usdt = float((monedas.get("USDT") or {}).get("equity") or 0)
     expuesto = sum(f["usd"] for f in filas if f["se_revalua"])
     btc = float((monedas.get("BTC") or {}).get("usd") or 0)
-    return {"usdt_equity": round(usdt, 2), "monedas": filas,
+    return {"equity_total": round(total, 2), "usdt_equity": round(usdt, 2), "monedas": filas,
             "expuesto_a_precio_usd": round(expuesto, 2),
             "expuesto_a_precio_pct": round(100 * expuesto / total, 1) if total else 0.0,
             # Cuánto cambia el capital del bot si BTC y ETH se mueven 10% (los dos juntos).
@@ -124,9 +137,31 @@ def composicion(forzar: bool = False) -> Optional[Dict]:
             "btc_usd": round(btc, 2)}
 
 
+def saldo_usdt(forzar: bool = False) -> Optional[float]:
+    """
+    El saldo en USDT de la billetera (walletBalance, SIN el PnL no realizado de lo abierto).
+
+    El sin-realizar queda afuera a propósito: con una posición abierta el capital cambiaría con cada
+    tick y dos órdenes seguidas se dimensionarían distinto sin que haya pasado nada.
+    """
+    if equity_total(forzar=forzar) is None:
+        return None
+    s = (_CACHE.get("saldo") or (0, {}))[1]
+    usdt = (s.get("monedas") or {}).get("USDT") or {}
+    valor = usdt.get("saldo")
+    return float(valor) if valor else None
+
+
+def base_de_capital(forzar: bool = False) -> Optional[float]:
+    """La base sobre la que se calcula el capital del bot, según BOT_BASE_CAPITAL."""
+    if BASE_CAPITAL == "usdt":
+        return saldo_usdt(forzar=forzar)
+    return equity_total(forzar=forzar)
+
+
 def capital_del_bot(forzar: bool = False) -> Optional[float]:
-    eq = equity_total(forzar=forzar)
-    return eq * CAPITAL_PCT if eq else None
+    base = base_de_capital(forzar=forzar)
+    return base * CAPITAL_PCT if base else None
 
 
 def margen_por_trade(forzar: bool = False) -> Optional[float]:
@@ -139,14 +174,19 @@ def resumen(forzar: bool = False) -> Dict:
     eq = equity_total(forzar=forzar)
     if not eq:
         return {"ok": False, "motivo": "no se pudo leer el equity de la cuenta"}
+    base = base_de_capital(forzar=forzar)
+    if not base:
+        return {"ok": False, "motivo": f"no se pudo leer la base del capital ({BASE_CAPITAL})"}
 
-    cap = eq * CAPITAL_PCT
+    cap = base * CAPITAL_PCT
     margen = cap * MARGEN_POR_TRADE_PCT
     from .tamano import APALANCAMIENTO
     return {
         "ok": True,
         "composicion": composicion(),
         "equity_total": round(eq, 2),
+        "base": BASE_CAPITAL,
+        "base_usd": round(base, 2),
         "capital_pct": CAPITAL_PCT,
         "capital_bot": round(cap, 2),
         "margen_pct": MARGEN_POR_TRADE_PCT,

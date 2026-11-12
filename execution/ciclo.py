@@ -239,7 +239,7 @@ def correr(*, saltear_horario: bool = False,
     out["pausa"] = pausa
     if comp and equity:
         pausas.anotar_historial({
-            "equity_total": round(equity / (float(os.environ.get("BOT_CAPITAL_PCT", "0.50")) or 1), 2),
+            "equity_total": comp.get("equity_total"),
             "capital_bot": round(equity, 2), "usdt": comp["usdt_equity"],
             "expuesto_usd": comp["expuesto_a_precio_usd"], "btc_usd": comp["btc_usd"],
         })

@@ -610,6 +610,16 @@ del 5% para "aprovechar" el `qtyStep` sería operar más grande de lo decidido.
 
 ## El capital incluye BTC y ETH, y eso no es resultado del bot (2026-11-12)
 
+**Decisión posterior (v6, 2026-11-12): el capital se calcula sobre el saldo en USDT.** `BOT_BASE_CAPITAL=usdt`:
+capital del bot = saldo en USDT de la billetera (walletBalance, sin el PnL no realizado de lo abierto) × 100%, y el
+margen por trade = **10% de ese capital** (antes 5% del 50% del equity total). Con 49.585 USDT: margen 4.958 USD y,
+a 3x, nocional 14.876 USD (antes ~4.360 y ~13.090). El BTC, el ETH y el USDC de la billetera ya no entran en el
+tamaño de las posiciones, así que una caída del BTC no achica al bot. **El tope de riesgo de 55 USD por trade no cambia**
+y sigue mandando cuando el stop es ancho (> ~0,37%). Si el saldo en USDT no se puede leer, el bot no opera (no
+inventa un capital). `BOT_BASE_CAPITAL=equity_total` vuelve al esquema anterior. Los topes de pausa en % (2% diaria,
+5% semanal, 10% de drawdown) ahora son sobre ~49.600 USD y no sobre ~87.000: más estrictos en dólares.
+
+
 **Qué pasó.** El panel mostraba el capital del bot bajando de ~89.900 a ~87.250 USD sin que el bot
 operara. La billetera demo no es sólo USDT: hay **1 BTC, 1 ETH, 50.000 USDC y ~49.600 USDT**.
 El capital del bot es el 50% del equity **total**, así que sube y baja con el precio del BTC y el ETH

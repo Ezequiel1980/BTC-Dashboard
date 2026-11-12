@@ -67,7 +67,11 @@ def test_ordena_de_mayor_a_menor_valor(billetera):
 def test_el_resumen_incluye_la_composicion(billetera):
     r = capital.resumen(forzar=True)
     assert r["ok"] and r["composicion"]["usdt_equity"] == 49585.29
-    assert r["capital_bot"] == pytest.approx(174500.45 * capital.CAPITAL_PCT, abs=0.01)
+    # desde la v6 el capital es el saldo en USDT, no el equity total
+    assert r["base"] == "usdt" and r["base_usd"] == pytest.approx(49585.29)
+    assert r["capital_bot"] == pytest.approx(49585.29 * capital.CAPITAL_PCT, abs=0.01)
+    assert r["margen_por_trade"] == pytest.approx(r["capital_bot"] * capital.MARGEN_POR_TRADE_PCT, abs=0.01)
+    assert r["equity_total"] == pytest.approx(174500.45)
 
 
 def test_sin_saldo_no_hay_composicion(monkeypatch):

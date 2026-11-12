@@ -959,8 +959,17 @@ export default function BotPage() {
                 </p>
                 <ul className="mt-1 space-y-0.5 text-xs text-slate-500">
                   <li>
-                    equity {fmtUsd(res.capital?.equity_total)} &middot;{' '}
-                    {((res.capital?.capital_pct ?? 0) * 100).toFixed(0)}% al bot
+                    {res.capital?.base === 'usdt' ? (
+                      <>
+                        saldo en USDT {fmtUsd(res.capital?.base_usd)} &middot;{' '}
+                        {((res.capital?.capital_pct ?? 0) * 100).toFixed(0)}% al bot
+                      </>
+                    ) : (
+                      <>
+                        equity {fmtUsd(res.capital?.equity_total)} &middot;{' '}
+                        {((res.capital?.capital_pct ?? 0) * 100).toFixed(0)}% al bot
+                      </>
+                    )}
                   </li>
                   <li>
                     margen {fmtUsd(res.capital?.margen_por_trade)} (
@@ -991,14 +1000,22 @@ export default function BotPage() {
                       ))}
                     </div>
                     {res.capital.composicion.expuesto_a_precio_pct > 5 && (
-                      <p className="mt-1.5 leading-relaxed text-amber-200/80">
-                        El {res.capital.composicion.expuesto_a_precio_pct}% de la billetera
-                        (en amarillo) se revalúa con el mercado: el capital sube y baja con el
-                        precio del BTC y el ETH <b>aunque el bot no opere</b>. Si se mueven 10%,
-                        el capital del bot cambia{' '}
-                        {fmtUsd(res.capital.composicion.capital_por_10pct)} USD. Lo que sí
-                        mueve el bot es el saldo en USDT.
-                      </p>
+                      res.capital.base === 'usdt' ? (
+                        <p className="mt-1.5 leading-relaxed text-slate-500">
+                          Las monedas en amarillo (el {res.capital.composicion.expuesto_a_precio_pct}%
+                          de la billetera) <b>no cuentan</b> para el capital del bot ni para el
+                          tamaño de las posiciones: sólo mueven el equity total de la cuenta
+                          cuando cambia su precio. El capital del bot es el saldo en USDT.
+                        </p>
+                      ) : (
+                        <p className="mt-1.5 leading-relaxed text-amber-200/80">
+                          El {res.capital.composicion.expuesto_a_precio_pct}% de la billetera
+                          (en amarillo) se revalúa con el mercado: el capital sube y baja con el
+                          precio del BTC y el ETH <b>aunque el bot no opere</b>. Si se mueven 10%,
+                          el capital del bot cambia{' '}
+                          {fmtUsd(res.capital.composicion.capital_por_10pct)} USD.
+                        </p>
+                      )
                     )}
                   </div>
                 )}

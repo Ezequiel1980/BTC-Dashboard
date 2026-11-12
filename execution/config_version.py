@@ -82,15 +82,21 @@ HISTORIAL_PATH = DATA_DIR / "bot_config_versions.json"
 #      mezclaba las dos y sobreestimaba ~0,18R por operación. El R de precios
 #      queda en `r_bruto`. Los trades simulados cerrados antes de hoy se
 #      convirtieron con recalcular_r.py (backup al lado).
-LOGICA_VERSION = "5"
+#   6  EL CAPITAL SE CALCULA SOBRE EL SALDO EN USDT (2026-11-12). La cuenta demo tiene 1 BTC y 1 ETH:
+#      con el 50% del equity total el tamaño de las posiciones subía y bajaba con el precio del BTC.
+#      Ahora capital = saldo en USDT (BOT_BASE_CAPITAL=usdt, 100%) y margen por trade = 10% de ese
+#      capital (antes 5% del 50% del equity: ~4.360 USD de margen; ahora ~4.960). El tope de riesgo
+#      de 55 USD por trade (BOT_RIESGO_MAX_USD) no cambia.
+LOGICA_VERSION = "6"
 
 PARAMETROS = {
     # La versión de la lógica entra al hash como un parámetro más.
     "__logica__": LOGICA_VERSION,
 
     # Sizing
-    "BOT_CAPITAL_PCT": "0.50",
-    "BOT_MARGEN_POR_TRADE_PCT": "0.05",
+    "BOT_BASE_CAPITAL": "usdt",
+    "BOT_CAPITAL_PCT": "1.00",
+    "BOT_MARGEN_POR_TRADE_PCT": "0.10",
     "BOT_APALANCAMIENTO": "3",
     "BOT_MULTIPLO_LIQUIDACION": "3",
     "BOT_RIESGO_MAX_USD": "55",

@@ -277,7 +277,8 @@ def test_stop_pegado_a_la_entrada_no_da_tamano_infinito(sin_red):
 
 
 def test_el_capital_es_la_mitad_del_equity(monkeypatch):
-    """capital del bot = totalEquity x BOT_CAPITAL_PCT."""
+    """Modo anterior (BOT_BASE_CAPITAL=equity_total): capital del bot = totalEquity x BOT_CAPITAL_PCT."""
+    monkeypatch.setenv("BOT_BASE_CAPITAL", "equity_total")
     monkeypatch.setenv("BOT_CAPITAL_PCT", "0.50")
     monkeypatch.setenv("BOT_MARGEN_POR_TRADE_PCT", "0.05")
     import importlib
@@ -291,6 +292,92 @@ def test_el_capital_es_la_mitad_del_equity(monkeypatch):
     assert capital.equity_total() == 100_000.0
     assert capital.capital_del_bot() == 50_000.0
     assert capital.margen_por_trade() == 2_500.0
+
+
+def _recargar_capital(monkeypatch, **env):
+    import importlib
+    from signals import capital
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    importlib.reload(capital)
+    capital._CACHE.clear()
+    return capital
+
+
+def _billetera(monkeypatch, usdt_saldo, usdt_equity=None, btc_usd=72_966.0, total=None):
+    from signals import bybit_auth
+    usdt_equity = usdt_saldo if usdt_equity is None else usdt_equity
+    total = total if total is not None else usdt_equity + btc_usd + 2_000.0 + 50_000.0
+    monkeypatch.setattr(bybit_auth, "saldo", lambda *a, **k: {
+        "ok": True, "equity_total": total,
+        "monedas": {"USDT": {"saldo": usdt_saldo, "equity": usdt_equity, "usd": usdt_saldo},
+                    "BTC": {"saldo": 1.0, "equity": 1.0, "usd": btc_usd}}})
+
+
+def test_el_capital_es_el_saldo_en_usdt_por_defecto(monkeypatch):
+    """Desde la v6: capital = saldo en USDT (100%) y margen por trade = 10% de ese capital."""
+    capital = _recargar_capital(monkeypatch)
+    _billetera(monkeypatch, usdt_saldo=49_585.29)
+    assert capital.BASE_CAPITAL == "usdt"
+    assert capital.capital_del_bot() == pytest.approx(49_585.29)
+    assert capital.margen_por_trade() == pytest.approx(4_958.529)
+
+
+def test_el_precio_del_btc_no_cambia_el_capital_ni_el_tamano(monkeypatch):
+    capital = _recargar_capital(monkeypatch)
+    _billetera(monkeypatch, usdt_saldo=49_585.29, btc_usd=80_000.0)
+    cap_alto, margen_alto = capital.capital_del_bot(), capital.margen_por_trade()
+    capital._CACHE.clear()
+    _billetera(monkeypatch, usdt_saldo=49_585.29, btc_usd=60_000.0)          # BTC cae 25%
+    assert capital.capital_del_bot() == pytest.approx(cap_alto)
+    assert capital.margen_por_trade() == pytest.approx(margen_alto)
+
+
+def test_el_pnl_no_realizado_no_cambia_el_tamano(monkeypatch):
+    """Con una posición abierta el equity en USDT se mueve cada tick; el saldo (walletBalance), no."""
+    capital = _recargar_capital(monkeypatch)
+    _billetera(monkeypatch, usdt_saldo=50_000.0, usdt_equity=50_800.0)
+    assert capital.capital_del_bot() == pytest.approx(50_000.0)
+
+
+def test_si_se_pierde_el_usdt_el_capital_baja(monkeypatch):
+    capital = _recargar_capital(monkeypatch)
+    _billetera(monkeypatch, usdt_saldo=49_000.0)
+    assert capital.capital_del_bot() == pytest.approx(49_000.0)
+    capital._CACHE.clear()
+    _billetera(monkeypatch, usdt_saldo=48_000.0)
+    assert capital.capital_del_bot() == pytest.approx(48_000.0)
+
+
+def test_sin_usdt_legible_no_se_opera(monkeypatch):
+    """Si no se puede leer el saldo en USDT no se inventa un capital: None = no se puede operar."""
+    capital = _recargar_capital(monkeypatch)
+    from signals import bybit_auth
+    monkeypatch.setattr(bybit_auth, "saldo", lambda *a, **k: {"ok": True, "equity_total": 170_000.0, "monedas": {}})
+    assert capital.capital_del_bot() is None
+    assert capital.resumen()["ok"] is False
+
+
+def test_una_base_de_capital_invalida_falla_al_arrancar(monkeypatch):
+    import importlib
+    from signals import capital
+    monkeypatch.setenv("BOT_BASE_CAPITAL", "btc")
+    with pytest.raises(ValueError):
+        importlib.reload(capital)
+    monkeypatch.undo()
+    importlib.reload(capital)
+
+
+def test_el_tamano_nuevo_respeta_el_tope_de_riesgo(monkeypatch):
+    """Margen 4.958 a 3x = nocional de 14.876. Stop corto: manda el margen; stop ancho: manda el tope de 55 USD."""
+    from signals import tamano
+    corto = tamano.calcular(entrada=100.0, stop=99.8, symbol="BTCUSDT", margen_usd=4_958.53,
+                            capital_bot=49_585.29, riesgo_max_usd=55.0)
+    ancho = tamano.calcular(entrada=100.0, stop=99.0, symbol="BTCUSDT", margen_usd=4_958.53,
+                            capital_bot=49_585.29, riesgo_max_usd=55.0)
+    assert corto["ok"] and ancho["ok"]
+    assert corto["riesgo_usd"] < 55.0 and not corto.get("tope_riesgo_aplicado")
+    assert ancho["riesgo_usd"] == pytest.approx(55.0, abs=1.0) and ancho["tope_riesgo_aplicado"]
 
 
 def test_sin_equity_el_capital_es_none(monkeypatch):
