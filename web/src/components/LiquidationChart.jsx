@@ -13,6 +13,8 @@ import { expandirEventos } from '../lib/eventosMapa.js';
 import { PerfilEventosPrimitive, perfilDesde } from '../lib/perfilEventos.js';
 import { paredMasFuerte } from '../lib/nivelesVivos.js';
 import { BurbujasPrimitive } from '../lib/burbujasPrimitive.js';
+import { EstructuraPrimitive } from '../lib/estructuraPrimitive.js';
+import { analizar as analizarEstructura } from '../lib/wyckoffSmc.js';
 import { fetchKlines, fetchUltimasVelas, INTERVALS } from '../lib/binance.js';
 import { denseProfile, expandDenseHeatmap } from '../lib/denseHeatmap.js';
 import { DrawingToolsPrimitive } from '../lib/drawingTools/DrawingToolsPrimitive.js';
@@ -305,6 +307,7 @@ export default function LiquidationChart({
   const priceLineRef = useRef(null);
   const markersRef = useRef(null);
   const burbujasRef = useRef(null);
+  const estructuraRef = useRef(null);
   const drawingsPrimRef = useRef(null);
   // Los puntos que ya se clickearon para el dibujo en curso. Un ref porque
   // el handler de mousemove lo necesita en cada frame sin volver a montar
@@ -378,6 +381,9 @@ export default function LiquidationChart({
   // El perfil se puede ocultar: en pantallas angostas el carril se come un
   // 25% del ancho, y a veces lo que se quiere mirar es el mapa.
   const [mostrarPerfil, setMostrarPerfil] = useState(true);
+  // Capa de estructura y Wyckoff (ayuda visual, sin ventaja medida: Fase 10).
+  const [mostrarEstructura, setMostrarEstructura] = useState(false);
+  const [mostrarWyckoff, setMostrarWyckoff] = useState(false);
 
   // RECARGA MANUAL DEL MAPA Y LAS VELAS.
   //
@@ -644,6 +650,11 @@ export default function LiquidationChart({
     series.attachPrimitive(burbujas);
     burbujasRef.current = burbujas;
 
+    // Estructura de mercado y Wyckoff: ayuda visual, apagada por defecto.
+    const estructuraPrim = new EstructuraPrimitive();
+    series.attachPrimitive(estructuraPrim);
+    estructuraRef.current = estructuraPrim;
+
     // Las herramientas de dibujo. Van últimas para quedar por encima de
     // todo (zOrder 'top'), igual que las burbujas: una línea de tendencia
     // debajo del heatmap no se podría ni ver.
@@ -662,6 +673,7 @@ export default function LiquidationChart({
       priceLineRef.current = null;
       markersRef.current = null;
       burbujasRef.current = null;
+      estructuraRef.current = null;
       drawingsPrimRef.current = null;
       eventosPrimRef.current = null;
       perfilEvPrimRef.current = null;
@@ -951,6 +963,7 @@ export default function LiquidationChart({
     candlesRef.current = null;
     markersRef.current?.setMarkers([]);
     burbujasRef.current?.setData(null);
+    estructuraRef.current?.setData(null);
     seriesRef.current?.setData([]);
     // El eje puede haber quedado con el rango de la moneda anterior.
     chartRef.current?.priceScale('right').applyOptions({ autoScale: true });
@@ -1339,6 +1352,22 @@ export default function LiquidationChart({
     };
   }, [symbol, timeframe]);
 
+  // --- Estructura y Wyckoff -------------------------------------------------
+  // Se recalcula sobre las velas del gráfico cuando cambian (carga, vela
+  // nueva, rango que se ensancha) o se prende/apaga la capa. Son unas pocas
+  // pasadas sobre <= 600 velas: no hace falta memoizar nada más.
+  useEffect(() => {
+    const prim = estructuraRef.current;
+    if (!prim) return;
+    const velas = candlesRef.current;
+    if ((!mostrarEstructura && !mostrarWyckoff) || !velas?.length
+        || loadedRef.current !== `${symbol}|${timeframe}`) {
+      prim.setData(null);
+      return;
+    }
+    prim.setData({ analisis: analizarEstructura(velas), estructura: mostrarEstructura, wyckoff: mostrarWyckoff });
+  }, [velasVersion, mostrarEstructura, mostrarWyckoff, symbol, timeframe]);
+
   // --- Vela en vivo ---------------------------------------------------------
   // Cada tick del WebSocket extiende la última vela. Cuando el precio cruza al
   // siguiente período, se abre una vela nueva sin volver a pedir el histórico.
@@ -1690,6 +1719,28 @@ export default function LiquidationChart({
             >
               Perfil
             </Boton>
+
+            <Boton
+              activo={mostrarEstructura}
+              onClick={() => setMostrarEstructura((v) => !v)}
+              titulo="BOS / CHoCH y huecos de valor (FVG) sin cubrir. Ayuda visual: no predijo nada en 7 años de BTC y ETH"
+            >
+              Estructura
+            </Boton>
+
+            <Boton
+              activo={mostrarWyckoff}
+              onClick={() => setMostrarWyckoff((v) => !v)}
+              titulo="rangos, spring y upthrust. Ayuda visual: no predijo nada en 7 años de BTC y ETH"
+            >
+              Wyckoff
+            </Boton>
+
+            {(mostrarEstructura || mostrarWyckoff) && (
+              <span className="text-[10px] text-amber-500/80" title="Fase 10: spring/upthrust, BOS y CHoCH no mostraron ventaja">
+                ayuda visual · sin ventaja medida
+              </span>
+            )}
 
             {/* Recargar, y la edad del dato al lado.
                 La edad no es decoracion: el mapa se regenera cada 5 minutos
