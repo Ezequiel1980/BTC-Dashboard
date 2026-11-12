@@ -938,6 +938,42 @@ la forma de perder.
 alguna pase. Es la hipótesis con mejor apoyo descriptivo de las últimas fases, pero
 viene de 13 trades mirados después de que perdieron.
 
+#### Resultado de la Fase 8: ninguna regla pasa (2026-11-12)
+
+Corrido con `gestion_salidas_test.py` (20 tests), tal como quedó preregistrado.
+
+    BTC+ETH: 173 señales en 23 días        R neto medio por señal (0 si no operó)
+    regla  operadas  acierto   R medio   Δ vs B0      p     mitad 1  mitad 2
+    B0         109     31%    +0,051
+    W75        120     44%    +0,072    +0,021    0,404    +0,120   −0,027
+    W100       120     52%    +0,065    +0,014    0,443    +0,103   −0,029
+    M15        109     28%    +0,131    +0,081    0,081    +0,059   +0,092
+    M20        109     29%    +0,100    +0,050    0,148    +0,123   +0,014
+    P20        109     46%    +0,113    +0,063    0,191    +0,126   +0,031
+
+Criterio: Δ ≥ +0,15R, p < 0,01, R medio > 0 y mismo signo en las dos mitades.
+**Ninguna llega**: la mejor (M15) da +0,08R con p = 0,08. Según lo fijado, el bot
+sigue como está y **no se prueban otros umbrales ni reglas**. El resto de los
+símbolos (94 señales en 7 días, no decide) tampoco muestra una regla estable:
+las que ayudan ahí empeoran en BTC y ETH, y al revés.
+
+**Lo que dice, y lo que no.**
+
+1. **Ensanchar el stop sube el acierto (de 31% a 44–52%) pero no el resultado.**
+   Es lo que se esperaba de la aritmética: lo que se gana en acierto se pierde en
+   R:R. Los 6 trades "que llegaron al objetivo después del stop" eran real, pero
+   no se convierte en dinero moviendo el stop.
+2. **El acierto de B0 es 31%, y es lo esperable.** Con R:R ≈ 3 el equilibrio está en
+   ~30% de aciertos neto de costos. Los trades reales (2 ganadores de 10) son un
+   resultado ordinario para ese acierto: con p = 0,31 y 10 trades, 2 o menos
+   ganadores pasa ~36% de las veces. **Diez trades no distinguen un bot que
+   funciona de uno que no.**
+3. **B0 da +0,05R por señal, es decir casi nada, en 23 días de un solo régimen
+   (mayormente bajista, con cortos a favor).** No se contrastó contra un nulo de
+   deriva: positivo y chico no es evidencia de ventaja.
+4. El reproductor es optimista en un punto: asume que tocar el límite es llenarse.
+   En el exchange una parte de esos toques no se llena.
+
 ---
 
 ## 5. Lo que este plan NO promete
