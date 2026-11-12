@@ -608,6 +608,49 @@ corrida no haga 21 llamadas idénticas.
 El margen real queda por debajo del 5% objetivo, nunca por encima. Pasarse
 del 5% para "aprovechar" el `qtyStep` sería operar más grande de lo decidido.
 
+## Una sola definición de R (2026-11-12)
+
+**Qué estaba mal.** Había dos R distintos en el mismo scorecard:
+
+| | Cómo se medía | Un stop daba |
+|---|---|---|
+| Trades **reales** | PnL realizado del exchange ÷ riesgo planeado (cantidad × distancia al stop) | −1,2R |
+| Trades **simulados** (virtual, paper, y el paper A/B) | distancia de precios ÷ distancia al stop | −1,000R |
+
+Medido sobre los 10 trades reales cerrados: las comisiones cuestan **entre 0,10R y 0,27R
+por operación (0,18R en promedio)** y los stops se ejecutan a **−1,03R de precio** de
+media (0,03R de deslizamiento). Los simulados ignoraban todo eso. Cada expectativa
+calculada con ellos estaba inflada ~0,18R por operación, y esa expectativa es la que
+alimenta el veredicto que decide si un setup pasa a LIVE.
+
+**La regla ahora** (`signals/costos_r.py`, igual en todos los seguidores):
+
+```
+R neto = R de precios − comisiones en R − deslizamiento en R
+
+comisiones en R = 0,075% del nocional ÷ distancia al stop en %
+deslizamiento   = 0,03R sobre la fracción que sale por stop (un objetivo no desliza)
+```
+
+El R de precios se conserva en `r_bruto`; `r_multiple` es el neto; `costo_comisiones_r` y
+`costo_deslizamiento_r` dicen de dónde sale la diferencia; `r_definicion: "neto"` marca
+que ya está convertido.
+
+**Contrastada contra los trades reales.** El modelo de comisiones da, en los 8 stops
+reales, un error medio de 0,001R: cinco coinciden al milésimo, uno cobró 0,045R de más
+(la entrada se ejecutó como taker) y dos ~0,02R de menos. Es el costo **medio**, no el de
+cada trade.
+
+**Qué se convirtió.** `recalcular_r.py` convirtió los trades simulados ya cerrados (con
+backup y sin poder aplicarse dos veces): los virtuales pasaron de +1,143R a +0,917R de
+media (4 trades) y el paper A/B de +0,341R a +0,241R (57 trades). Los trades reales no se
+tocaron: ya eran netos. `LOGICA_VERSION` pasa a 5: no cambia qué se opera sino cómo se mide.
+
+**Lo que NO cambia con esto, y conviene tener presente.** Un R:R de 3 no es 3 a 1: con
+0,18R de costo un acierto vale +2,82R y un stop cuesta −1,18R, es decir **2,4 a 1 neto**.
+El acierto de equilibrio no es 25% sino ~29,5%. El tope diario de −3R del kill switch usa
+R neto: dos stops suman −2,4R y el tercero lo dispara (−3,6R), como pasó el 3/11.
+
 ## El costo de operar, medido (2026-11-01)
 
 **Es fijo en puntos básicos del nocional y casi no se puede bajar.** Reconstruido
