@@ -198,7 +198,8 @@ def kill_switch_disparo(estado: Dict) -> bool:
     ]
     if d.get("equity_usd") is not None:
         cuerpo.append(f"equity: {d['equity_usd']} USD")
-    cuerpo += ["", "El bot NO se reanuda solo. Hay que levantarlo a mano con:",
+    cuerpo += ["", "El bot NO se reanuda solo. Revisá la cuenta en Bybit y levantalo con el botón "
+                    "«Reanudar el bot» del panel (verifica el estado real antes), o a mano con:",
                "<code>python -m execution.cli reanudar</code>"]
     return alarma("KILL SWITCH — bot frenado", "\n".join(cuerpo))
 

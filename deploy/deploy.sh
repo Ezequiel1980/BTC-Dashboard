@@ -294,6 +294,35 @@ EOF
     fi
 fi
 
+# --- 3a2. bot-control: el servidor del botón "Reanudar el bot" del panel ----------------------
+# Servicio de usuario de systemd, igual que los listeners. A diferencia de ellos no guarda estado en
+# memoria que valga la pena conservar (sólo el contador de intentos fallidos), así que se reinicia en
+# cada deploy. El token (~/liq-bot/panel_token) se crea la primera vez y NO se pisa ni se imprime: se
+# lee en la VM con `cat ~/liq-bot/panel_token`.
+if [ "${SKIP_NGINX}" -eq 0 ]; then
+    echo ""
+    echo "[3a2/5] bot-control (botón de reanudar)..."
+    scp -q "${REPO_DIR}/bot_control.py" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/"
+    $SSH "chmod +x ${COLLECTOR_DIR}/bot_control.py && ${COLLECTOR_DIR}/venv/bin/python3 ${COLLECTOR_DIR}/bot_control.py --crear-token"
+    $SSH "mkdir -p ~/.config/systemd/user && cat > ~/.config/systemd/user/bot-control.service" <<EOF
+[Unit]
+Description=Servidor del boton de reanudar el LIQ-Bot (solo 127.0.0.1, con token)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=${COLLECTOR_DIR}
+ExecStart=${COLLECTOR_DIR}/venv/bin/python3 ${COLLECTOR_DIR}/bot_control.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+EOF
+    $SSH "systemctl --user daemon-reload && systemctl --user enable bot-control.service && systemctl --user restart bot-control.service"
+    echo "      OK: bot-control instalado y reiniciado"
+fi
+
 # --- 3b. healthcheck: compara precio entre los 4 collectors + estado de los
 # dos daemons, avisa por Telegram (reusa el bot/chat_id de OpenClaw en esta
 # misma VM) sólo cuando algo cambia de estado. El cron ya está instalado a

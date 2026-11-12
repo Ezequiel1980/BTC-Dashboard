@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import AppShell from '../components/shell/AppShell.jsx';
 import OtrosBots from '../components/OtrosBots.jsx';
+import BotonReanudar from '../components/BotonReanudar.jsx';
 
 /**
  * Estado del LIQ-Bot.
@@ -926,12 +927,13 @@ export default function BotPage() {
             </p>
             <p className="mt-1 text-sm text-rose-100/80">{d.motivo_freno}</p>
             <p className="mt-2 text-xs text-rose-200/60">
-              No se reanuda solo. Se levanta a mano, desde la VM, con{' '}
+              No se reanuda solo: hay que revisar qué lo disparó. Se levanta desde acá, con el botón, o a
+              mano desde la VM con{' '}
               <code className="rounded bg-black/30 px-1">
                 correr_bot.sh reanudar
-              </code>{' '}
-              — después de revisar qué lo disparó.
+              </code>.
             </p>
+            {!publico && <BotonReanudar />}
           </div>
         )}
 

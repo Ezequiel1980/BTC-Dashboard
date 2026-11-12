@@ -72,6 +72,8 @@ case "${1:-ciclo}" in
     resumen)  exec "${PY}" -m execution.cli resumen --enviar ;;
     estado)   exec "${PY}" -m execution.cli estado ;;
     reanudar) exec "${PY}" -m execution.cli reanudar "${2:-manual}" ;;
+    # Lo que llama el botón del panel: verifica la cuenta en vivo antes de levantar el freno.
+    reanudar-seguro) exec "${PY}" -m execution.cli reanudar-seguro "${2:-cli}" ;;
     gating)   exec "${PY}" -m execution.cli gating ;;
     *)        exec "${PY}" -m execution.cli "$@" ;;
 esac

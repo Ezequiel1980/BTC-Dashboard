@@ -4,6 +4,7 @@ Las acciones manuales del bot.
     python -m execution.cli estado
     python -m execution.cli saldo
     python -m execution.cli reanudar
+    python -m execution.cli reanudar-seguro [quien]   # con chequeos en vivo: lo que usa el botón del panel
     python -m execution.cli frenar "motivo"
     python -m execution.cli modo A PAPER
     python -m execution.cli resumen
@@ -66,6 +67,14 @@ def main(argv=None) -> int:
         print(f"había frenado por: {anterior}")
         _p(kill_switch.reanudar(quien=resto[0] if resto else "cli"))
         return 0
+
+    if cmd == "reanudar-seguro":
+        # Verifica la cuenta en vivo antes de levantar el freno (ver execution/control.py).
+        # Stdout es SÓLO el JSON: lo parsea el servidor del panel. Los logs van a stderr.
+        from . import control
+        r = control.reanudar_con_chequeos(quien=resto[0] if resto else "cli")
+        _p(r)
+        return 0 if r.get("ok") else 1
 
     if cmd == "frenar":
         motivo = resto[0] if resto else "frenado a mano desde el CLI"
