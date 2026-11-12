@@ -1113,6 +1113,41 @@ cumpla: hay 7 años de datos y es un patrón popular y muy mirado, y lo popular 
 estar arbitrado. Aun así es la primera vez que se mide con una muestra grande, así
 que el resultado va a valer en las dos direcciones.
 
+#### Resultado de la Fase 10: H1 no se cumple, en ninguno de los dos timeframes (2026-11-12)
+
+Corrido una sola vez con `wyckoff_estudio.py` (21 tests), con los parámetros
+fijados de antemano. BTC y ETH, 2019-09 a 2026-11, retorno a 24 velas, eventos
+espaciados por familia.
+
+    1H   SPRING 334  UPTHRUST 313   D = −0,376%   p = 0,952   BTC +0,29% · ETH −1,07%
+    4H   SPRING  71  UPTHRUST  79   D = −0,921%   p = 0,770   BTC −0,11% · ETH −1,77%
+    (D = retorno tras Spring − retorno tras Upthrust; H1 pedía D > 0)
+
+    secundarios (no deciden):
+    1H   BOS_UP−BOS_DOWN −0,15% (p 0,95)    CHoCH_UP−CHoCH_DOWN −0,34% (p 0,97)
+    4H   BOS_UP−BOS_DOWN −0,04% (p 0,90)    CHoCH_UP−CHoCH_DOWN −0,22% (p 0,14)
+
+Las cuatro condiciones fallan en los dos timeframes. **No hay bot Wyckoff.** Según lo
+fijado, la capa de análisis se hace igual, marcada "sin ventaja medida".
+
+**Lo que no se hace con este resultado.** D es **negativo**: después de un
+upthrust el precio subió más que después de un spring (en 1H, +0,29% contra
+−0,09% de media). Es tentador invertir la señal. No: el signo se vio **después** de
+medir, la hipótesis preregistrada era la otra, y es exactamente la selección que
+el preregistro prohíbe. Además los tamaños son chicos (|D| < 1%), no sostienen
+las dos mitades del período en todos los cortes y el ETH y el BTC no coinciden
+en 1H. Si "un upthrust sigue de subida" fuera real, se anota como hipótesis nueva
+y se prueba sobre datos que todavía no existen, igual que el resto.
+
+**Lo que sí enseña.** Las mechas que perforan un extremo y cierran adentro no son,
+en promedio, una señal de reversión: cuando el mercado perfora un nivel, tiende
+más bien a seguir que a volver. Va en la misma dirección que el score de
+Hyperliquid (momentum, no reversión) y que el momentum semanal: **en los datos
+medidos, el precio sigue más de lo que vuelve.**
+
+**Los detectores sí funcionan:** 334 y 313 eventos en 1H, 71 y 79 en 4H, sobre 7
+años. El resultado negativo es sobre el patrón, no por falta de muestra.
+
 ---
 
 ## 5. Lo que este plan NO promete
