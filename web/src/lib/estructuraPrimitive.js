@@ -50,8 +50,17 @@ class EstructuraRenderer {
       ctx.beginPath();
       ctx.rect(0, 0, W, H);
       ctx.clip();
-      ctx.font = '10px ui-monospace, monospace';
+      ctx.font = '11px ui-monospace, monospace';
       ctx.textBaseline = 'middle';
+
+      // Texto con halo oscuro: sobre el mapa de calor, el color solo no alcanza.
+      const texto = (str, x, y, rgb) => {
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(8,10,16,0.85)';
+        ctx.strokeText(str, x, y);
+        ctx.fillStyle = `rgba(${rgb},1)`;
+        ctx.fillText(str, x, y);
+      };
 
       // Una caja entre dos tiempos y dos precios. `t1 === null` la extiende
       // hasta el borde derecho (rango vigente, FVG sin cubrir).
@@ -68,15 +77,14 @@ class EstructuraRenderer {
         const ancho = Math.max(1, x1 - x0);
         ctx.fillStyle = `rgba(${rgb},${rellenoAlfa})`;
         ctx.fillRect(x0, top, ancho, alto);
-        ctx.strokeStyle = `rgba(${rgb},0.55)`;
+        ctx.strokeStyle = `rgba(${rgb},0.9)`;
         ctx.setLineDash([4, 3]);
         ctx.lineWidth = 1;
         ctx.strokeRect(x0, top, ancho, alto);
         ctx.setLineDash([]);
         if (etiqueta) {
-          ctx.fillStyle = `rgba(${rgb},0.95)`;
           ctx.textAlign = 'left';
-          ctx.fillText(etiqueta, x0 + 4, top + 9);
+          texto(etiqueta, x0 + 4, top + 10, rgb);
         }
       };
 
@@ -105,7 +113,7 @@ class EstructuraRenderer {
           ctx.closePath();
           ctx.fill();
           ctx.textAlign = 'center';
-          ctx.fillText(sube ? 'Spring' : 'Upthrust', x, base + dir * 14);
+          texto(sube ? 'Spring' : 'Upthrust', x, base + dir * 14, rgb);
         }
       }
 
@@ -121,17 +129,16 @@ class EstructuraRenderer {
           const xIni = x0 === null ? 0 : x0;
           const esBos = e.tipo.startsWith('BOS');
           const rgb = esBos ? COLOR.bos : COLOR.choch;
-          ctx.strokeStyle = `rgba(${rgb},0.85)`;
-          ctx.lineWidth = 1;
-          ctx.setLineDash([2, 3]);
+          ctx.strokeStyle = `rgba(${rgb},1)`;
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([3, 3]);
           ctx.beginPath();
           ctx.moveTo(xIni, y);
           ctx.lineTo(x1, y);
           ctx.stroke();
           ctx.setLineDash([]);
-          ctx.fillStyle = `rgba(${rgb},0.95)`;
           ctx.textAlign = 'center';
-          ctx.fillText(esBos ? 'BOS' : 'CHoCH', (xIni + x1) / 2, y + (e.tipo.endsWith('UP') ? -7 : 8));
+          texto(esBos ? 'BOS' : 'CHoCH', (xIni + x1) / 2, y + (e.tipo.endsWith('UP') ? -8 : 9), rgb);
         }
       }
       ctx.restore();
