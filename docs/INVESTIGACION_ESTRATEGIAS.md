@@ -1298,6 +1298,54 @@ ahora una *hipótesis* (elegida después de ver el desarrollo) que se puede prob
 datos que todavía no existen, sin dinero. Eso es una sombra hacia adelante de ≥ 180
 días con criterio propio, no una excepción a esta ronda.
 
+### Fase 11b — Sombra de tendencia hacia adelante (PREREGISTRO, 2026-11-12)
+
+**Qué es.** Las tres mejores configuraciones de tendencia de la ronda 1, corridas
+**sin dinero** sobre datos que todavía no existen. **Es una hipótesis elegida
+después de ver el desarrollo**, y por eso no hay nada que concluir de los números
+anteriores: lo único que vale es lo que pase de acá en adelante.
+
+| Config | Regla (la de la ronda 1, sin cambios) |
+|---|---|
+| T2_N20_LF_vt | Donchian 20 días (sale a 10), largo/neutral, volatilidad objetivo 40% |
+| T2_N55_LF_vt | Donchian 55 días (sale a 27), largo/neutral, volatilidad objetivo 40% |
+| T1_k50_LF_vt | signo del retorno de 50 días, largo/neutral, volatilidad objetivo 40% |
+
+Referencia: comprar y mantener 50/50 BTC y ETH, sin volatilidad objetivo.
+
+**Cómo se registra.** Una vez por día (00:12 UTC) se calcula la posición que decide
+el cierre del día anterior y se **agrega** a `tendencia_posiciones.jsonl`. Sólo se
+agrega: lo ya escrito no se reescribe, así que un cambio posterior de código no puede
+cambiar el pasado. Las posiciones se calculan con velas diarias desde **2025-01-01**
+(un ancla fija: la máquina de estados de Donchian depende de la historia, y con un
+ancla distinta cada corrida podría dar otra posición). Los retornos son los de
+BTC y ETH reales de Binance a partir del **2026-11-13**, con costo de 10 pb por
+unidad de cambio de posición y el funding real.
+
+**Qué se puede y qué no se puede concluir en 180 días.** Con ~180 retornos diarios
+el error del Sharpe es del orden de ±1,4: **no alcanza para confirmar un Sharpe de
+1,1 ni para rechazarlo.** Lo que sí se puede ver es si la regla se comporta como
+dice el desarrollo en lo que importa para su propósito (recortar el riesgo) y si no
+pierde dinero.
+
+**Evaluación: a los 180 días (no antes de 2027-05-12), y de nuevo a los 365.** Una
+config "sostiene el perfil" si:
+
+1. drawdown máximo ≤ **35%**;
+2. Sharpe neto > **0**;
+3. si comprar y mantener tuvo un drawdown ≥ 25% en el período: el de la config es ≤
+   **60%** del de la referencia. Si no lo tuvo, la condición **no aplica** y se
+   informa que no hubo una prueba de estrés.
+
+| Resultado | Qué se hace |
+|---|---|
+| Sostiene a los 180 y a los 365 días | Candidata a discusión de **tamaño chico y real**, nunca automática |
+| Falla en cualquiera | Se descarta; la ronda 1 queda cerrada sin sobreviviente |
+| 180 días sin prueba de estrés (el mercado no cayó) | Se sigue hasta que la haya; no cuenta como éxito |
+
+`tendencia_sombra.py evaluar` se niega a dar veredicto antes de 180 días: sólo
+muestra el avance.
+
 ---
 
 ## 5. Lo que este plan NO promete
