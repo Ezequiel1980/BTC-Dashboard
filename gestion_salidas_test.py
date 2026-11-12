@@ -52,7 +52,8 @@ def _ts(s: str) -> int:
 
 # --- Señales ---------------------------------------------------------------
 
-def extraer_senales(filas: Sequence[Dict], simbolos: Sequence[str]) -> List[Dict]:
+def extraer_senales(filas: Sequence[Dict], simbolos: Sequence[str],
+                    rr_min: float = RR_MIN) -> List[Dict]:
     """
     Primera fila de cada (símbolo, lado, nivel objetivo) con V1 aprobada y
     R:R >= 3. Una fila del mismo nivel que reaparece tras HUECO horas sin
@@ -66,7 +67,7 @@ def extraer_senales(filas: Sequence[Dict], simbolos: Sequence[str]) -> List[Dict
         ctx = f.get("context") or {}
         if not (ctx.get("variantes") or {}).get("V1"):
             continue
-        if (f.get("rr") or 0) < RR_MIN or not f.get("targets"):
+        if (f.get("rr") or 0) < rr_min or not f.get("targets"):
             continue
         if f.get("entry_type") != "limit":
             continue
@@ -91,7 +92,7 @@ def extraer_senales(filas: Sequence[Dict], simbolos: Sequence[str]) -> List[Dict
 
 def simular(senal: Dict, velas: Sequence[Sequence[float]], regla: str, *,
             extra_salida_pb: float = 0.0, extra_stop_pb: float = 0.0,
-            mult_costo: float = 1.0) -> Dict:
+            mult_costo: float = 1.0, rr_min: float = RR_MIN) -> Dict:
     """
     `velas`: [t_apertura_s, open, high, low, close], ordenadas, de 5 minutos.
     Devuelve {"llenado": bool, "r": float (neto de costos, 0 si no operó),
@@ -118,7 +119,7 @@ def simular(senal: Dict, velas: Sequence[Sequence[float]], regla: str, *,
         d = max(d0, STOP_ATR[regla] * atr)
     else:
         d = max(d0, PISO_STOP)
-        if abs(tg - e) / (e * d) < RR_MIN:
+        if abs(tg - e) / (e * d) < rr_min:
             return {"llenado": False, "r": 0.0, "motivo": "R:R < 3 tras el piso"}
     riesgo = e * d
     stop = e - s * riesgo

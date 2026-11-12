@@ -1481,6 +1481,70 @@ para saber qué es lo que se está mirando; los umbrales no se tocan):
    Es la misma situación de la tendencia en la ronda 1: una hipótesis razonable que
    sólo datos nuevos pueden confirmar.
 
+### Fase 13 — ¿Qué R:R conviene? Aciertos, ganancia y consistencia (PREREGISTRO, 2026-11-12)
+
+**Pregunta (aclarada por el pedido):** con un R:R menor al 3 que usa el bot, ¿hay
+**más aciertos**, y a qué costo en ganancia y en consistencia? No se pregunta si
+alguna combinación "gana más" a priori: se mide el intercambio.
+
+**Lo que dice la aritmética antes de medir.** El costo del bot es ~0,18R por
+operación, igual para cualquier objetivo. El acierto de equilibrio con un objetivo de
+k veces el riesgo es **(1 + costo) / (1 + k)**; el que da un paseo aleatorio sin
+ventaja es **1 / (1 + k)**. La diferencia, lo que hay que acertar **por encima del
+azar** para no perder dinero, es **costo / (1 + k)**: 9 puntos con k = 1, 6 con
+k = 2, 4,5 con k = 3. **Un objetivo más cerca da más aciertos, pero exige más
+destreza relativa.** Sin ventaja de dirección, ningún R:R es rentable.
+
+#### Datos y diseño
+
+| | |
+|---|---|
+| Señales | `bot_decisiones.jsonl` (17/10 a 12/11), BTC y ETH, variante V1 aprobada, **R:R de emisión ≥ 1** (335 señales); misma extracción que la Fase 8 (primera fila de cada nivel, hueco de 12 h) |
+| Robustez (no decide) | los otros símbolos del archivo, 183 señales, 7 días |
+| Entrada, stop, costos, velas | exactamente los de la Fase 8: límite en 4 h, piso de stop 0,375%, stop primero en la misma vela, 72 h, costo 7,5 pb sobre el stop |
+| **Familia A**: el objetivo es el pool, se mueve la **puerta** de R:R | se opera si el R:R tras el piso es ≥ K, K = 1, 1,5, 2, 2,5 y **3 (la actual: la referencia)** |
+| **Familia B**: se fija el **objetivo** en k veces el riesgo, sobre todas las señales | k = 1, 1,5, 2, 2,5, 3, 4, 5 |
+
+Total: **12 configuraciones**, 11 alternativas a la referencia (A3).
+
+#### Qué se informa por cada una (descriptivo)
+
+Operaciones, **acierto**, acierto que daría el azar (1/(1+k) en B; el promedio de
+1/(1+R:R) en A), diferencia contra el azar, R neto medio por operación, **racha
+máxima de pérdidas seguidas**, **drawdown máximo en R** y R total.
+
+#### Qué decide
+
+Un R:R alternativo se recomienda sólo si, sobre **el R por señal de las 335** (0 si no
+se opera), cumple las cuatro:
+
+1. diferencia contra la referencia ≥ **+0,10R** por señal;
+2. p unilateral < **0,005** (0,05 repartido entre 11 alternativas), por inversión de
+   signo de las sumas **diarias**;
+3. R neto medio de la configuración **> 0**;
+4. diferencia positiva en las dos mitades del período.
+
+| Resultado | Qué se hace |
+|---|---|
+| Alguna cumple | Se propone como variante **en sombra**; nunca se cambia el bot directo |
+| Ninguna cumple | **El R:R no se cambia por ganancia.** Se informa el intercambio medido; elegir un R:R menor por consistencia es una **preferencia** con un precio en R por operación que queda escrito |
+
+**Intentos:** familia `bot/rr`, N = 12.
+
+**Validación del simulador.** Un test con paseos aleatorios sintéticos exige que el
+acierto medido se acerque a 1/(1+k): si el simulador no reproduce eso, sus números
+no sirven.
+
+**Límites.** 26 días y un régimen mayormente bajista. Con ~300 señales (muchas del
+mismo día) el error del acierto es de ±5 a 7 puntos y el del R medio de ±0,3R:
+sólo se detectan diferencias grandes. El objetivo de la familia B es un objetivo
+parcial, sin gestión adicional.
+
+**Expectativa honesta, escrita antes de medir.** El acierto **va a subir** al achicar el
+R:R, eso no se discute. Probabilidad **baja** de que alguna alternativa gane más que
+la actual con evidencia: sin ventaja de dirección, menos R:R sólo cambia la forma de
+no perder.
+
 ---
 
 ## 5. Lo que este plan NO promete
