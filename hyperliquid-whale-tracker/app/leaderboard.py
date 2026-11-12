@@ -110,6 +110,70 @@ def select_top_wallets(
     return top
 
 
+CRITERIOS = ("alltime", "month_pnl", "week_pnl", "month_roi")
+
+
+def parse_cuotas(texto: str) -> dict[str, int]:
+    """"alltime:15,month_pnl:15" -> {"alltime": 15, "month_pnl": 15}. Un criterio desconocido es un error."""
+    out: dict[str, int] = {}
+    for parte in (texto or "").split(","):
+        if not parte.strip():
+            continue
+        nombre, _, n = parte.partition(":")
+        nombre = nombre.strip()
+        if nombre not in CRITERIOS:
+            raise ValueError(f"criterio de selección desconocido: {nombre!r} (válidos: {', '.join(CRITERIOS)})")
+        out[nombre] = int(n)
+    return out
+
+
+def select_by_quotas(
+    rows: list[dict],
+    cuotas: dict[str, int],
+    min_account_value_usd: float,
+    algo_turnover_threshold: float,
+    min_month_volume_usd: float = 0.0,
+) -> list[dict]:
+    """
+    Pura, sin red. Une varios rankings sin repetir wallets: el histórico (el núcleo de siempre, que
+    puede incluir bots de alta frecuencia, como antes) y los de lo reciente, que sólo toman wallets
+    `normal` con PnL histórico y del período positivos — un bot de market-making o una racha con
+    pérdida acumulada no es la señal que se busca. Una wallet que ya entró por un criterio no ocupa un
+    lugar de otro: el siguiente de ese ranking la reemplaza, así la lista final llega a la suma de las
+    cuotas. `rank` sigue el orden de la lista (histórico primero) y `fuente` dice por qué entró.
+    """
+    todas = select_top_wallets(rows, 10 ** 9, min_account_value_usd, algo_turnover_threshold, min_month_volume_usd)
+    por_dir = {r["ethAddress"].lower(): r for r in rows if r.get("ethAddress")}
+    for c in todas:
+        r = por_dir[c["address"]]
+        c["month_pnl"] = _perf_value(r, "month", "pnl")
+        c["week_pnl"] = _perf_value(r, "week", "pnl")
+        c["month_roi"] = _perf_value(r, "month", "roi")
+
+    claves = {
+        "alltime": ("pnl_alltime", lambda c: True),
+        "month_pnl": ("month_pnl", lambda c: c["trading_style"] == "normal" and c["pnl_alltime"] > 0 and c["month_pnl"] > 0),
+        "week_pnl": ("week_pnl", lambda c: c["trading_style"] == "normal" and c["pnl_alltime"] > 0 and c["week_pnl"] > 0),
+        "month_roi": ("month_roi", lambda c: c["trading_style"] == "normal" and c["pnl_alltime"] > 0 and c["month_pnl"] > 0),
+    }
+    elegidas: list[dict] = []
+    vistas: set[str] = set()
+    for criterio, n in cuotas.items():
+        campo, ok = claves[criterio]
+        tomadas = 0
+        for c in sorted((c for c in todas if ok(c)), key=lambda c: c[campo], reverse=True):
+            if tomadas >= n:
+                break
+            if c["address"] in vistas:
+                continue
+            vistas.add(c["address"])
+            elegidas.append({**c, "fuente": criterio})
+            tomadas += 1
+    for i, c in enumerate(elegidas):
+        c["rank"] = i + 1
+    return elegidas
+
+
 def fetch_leaderboard(client: httpx.Client) -> list[dict]:
     # El payload ronda los 35-40MB — timeout generoso, es una sola descarga
     # cada `leaderboard_refresh_hours`, no algo que corra seguido.
@@ -128,13 +192,20 @@ def refresh_tracked_wallets(db: Database) -> dict:
         db.record_run(now, "leaderboard_refresh", ok=False, detail=None, error=str(e))
         return {"ok": False, "error": str(e)}
 
-    top = select_top_wallets(
-        rows,
-        settings.top_n,
-        settings.min_account_value_usd,
-        settings.algo_turnover_threshold,
-        settings.min_month_volume_usd,
-    )
+    cuotas = parse_cuotas(settings.cuotas)
+    if cuotas:
+        top = select_by_quotas(
+            rows, cuotas, settings.min_account_value_usd,
+            settings.algo_turnover_threshold, settings.min_month_volume_usd,
+        )
+    else:
+        top = select_top_wallets(
+            rows,
+            settings.top_n,
+            settings.min_account_value_usd,
+            settings.algo_turnover_threshold,
+            settings.min_month_volume_usd,
+        )
     result = db.sync_tracked_wallets(top, now)
     n_hft = sum(1 for w in top if w["trading_style"] == "high_frequency")
     db.record_run(

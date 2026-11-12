@@ -37,6 +37,13 @@ class Settings:
     min_account_value_usd: float = _f("HLWT_MIN_ACCOUNT_VALUE_USD", 1_000_000)
     leaderboard_refresh_hours: int = _i("HLWT_LEADERBOARD_REFRESH_HOURS", 6)
 
+    # Cuotas de selección: "criterio:cantidad,..." con criterios alltime, month_pnl, week_pnl y month_roi.
+    # Rankear sólo por PnL histórico daba SIEMPRE las mismas 30 wallets (ese número casi no se mueve):
+    # medido en vivo (2026-11-13), el PnL del mes repite sólo 6 de esas 30 y el ROI del mes ninguna. El
+    # núcleo histórico se mantiene y el resto rota con quién está ganando AHORA. Vacío = el criterio
+    # anterior (top_n por PnL histórico).
+    cuotas: str = os.environ.get("HLWT_CUOTAS", "alltime:15,month_pnl:15,week_pnl:10,month_roi:10")
+
     # Volumen MÍNIMO de perps en el último mes para entrar al top. Medido en
     # vivo (2026-09-09): rankeando sólo por PnL histórico, 21 de las 30
     # wallets elegidas NO tenían ninguna posición abierta — son leyendas

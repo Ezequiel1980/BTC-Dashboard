@@ -101,6 +101,46 @@ check(
     str([w["address"] for w in con_filtro]),
 )
 
+print("select_by_quotas")
+from app.leaderboard import parse_cuotas, select_by_quotas
+
+
+def row2(addr, alltime, av, mvlm, mpnl, wpnl, mroi):
+    return {"ethAddress": addr, "accountValue": str(av), "windowPerformances": [
+        ["week", {"pnl": str(wpnl), "roi": "0", "vlm": "0"}],
+        ["month", {"pnl": str(mpnl), "roi": str(mroi), "vlm": str(mvlm)}],
+        ["allTime", {"pnl": str(alltime), "roi": "0.1", "vlm": "0"}]]}
+
+
+filas = [
+    row2("0xA1", 900, 2e6, 2e6, 10, 1, 0.1),        # histórico #1
+    row2("0xA2", 800, 2e6, 2e6, 5, 0, 0.05),        # histórico #2, sin semana buena
+    row2("0xM1", 100, 2e6, 2e6, 500, 20, 0.2),      # mejor PnL del mes
+    row2("0xW1", 50, 2e6, 2e6, 30, 300, 0.01),      # mejor PnL de la semana
+    row2("0xR1", 10, 2e6, 2e6, 40, 5, 0.9),         # mejor ROI del mes
+    row2("0xBOT", 700, 1e6, 1e6 * 168, 900, 900, 5),    # bot HFT: entra sólo por el histórico
+    row2("0xNEG", -50, 2e6, 2e6, 999, 999, 9),      # PnL histórico negativo: nunca por lo reciente
+]
+cu = {"alltime": 3, "month_pnl": 1, "week_pnl": 1, "month_roi": 1}
+sel = select_by_quotas(filas, cu, 1_000_000, 50.0)
+dirs = [w["address"] for w in sel]
+check("parse_cuotas", parse_cuotas("alltime:15, week_pnl:3") == {"alltime": 15, "week_pnl": 3})
+try:
+    parse_cuotas("inventado:3")
+    check("un criterio desconocido es un error", False)
+except ValueError:
+    check("un criterio desconocido es un error", True)
+check("el núcleo histórico va primero", dirs[:3] == ["0xa1", "0xa2", "0xbot"], str(dirs))
+check("entra el mejor PnL del mes", "0xm1" in dirs, str(dirs))
+check("entra el mejor PnL de la semana", "0xw1" in dirs, str(dirs))
+check("entra el mejor ROI del mes", "0xr1" in dirs, str(dirs))
+check("un bot de alta frecuencia no entra por lo reciente", [w["fuente"] for w in sel if w["address"] == "0xbot"] == ["alltime"])
+check("PnL histórico negativo no entra por lo reciente", "0xneg" not in dirs)
+check("sin repetidas", len(dirs) == len(set(dirs)))
+check("rank secuencial", [w["rank"] for w in sel] == list(range(1, len(sel) + 1)))
+sel2 = select_by_quotas(filas, {"alltime": 1, "month_pnl": 1}, 1_000_000, 50.0)
+check("si una wallet ya entró por otro criterio, la cuota sigue con la siguiente", len(sel2) == 2, str(sel2))
+
 print()
 if fails:
     print("%d PRUEBA(S) FALLARON: %s" % (len(fails), fails))
