@@ -860,6 +860,84 @@ dirección: lo publicado ya fue arbitrado.
 evidencia positiva —débil— y que ya tiene su prueba nueva corriendo. El resto de
 la predicción direccional con datos públicos de precio se da por agotado.
 
+### Fase 8 — Gestión de la salida del bot (PREREGISTRO, 2026-11-12)
+
+**Pedido:** que el bot sea rentable y consistente. Se descartó agregar otro
+filtro de tendencia: el bot ya opera sólo a favor del sesgo de 4H y del régimen
+de BTC (todos sus trades de estas semanas fueron cortos con el mercado bajista).
+
+**Escrito ANTES de reproducir una sola señal contra precios.** Cualquier cambio
+es un intento nuevo y se anota en `investigacion/intentos.jsonl`.
+
+#### Lo que se vio, y su valor
+
+Sobre los 13 trades cerrados con entrada llenada (descriptivo, **no es una
+prueba**): 9 perdieron, y de esos 9 **6 llegaron al objetivo después** de que los
+sacaran por stop (entre 5 y 51 horas más tarde), y 5 habían llegado a 2–3R a
+favor antes de volver al stop. El stop es de 0,28–0,43% del precio, del orden del
+ruido de BTC. La dirección acertó y el trade perdió.
+
+#### Pregunta y universo
+
+¿Alguna regla de stop o de gestión mejora la expectativa neta frente a la
+actual, sobre **las mismas señales**?
+
+| | |
+|---|---|
+| Fuente | `bot_decisiones.jsonl` (17/10 a 12/11) |
+| Señales | filas con la variante V1 aprobada y R:R ≥ 3, **primera fila de cada** (símbolo, lado, nivel objetivo); una fila nueva del mismo nivel tras 12 h sin aparecer es otra señal |
+| Universo principal | BTCUSDT y ETHUSDT (lo único que opera el bot) |
+| Robustez, no decide | los demás símbolos del archivo |
+| Entrada | límite en `entry`; se llena si las velas de 5 min lo tocan en las 4 h siguientes; se llena al precio del límite |
+| Velas con stop y objetivo a la vez | se cuenta el **stop primero** (conservador) |
+| Horizonte | 72 h; si no tocó nada, se cierra a mercado al cierre de la vela 72 h |
+| Costo | entrada maker 2 pb sobre todo el tamaño, más 5,5 pb (taker) sobre cada fracción que sale; en R, dividido por la distancia del stop |
+
+#### Las seis reglas (fijas, no se agregan otras)
+
+| Id | Regla |
+|---|---|
+| B0 | **Actual**: stop de la señal con el piso de 0,375%, objetivo de la señal, se exige R:R ≥ 3 después del piso |
+| W75 | Stop a la mayor entre la distancia original y 0,75%; mismo objetivo; sin exigir R:R |
+| W100 | Igual con 1,00% |
+| M15 | Como B0; al llegar a +1,5R el stop pasa a la entrada |
+| M20 | Como B0; al llegar a +2,0R el stop pasa a la entrada |
+| P20 | Como B0; al llegar a +2,0R sale la mitad y el stop pasa a la entrada |
+
+#### Cómo se juzga
+
+Estadístico: **R neto medio por señal**, agrupando las señales por día UTC (las
+señales del mismo día no son independientes). Contraste: la diferencia **pareada**
+(regla − B0) por día, con 10.000 inversiones de signo.
+
+**Una regla pasa sólo si cumple las cuatro:**
+
+1. diferencia media (regla − B0) ≥ **+0,15R** por señal;
+2. p unilateral < **0,01** (0,05 repartido entre las cinco alternativas);
+3. R neto medio de la regla **> 0** (mejorar a B0 no alcanza si B0 pierde);
+4. la diferencia tiene el mismo signo en las dos mitades del período.
+
+Descriptivo, sin valor de decisión: acierto, R medio y máximo drawdown de cada
+regla; cuántas señales llenan; cuánto del resultado viene de un solo día.
+
+| Resultado | Qué se hace |
+|---|---|
+| Alguna pasa | **No se pone en el bot.** Se agrega como variante en sombra (registra lo que habría hecho) y se evalúa hacia adelante con datos nuevos |
+| Ninguna pasa | El bot sigue como está. No se prueban otros umbrales ni reglas para rescatar una |
+
+**Intentos:** familia `bot/gestion-salidas`, **N = 6**.
+
+**Límites que se conocen de antemano.** ~26 días y **un solo régimen** (mayormente
+bajista); unas pocas decenas de días con señales; con eso sólo se detectan
+diferencias grandes. Un éxito acá es una hipótesis para la prueba en sombra, no una
+conclusión. Y reducir pérdidas por salidas no crea una ventaja de dirección que la
+estrategia no tenga: si B0 tiene expectativa negativa, mover el stop sólo cambia
+la forma de perder.
+
+**Expectativa honesta, escrita antes de medir.** Probabilidad baja-media de que
+alguna pase. Es la hipótesis con mejor apoyo descriptivo de las últimas fases, pero
+viene de 13 trades mirados después de que perdieron.
+
 ---
 
 ## 5. Lo que este plan NO promete
