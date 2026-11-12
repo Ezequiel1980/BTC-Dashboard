@@ -279,6 +279,11 @@ def _lineas_historial() -> List[Dict]:
     return []
 
 
+def historial() -> List[Dict]:
+    """Los registros horarios de equity (para la curva de la cuenta del panel)."""
+    return _lineas_historial()
+
+
 def _parse_ts(t: str) -> datetime:
     return datetime.strptime(t, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
 

@@ -539,8 +539,22 @@ def series() -> Dict:
                 "acierto_pct": round(100 * sum(1 for x in rs if x > 0) / len(rs), 1),
             }
 
+    # La cuenta hora a hora. El saldo en USDT es lo que hizo el bot (operaciones, comisiones, funding);
+    # el equity total suma además BTC/ETH de la billetera demo, que se mueven con el precio.
+    cuenta = []
+    try:
+        from . import pausas
+        for r in pausas.historial():
+            if r.get("usdt") is None:
+                continue
+            cuenta.append({"t": _local(_parsear(r.get("ts"))), "usdt": round(float(r["usdt"]), 2),
+                           "equity_total": round(float(r.get("equity_total") or 0), 2)})
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"reporte · curva de la cuenta: {e!r}")
+
     return {
         "curva": curva,
+        "cuenta": cuenta,
         "histograma": dict(sorted(cubetas.items(),
                                   key=lambda kv: (kv[0] == "≤-2" and -99)
                                   or (kv[0] == "≥+4" and 99)

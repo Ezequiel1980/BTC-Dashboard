@@ -57,3 +57,13 @@ def test_estado_del_vigia_ilegible_no_rompe(tmp_path):
     _estado(tmp_path, 5)
     (tmp_path / "bot_vigia.json").write_text("{basura", encoding="utf-8")
     assert _rev(tmp_path, [])["accion"] == "nada"
+
+
+def test_series_de_la_cuenta_sale_del_historial(tmp_path, monkeypatch):
+    from execution import pausas, reporte
+    monkeypatch.setattr(pausas, "HISTORIAL_PATH", tmp_path / "h.jsonl")
+    (tmp_path / "h.jsonl").write_text(
+        '{"ts": "2026-11-12T14:31:04Z", "equity_total": 174500.45, "usdt": 49585.29}\n'
+        '{"ts": "2026-11-12T15:31:03Z", "equity_total": 172804.09, "usdt": 49590.1}\n', encoding="utf-8")
+    c = reporte.series()["cuenta"]
+    assert [x["usdt"] for x in c] == [49585.29, 49590.1] and c[1]["equity_total"] == 172804.09

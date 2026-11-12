@@ -193,6 +193,49 @@ function Curva({ datos, campo, color, etiqueta }) {
   );
 }
 
+/**
+ * Curva de la cuenta, hora a hora. A diferencia de Curva, el eje NO incluye el cero: un saldo de 49.585
+ * USDT que se mueve 200 quedaria plano. Se muestra el cambio contra el primer punto.
+ */
+function CurvaCuenta({ datos, campo, color, etiqueta }) {
+  if (!datos || datos.length < 2) {
+    return (
+      <p className="py-6 text-center text-xs text-slate-500">
+        el historial de la cuenta se arma de a un punto por hora; faltan datos
+      </p>
+    );
+  }
+  const W = 600;
+  const H = 140;
+  const P = 4;
+  const vals = datos.map((d) => d[campo]);
+  const min = Math.min(...vals);
+  const max = Math.max(...vals);
+  const rango = max - min || 1;
+  const x = (i) => P + (i * (W - 2 * P)) / Math.max(datos.length - 1, 1);
+  const y = (v) => H - P - ((v - min) / rango) * (H - 2 * P);
+  const puntos = datos.map((d, i) => `${x(i)},${y(d[campo])}`).join(' ');
+  const ultimo = vals[vals.length - 1];
+  const cambio = ultimo - vals[0];
+  return (
+    <div>
+      <div className="mb-1 flex justify-between text-xs text-slate-500">
+        <span>{etiqueta}</span>
+        <span className={cambio >= 0 ? 'text-emerald-300' : 'text-rose-300'}>
+          {fmtUsd(ultimo)} USD ({cambio >= 0 ? '+' : ''}{fmtUsd(cambio)})
+        </span>
+      </div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" preserveAspectRatio="none">
+        <polyline points={puntos} fill="none" stroke={color} strokeWidth="1.5" />
+      </svg>
+      <div className="mt-1 flex justify-between text-[10px] text-slate-600">
+        <span>{datos[0].t}</span>
+        <span>{datos[datos.length - 1].t}</span>
+      </div>
+    </div>
+  );
+}
+
 /** Histograma de resultados en R, en cubetas de 0,5R. */
 function Histograma({ datos }) {
   const entradas = Object.entries(datos || {});
@@ -1177,6 +1220,16 @@ export default function BotPage() {
             <Curva datos={d.series?.curva} campo="r" color="#34d399" etiqueta="equity en R" />
             <Curva datos={d.series?.curva} campo="usd" color="#60a5fa" etiqueta="equity en USD" />
           </div>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <CurvaCuenta datos={d.series?.cuenta} campo="usdt" color="#fbbf24"
+                         etiqueta="saldo USDT (lo que hace el bot)" />
+            <CurvaCuenta datos={d.series?.cuenta} campo="equity_total" color="#a78bfa"
+                         etiqueta="equity total (incluye BTC y ETH)" />
+          </div>
+          <p className="mt-1 text-[11px] text-slate-500">
+            Si el equity total baja pero el saldo USDT no, el cambio es de precio (BTC/ETH de la billetera
+            demo), no del bot.
+          </p>
           <div className="mt-4">
             <p className="mb-1 text-xs uppercase tracking-wide text-slate-500">
               Distribucion de resultados (R)

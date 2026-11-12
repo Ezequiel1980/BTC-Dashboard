@@ -825,7 +825,59 @@
   "por_setup": {},
   "por_symbol": {},
   "por_lado": {},
-  "por_variante": {}
+  "por_variante": {},
+  "cuenta": [
+   {
+    "t": "11-12 14:30",
+    "usdt": 49585.29,
+    "equity_total": 174500
+   },
+   {
+    "t": "11-12 15:30",
+    "usdt": 49597.79,
+    "equity_total": 174150
+   },
+   {
+    "t": "11-12 16:30",
+    "usdt": 49610.29,
+    "equity_total": 173800
+   },
+   {
+    "t": "11-12 17:30",
+    "usdt": 49622.79,
+    "equity_total": 173450
+   },
+   {
+    "t": "11-12 18:30",
+    "usdt": 49635.29,
+    "equity_total": 173100
+   },
+   {
+    "t": "11-12 19:30",
+    "usdt": 49647.79,
+    "equity_total": 172750
+   },
+   {
+    "t": "11-12 20:30",
+    "usdt": 49660.29,
+    "equity_total": 172400
+   },
+   {
+    "t": "11-12 21:30",
+    "usdt": 49672.79,
+    "equity_total": 172050
+   },
+   {
+    "t": "11-12 22:30",
+    "usdt": 49685.29,
+    "equity_total": 171700
+   },
+   {
+    "t": "11-12 23:30",
+    "usdt": 49697.79,
+    "equity_total": 171350
+   }
+  ]
  },
  "calidad": {
   "slippage_entrada_pct": {
