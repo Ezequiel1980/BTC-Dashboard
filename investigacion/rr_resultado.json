@@ -1,0 +1,588 @@
+{
+  "PRINCIPAL (BTC+ETH)": {
+    "configs": {
+      "A1": {
+        "id": "A1",
+        "operaciones": 186,
+        "acierto": 0.27419354838709675,
+        "azar": 0.25874101661625526,
+        "sobre_el_azar": 0.015452531770841493,
+        "r_por_operacion": -0.04753708125933978,
+        "r_por_senal": -0.02639372272906628,
+        "r_total": -8.841897114237204,
+        "racha_perdedora": 29,
+        "dd_en_r": 66.95335577795167,
+        "comparacion": {
+          "dif": -0.0661333418436418,
+          "p": 0.883011698830117,
+          "mitad_1": -0.16085924169789426,
+          "mitad_2": 0.024714889595524325
+        },
+        "condiciones": {
+          "1_dif>=+0.10R": 0.0,
+          "2_p<0.005": false,
+          "3_r_medio>0": false,
+          "4_ambas_mitades": false
+        },
+        "recomendada": false
+      },
+      "A1.5": {
+        "id": "A1.5",
+        "operaciones": 186,
+        "acierto": 0.27419354838709675,
+        "azar": 0.25874101661625526,
+        "sobre_el_azar": 0.015452531770841493,
+        "r_por_operacion": -0.04753708125933978,
+        "r_por_senal": -0.02639372272906628,
+        "r_total": -8.841897114237204,
+        "racha_perdedora": 29,
+        "dd_en_r": 66.95335577795167,
+        "comparacion": {
+          "dif": -0.0661333418436418,
+          "p": 0.883011698830117,
+          "mitad_1": -0.16085924169789426,
+          "mitad_2": 0.024714889595524325
+        },
+        "condiciones": {
+          "1_dif>=+0.10R": 0.0,
+          "2_p<0.005": false,
+          "3_r_medio>0": false,
+          "4_ambas_mitades": false
+        },
+        "recomendada": false
+      },
+      "A2": {
+        "id": "A2",
+        "operaciones": 172,
+        "acierto": 0.29069767441860467,
+        "azar": 0.25056791553566576,
+        "sobre_el_azar": 0.040129758882938904,
+        "r_por_operacion": 0.019590906179601554,
+        "r_por_senal": 0.010058614516093925,
+        "r_total": 3.3696358628914647,
+        "racha_perdedora": 25,
+        "dd_en_r": 52.9243558696061,
+        "comparacion": {
+          "dif": -0.029681004598481584,
+          "p": 0.7345265473452655,
+          "mitad_1": -0.09950629902213909,
+          "mitad_2": 0.03728594443941217
+        },
+        "condiciones": {
+          "1_dif>=+0.10R": 0.0,
+          "2_p<0.005": false,
+          "3_r_medio>0": true,
+          "4_ambas_mitades": false
+        },
+        "recomendada": false
+      },
+      "A2.5": {
+        "id": "A2.5",
+        "operaciones": 141,
+        "acierto": 0.28368794326241137,
+        "azar": 0.2374527875357204,
+        "sobre_el_azar": 0.04623515572669096,
+        "r_por_operacion": 0.04485544273505748,
+        "r_por_senal": 0.018879455001919704,
+        "r_total": 6.324617425643101,
+        "racha_perdedora": 21,
+        "dd_en_r": 43.70017509985513,
+        "comparacion": {
+          "dif": -0.020860164112655795,
+          "p": 0.6924307569243076,
+          "mitad_1": -0.05938519304405785,
+          "mitad_2": 0.01608781685079413
+        },
+        "condiciones": {
+          "1_dif>=+0.10R": 0.0,
+          "2_p<0.005": false,
+          "3_r_medio>0": true,
+          "4_ambas_mitades": false
+        },
+        "recomendada": false
+      },
+      "A3": {
+        "id": "A3",
+        "operaciones": 86,
+        "acierto": 0.29069767441860467,
+        "azar": 0.2205204650017294,
+        "sobre_el_azar": 0.07017720941687527,
+        "r_por_operacion": 0.15479967910910225,
+        "r_por_senal": 0.0397396191145755,
+        "r_total": 13.312772403382793,
+        "racha_perdedora": 14,
+        "dd_en_r": 28.26599395522517
+      },
+      "B1": {
+        "id": "B1",
+        "operaciones": 186,
+        "acierto": 0.6021505376344086,
+        "azar": 0.5,
+        "sobre_el_azar": 0.10215053763440862,
+        "r_por_operacion": 0.046166734658633087,
+        "r_por_senal": 0.02563287357165897,
+        "r_total": 8.587012646505755,
+        "racha_perdedora": 7,
+        "dd_en_r": 16.446314184404446,
+        "comparacion": {
+          "dif": -0.01410674554291652,
+          "p": 0.577042295770423,
+          "mitad_1": 0.036917004442767146,
+          "mitad_2": -0.06304180400871844
+        },
+        "condiciones": {
+          "1_dif>=+0.10R": 0.0,
+          "2_p<0.005": false,
+          "3_r_medio>0": true,
+          "4_ambas_mitades": false
+        },
+        "recomendada": false
+      },
+      "B1.5": {
+        "id": "B1.5",
+        "operaciones": 186,
+        "acierto": 0.478494623655914,
+        "azar": 0.4,
+        "sobre_el_azar": 0.07849462365591398,
+        "r_por_operacion": 0.03810221852960009,
+        "r_por_senal": 0.021155261631360067,
+        "r_total": 7.087012646505622,
+        "racha_perdedora": 14,
+        "dd_en_r": 21.85938854229743,
+        "comparacion": {
+          "dif": -0.01858435748321543,
+          "p": 0.6038396160383962,
+          "mitad_1": 0.04911212639398667,
+          "mitad_2": -0.08350964026602913
+        },
+        "condiciones": {
+          "1_dif>=+0.10R": 0.0,
+          "2_p<0.005": false,
+          "3_r_medio>0": true,
+          "4_ambas_mitades": false
+        },
+        "recomendada": false
+      },
+      "B2": {
+        "id": "B2",
+        "operaciones": 186,
+        "acierto": 0.3870967741935484,
+        "azar": 0.3333333333333333,
+        "sobre_el_azar": 0.05376344086021506,
+        "r_por_operacion": 0.0031559819704618996,
+        "r_por_senal": 0.0017522765567340617,
+        "r_total": 0.5870126465059107,
+        "racha_perdedora": 20,
+        "dd_en_r": 37.35938854229728,
+        "comparacion": {
+          "dif": -0.03798734255784143,
+          "p": 0.7628237176282372,
+          "mitad_1": -0.03625372726454888,
+          "mitad_2": -0.03964999114322145
+        },
+        "condiciones": {
+          "1_dif>=+0.10R": 0.0,
+          "2_p<0.005": false,
+          "3_r_medio>0": true,
+          "4_ambas_mitades": false
+        },
+        "recomendada": false
+      },
+      "B2.5": {
+        "id": "B2.5",
+        "operaciones": 186,
+        "acierto": 0.3333333333333333,
+        "azar": 0.2857142857142857,
+        "sobre_el_azar": 0.047619047619047616,
+        "r_por_operacion": 0.018234437876213053,
+        "r_por_senal": 0.010124195358136195,
+        "r_total": 3.3916054449756254,
+        "racha_perdedora": 28,
+        "dd_en_r": 42.1465381907345,
+        "comparacion": {
+          "dif": -0.02961542375643929,
+          "p": 0.7127287271272873,
+          "mitad_1": -0.09842084434705178,
+          "mitad_2": 0.03637340066964517
+        },
+        "condiciones": {
+          "1_dif>=+0.10R": 0.0,
+          "2_p<0.005": false,
+          "3_r_medio>0": true,
+          "4_ambas_mitades": false
+        },
+        "recomendada": false
+      },
+      "B3": {
+        "id": "B3",
+        "operaciones": 186,
+        "acierto": 0.2849462365591398,
+        "azar": 0.25,
+        "sobre_el_azar": 0.03494623655913981,
+        "r_por_operacion": -0.013639474039926767,
+        "r_por_senal": -0.007572961705750383,
+        "r_total": -2.5369421714263782,
+        "racha_perdedora": 34,
+        "dd_en_r": 61.14501576670819,
+        "comparacion": {
+          "dif": -0.04731258082032589,
+          "p": 0.7807219278072193,
+          "mitad_1": -0.1228110882494908,
+          "mitad_2": 0.025095344433376156
+        },
+        "condiciones": {
+          "1_dif>=+0.10R": 0.0,
+          "2_p<0.005": false,
+          "3_r_medio>0": false,
+          "4_ambas_mitades": false
+        },
+        "recomendada": false
+      },
+      "B4": {
+        "id": "B4",
+        "operaciones": 186,
+        "acierto": 0.20430107526881722,
+        "azar": 0.2,
+        "sobre_el_azar": 0.004301075268817206,
+        "r_por_operacion": -0.1487798666501401,
+        "r_por_senal": -0.0826061349161972,
+        "r_total": -27.67305519692606,
+        "racha_perdedora": 63,
+        "dd_en_r": 103.82776424545928,
+        "comparacion": {
+          "dif": -0.12234575403077269,
+          "p": 0.8175182481751825,
+          "mitad_1": -0.39720133215193004,
+          "mitad_2": 0.14125842615560044
+        },
+        "condiciones": {
+          "1_dif>=+0.10R": 0.0,
+          "2_p<0.005": false,
+          "3_r_medio>0": false,
+          "4_ambas_mitades": false
+        },
+        "recomendada": false
+      },
+      "B5": {
+        "id": "B5",
+        "operaciones": 186,
+        "acierto": 0.1989247311827957,
+        "azar": 0.16666666666666666,
+        "sobre_el_azar": 0.03225806451612903,
+        "r_por_operacion": 0.009159802240917671,
+        "r_por_senal": 0.005085740945703551,
+        "r_total": 1.7037232168106895,
+        "racha_perdedora": 90,
+        "dd_en_r": 105.82776424545925,
+        "comparacion": {
+          "dif": -0.034653878168871936,
+          "p": 0.5940405959404059,
+          "mitad_1": -0.3911037711763201,
+          "mitad_2": 0.307204498750552
+        },
+        "condiciones": {
+          "1_dif>=+0.10R": 0.0,
+          "2_p<0.005": false,
+          "3_r_medio>0": true,
+          "4_ambas_mitades": false
+        },
+        "recomendada": false
+      }
+    },
+    "n_senales": 335,
+    "dias": 26
+  },
+  "ROBUSTEZ (resto)": {
+    "configs": {
+      "A1": {
+        "id": "A1",
+        "operaciones": 113,
+        "acierto": 0.35398230088495575,
+        "azar": 0.2961728265899998,
+        "sobre_el_azar": 0.05780947429495592,
+        "r_por_operacion": 0.0781427931464152,
+        "r_por_senal": 0.04825210724341482,
+        "r_total": 8.830135625544912,
+        "racha_perdedora": 14,
+        "dd_en_r": 30.38055123819296,
+        "comparacion": {
+          "dif": 0.0724073528030653,
+          "p": 0.40585941405859416,
+          "mitad_1": 0.3150610293041642,
+          "mitad_2": -0.28501495447558045
+        },
+        "condiciones": {
+          "1_dif>=+0.10R": 0.0,
+          "2_p<0.005": false,
+          "3_r_medio>0": true,
+          "4_ambas_mitades": false
+        },
+        "recomendada": false
+      },
+      "A1.5": {
+        "id": "A1.5",
+        "operaciones": 105,
+        "acierto": 0.3333333333333333,
+        "azar": 0.2863579916814794,
+        "sobre_el_azar": 0.04697534165185391,
+        "r_por_operacion": 0.055113777272982396,
+        "r_por_senal": 0.03162265909105546,
+        "r_total": 5.786946613663149,
+        "racha_perdedora": 16,
+        "dd_en_r": 30.60063791031107,
+        "comparacion": {
+          "dif": 0.055777904650705916,
+          "p": 0.40645935406459355,
+          "mitad_1": 0.30040032480399004,
+          "mitad_2": -0.30454430881832084
+        },
+        "condiciones": {
+          "1_dif>=+0.10R": 0.0,
+          "2_p<0.005": false,
+          "3_r_medio>0": true,
+          "4_ambas_mitades": false
+        },
+        "recomendada": false
+      },
+      "A2": {
+        "id": "A2",
+        "operaciones": 77,
+        "acierto": 0.3116883116883117,
+        "azar": 0.2598073601447623,
+        "sobre_el_azar": 0.05188095154354938,
+        "r_por_operacion": 0.06451593035002061,
+        "r_por_senal": 0.027146047196456753,
+        "r_total": 4.967726636951586,
+        "racha_perdedora": 11,
+        "dd_en_r": 21.753459989510073,
+        "comparacion": {
+          "dif": 0.0513012927561072,
+          "p": 0.39016098390160986,
+          "mitad_1": 0.2117177752855262,
+          "mitad_2": -0.18498785042911822
+        },
+        "condiciones": {
+          "1_dif>=+0.10R": 0.0,
+          "2_p<0.005": false,
+          "3_r_medio>0": true,
+          "4_ambas_mitades": false
+        },
+        "recomendada": false
+      },
+      "A2.5": {
+        "id": "A2.5",
+        "operaciones": 51,
+        "acierto": 0.37254901960784315,
+        "azar": 0.23551168833426497,
+        "sobre_el_azar": 0.13703733127357817,
+        "r_por_operacion": 0.34169489533507386,
+        "r_por_senal": 0.09522644624092223,
+        "r_total": 17.426439662088768,
+        "racha_perdedora": 9,
+        "dd_en_r": 10.522370149295575,
+        "comparacion": {
+          "dif": 0.11938169180057263,
+          "p": 0.18518148185181482,
+          "mitad_1": 0.24278732117539661,
+          "mitad_2": -0.06239146498126267
+        },
+        "condiciones": {
+          "1_dif>=+0.10R": 1.0,
+          "2_p<0.005": false,
+          "3_r_medio>0": true,
+          "4_ambas_mitades": false
+        },
+        "recomendada": false
+      },
+      "A3": {
+        "id": "A3",
+        "operaciones": 28,
+        "acierto": 0.21428571428571427,
+        "azar": 0.2076886861080715,
+        "sobre_el_azar": 0.006597028177642766,
+        "r_por_operacion": -0.15787178347914374,
+        "r_por_senal": -0.02415524555965042,
+        "r_total": -4.420409937416027,
+        "racha_perdedora": 7,
+        "dd_en_r": 8.390798400220458
+      },
+      "B1": {
+        "id": "B1",
+        "operaciones": 113,
+        "acierto": 0.5132743362831859,
+        "azar": 0.5,
+        "sobre_el_azar": 0.013274336283185861,
+        "r_por_operacion": -0.09107940832120393,
+        "r_por_senal": -0.056240290384131385,
+        "r_total": -10.291973140296044,
+        "racha_perdedora": 14,
+        "dd_en_r": 22.824605727952438,
+        "comparacion": {
+          "dif": -0.032085044824480984,
+          "p": 0.6360363963603639,
+          "mitad_1": -0.04964763160975404,
+          "mitad_2": -0.006215829154281446
+        },
+        "condiciones": {
+          "1_dif>=+0.10R": 0.0,
+          "2_p<0.005": false,
+          "3_r_medio>0": false,
+          "4_ambas_mitades": false
+        },
+        "recomendada": false
+      },
+      "B1.5": {
+        "id": "B1.5",
+        "operaciones": 113,
+        "acierto": 0.4424778761061947,
+        "azar": 0.4,
+        "sobre_el_azar": 0.04247787610619469,
+        "r_por_operacion": -0.011433390622088436,
+        "r_por_senal": -0.007059962515278654,
+        "r_total": -1.2919731402959937,
+        "racha_perdedora": 14,
+        "dd_en_r": 25.60766285003847,
+        "comparacion": {
+          "dif": 0.017095283044371766,
+          "p": 0.5034496550344966,
+          "mitad_1": 0.10631567114253966,
+          "mitad_2": -0.11432393726238904
+        },
+        "condiciones": {
+          "1_dif>=+0.10R": 0.0,
+          "2_p<0.005": false,
+          "3_r_medio>0": false,
+          "4_ambas_mitades": false
+        },
+        "recomendada": false
+      },
+      "B2": {
+        "id": "B2",
+        "operaciones": 113,
+        "acierto": 0.3805309734513274,
+        "azar": 0.3333333333333333,
+        "sobre_el_azar": 0.0471976401179941,
+        "r_por_operacion": 0.023964839466407085,
+        "r_por_senal": 0.014797960981989072,
+        "r_total": 2.7080268597040003,
+        "racha_perdedora": 14,
+        "dd_en_r": 31.107662850038434,
+        "comparacion": {
+          "dif": 0.03895320654163949,
+          "p": 0.5034496550344966,
+          "mitad_1": 0.19805879040859456,
+          "mitad_2": -0.19540501834347
+        },
+        "condiciones": {
+          "1_dif>=+0.10R": 0.0,
+          "2_p<0.005": false,
+          "3_r_medio>0": true,
+          "4_ambas_mitades": false
+        },
+        "recomendada": false
+      },
+      "B2.5": {
+        "id": "B2.5",
+        "operaciones": 113,
+        "acierto": 0.35398230088495575,
+        "azar": 0.2857142857142857,
+        "sobre_el_azar": 0.06826801517067005,
+        "r_por_operacion": 0.1213099722097697,
+        "r_por_senal": 0.07490725059947528,
+        "r_total": 13.708026859703976,
+        "racha_perdedora": 14,
+        "dd_en_r": 34.60766285003845,
+        "comparacion": {
+          "dif": 0.09906249615912568,
+          "p": 0.45515448455154484,
+          "mitad_1": 0.3586092491241906,
+          "mitad_2": -0.2832428561813079
+        },
+        "condiciones": {
+          "1_dif>=+0.10R": 0.0,
+          "2_p<0.005": false,
+          "3_r_medio>0": true,
+          "4_ambas_mitades": false
+        },
+        "recomendada": false
+      },
+      "B3": {
+        "id": "B3",
+        "operaciones": 113,
+        "acierto": 0.3185840707964602,
+        "azar": 0.25,
+        "sobre_el_azar": 0.06858407079646017,
+        "r_por_operacion": 0.15670820229826482,
+        "r_por_senal": 0.09676517409674272,
+        "r_total": 17.708026859703917,
+        "racha_perdedora": 14,
+        "dd_en_r": 33.10766285003845,
+        "comparacion": {
+          "dif": 0.12092041965639316,
+          "p": 0.4226577342265773,
+          "mitad_1": 0.37237071701409835,
+          "mitad_2": -0.24945907239752405
+        },
+        "condiciones": {
+          "1_dif>=+0.10R": 1.0,
+          "2_p<0.005": false,
+          "3_r_medio>0": true,
+          "4_ambas_mitades": false
+        },
+        "recomendada": false
+      },
+      "B4": {
+        "id": "B4",
+        "operaciones": 113,
+        "acierto": 0.23893805309734514,
+        "azar": 0.2,
+        "sobre_el_azar": 0.03893805309734513,
+        "r_por_operacion": 0.044571666267923936,
+        "r_por_senal": 0.027522395017898358,
+        "r_total": 5.0365982882754,
+        "racha_perdedora": 16,
+        "dd_en_r": 44.21364722504583,
+        "comparacion": {
+          "dif": 0.05167764057754884,
+          "p": 0.42255774422557746,
+          "mitad_1": 0.3019906383771395,
+          "mitad_2": -0.31702663996509156
+        },
+        "condiciones": {
+          "1_dif>=+0.10R": 0.0,
+          "2_p<0.005": false,
+          "3_r_medio>0": true,
+          "4_ambas_mitades": false
+        },
+        "recomendada": false
+      },
+      "B5": {
+        "id": "B5",
+        "operaciones": 113,
+        "acierto": 0.21238938053097345,
+        "azar": 0.16666666666666666,
+        "sobre_el_azar": 0.04572271386430679,
+        "r_por_operacion": 0.04987452762929395,
+        "r_por_senal": 0.03079683946508312,
+        "r_total": 5.635821622110211,
+        "racha_perdedora": 16,
+        "dd_en_r": 48.023119543384915,
+        "comparacion": {
+          "dif": 0.05495208502473355,
+          "p": 0.39736026397360263,
+          "mitad_1": 0.31491445169983595,
+          "mitad_2": -0.32796545507778224
+        },
+        "condiciones": {
+          "1_dif>=+0.10R": 0.0,
+          "2_p<0.005": false,
+          "3_r_medio>0": true,
+          "4_ambas_mitades": false
+        },
+        "recomendada": false
+      }
+    },
+    "n_senales": 183,
+    "dias": 7
+  }
+}

@@ -1596,6 +1596,80 @@ hora. El acierto al azar va a estar cerca del teórico. La conclusión más prob
 que **un scalper con las comisiones de este bot no tiene margen**, salvo que exista
 una señal de mucho acierto.
 
+#### Resultado de las Fases 13 y 13b: R:R y scalping (2026-11-12)
+
+**Fase 13 — R:R sobre las señales del bot** (`rr_estudio.py`, 11 tests; 335 señales de
+BTC y ETH en 26 días; el simulador reproduce el acierto de un paseo aleatorio):
+
+    cfg    ops  acierto  azar   sobre azar  R/oper  R total  racha  DD(R)
+    A3      86    29%    22%     +7,0 p     +0,155   +13,3     14    28,3   (la actual)
+    A2,5   141    28%    24%     +4,6 p     +0,045    +6,3     21    43,7
+    A2     172    29%    25%     +4,0 p     +0,020    +3,4     25    52,9
+    A1,5   186    27%    26%     +1,5 p     −0,048    −8,8     29    67,0
+    B1     186    60%    50%    +10,2 p     +0,046    +8,6      7    16,4
+    B1,5   186    48%    40%     +7,8 p     +0,038    +7,1     14    21,9
+    B2     186    39%    33%     +5,4 p     +0,003    +0,6     20    37,4
+    B3     186    28%    25%     +3,5 p     −0,014    −2,5     34    61,1
+    B4     186    20%    20%     +0,4 p     −0,149   −27,7     63   103,8
+    B5     186    20%    17%     +3,2 p     +0,009    +1,7     90   105,8
+    (A = el objetivo es el pool y se mueve la puerta de R:R; B = objetivo fijo en k veces
+    el riesgo. A1 y A1,5 dan lo mismo.)
+
+**Criterio preregistrado: ninguna alternativa a la actual cumple** (diferencia por
+señal de −0,01R a −0,12R, p entre 0,58 y 0,88). El R:R **no se cambia por ganancia.**
+
+**Lo que sí se midió, que es lo que se preguntaba:**
+
+1. **Achicar el objetivo da muchísimos más aciertos.** Con un objetivo de 1R el
+   acierto es **60%** (contra 29% con el pool), y con 1,5R es 48%.
+2. **También da una curva mucho más llevadera:** racha máxima de 7 pérdidas seguidas
+   con 1R (14 con la actual, 34 con 3R fijo) y drawdown de 16R (28R con la actual).
+3. **El precio en ganancia es indistinguible de cero con esta muestra:** R neto por
+   operación de +0,05R con 1R y +0,04R con 1,5R, contra +0,155R de la actual (que
+   opera menos señales: 86 contra 186). Por señal la diferencia es de −0,014R.
+4. **Bajar la puerta de R:R del pool sí empeora:** las señales con R:R chico, tomadas
+   hasta el pool, rinden peor (−0,05R por operación con la puerta en 1,5): son las
+   de menos ventaja.
+5. **Acertar más no es ganar más.** Ninguna combinación gana con evidencia; con
+   ~300 señales de un solo régimen el error del R medio es de ±0,3R.
+
+**Fase 13b — la aritmética del scalping por temporalidad** (`scalper_estudio.py`,
+13 tests; 90 días de velas de 1 min de BTC y ETH; 12.000 entradas al azar por
+temporalidad, mitad largos y mitad cortos, stop de 1 ATR; con el costo del bot):
+
+    temporalidad   stop (1 ATR)   costo en R   acierto que hace falta   R neto con entradas al azar (k=1)
+    1 min             0,054%        1,40R        +128 p (imposible)           −2,56
+    5 min             0,144%        0,52R        +34,5 p                      −0,68
+    15 min            0,269%        0,28R        +17,5 p                      −0,36
+    1 hora            0,600%        0,12R         +7,8 p                      −0,16
+    4 horas           1,277%        0,06R         +3,3 p                      −0,08
+
+(Con un objetivo también como orden límite, el neto mejora entre 0,04R y 0,2R según la
+escala: en 5 min sigue en −0,52R.)
+
+**El simulador se valida solo:** el acierto de las entradas al azar coincide con el
+1/(1+k) teórico en todas las escalas (5 min: 50,4% contra 50,0% con k = 1; 1 hora:
+49,9%; 4 horas: 49,5%). **A escalas de 5 minutos a 4 horas el precio de BTC y ETH se
+comporta como un paseo aleatorio: no hay estructura de microprecio gratis.** (La
+fila de 4 h con k = 3 se aparta —20,3% contra 25%— pero 90 días dan pocas ventanas
+independientes de 4 h: es ruido de muestra.)
+
+**Qué dice sobre el scalper.**
+
+- **1 y 5 minutos no son viables con estas comisiones.** El costo se come 1,4R y
+  0,52R por operación: haría falta acertar 85% de los trades con objetivo de 1R en
+  5 minutos. Ningún acierto realista lo cubre.
+- **15 minutos exige +17,5 puntos sobre el azar.** Lo medido a esa escala fue la
+  reversión de la Fase 6: 52-53% de acierto, +0,3 pb por operación contra 5 a 11 pb
+  de costo.
+- **Desde 1 hora el costo ya es tratable** (0,12R, +7,8 puntos): coincide con que el
+  bot, cuyos stops son del orden de 0,3% a 0,8%, muestra +7 a +10 puntos sobre el azar
+  y apenas cubre el costo (+0,05R con objetivo de 1R).
+- **La conclusión práctica: un bot scalper de 1 a 15 minutos no tiene margen con este
+  esquema de comisiones**, aunque encontrara una señal real, salvo que tuviera un
+  acierto muy superior al azar. Donde sí hay terreno es de 1 hora en adelante, que
+  es donde ya opera el bot.
+
 ---
 
 ## 5. Lo que este plan NO promete
