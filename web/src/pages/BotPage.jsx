@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import AppShell from '../components/shell/AppShell.jsx';
+import OtrosBots from '../components/OtrosBots.jsx';
 
 /**
  * Estado del LIQ-Bot.
@@ -912,6 +913,9 @@ export default function BotPage() {
                 datos ocultos
               </Etiqueta>
             )}
+            <a href="#otros-bots" className="text-xs text-sky-300 hover:text-sky-200">
+              ver otros bots ↓
+            </a>
           </div>
         </header>
 
@@ -1209,6 +1213,10 @@ export default function BotPage() {
         >
           <TablaVariantes v={d.variantes} />
         </Tarjeta>
+
+        <div id="otros-bots">
+          <OtrosBots />
+        </div>
 
         <Tarjeta
           titulo="Whitelist del bot"
