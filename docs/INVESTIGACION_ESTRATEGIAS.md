@@ -1670,6 +1670,60 @@ independientes de 4 h: es ruido de muestra.)
   acierto muy superior al azar. Donde sí hay terreno es de 1 hora en adelante, que
   es donde ya opera el bot.
 
+#### Extensión de la Fase 13b: monedas volátiles y comisiones a mercado (2026-11-12)
+
+**Corrección a lo anterior.** La conclusión "un scalper de 1 a 15 minutos no tiene
+margen" salió sólo de BTC y ETH, que se mueven poco por minuto. Se repitió con las
+comisiones de las operaciones de Ezequiel (límite 0,016%, mercado 0,05%, leídas de sus
+capturas) sobre **cinco monedas, cinco temporalidades y dos estructuras de comisión**
+(`scalper_estudio.py --matriz`; 90 días de velas de 1 min; 6.000 entradas al azar por
+celda). El comando y las tasas se fijaron antes de correrlo.
+
+Las operaciones de ejemplo, con sus números: ZEC largo, 1.888 USDT de nocional,
+margen 94 USDT con 20x; el precio se movió **0,41%**, que sobre el margen es 8,2%; las
+comisiones fueron **10 pb del nocional** (entrada y salida a mercado) = 2,0% del margen
+= **24% de la ganancia bruta**; neto +6,1% de ROI. ZEC corto de 40 s: perdió 0,22% de
+precio, las comisiones (1,6 pb de entrada límite + 5,0 pb de salida a mercado) agregaron
+**30% a la pérdida**. El apalancamiento multiplica por igual ganancia, pérdida y
+comisión: lo que decide es la comisión en % del **nocional** contra el movimiento.
+
+    Costo por operación en R (comisión % / stop %) y acierto sobre el azar que hace falta (k = 1)
+    ENTRADA Y SALIDA A MERCADO (10 pb)       5 min                15 min               1 hora
+    BTC                                  0,82R  +55,0 p       0,43R  +27,3 p       0,19R  +12,1 p
+    ETH                                  0,60R  +37,1 p       0,32R  +19,3 p       0,14R   +8,7 p
+    SOL                                  0,45R  +25,4 p       0,25R  +13,9 p       0,11R   +6,5 p
+    HYPE                                 0,36R  +19,5 p       0,20R  +10,7 p       0,10R   +5,0 p
+    ZEC                                  0,22R  +12,1 p       0,12R   +6,7 p       0,06R   +3,2 p
+
+    ENTRADA LÍMITE + SALIDA A MERCADO (6,6 pb)
+    BTC                                  0,54R  +36,3 p       0,29R  +18,0 p       0,13R   +8,0 p
+    ETH                                  0,39R  +24,5 p       0,21R  +12,7 p       0,09R   +5,7 p
+    SOL                                  0,30R  +16,8 p       0,16R   +9,2 p       0,08R   +4,3 p
+    HYPE                                 0,24R  +12,9 p       0,13R   +7,1 p       0,06R   +3,3 p
+    ZEC                                  0,14R   +8,0 p       0,08R   +4,4 p       0,04R   +2,1 p
+
+    (1 min, con comisiones a mercado: BTC 2,22R, ETH 1,57R, SOL 1,14R, HYPE 0,93R, ZEC 0,54R.
+    Con objetivo 3R el acierto extra necesario es la mitad que con 1R.)
+
+**Qué dice.**
+
+1. **El costo depende mucho de la moneda**, porque el stop natural (1 ATR) es 3 a 4
+   veces más ancho en ZEC que en BTC. A 5 minutos con comisiones a mercado: 0,22R en
+   ZEC contra 0,82R en BTC.
+2. **Un scalper en monedas volátiles de 5 a 15 minutos deja de ser inviable por costo.**
+   En ZEC a 15 minutos hace falta +3 a +7 puntos sobre el azar, del mismo orden que lo
+   que muestra el bot a su escala. En BTC y ETH a 1-5 minutos sigue siendo imposible.
+3. **1 minuto sigue siendo inviable en todas** (0,5R a 2,2R de costo con comisiones a mercado).
+4. **El costo no es lo único: el edge no está probado.** Las entradas al azar pierden
+   justo el costo (en ZEC a 5 min con comisiones a mercado: −0,24R) y su acierto
+   coincide con el teórico en las cinco monedas y todas las escalas: **no hay estructura
+   de precio gratis.** Que el costo sea manejable no crea la ventaja.
+5. **Lo que este análisis no incluye:** el deslizamiento y el spread (en una moneda
+   volátil un stop a mercado se desliza más), el funding y los topes de liquidez. Con
+   el costo en comisiones sólo, es una cota optimista.
+6. **Dos operaciones manuales (una ganó, otra perdió) no son muestra** para decir que
+   hay o no hay edge.
+
 ---
 
 ## 5. Lo que este plan NO promete

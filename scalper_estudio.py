@@ -17,6 +17,7 @@ el azar que haría falta y el resultado neto con dos estructuras de costo.
 from __future__ import annotations
 
 import json
+import os
 import sys
 import time
 import urllib.request
@@ -35,9 +36,12 @@ N_MUESTRAS = 6000
 VELAS_HORIZONTE = 50
 ATR_PERIODO = 14
 SEMILLA = 20261112
-COSTO_ENTRADA_PB = 2.0          # límite (maker)
-COSTO_SALIDA_PB = 5.5           # a mercado (taker)
-COSTO_SALIDA_LIMITE_PB = 2.0    # escenario optimista: el objetivo también como límite
+# Comisiones en puntos básicos sobre el nocional. Por defecto las de Bybit que usa el bot
+# (límite 2 pb, mercado 5,5 pb); se pueden cambiar sin tocar el código, p. ej. con las de
+# otro exchange (SCALPER_MAKER_PB=1.6 SCALPER_TAKER_PB=5.0).
+COSTO_ENTRADA_PB = float(os.environ.get("SCALPER_MAKER_PB", "2.0"))          # límite (maker)
+COSTO_SALIDA_PB = float(os.environ.get("SCALPER_TAKER_PB", "5.5"))           # a mercado (taker)
+COSTO_SALIDA_LIMITE_PB = COSTO_ENTRADA_PB    # escenario optimista: el objetivo también como límite
 
 
 # --- Datos ------------------------------------------------------------------
@@ -160,7 +164,8 @@ def resumir(muestras: Sequence[Dict]) -> Dict:
     n = len(muestras)
     stop = np.array([m["stop_pct"] for m in muestras])
     out: Dict = {"n": n, "stop_pct_mediana": float(np.median(stop)),
-                 "costo_r_mediano": float(np.median(7.5e-4 / stop)), "ks": {}}
+                 "costo_r_mediano": float(np.median((COSTO_ENTRADA_PB + COSTO_SALIDA_PB) * 1e-4 / stop)),
+                 "ks": {}}
     for k in KS:
         gan = sum(1 for m in muestras if m["res"][k]["resultado"] == "gana")
         per = sum(1 for m in muestras if m["res"][k]["resultado"] == "pierde")
@@ -182,15 +187,66 @@ def resumir(muestras: Sequence[Dict]) -> Dict:
 
 # --- Corrida ----------------------------------------------------------------
 
+SIMBOLOS_MATRIZ = ("BTCUSDT", "ETHUSDT", "ZECUSDT", "SOLUSDT", "HYPEUSDT")
+# (nombre, entrada, salida a mercado, salida como límite), en pb: las tasas de las operaciones de
+# Ezequiel (límite 0,016%, mercado 0,05%).
+ESTRUCTURAS = (
+    ("entrada límite + salida a mercado (6,6 pb)", 1.6, 5.0, 1.6),
+    ("entrada a mercado + salida a mercado (10 pb)", 5.0, 5.0, 1.6),
+)
+
+
+def matriz(simbolos: Sequence[str]) -> Dict:
+    """Todas las combinaciones: monedas x temporalidades x estructuras de comisión."""
+    global COSTO_ENTRADA_PB, COSTO_SALIDA_PB, COSTO_SALIDA_LIMITE_PB
+    datos = {sym: bajar_1m(sym) for sym in simbolos}
+    muestras = {(sym, nom): muestrear(v, tf, N_MUESTRAS, SEMILLA + tf)
+                for sym, v in datos.items() for nom, tf in TEMPORALIDADES.items()}
+    reporte: Dict = {}
+    for nombre, entrada, salida, salida_lim in ESTRUCTURAS:
+        COSTO_ENTRADA_PB, COSTO_SALIDA_PB, COSTO_SALIDA_LIMITE_PB = entrada, salida, salida_lim
+        reporte[nombre] = {}
+        print(f"\n########## {nombre} ##########")
+        print(f"{'':5} {'moneda':8} {'stop 1 ATR':>10} {'costo':>7} {'edge k=1':>9} {'edge k=3':>9} "
+              f"{'azar k=1':>9} {'R neto k=1':>11} {'R neto k=3':>11}")
+        for tf in TEMPORALIDADES:
+            for sym in simbolos:
+                r = resumir(muestras[(sym, tf)])
+                reporte[nombre][f"{sym}_{tf}"] = r
+                k1, k3 = r["ks"][1.0], r["ks"][3.0]
+                ac = f"{k1['acierto_resueltas']:>8.1%}" if tf != "1m" else "      n/d"
+                print(f"{tf:5} {sym[:-4]:8} {r['stop_pct_mediana'] * 100:>9.3f}% {r['costo_r_mediano']:>6.2f}R "
+                      f"{k1['edge_necesario_pp']:>8.1f}p {k3['edge_necesario_pp']:>8.1f}p "
+                      f"{ac} {k1['r_neto_bot']:>+11.3f} {k3['r_neto_bot']:>+11.3f}")
+            print()
+    return reporte
+
+
+def _simbolos(argv: List[str]) -> Sequence[str]:
+    """`--simbolos A,B,C` cambia la lista; sin él, BTC y ETH como en el preregistro."""
+    if "--simbolos" in argv:
+        return tuple(x.strip().upper() for x in argv[argv.index("--simbolos") + 1].split(",") if x.strip())
+    return SIMBOLOS
+
+
 def main(argv: List[str]) -> int:
+    if "--matriz" in argv:
+        rep_ = matriz(SIMBOLOS_MATRIZ)
+        destino = Path(__file__).parent / "investigacion" / "scalper_matriz.json"
+        destino.write_text(json.dumps(rep_, indent=2, default=float))
+        print(f"Guardado en {destino}")
+        return 0
+    simbolos = _simbolos(argv)
     if "--bajar" in argv:
-        for s in SIMBOLOS:
+        for s in simbolos:
             v = bajar_1m(s)
             print(f"{s}: {len(v)} velas de 1 min")
         return 0
-    datos = {s: bajar_1m(s) for s in SIMBOLOS}
+    datos = {s: bajar_1m(s) for s in simbolos}
     reporte: Dict = {}
     print(f"velas de 1 min: " + ", ".join(f"{s} {len(v)}" for s, v in datos.items()))
+    print(f"comisiones: entrada límite {COSTO_ENTRADA_PB:g} pb + salida a mercado {COSTO_SALIDA_PB:g} pb "
+          f"= {COSTO_ENTRADA_PB + COSTO_SALIDA_PB:g} pb por operación")
     for nombre, tf_min in TEMPORALIDADES.items():
         muestras: List[Dict] = []
         for s, v in datos.items():
@@ -208,7 +264,8 @@ def main(argv: List[str]) -> int:
                   f"{x['r_neto_bot']:>+12.3f} {x['r_neto_limite']:>+15.3f}")
         if not resoluble:
             print("   (1 min: el stop es del tamaño de la propia vela; el acierto no se puede resolver, sólo la aritmética)")
-    destino = Path(__file__).parent / "investigacion" / "scalper_resultado.json"
+    sufijo = "" if tuple(simbolos) == SIMBOLOS else "_" + "_".join(x[:-4].lower() for x in simbolos)
+    destino = Path(__file__).parent / "investigacion" / f"scalper_resultado{sufijo}.json"
     destino.write_text(json.dumps(reporte, indent=2, default=float))
     print(f"\nGuardado en {destino}")
     return 0
