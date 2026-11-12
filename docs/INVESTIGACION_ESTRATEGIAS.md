@@ -1481,6 +1481,44 @@ para saber qué es lo que se está mirando; los umbrales no se tocan):
    Es la misma situación de la tendencia en la ronda 1: una hipótesis razonable que
    sólo datos nuevos pueden confirmar.
 
+### Fase 12b — Sombra del carry cruzado hacia adelante (PREREGISTRO, 2026-11-12)
+
+**Qué es.** C7 y C30 de la ronda 2 (largo en las 4 monedas de funding más bajo, corto en las 4 de
+funding más alto, de las 20 de mayor volumen; pesos iguales, bruto 1, neutral), corridas **sin dinero**
+sobre datos que todavía no existen. Es una hipótesis elegida **después** de ver el desarrollo (Sharpe 1,2,
+drawdown 42%, casi todo 2021): los números anteriores no prueban nada, sólo cuenta lo que pase desde ahora.
+
+**Reglas, las de la ronda 2 sin cambios:** universo = 20 perpetuos USDT de mayor volumen medio de los 30
+días previos, con 91 días de historia completa y precio no atado (desvío diario de 90 días ≥ 0,5%); puntaje
+= −(funding medio de los últimos L días), L = 7 y 30; rebalanceo semanal al cierre del domingo UTC; costo
+0,15% por unidad de cambio de posición; funding real pagado/cobrado.
+
+**Única diferencia con el desarrollo, declarada:** el universo hacia adelante NO excluye las monedas dadas
+de alta después de 2024-10 (esa exclusión existía para el sesgo de supervivencia del pasado; hacia adelante
+no hay sesgo que evitar y el universo real del que se elegiría es el de hoy).
+
+**Cómo se registra.** Cada lunes 00:17 UTC se agregan a `carry_posiciones.jsonl` los pesos del domingo
+anterior (símbolo, peso, cierre). Sólo se agrega. Un domingo que no se registró dentro de los 3 días no se
+registra después (no hubo decisión ese día). Primera posición: **2026-11-15**; primer retorno cerrado:
+2026-11-22.
+
+**Evaluación: a las 26 semanas (no antes de 2027-05-16) y de nuevo a las 52.** Una config "sostiene" si:
+
+1. drawdown máximo ≤ **35%**;
+2. Sharpe neto > **0**;
+3. con el estrés adverso para el carry, **costos ×3 y funding ×0,5**, Sharpe > **0**
+   (el corregido en la ronda 2: duplicar el funding mejora el carry y no prueba nada).
+
+| Resultado | Qué se hace |
+|---|---|
+| Sostiene a las 26 y a las 52 semanas | Candidata a discusión de **tamaño chico y real**, nunca automática |
+| Falla en cualquiera | Se descarta; la ronda 2 queda cerrada sin sobreviviente |
+
+**Qué NO se puede concluir en 26 semanas:** con 26 retornos semanales el error del Sharpe es del orden de
+±2: no confirma un 1,2 ni lo rechaza. Sirve para ver si pierde plata y si el drawdown es el que dice el
+desarrollo. Además, 26 semanas son un solo régimen de mercado: si el funding está plano, el carry cruzado
+no tiene sobre qué rendir y no se sabe si es defecto de la señal o del período.
+
 ### Fase 13 — ¿Qué R:R conviene? Aciertos, ganancia y consistencia (PREREGISTRO, 2026-11-12)
 
 **Pregunta (aclarada por el pedido):** con un R:R menor al 3 que usa el bot, ¿hay
