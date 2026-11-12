@@ -1247,6 +1247,57 @@ no aportó fuera de muestra. Aun si todo se cumple, el resultado sería "menos r
 que comprar y mantener", no "más retorno": comprar y mantener rindió ~12× en este
 período.
 
+#### Resultado de la ronda 1: ninguna sobrevive, y lo que enseña (2026-11-12)
+
+Corrido una sola vez con `tendencia_estudio.py` (22 tests). Desarrollo: 1.861 días
+(2019-09 a 2024-12). **La reserva de 680 días no se abrió**, por código: sólo se
+calcula si hay un sobreviviente.
+
+    comprar y mantener 50/50 (descriptivo)     Sharpe 1,18   drawdown 76%
+
+    las mejores de tendencia (todas largo/neutral con vol. objetivo, netas de costo y funding)
+    Donchian 20 días        Sharpe 1,19   DD 29%   4 de 6 años+   con costos x3: 0,85
+    Donchian 55 días        Sharpe 1,16   DD 25%   4 de 6 años+   con costos x3: 0,86
+    TSMOM 50 días           Sharpe 1,13   DD 30%   4 de 6 años+   con costos x3: 0,78
+    Donchian 100 días       Sharpe 1,10   DD 23%   4 de 6 años+   con costos x3: 0,82
+    cruce 50/200            Sharpe 1,00   DD 31%   4 de 6 años+   con costos x3: 0,75
+
+Pasan las condiciones 1 a 4 de desarrollo 17 de las 28. Gana **Donchian 20 días**
+(Sharpe 1,19). Y ahí se cae:
+
+    DSR con N = 44:          0,910     (se pedía ≥ 0,95)
+    permutación del máximo:  p = 0,126  (se pedía < 0,05)
+
+Según lo fijado: sin sobreviviente, la reserva no se abre y **no se agregan
+variantes ni se relajan umbrales para rescatar una**.
+
+**Pares ETH/BTC (P1): fracaso claro.** Sharpe entre −0,15 y −0,81 en las cuatro
+configuraciones, con costos x3 peor todavía. El spread ETH/BTC no revierte de
+forma operable a este horizonte.
+
+**Lo que dicen los números, sin forzarlos.**
+
+1. **La tendencia con volatilidad objetivo iguala el Sharpe de comprar y mantener
+   (≈1,1-1,2) con un tercio del drawdown (23-31% contra 76%).** Es el resultado de la
+   literatura y se reproduce, neto de costos y funding, y aguanta costos x3. Es una
+   forma de **tomar menos riesgo por el mismo retorno ajustado**, no de ganar más.
+2. **No se puede decir que sea habilidad de timing.** Con sólo 5 años de un
+   mercado con deriva enorme, el máximo de la búsqueda no se distingue de lo que
+   sale al barajar los días (p = 0,13) y el DSR queda en 0,91. Es compatible con que
+   una regla simple de "estar largo cuando sube" capture la deriva con menos riesgo.
+3. **Los cortos pierden.** Las versiones largo/corto rinden bastante menos (Sharpe
+   0,3-0,8) que las largo/neutral: en este período vender en tendencia bajista
+   costó más de lo que ganó.
+4. **No es dinero fácil.** Comprar y mantener 50/50 rindió ~12x en el período, con
+   caídas de 76%. La tendencia da una serie más llevadera, no un retorno mayor.
+
+**Qué no se hace.** No se baja el umbral del DSR a 0,90 ni se mira la reserva "sólo
+para confirmar": serían exactamente las decisiones que el preregistro existe para
+impedir. **Sí queda una vía limpia:** las mejores configuraciones largo/neutral son
+ahora una *hipótesis* (elegida después de ver el desarrollo) que se puede probar con
+datos que todavía no existen, sin dinero. Eso es una sombra hacia adelante de ≥ 180
+días con criterio propio, no una excepción a esta ronda.
+
 ---
 
 ## 5. Lo que este plan NO promete
