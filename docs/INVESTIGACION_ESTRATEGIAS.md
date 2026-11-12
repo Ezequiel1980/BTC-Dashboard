@@ -1148,6 +1148,105 @@ medidos, el precio sigue más de lo que vuelve.**
 **Los detectores sí funcionan:** 334 y 313 eventos en 1H, 71 y 79 en 4H, sobre 7
 años. El resultado negativo es sobre el patrón, no por falta de muestra.
 
+### Fase 11 — Búsqueda con presupuesto, ronda 1: tendencia y pares (PREREGISTRO, 2026-11-12)
+
+**Pedido:** seguir buscando estrategias y backtestear hasta encontrar una rentable y
+consistente.
+
+**Cómo se entiende, y por qué no es "hasta encontrar".** Si se prueban estrategias
+hasta que una se ve bien, alguna se va a ver bien por azar: con 100 variantes, la
+mejor suele tener un Sharpe alto sin ninguna ventaja. Por eso la búsqueda tiene
+presupuesto: **lista cerrada por ronda, escrita antes de medir; un tramo de datos
+reservado; corrección por cantidad de pruebas; y es un resultado posible que la
+ronda termine sin ganadora.** Cada ronda siguiente tiene su propia lista y su
+propio preregistro; no se reabren las anteriores.
+
+**"Rentable y consistente", en números** (sin esto cualquier cosa califica):
+Sharpe neto ≥ 0,7, drawdown máximo ≤ 45%, retorno neto positivo en al menos 4 de los
+6 años de desarrollo, y que siga positiva en el tramo reservado.
+
+**Lo leído.** Moskowitz, Ooi y Pedersen (2012), *Time Series Momentum* (JFE 104),
+texto completo del PDF: signo del retorno de los últimos 12 meses, posición
+proporcional a 1/σ con σ exponencial de centro de masa de 60 días, objetivo de 40%
+anual. **Diferencia que importa:** sus resultados son de una cartera de **58
+contratos de varias clases de activos**; la diversificación hace buena parte del
+trabajo. Acá hay dos activos muy correlacionados, así que no se puede esperar su
+Sharpe. Los parámetros de abajo son convenciones propias, no una réplica.
+
+#### Datos, reserva y costos
+
+| | |
+|---|---|
+| Activos | BTCUSDT y ETHUSDT, perpetuos de Binance, cierres diarios UTC desde 2019-09 |
+| **Desarrollo** | 2019-09-09 a 2024-12-31 (todo lo que se mira para elegir) |
+| **Reserva** | 2025-01-01 en adelante. **Se toca una sola vez**, sólo para el candidato que sobreviva el desarrollo |
+| Contaminación declarada | En este proyecto ya se midió el comportamiento de estos precios hasta hoy (momentum, factores). La reserva **no es virgen**: por eso un sobreviviente además pasa por una sombra hacia adelante antes de cualquier dinero |
+| Señal y posición | La señal se calcula al cierre del día t y se aplica al retorno del día t+1 |
+| Costos | 10 pb por unidad de cambio de posición, más el **funding real** (un largo paga el funding, un corto lo cobra) |
+| Cartera | 50/50 BTC y ETH, cada pata con su propia señal, rebalanceo diario |
+| Volatilidad objetivo (cuando se usa) | apalancamiento = mín(2, 40% / σ̂), σ̂ exponencial con centro de masa 60 días, anualizada con √365 |
+
+#### Candidatas (lista cerrada: 28 + 4)
+
+| Familia | Regla | Configuraciones |
+|---|---|---|
+| **T1** Tendencia de series de tiempo | signo del retorno de los últimos k días; k = 20, 50, 100, 200; largo/neutral (LF) o largo/corto (LS); con y sin volatilidad objetivo | 4 × 2 × 2 = **16** |
+| **T2** Ruptura de canal (Donchian) | entra al superar el máximo de N cierres, sale al perder el mínimo de N/2; N = 20, 55, 100; LF y LS; con volatilidad objetivo | 3 × 2 = **6** |
+| **T3** Cruce de medias | (20, 100) y (50, 200); LF y LS; con volatilidad objetivo | 2 × 2 = **4** |
+| **T4** Comprar y mantener con volatilidad objetivo | objetivo 40% y 60% | **2** |
+| **P1** Pares ETH/BTC (neutral al mercado) | z del spread log(ETH/BTC) sobre w = 20 o 60 días; entra con |z| > θ (1,5 o 2,0), sale con |z| < 0,5 | 2 × 2 = **4** (familia aparte) |
+
+**Intentos:** la familia `tendencia/diaria` entra con N = 28. Para el DSR se cuentan
+además los 16 del `momentum/semanal` (misma idea): **N efectivo = 44**. Pares: N = 4.
+
+#### Qué tiene que cumplir una candidata de tendencia
+
+Sobre el **desarrollo**, en este orden:
+
+1. Sharpe neto anualizado ≥ **0,7**.
+2. Drawdown máximo ≤ **45%**.
+3. Retorno neto positivo en ≥ **4 de los 6** años (2019 desde septiembre, 2020 a 2024).
+4. Con costos ×3 y funding ×2, el Sharpe sigue siendo > 0.
+
+De las que pasan 1 a 4, **gana la de mayor Sharpe** (una sola). A ella se le exige:
+
+5. **DSR con N = 44 ≥ 0,95.**
+6. **Permutación:** el Sharpe del máximo de la búsqueda tiene que superar al de la
+   misma búsqueda sobre las series con los días **barajados en bloques de 20** (el
+   mismo orden para BTC y ETH, 300 repeticiones), p < 0,05. Conserva la deriva y
+   destruye el timing: si gana igual barajada, lo que gana es la deriva.
+
+Y recién entonces se abre la **reserva**, una vez:
+
+7. Sharpe neto > 0 y ≥ 50% del Sharpe de desarrollo, y drawdown ≤ 45%.
+
+Descriptivo, sin valor de decisión: la comparación con comprar y mantener, el
+resultado por activo, por año y la exposición media.
+
+#### Qué tiene que cumplir un par (P1)
+
+Sharpe neto ≥ 0,5 en desarrollo; DSR (N = 4) ≥ 0,95; permutación p < 0,05; positivo
+en ≥ 4 de 6 años; |correlación diaria con BTC| < 0,3; con costos ×3 sigue > 0; y
+positivo en la reserva.
+
+| Resultado | Qué se hace |
+|---|---|
+| Sobrevive la ronda | **No va a dinero.** Se agrega a la **sombra** (sin ejecutor) por **al menos 90 días** hacia adelante y se reevalúa con datos que hoy no existen |
+| Ninguna sobrevive | Se anota y se pasa a la ronda 2. **No se agregan variantes, parámetros ni activos** a esta ronda para rescatar una |
+
+**Rondas siguientes (nombres, sin probar):** R2, factores transversales entre varias
+monedas (con el sesgo de supervivencia declarado) y carry cruzado; R3,
+estacionalidad, la última por ser la de mayor riesgo de minería de datos.
+
+**Expectativa honesta, escrita antes de medir.** Probabilidad **media** de que alguna
+candidata de tendencia sobreviva el desarrollo: BTC tuvo tendencias muy largas
+(2020-21, 2023-24), y una regla de salida largo/neutral recorta bien el drawdown de
+2022. Probabilidad **baja** de que además pase la permutación y la reserva: eso
+exige que el timing aporte algo por encima de la deriva, y en el momentum semanal
+no aportó fuera de muestra. Aun si todo se cumple, el resultado sería "menos riesgo
+que comprar y mantener", no "más retorno": comprar y mantener rindió ~12× en este
+período.
+
 ---
 
 ## 5. Lo que este plan NO promete
