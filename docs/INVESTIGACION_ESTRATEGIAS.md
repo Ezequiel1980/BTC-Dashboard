@@ -1423,6 +1423,64 @@ es corta, hay costos altos (rotación semanal de monedas menores) y los factores
 cripto publicados ya fueron arbitrados en buena parte. El resultado más probable es
 que la ronda termine sin ganadora, y es un resultado válido.
 
+#### Resultado de la ronda 2: ninguna sobrevive; el carry cruzado se queda cerca (2026-11-12)
+
+Corrido una sola vez con `transversal_estudio.py` (20 tests): 221 perpetuos, 2.621
+días, **208 semanas de desarrollo** (todas operables, 20 monedas elegibles por
+semana). **La reserva no se abrió.**
+
+    config   Sharpe   DD    años+   Sharpe con costos x3 y funding x2
+    C30       1,22    42%    3/4          1,35        (carry cruzado, 30 días)
+    C7        1,21    40%    3/4          1,23        (carry cruzado, 7 días)
+    M30       0,50    31%    2/4          0,33        (momentum)
+    M7        0,43    40%    3/4         −0,11
+    M90       0,17    47%    3/4          0,07
+    V30       0,30    55%    2/4          0,02        (baja volatilidad)
+    V90       0,10    66%    3/4         −0,06
+    HV90     −0,19    78%    1/4         −0,19
+    R90      −0,38    80%    1/4         −0,68        (reversión)
+    HV30     −0,47    82%    1/4         −0,52
+    R30      −0,80    89%    0/4         −1,23
+    R7       −1,07    89%    0/4         −1,77
+
+Las dos de carry pasan 3 de las 4 condiciones y **fallan la del drawdown** (42% y
+40% contra el 35% fijado). Según lo preregistrado: sin sobreviviente, reserva
+cerrada, **no se mueven los umbrales**.
+
+**Un defecto del preregistro que apareció acá, y que no cambia el resultado.** El
+estrés "costos ×3 y funding ×2" supone que el funding es un costo. Para el carry es
+el **ingreso**: duplicarlo lo mejora, y por eso C30 "rinde más" en el estrés (1,35
+contra 1,22). La condición 4 no era una prueba para esa familia. El estrés adverso
+correcto es funding **×0,5**. No cambia nada acá (el corte fue el drawdown), pero las
+próximas rondas deben fijar el estrés en la dirección adversa de cada estrategia.
+
+**Exploratorio, sin valor de decisión** (se calculó después de ver el resultado, sólo
+para saber qué es lo que se está mirando; los umbrales no se tocan):
+
+    permutación del máximo (puntajes repartidos al azar entre monedas):  p = 0,013
+    DSR con N = 56:                                                      0,15
+    C30 con costos x3 y funding x0,5:  Sharpe 0,85    (C7: 0,60)
+    C30 por año:  2021 +258%   2022 −26%   2023 +39%   2024 +65%
+    peor drawdown de C30: 42%, de 2021-07-19 a 2022-11-14
+
+**Cómo leerlo, sin forzarlo.**
+
+1. **La reversión pierde fuerte y de forma consistente** (Sharpe −0,4 a −1,1). Es una
+   medición más, distinta de las anteriores, que dice lo mismo: en cripto, lo que
+   sube tiende a seguir y lo que baja tiende a seguir. Además la reversión es la
+   que favorece el sesgo de supervivencia, y aun así perdió.
+2. **El carry cruzado es la primera señal que se ve distinta del azar** (p = 0,013
+   contra puntajes al azar) y sobrevive a un estrés adverso razonable (Sharpe 0,85).
+   Vender monedas con funding alto y comprar las de funding bajo captura el costo de
+   mantener posiciones largas aglomeradas.
+3. **Pero no es sólida.** El DSR es 0,15; **2021 aporta +258%** y los demás años
+   aportan poco (−26%, +39%, +65%): el Sharpe de 1,2 es en buena parte de un solo
+   año, con funding extremo de la temporada de altcoins. Y el drawdown de 42% tardó
+   16 meses en llegar a su piso.
+4. **Con sólo 4 años no se puede separar "un efecto real que dura" de "el año 2021".**
+   Es la misma situación de la tendencia en la ronda 1: una hipótesis razonable que
+   sólo datos nuevos pueden confirmar.
+
 ---
 
 ## 5. Lo que este plan NO promete
