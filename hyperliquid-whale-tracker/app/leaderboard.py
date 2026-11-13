@@ -135,9 +135,9 @@ def select_by_quotas(
     min_month_volume_usd: float = 0.0,
 ) -> list[dict]:
     """
-    Pura, sin red. Une varios rankings sin repetir wallets: el histórico (el núcleo de siempre, que
-    puede incluir bots de alta frecuencia, como antes) y los de lo reciente, que sólo toman wallets
-    `normal` con PnL histórico y del período positivos — un bot de market-making o una racha con
+    Pura, sin red. Une varios rankings sin repetir wallets. NINGUNO toma bots de alta frecuencia
+    (market makers que ganan por spread, no por dirección: su posición no dice nada de hacia dónde va
+    el precio). Los de lo reciente piden además PnL histórico y del período positivos: una racha con
     pérdida acumulada no es la señal que se busca. Una wallet que ya entró por un criterio no ocupa un
     lugar de otro: el siguiente de ese ranking la reemplaza, así la lista final llega a la suma de las
     cuotas. `rank` sigue el orden de la lista (histórico primero) y `fuente` dice por qué entró.
@@ -151,7 +151,7 @@ def select_by_quotas(
         c["month_roi"] = _perf_value(r, "month", "roi")
 
     claves = {
-        "alltime": ("pnl_alltime", lambda c: True),
+        "alltime": ("pnl_alltime", lambda c: c["trading_style"] == "normal"),
         "month_pnl": ("month_pnl", lambda c: c["trading_style"] == "normal" and c["pnl_alltime"] > 0 and c["month_pnl"] > 0),
         "week_pnl": ("week_pnl", lambda c: c["trading_style"] == "normal" and c["pnl_alltime"] > 0 and c["week_pnl"] > 0),
         "month_roi": ("month_roi", lambda c: c["trading_style"] == "normal" and c["pnl_alltime"] > 0 and c["month_pnl"] > 0),

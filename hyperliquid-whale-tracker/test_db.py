@@ -95,6 +95,23 @@ check("la fila legacy sigue ahí después de migrar", row["address"] == "0xdddd"
 check("trading_style queda NULL para filas legacy (no se inventa un valor)", row["trading_style"] is None)
 check("una wallet legacy (sin clasificar) sigue pollenándose", len(db4.active_wallets_for_polling()) == 1)
 
+print("whale_positions")
+db5 = new_db()
+db5.sync_tracked_wallets([wallet("0xreal", 1), wallet("0xmm", 2, trading_style="high_frequency", month_turnover=168.0),
+                          wallet("0xplana", 3)], "2026-11-13 00:00:00")
+resumen = lambda l, s_, n: {"long_usd": l, "short_usd": s_, "n_positions": n, "unrealized_pnl": 5.0, "funding_collected": 0.0}
+pos = lambda coin, szi, v: {"coin": coin, "szi": szi, "position_value_usd": v, "entry_px": 1.0, "unrealized_pnl": 1.0,
+                            "leverage": 3.0, "liquidation_px": 0.5, "cum_funding": 0.0}
+db5.save_wallet_positions("2026-11-13 00:15:00", "0xreal", 1e6, "directional", resumen(2e6, 1e6, 2),
+                          [pos("BTC", 1.0, 2e6), pos("ETH", -10.0, 1e6)])
+db5.save_wallet_positions("2026-11-13 00:15:00", "0xmm", 1e6, "directional", resumen(9e6, 9e6, 1), [pos("BTC", 1.0, 9e6)])
+db5.save_wallet_positions("2026-11-13 00:15:00", "0xplana", 1e6, "directional", resumen(0, 0, 0), [])
+wp = db5.whale_positions()
+check("el market maker no aparece, aunque tenga la mayor exposición", [w["wallet"] for w in wp["wallets"]] == ["0xreal"])
+check("la wallet sin posiciones abiertas no se lista", all(w["wallet"] != "0xplana" for w in wp["wallets"]))
+check("trae sus posiciones, la más grande primero", [p["coin"] for p in wp["wallets"][0]["positions"]] == ["BTC", "ETH"])
+check("sin snapshots devuelve vacío", new_db().whale_positions() == {"snapshot_at": None, "wallets": []})
+
 print()
 if fails:
     print("%d PRUEBA(S) FALLARON: %s" % (len(fails), fails))

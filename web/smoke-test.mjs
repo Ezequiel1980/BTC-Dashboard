@@ -77,6 +77,7 @@ const PAGES = [
       '/api/hlwhale/alerts': 'dev-data/hlwhale-alerts.json',
       '/api/hlwhale/fills': 'dev-data/hlwhale-fills.json',
       '/api/hlwhale/consensus': 'dev-data/hlwhale-consensus.json',
+      '/api/hlwhale/positions': 'dev-data/hlwhale-positions.json',
     } },
   { entry: 'src/main-contexto.jsx', label: 'Contexto', fixtures: {
       '/api/liq-levels.json': 'dev-data/liq-levels.json',

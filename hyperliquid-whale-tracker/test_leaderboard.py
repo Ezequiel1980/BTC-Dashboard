@@ -130,11 +130,11 @@ try:
     check("un criterio desconocido es un error", False)
 except ValueError:
     check("un criterio desconocido es un error", True)
-check("el núcleo histórico va primero", dirs[:3] == ["0xa1", "0xa2", "0xbot"], str(dirs))
+check("el núcleo histórico va primero", dirs[:2] == ["0xa1", "0xa2"], str(dirs))
 check("entra el mejor PnL del mes", "0xm1" in dirs, str(dirs))
 check("entra el mejor PnL de la semana", "0xw1" in dirs, str(dirs))
 check("entra el mejor ROI del mes", "0xr1" in dirs, str(dirs))
-check("un bot de alta frecuencia no entra por lo reciente", [w["fuente"] for w in sel if w["address"] == "0xbot"] == ["alltime"])
+check("un market maker no entra por ningún criterio, ni el histórico", "0xbot" not in dirs, str(dirs))
 check("PnL histórico negativo no entra por lo reciente", "0xneg" not in dirs)
 check("sin repetidas", len(dirs) == len(set(dirs)))
 check("rank secuencial", [w["rank"] for w in sel] == list(range(1, len(sel) + 1)))

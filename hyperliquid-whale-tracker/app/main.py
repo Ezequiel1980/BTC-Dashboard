@@ -131,6 +131,12 @@ def wallets():
     return {"wallets": db.active_wallets()}
 
 
+@app.get("/api/positions")
+def positions():
+    """Las ballenas que operan de verdad (sin market makers) y sus posiciones abiertas ahora."""
+    return db.whale_positions()
+
+
 @app.get("/api/fills")
 def fills(
     limit: int = Query(50, ge=1, le=500),

@@ -358,6 +358,42 @@ class Database:
             for s in summaries
         ]
 
+    def whale_positions(self) -> dict:
+        """
+        Las ballenas que operan (no market makers) con sus posiciones abiertas, del último snapshot.
+        Ordenadas por exposición. Las que no tienen nada abierto no se listan.
+        """
+        snapshot_at = self.latest_positions_snapshot_at()
+        if not snapshot_at:
+            return {"snapshot_at": None, "wallets": []}
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT s.wallet, s.perps_account_value, s.long_usd, s.short_usd, s.n_positions, "
+                "       s.unrealized_pnl, s.book_style, t.rank, t.pnl_alltime "
+                "FROM rhwt_wallet_snapshots s "
+                "JOIN rhwt_tracked_wallets t ON t.address = s.wallet "
+                "WHERE s.snapshot_at = ? AND t.tracking_active = 1 "
+                "  AND (t.trading_style IS NULL OR t.trading_style != 'high_frequency') "
+                "  AND s.n_positions > 0",
+                (snapshot_at,),
+            ).fetchall()
+            pos = conn.execute(
+                "SELECT * FROM rhwt_positions WHERE snapshot_at = ? ORDER BY position_value_usd DESC",
+                (snapshot_at,),
+            ).fetchall()
+        por_wallet: dict[str, list[dict]] = {}
+        for p in pos:
+            por_wallet.setdefault(p["wallet"], []).append({
+                k: p[k] for k in ("coin", "szi", "position_value_usd", "entry_px", "unrealized_pnl",
+                                  "leverage", "liquidation_px")})
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["positions"] = por_wallet.get(r["wallet"], [])
+            out.append(d)
+        out.sort(key=lambda w: (w["long_usd"] or 0) + (w["short_usd"] or 0), reverse=True)
+        return {"snapshot_at": snapshot_at, "wallets": out}
+
     def prune_old_positions(self, retention_days: int) -> int:
         """El detalle de posiciones crece rápido (30 wallets x ~25 posiciones
         por snapshot); los resúmenes por wallet son chicos y NO se purgan."""
