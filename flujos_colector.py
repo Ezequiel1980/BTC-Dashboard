@@ -48,7 +48,10 @@ ETIQUETAS = DIR / "flujos_etiquetas.json"
 
 UMBRAL_USD = float(os.environ.get("FLUJOS_UMBRAL_USD", "10000000"))
 UMBRAL_HL_USD = float(os.environ.get("FLUJOS_UMBRAL_HL_USD", "1000000"))
-EVENTOS_EN_PAGINA = 150
+# La página filtra en el navegador (activo, tipo, monto, exchange, ventana), así que recibe las últimas 48 h enteras y no
+# sólo las últimas N: con ~650 movimientos por día son unos 500 KB.
+HORAS_EN_PAGINA = 48
+MAX_EVENTOS_EN_PAGINA = 4000
 ETIQUETAS_URL = "https://raw.githubusercontent.com/brianleect/etherscan-labels/main/data/etherscan/combined/combinedAllLabels.json"
 ETIQUETAS_MAX_DIAS = 7
 
@@ -270,8 +273,10 @@ def agregar(nuevos: List[Dict], ruta: Path = EVENTOS) -> List[Dict]:
 def publicar(etiquetas: Dict, ahora: Optional[datetime] = None, salida: Path = SALIDA, eventos_ruta: Path = EVENTOS) -> Dict:
     ahora = ahora or datetime.now(timezone.utc)
     todos = sorted(leer_eventos(eventos_ruta), key=lambda e: e["t"], reverse=True)
+    desde = (ahora - timedelta(hours=HORAS_EN_PAGINA)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    recientes = [e for e in todos if e["t"] >= desde][:MAX_EVENTOS_EN_PAGINA]
     doc = {"generado": ahora.strftime("%Y-%m-%dT%H:%M:%SZ"), "umbral_usd": UMBRAL_USD, "umbral_hl_usd": UMBRAL_HL_USD,
-           "eventos": todos[:EVENTOS_EN_PAGINA], "resumen_24h": resumen_24h(todos, ahora),
+           "horas_en_pagina": HORAS_EN_PAGINA, "eventos": recientes, "resumen_24h": resumen_24h(todos, ahora),
            "cobertura": {"direcciones_etiquetadas": len(etiquetas),
                          "nota": "Etiquetas de una lista abierta (exchanges conocidos): una billetera sin etiqueta es una "
                                  "dirección que no conocemos, no necesariamente una ballena."}}

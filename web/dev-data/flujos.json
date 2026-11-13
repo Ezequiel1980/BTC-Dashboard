@@ -1,63 +1,155 @@
 {
- "generado": "2026-11-13T00:35:00Z",
+ "generado": "2026-11-13T18:00:00Z",
  "umbral_usd": 10000000.0,
  "umbral_hl_usd": 1000000.0,
+ "horas_en_pagina": 48,
  "cobertura": {
-  "direcciones_etiquetadas": 330,
+  "direcciones_etiquetadas": 358,
   "nota": "Etiquetas de una lista abierta."
  },
  "resumen_24h": {
-  "eventos": 3,
-  "por_clase": {
-   "stable": {
-    "entradas_usd": 30000000.0,
-    "salidas_usd": 10000000.0,
-    "entre_exchanges_usd": 0,
-    "neto_usd": 20000000.0
-   }
-  },
-  "hyperliquid": {
-   "depositos_usd": 2000000.0,
-   "retiros_usd": 500000.0,
-   "n_depositos": 1,
-   "n_retiros": 1,
-   "neto_usd": 1500000.0
-  },
-  "por_exchange": {},
-  "emision_stablecoins": {
-   "mint_usd": 100000000.0,
-   "burn_usd": 40000000.0,
-   "neto_usd": 60000000.0
-  }
+  "eventos": 10
  },
  "eventos": [
   {
-   "id": "ethereum:0xa:1",
-   "t": "2026-11-13T00:20:11Z",
+   "id": "ethereum:0x1:1",
+   "t": "2026-11-13T17:55:00Z",
    "cadena": "ethereum",
    "activo": "USDC",
-   "monto": 30000000.0,
-   "usd": 30000000.0,
+   "monto": 67000000.0,
+   "usd": 67000000.0,
    "de": "0x1111111111111111111111111111111111111111",
+   "a": "0x71660c4005ba85c37ccec55d0c4493e66fe775d3",
+   "tx": "0x1",
+   "tipo": "entrada_exchange",
+   "de_nombre": null,
+   "a_nombre": "Coinbase 10"
+  },
+  {
+   "id": "ethereum:0x2:2",
+   "t": "2026-11-13T17:48:00Z",
+   "cadena": "ethereum",
+   "activo": "ETH",
+   "monto": 6200.5,
+   "usd": 22000000.0,
+   "de": "0x2222222222222222222222222222222222222222",
    "a": "0x28c6c06298d514db089934071355e5743bf21d60",
-   "tx": "0xa",
+   "tx": "0x2",
    "tipo": "entrada_exchange",
    "de_nombre": null,
    "a_nombre": "Binance 14"
   },
   {
-   "id": "arbitrum:0xb:2",
-   "t": "2026-11-13T00:10:00Z",
+   "id": "ethereum:0x3:3",
+   "t": "2026-11-13T17:40:00Z",
+   "cadena": "ethereum",
+   "activo": "WBTC",
+   "monto": 410.0,
+   "usd": 38000000.0,
+   "de": "0x28c6c06298d514db089934071355e5743bf21d60",
+   "a": "0x1111111111111111111111111111111111111111",
+   "tx": "0x3",
+   "tipo": "salida_exchange",
+   "de_nombre": "Binance 14",
+   "a_nombre": null
+  },
+  {
+   "id": "ethereum:0x4:4",
+   "t": "2026-11-13T17:27:00Z",
+   "cadena": "ethereum",
+   "activo": "USDT",
+   "monto": 20000000.0,
+   "usd": 20000000.0,
+   "de": "0x1111111111111111111111111111111111111111",
+   "a": "0x5754284f345afc66a98fbb0a0afe71e0f007b949",
+   "tx": "0x4",
+   "tipo": "tesoreria",
+   "de_nombre": null,
+   "a_nombre": "Tether: Treasury"
+  },
+  {
+   "id": "ethereum:0x5:5",
+   "t": "2026-11-13T17:20:00Z",
+   "cadena": "ethereum",
+   "activo": "USDC",
+   "monto": 11400000.0,
+   "usd": 11400000.0,
+   "de": "0x1111111111111111111111111111111111111111",
+   "a": "0x0000000000000000000000000000000000000000",
+   "tx": "0x5",
+   "tipo": "burn",
+   "de_nombre": null,
+   "a_nombre": null
+  },
+  {
+   "id": "ethereum:0x6:6",
+   "t": "2026-11-13T17:05:00Z",
+   "cadena": "ethereum",
+   "activo": "USDC",
+   "monto": 100000000.0,
+   "usd": 100000000.0,
+   "de": "0x0000000000000000000000000000000000000000",
+   "a": "0x2222222222222222222222222222222222222222",
+   "tx": "0x6",
+   "tipo": "mint",
+   "de_nombre": null,
+   "a_nombre": null
+  },
+  {
+   "id": "ethereum:0x7:7",
+   "t": "2026-11-13T16:50:00Z",
+   "cadena": "ethereum",
+   "activo": "USDC",
+   "monto": 25000000.0,
+   "usd": 25000000.0,
+   "de": "0x1111111111111111111111111111111111111111",
+   "a": "0x2222222222222222222222222222222222222222",
+   "tx": "0x7",
+   "tipo": "transferencia",
+   "de_nombre": null,
+   "a_nombre": null
+  },
+  {
+   "id": "arbitrum:0x8:8",
+   "t": "2026-11-13T16:30:00Z",
    "cadena": "arbitrum",
    "activo": "USDC",
-   "monto": 2000000.0,
-   "usd": 2000000.0,
-   "de": "0x2222222222222222222222222222222222222222",
+   "monto": 3000000.0,
+   "usd": 3000000.0,
+   "de": "0x1111111111111111111111111111111111111111",
    "a": "0x2df1c51e09aecf9cacb7bc98cb1742757f163df7",
-   "tx": "0xb",
+   "tx": "0x8",
    "tipo": "deposito_hyperliquid",
    "de_nombre": null,
    "a_nombre": "Hyperliquid: Bridge"
+  },
+  {
+   "id": "ethereum:0x9:9",
+   "t": "2026-11-13T13:00:00Z",
+   "cadena": "ethereum",
+   "activo": "ETH",
+   "monto": 9000.0,
+   "usd": 31000000.0,
+   "de": "0x71660c4005ba85c37ccec55d0c4493e66fe775d3",
+   "a": "0x2222222222222222222222222222222222222222",
+   "tx": "0x9",
+   "tipo": "salida_exchange",
+   "de_nombre": "Coinbase 10",
+   "a_nombre": null
+  },
+  {
+   "id": "ethereum:0x10:10",
+   "t": "2026-11-12T17:00:00Z",
+   "cadena": "ethereum",
+   "activo": "USDT",
+   "monto": 50000000.0,
+   "usd": 50000000.0,
+   "de": "0x28c6c06298d514db089934071355e5743bf21d60",
+   "a": "0x71660c4005ba85c37ccec55d0c4493e66fe775d3",
+   "tx": "0x10",
+   "tipo": "entre_exchanges",
+   "de_nombre": "Binance 14",
+   "a_nombre": "Coinbase 10"
   }
  ]
 }

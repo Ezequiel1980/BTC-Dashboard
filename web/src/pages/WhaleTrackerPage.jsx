@@ -3,6 +3,7 @@ import AppShell, { Card } from '../components/shell/AppShell.jsx';
 import KpiCard, { KpiGrid } from '../components/ui/KpiCard.jsx';
 import Badge from '../components/ui/Badge.jsx';
 import Icon from '../components/ui/Icon.jsx';
+import FlujosOnchain from '../components/FlujosOnchain.jsx';
 import { useMarketSync } from '../hooks/useMarketSync.js';
 
 const POLL_MS = 60 * 1000;
@@ -174,7 +175,7 @@ export function WhaleTrackerContent({ vista } = {}) {
 
       {ver('ballenas') && <ConsensusCard data={consensusData} />}
 
-      {ver('flujos') && <FlujosCard data={flujos} />}
+      {ver('flujos') && <FlujosOnchain data={flujos} />}
 
       {ver('ballenas') && <RankingCard data={rankingData} />}
 
@@ -486,113 +487,6 @@ function PosicionesCard({ data }) {
       <p className="mt-3 text-[10px] text-faint">
         Sólo wallets discrecionales: los market makers (alta frecuencia) están excluidos. Snapshot cada 15 minutos
         {data?.snapshot_at ? ` · último ${data.snapshot_at} UTC` : ''}.
-      </p>
-    </Card>
-  );
-}
-
-const TIPO_FLUJO = {
-  entrada_exchange: { texto: 'entra a exchange', tono: 'info' },
-  salida_exchange: { texto: 'sale de exchange', tono: 'info' },
-  entre_exchanges: { texto: 'entre exchanges', tono: 'muted' },
-  deposito_hyperliquid: { texto: 'depósito a Hyperliquid', tono: 'info' },
-  retiro_hyperliquid: { texto: 'retiro de Hyperliquid', tono: 'info' },
-  mint: { texto: 'emisión (mint)', tono: 'info' },
-  burn: { texto: 'quema (burn)', tono: 'info' },
-  tesoreria: { texto: 'tesorería', tono: 'muted' },
-  transferencia: { texto: 'transferencia', tono: 'muted' },
-};
-const EXPLORADOR_TX = { ethereum: 'https://etherscan.io/tx/', arbitrum: 'https://arbiscan.io/tx/' };
-const fmtHora = (t) => (t ? t.replace('T', ' ').slice(5, 16) + ' UTC' : '—');
-const extremo = (nombre, dir) => nombre || `${dir.slice(0, 6)}…${dir.slice(-4)}`;
-
-/**
- * Cómo se mueve el dinero on-chain (estilo Whale Alert): transferencias grandes en Ethereum y los depósitos y
- * retiros de Hyperliquid. Sólo hay etiqueta para exchanges conocidos: lo demás es "dirección sin etiqueta".
- */
-function FlujosCard({ data }) {
-  if (!data) {
-    return (
-      <Card icon="flows" title="Flujos de dinero on-chain">
-        <p className="text-xs text-dim">Todavía no hay datos de flujos.</p>
-      </Card>
-    );
-  }
-  const r = data.resumen_24h || {};
-  const stable = r.por_clase?.stable;
-  const hl = r.hyperliquid;
-  // Sin colores de alcista/bajista: plata que llega a un exchange se puede leer como venta o como munición.
-  const neto = (v) => <span>{v >= 0 ? '+' : ''}{fmtUsd(v)}</span>;
-  return (
-    <Card
-      icon="flows"
-      title="Flujos de dinero on-chain"
-      actions={<Badge tone="muted">{r.eventos ?? 0} movimientos en 24 h · ≥ {fmtUsd(data.umbral_usd)}</Badge>}
-    >
-      <div className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-md border border-line-soft bg-surface-2/40 p-3 text-[11.5px]">
-          <p className="font-semibold">Stablecoins ↔ exchanges (24 h)</p>
-          {stable ? (
-            <>
-              <p className="mt-1 text-dim">Entran {fmtUsd(stable.entradas_usd)} · salen {fmtUsd(stable.salidas_usd)}</p>
-              <p className="tabular mt-0.5 font-semibold" title="Positivo = llegó más plata a exchanges de la que salió. No dice si es para vender o para comprar.">neto {neto(stable.neto_usd)}</p>
-            </>
-          ) : <p className="mt-1 text-dim">sin movimientos grandes</p>}
-        </div>
-        <div className="rounded-md border border-line-soft bg-surface-2/40 p-3 text-[11.5px]">
-          <p className="font-semibold">Hyperliquid (24 h)</p>
-          {hl && (hl.n_depositos || hl.n_retiros) ? (
-            <>
-              <p className="mt-1 text-dim">Depósitos {fmtUsd(hl.depositos_usd)} ({hl.n_depositos}) · retiros {fmtUsd(hl.retiros_usd)} ({hl.n_retiros})</p>
-              <p className="tabular mt-0.5 font-semibold" title="Positivo = entró más plata de la que salió">neto {hl.neto_usd >= 0 ? '+' : ''}{fmtUsd(hl.neto_usd)}</p>
-            </>
-          ) : <p className="mt-1 text-dim">sin movimientos grandes</p>}
-        </div>
-        <div className="rounded-md border border-line-soft bg-surface-2/40 p-3 text-[11.5px]">
-          <p className="font-semibold">Emisión de stablecoins (24 h)</p>
-          <p className="mt-1 text-dim">Mint {fmtUsd(r.emision_stablecoins?.mint_usd || 0)} · burn {fmtUsd(r.emision_stablecoins?.burn_usd || 0)}</p>
-        </div>
-      </div>
-
-      <div className="mt-3 overflow-x-auto">
-        <table className="w-full text-[11.5px]">
-          <thead>
-            <tr className="text-[9.5px] uppercase tracking-wider text-faint">
-              <th className="px-2 pb-2 text-left font-semibold">Hora</th>
-              <th className="px-2 pb-2 text-left font-semibold">Activo</th>
-              <th className="px-2 pb-2 text-right font-semibold">Monto</th>
-              <th className="px-2 pb-2 text-left font-semibold">Movimiento</th>
-              <th className="px-2 pb-2 text-left font-semibold">Tipo</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(data.eventos ?? []).slice(0, 40).map((e) => {
-              const t = TIPO_FLUJO[e.tipo] ?? TIPO_FLUJO.transferencia;
-              return (
-                <tr key={e.id} className="border-t border-line-soft hover:bg-surface-3">
-                  <td className="tabular px-2 py-1.5 text-dim">{fmtHora(e.t)}</td>
-                  <td className="px-2 py-1.5 font-semibold">{e.activo}</td>
-                  <td className="tabular px-2 py-1.5 text-right">
-                    <a href={`${EXPLORADOR_TX[e.cadena] ?? ''}${e.tx}`} target="_blank" rel="noreferrer" className="text-info hover:underline">
-                      {fmtUsd(e.usd)}
-                    </a>
-                  </td>
-                  <td className="px-2 py-1.5 text-dim">
-                    <span className={e.de_nombre ? 'text-ink' : ''}>{extremo(e.de_nombre, e.de)}</span>
-                    {' → '}
-                    <span className={e.a_nombre ? 'text-ink' : ''}>{extremo(e.a_nombre, e.a)}</span>
-                  </td>
-                  <td className="px-2 py-1.5"><Badge tone={t.tono} size="sm">{t.texto}</Badge></td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      <p className="mt-3 text-[10px] text-faint">
-        {data.cobertura?.nota} Cadenas: Ethereum (USDT, USDC, WBTC, ETH) y Arbitrum (bridge de Hyperliquid). Bitcoin
-        nativo no está incluido. Una entrada a un exchange no es una venta: es plata que quedó donde se puede vender.
-        Actualizado {fmtHora(data.generado)}.
       </p>
     </Card>
   );

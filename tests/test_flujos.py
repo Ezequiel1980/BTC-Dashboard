@@ -109,3 +109,19 @@ def test_rango_salta_el_hueco_y_respeta_el_margen():
     assert F._rango({"x": 990}, "x", 1000, 600) == (991, 998)
     assert F._rango({"x": 998}, "x", 1000, 600) is None
     assert F._rango({"x": 100}, "x", 10_000, 600)[0] == 9998 - 600
+
+
+def test_la_pagina_trae_las_ultimas_48_horas_y_no_mas(tmp_path):
+    ruta = tmp_path / "e.jsonl"
+    F.agregar([_ev(DESCONOCIDA, BINANCE, minutos=30, idx=1), _ev(DESCONOCIDA, BINANCE, minutos=47 * 60, idx=2),
+               _ev(DESCONOCIDA, BINANCE, minutos=49 * 60, idx=3)], ruta)
+    doc = F.publicar(ET, AHORA, tmp_path / "f.json", ruta)
+    assert sorted(e["id"].split(":")[-1] for e in doc["eventos"]) == ["1", "2"] and doc["horas_en_pagina"] == 48
+    assert doc["resumen_24h"]["eventos"] == 1            # el resumen sigue siendo de 24 h sobre TODO lo guardado
+
+
+def test_la_pagina_tiene_un_tope_de_eventos(tmp_path, monkeypatch):
+    monkeypatch.setattr(F, "MAX_EVENTOS_EN_PAGINA", 3)
+    ruta = tmp_path / "e.jsonl"
+    F.agregar([_ev(DESCONOCIDA, BINANCE, minutos=i, idx=i) for i in range(10)], ruta)
+    assert len(F.publicar(ET, AHORA, tmp_path / "f.json", ruta)["eventos"]) == 3
