@@ -1,0 +1,63 @@
+{
+ "generado": "2026-11-13T00:35:00Z",
+ "umbral_usd": 10000000.0,
+ "umbral_hl_usd": 1000000.0,
+ "cobertura": {
+  "direcciones_etiquetadas": 330,
+  "nota": "Etiquetas de una lista abierta."
+ },
+ "resumen_24h": {
+  "eventos": 3,
+  "por_clase": {
+   "stable": {
+    "entradas_usd": 30000000.0,
+    "salidas_usd": 10000000.0,
+    "entre_exchanges_usd": 0,
+    "neto_usd": 20000000.0
+   }
+  },
+  "hyperliquid": {
+   "depositos_usd": 2000000.0,
+   "retiros_usd": 500000.0,
+   "n_depositos": 1,
+   "n_retiros": 1,
+   "neto_usd": 1500000.0
+  },
+  "por_exchange": {},
+  "emision_stablecoins": {
+   "mint_usd": 100000000.0,
+   "burn_usd": 40000000.0,
+   "neto_usd": 60000000.0
+  }
+ },
+ "eventos": [
+  {
+   "id": "ethereum:0xa:1",
+   "t": "2026-11-13T00:20:11Z",
+   "cadena": "ethereum",
+   "activo": "USDC",
+   "monto": 30000000.0,
+   "usd": 30000000.0,
+   "de": "0x1111111111111111111111111111111111111111",
+   "a": "0x28c6c06298d514db089934071355e5743bf21d60",
+   "tx": "0xa",
+   "tipo": "entrada_exchange",
+   "de_nombre": null,
+   "a_nombre": "Binance 14"
+  },
+  {
+   "id": "arbitrum:0xb:2",
+   "t": "2026-11-13T00:10:00Z",
+   "cadena": "arbitrum",
+   "activo": "USDC",
+   "monto": 2000000.0,
+   "usd": 2000000.0,
+   "de": "0x2222222222222222222222222222222222222222",
+   "a": "0x2df1c51e09aecf9cacb7bc98cb1742757f163df7",
+   "tx": "0xb",
+   "tipo": "deposito_hyperliquid",
+   "de_nombre": null,
+   "a_nombre": "Hyperliquid: Bridge"
+  }
+ ]
+}
