@@ -1497,6 +1497,8 @@ días previos, con 91 días de historia completa y precio no atado (desvío diar
 de alta después de 2024-10 (esa exclusión existía para el sesgo de supervivencia del pasado; hacia adelante
 no hay sesgo que evitar y el universo real del que se elegiría es el de hoy).
 
+**Preselección operativa (no cambia la regla):** para no descargar ~500 perpetuos cada semana, se bajan sólo los 80 de mayor volumen de 24h; el universo de 20 sigue eligiéndose por volumen de 30 días entre ellos.
+
 **Cómo se registra.** Cada lunes 00:17 UTC se agregan a `carry_posiciones.jsonl` los pesos del domingo
 anterior (símbolo, peso, cierre). Sólo se agrega. Un domingo que no se registró dentro de los 3 días no se
 registra después (no hubo decisión ese día). Primera posición: **2026-11-15**; primer retorno cerrado:

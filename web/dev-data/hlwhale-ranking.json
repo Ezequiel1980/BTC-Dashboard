@@ -1,0 +1,62 @@
+{
+ "calculado_at": "2026-11-13 00:25:00",
+ "ventana": {
+  "dias": 66,
+  "desde": "2026-09-09",
+  "hasta": "2026-11-13"
+ },
+ "horizonte_puntaje_h": 24,
+ "min_dias": 8,
+ "wallets": [
+  {
+   "wallet": "0x5b5d51203a0f9079f8aeb098a6523a13f298c060",
+   "posicion": 1,
+   "dias_24h": 53,
+   "ventaja_24h_bps": 127.4,
+   "ventaja_4h_bps": 29.8,
+   "t": 3.1,
+   "puntaje_bps": 60.0,
+   "h1_bps": 74.6,
+   "h2_bps": 182.2,
+   "acierto_cierres_pct": 67.6,
+   "pnl_neto": 18649722.0,
+   "significativa": true,
+   "entradas": 900,
+   "n_cierres": 800
+  },
+  {
+   "wallet": "0x939f95030000000000000000000000000000a001",
+   "posicion": 2,
+   "dias_24h": 22,
+   "ventaja_24h_bps": -31.2,
+   "ventaja_4h_bps": -1.9,
+   "t": -0.45,
+   "puntaje_bps": -120.0,
+   "h1_bps": -135.0,
+   "h2_bps": 118.8,
+   "acierto_cierres_pct": 61.0,
+   "pnl_neto": -879181.0,
+   "significativa": false,
+   "entradas": 100,
+   "n_cierres": 90
+  }
+ ],
+ "en_observacion": [
+  {
+   "wallet": "0x45d26f2800000000000000000000000000000001",
+   "dias_24h": 3,
+   "hist_dias": 3,
+   "hist_24h_bps": 259.8,
+   "pnl_neto": 1000.0,
+   "entradas": 9
+  }
+ ],
+ "persistencia": {
+  "disponible": true,
+  "n": 7,
+  "top_k": 3,
+  "top_h2_bps": 117.8,
+  "todas_h2_bps": 112.7,
+  "correlacion_mitades": 0.14
+ }
+}

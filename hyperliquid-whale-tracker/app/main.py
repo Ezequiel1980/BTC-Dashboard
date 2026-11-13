@@ -17,7 +17,9 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from fastapi import FastAPI, Query
 
-from . import alerts, collector, leaderboard, positions
+from pathlib import Path
+
+from . import alerts, collector, leaderboard, positions, ranking
 from .config import settings
 from .db import Database
 
@@ -58,6 +60,25 @@ async def _positions_job() -> None:
         logger.exception("ciclo de snapshots de posiciones falló")
 
 
+RANKING_PATH = Path(settings.db_path).parent / "ranking.json"
+
+
+def _calcular_ranking() -> None:
+    """Aciertos de entrada por ballena (ver ranking.py). Pesado (recorre millones de fills): corre en un hilo,
+    cada hora, y deja el resultado en disco; el endpoint sólo lo lee."""
+    wallets = [w["address"] for w in db.active_wallets_for_polling()]
+    with db.connect() as conn:
+        datos = ranking.cargar(conn, wallets)
+    ranking.guardar(ranking.calcular(datos), RANKING_PATH)
+
+
+async def _ranking_job() -> None:
+    try:
+        await asyncio.to_thread(_calcular_ranking)
+    except Exception:  # noqa: BLE001
+        logger.exception("cálculo del ranking de ballenas falló")
+
+
 async def _boot_job() -> None:
     """Arranque en frío: primero elegir wallets, después mirar sus posiciones.
     Al revés, el primer snapshot correría sobre una lista vacía y el panel
@@ -80,6 +101,10 @@ async def lifespan(app: FastAPI):
         _positions_job, CronTrigger(minute=f"*/{settings.positions_poll_minutes}"),
         id="hlwt_positions", max_instances=1, coalesce=True, misfire_grace_time=300,
     )
+    scheduler.add_job(
+        _ranking_job, CronTrigger(minute=25),
+        id="hlwt_ranking", max_instances=1, coalesce=True, misfire_grace_time=900,
+    )
     scheduler.start()
     logger.info(
         "scheduler arrancado: leaderboard cada %d h, fills cada %d min, posiciones cada %d min",
@@ -90,6 +115,7 @@ async def lifespan(app: FastAPI):
         # Encadenados: el snapshot de posiciones necesita que el leaderboard
         # ya haya elegido las wallets, si no arranca sobre una lista vacía.
         scheduler.add_job(_boot_job, id="hlwt_boot", max_instances=1)
+        scheduler.add_job(_ranking_job, id="hlwt_ranking_boot", max_instances=1)
         logger.info("refresh de leaderboard + posiciones inicial encolado")
 
     yield
@@ -132,9 +158,17 @@ def wallets():
 
 
 @app.get("/api/positions")
-def positions():
+def posiciones_de_ballenas():
     """Las ballenas que operan de verdad (sin market makers) y sus posiciones abiertas ahora."""
     return db.whale_positions()
+
+
+@app.get("/api/ranking")
+def ranking_ballenas():
+    """Qué ballenas aciertan sus entradas (ventaja sobre entrar al azar), con prueba de persistencia."""
+    r = ranking.leer(RANKING_PATH)
+    return r or {"calculado_at": None, "wallets": [], "en_observacion": [],
+                 "persistencia": {"disponible": False, "motivo": "todavía no se calculó"}}
 
 
 @app.get("/api/fills")

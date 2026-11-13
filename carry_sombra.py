@@ -33,6 +33,7 @@ SEMANAS_MIN_VEREDICTO = 26
 DD_MAX = 0.35
 DIAS_ATRAS = 230                             # alcanza para 91 de historia + 90 del filtro de precio atado
 GRACIA_DIAS = 3
+PRESELECCION = 80                            # perpetuos de mayor volumen de 24h que se descargan
 DIR = Path(os.path.expanduser(os.environ.get("CARRY_DIR", "~/liq-sombra")))
 LOG = DIR / "carry_posiciones.jsonl"
 
@@ -52,9 +53,15 @@ def simbolos_vivos(ahora: Optional[datetime] = None) -> List[Dict]:
     ahora = ahora or datetime.now(timezone.utc)
     corte = (ahora - timedelta(days=100)).timestamp() * 1000
     ex = T._get("https://fapi.binance.com/fapi/v1/exchangeInfo")
-    return sorted(({"symbol": s["symbol"]} for s in ex["symbols"]
-                   if s["contractType"] == "PERPETUAL" and s["quoteAsset"] == "USDT"
-                   and s["status"] == "TRADING" and s["onboardDate"] <= corte), key=lambda x: x["symbol"])
+    vivos = {s["symbol"] for s in ex["symbols"]
+             if s["contractType"] == "PERPETUAL" and s["quoteAsset"] == "USDT"
+             and s["status"] == "TRADING" and s["onboardDate"] <= corte}
+    # Preselección: sólo los PRESELECCION de mayor volumen de 24h (una consulta). Bajar los ~500 perpetuos
+    # tardaría más de 20 minutos por corrida y el universo final son los 20 de mayor volumen de 30 días,
+    # que están de sobra entre estos. El ranking definitivo lo sigue haciendo `elegibles` con 30 días.
+    tick = T._get("https://fapi.binance.com/fapi/v1/ticker/24hr")
+    orden = sorted((t for t in tick if t["symbol"] in vivos), key=lambda t: -float(t["quoteVolume"]))
+    return sorted(({"symbol": t["symbol"]} for t in orden[:PRESELECCION]), key=lambda x: x["symbol"])
 
 
 def bajar_panel(simbolos: List[Dict], ahora: Optional[datetime] = None) -> Dict[str, Dict]:
@@ -62,7 +69,9 @@ def bajar_panel(simbolos: List[Dict], ahora: Optional[datetime] = None) -> Dict[
     ahora = ahora or datetime.now(timezone.utc)
     desde_ms = int((ahora - timedelta(days=DIAS_ATRAS)).timestamp() * 1000)
     out: Dict[str, Dict] = {}
-    for s in simbolos:
+    for n, s in enumerate(simbolos, 1):
+        if n % 20 == 0:
+            print(f"  descargando {n}/{len(simbolos)}", file=sys.stderr, flush=True)
         try:
             out[s["symbol"]] = T.bajar_simbolo(s["symbol"], desde_ms)
         except Exception as e:  # noqa: BLE001 — una moneda que falla no tira la semana entera

@@ -88,6 +88,7 @@ export function WhaleTrackerContent() {
   const [fillsData, setFillsData] = useState(null);
   const [consensusData, setConsensusData] = useState(null);
   const [positionsData, setPositionsData] = useState(null);
+  const [rankingData, setRankingData] = useState(null);
   const [err, setErr] = useState(null);
   const [loading, setLoading] = useState(true);
   const [onlyFlagged, setOnlyFlagged] = useState(true);
@@ -95,7 +96,7 @@ export function WhaleTrackerContent() {
 
   const load = useCallback(async () => {
     try {
-      const [h, w, a, f, c, p] = await Promise.all([
+      const [h, w, a, f, c, p, rk] = await Promise.all([
         fetch(`${API}/health`).then((r) => {
           if (!r.ok) throw new Error(`HTTP ${r.status}`);
           return r.json();
@@ -105,6 +106,7 @@ export function WhaleTrackerContent() {
         fetch(`${API}/fills?limit=100&only_flagged=${onlyFlagged}`).then((r) => (r.ok ? r.json() : null)),
         fetch(`${API}/consensus?limit=15`).then((r) => (r.ok ? r.json() : null)),
         fetch(`${API}/positions`).then((r) => (r.ok ? r.json() : null)),
+        fetch(`${API}/ranking`).then((r) => (r.ok ? r.json() : null)),
       ]);
       setHealth(h);
       setWalletsData(w);
@@ -112,6 +114,7 @@ export function WhaleTrackerContent() {
       setFillsData(f);
       setConsensusData(c);
       setPositionsData(p);
+      setRankingData(rk);
       setErr(null);
     } catch (e) {
       setErr(e.message);
@@ -159,6 +162,8 @@ export function WhaleTrackerContent() {
       </div>
 
       <ConsensusCard data={consensusData} />
+
+      <RankingCard data={rankingData} />
 
       <PosicionesCard data={positionsData} />
 
@@ -464,6 +469,110 @@ function PosicionesCard({ data }) {
       <p className="mt-3 text-[10px] text-faint">
         Sólo wallets discrecionales: los market makers (alta frecuencia) están excluidos. Snapshot cada 15 minutos
         {data?.snapshot_at ? ` · último ${data.snapshot_at} UTC` : ''}.
+      </p>
+    </Card>
+  );
+}
+
+const fmtBps = (v) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${v.toFixed(0)}`);
+
+/** Lo que dice la prueba de persistencia, en una frase y sin forzarla. */
+function veredictoPersistencia(p) {
+  if (!p?.disponible) return { tono: 'muted', texto: 'Todavía no hay datos para saber si las mejores se mantienen.' };
+  const mejora = p.top_h2_bps - p.todas_h2_bps;
+  if (mejora > 25 && (p.correlacion_mitades ?? 0) > 0.3) {
+    return { tono: 'bull', texto: 'Hay señal de persistencia: las mejores de la primera mitad siguieron mejor que el resto en la segunda.' };
+  }
+  return {
+    tono: 'warn',
+    texto: 'Todavía no se puede afirmar que las mejores se mantengan: las que lideraban la primera mitad no rindieron claramente más que el resto en la segunda.',
+  };
+}
+
+/**
+ * Qué ballenas aciertan sus entradas. La ventaja es el movimiento del precio DESPUÉS de entrar (a favor de
+ * la dirección elegida) menos lo que rinde entrar a ciegas en esa moneda y dirección: así estar corto
+ * mientras todo cae no cuenta como talento.
+ */
+function RankingCard({ data }) {
+  const wallets = data?.wallets ?? [];
+  const obs = data?.en_observacion ?? [];
+  const v = veredictoPersistencia(data?.persistencia);
+  const p = data?.persistencia;
+  return (
+    <Card
+      icon="flows"
+      title="Ranking: ¿quién acierta sus entradas?"
+      actions={<Badge tone="muted">{wallets.length} con datos · {obs.length} en observación</Badge>}
+    >
+      {wallets.length === 0 ? (
+        <p className="text-xs text-dim">Todavía no se calculó el ranking (se actualiza cada hora).</p>
+      ) : (
+        <>
+          <div className="overflow-x-auto">
+            <table className="w-full text-[11.5px]">
+              <thead>
+                <tr className="text-[9.5px] uppercase tracking-wider text-faint">
+                  <th className="px-2 pb-2 text-left font-semibold">#</th>
+                  <th className="px-2 pb-2 text-left font-semibold">Wallet</th>
+                  <th className="px-2 pb-2 text-right font-semibold">Días</th>
+                  <th className="px-2 pb-2 text-right font-semibold" title="Ventaja a 24 h tras entrar, en puntos básicos (0,01%), descontando lo que rinde entrar a ciegas">Ventaja 24 h</th>
+                  <th className="px-2 pb-2 text-right font-semibold">Ventaja 4 h</th>
+                  <th className="px-2 pb-2 text-right font-semibold" title="Ventaja en la 1ª y en la 2ª mitad de sus días: si las dos son positivas, no fue una sola racha">1ª / 2ª mitad</th>
+                  <th className="px-2 pb-2 text-right font-semibold" title="Cierres con ganancia sobre cierres totales">Acierto</th>
+                  <th className="px-2 pb-2 text-right font-semibold">PnL neto</th>
+                  <th className="px-2 pb-2 text-left font-semibold" title="Significativa = supera el azar aun corrigiendo por mirar a tantas ballenas a la vez">Confianza</th>
+                </tr>
+              </thead>
+              <tbody>
+                {wallets.map((w) => (
+                  <tr key={w.wallet} className="border-t border-line-soft hover:bg-surface-3">
+                    <td className="tabular px-2 py-1.5 text-dim">{w.posicion}</td>
+                    <td className="px-2 py-1.5">
+                      <a href={`${EXPLORER_ADDRESS_URL_BASE}${w.wallet}`} target="_blank" rel="noreferrer"
+                         className="font-semibold text-info hover:underline">{fmtAddr(w.wallet)}</a>
+                    </td>
+                    <td className="tabular px-2 py-1.5 text-right text-dim">{w.dias_24h}</td>
+                    <td className={`tabular px-2 py-1.5 text-right font-semibold ${w.ventaja_24h_bps >= 0 ? 'text-bull' : 'text-bear'}`}>{fmtBps(w.ventaja_24h_bps)} pb</td>
+                    <td className={`tabular px-2 py-1.5 text-right ${w.ventaja_4h_bps >= 0 ? 'text-bull' : 'text-bear'}`}>{fmtBps(w.ventaja_4h_bps)}</td>
+                    <td className="tabular px-2 py-1.5 text-right text-dim">{fmtBps(w.h1_bps)} / {fmtBps(w.h2_bps)}</td>
+                    <td className="tabular px-2 py-1.5 text-right text-dim">{w.acierto_cierres_pct != null ? `${w.acierto_cierres_pct}%` : '—'}</td>
+                    <td className={`tabular px-2 py-1.5 text-right ${(w.pnl_neto || 0) >= 0 ? 'text-bull' : 'text-bear'}`}>{fmtPnl(w.pnl_neto)}</td>
+                    <td className="px-2 py-1.5">
+                      {w.significativa
+                        ? <Badge tone={w.dias_24h >= 20 ? 'bull' : 'warn'} size="sm">{w.dias_24h >= 20 ? 'significativa' : 'significativa, pocos días'}</Badge>
+                        : <Badge tone="muted" size="sm">no distinguible del azar</Badge>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="mt-3 rounded-md border border-line-soft bg-surface-2/40 p-3 text-[11.5px]">
+            <p className="font-semibold">¿Sirve seguir a las primeras?</p>
+            <p className="mt-1 text-dim">{v.texto}</p>
+            {p?.disponible && (
+              <p className="mt-1 text-[10.5px] text-faint">
+                Ordenadas sólo con la primera mitad de la ventana, las {p.top_k} mejores tuvieron {fmtBps(p.top_h2_bps)} pb
+                en la segunda; el promedio de las {p.n} ballenas fue {fmtBps(p.todas_h2_bps)} pb
+                (correlación entre mitades {p.correlacion_mitades ?? '—'}).
+              </p>
+            )}
+          </div>
+        </>
+      )}
+      {obs.length > 0 && (
+        <p className="mt-3 text-[10.5px] text-faint">
+          En observación (menos de {data?.min_dias ?? 8} días medibles desde que se las sigue): {obs.length} ballenas.
+          Entran al ranking solas cuando junten datos.
+        </p>
+      )}
+      <p className="mt-2 text-[10px] text-faint">
+        Ventana: {data?.ventana?.desde ?? '—'} a {data?.ventana?.hasta ?? '—'}. Sólo cuentan las entradas hechas
+        DESPUÉS de empezar a seguir a cada wallet (antes fue elegida por haber ganado: eso mediría el filtro, no
+        la habilidad). Orden por el límite inferior de la ventaja a 24 h: pocas entradas no alcanzan para subir.
+        pb = puntos básicos (100 pb = 1%). Material de research, no una recomendación.
       </p>
     </Card>
   );
