@@ -158,3 +158,17 @@ def test_un_error_http_que_no_es_de_limite_no_prueba_otra_fuente(monkeypatch, tm
     _con_fuentes(monkeypatch, tmp_path, {"https://a": _http(404), "https://b": lambda u: "no debería"})
     with pytest.raises(B.ErrorApi):
         B._get("/block-height/999999999", texto=True)
+
+
+def test_las_claves_con_guion_bajo_son_metadatos_y_no_etiquetas(tmp_path):
+    import json
+    ruta = tmp_path / "e.json"
+    ruta.write_text(json.dumps({"_fuente": "https://ejemplo", "1Hot": ["Bitfinex (hot)", "exchange"]}), encoding="utf-8")
+    assert B.cargar_etiquetas_btc(ruta) == {"1Hot": ("Bitfinex (hot)", "exchange")}
+
+
+def test_el_archivo_de_etiquetas_del_repo_es_valido_y_tiene_las_de_bitfinex():
+    from pathlib import Path
+    et = B.cargar_etiquetas_btc(Path(__file__).resolve().parent.parent / "btc_etiquetas.json")
+    assert len(et) == 3 and all(v[1] == "exchange" and v[0].startswith("Bitfinex") for v in et.values())
+    assert "1Kr6QSydW9bFQG1mXiPNNu6WpJGmUa9i1g" in et

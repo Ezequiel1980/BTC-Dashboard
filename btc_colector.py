@@ -56,6 +56,7 @@ DORMIDA_MIN_ANIOS = float(os.environ.get("BTC_DORMIDA_MIN_ANIOS", "5"))
 CONSOLIDACION_MIN_ENTRADAS = 10
 REPARTO_MIN_SALIDAS = 10
 MAX_BLOQUES_POR_CICLO = 4
+MAX_ATRASO_BLOQUES = 6          # si las fuentes estuvieron caídas más que esto, se salta al presente: un aviso viejo no sirve
 PAUSA = 0.3
 SEGUNDOS_POR_ANIO = 365.25 * 86400
 
@@ -116,7 +117,7 @@ def _get(ruta: str, texto: bool = False):
 
 def cargar_etiquetas_btc(ruta: Path = ETIQUETAS_BTC) -> Dict[str, Tuple[str, str]]:
     try:
-        return {a: tuple(v) for a, v in json.loads(ruta.read_text(encoding="utf-8")).items()}
+        return {a: tuple(v) for a, v in json.loads(ruta.read_text(encoding="utf-8")).items() if not a.startswith("_")}
     except (OSError, ValueError):
         return {}
 
@@ -234,6 +235,9 @@ def _main() -> int:
     cur = _cursor()
     altura = int(_get("/blocks/tip/height", texto=True))
     ultimo_listo = cur.get("bitcoin:bloque", altura - 2)          # primera vez: sólo los 2 últimos bloques, sin backfill
+    if altura - ultimo_listo > MAX_ATRASO_BLOQUES:
+        print(f"bitcoin: {altura - ultimo_listo} bloques de atraso (fuentes caídas): se salta al presente", file=sys.stderr)
+        ultimo_listo = altura - 2
     nuevos = 0
     for h in range(ultimo_listo + 1, min(altura - 1, ultimo_listo + MAX_BLOQUES_POR_CICLO) + 1):   # un margen contra reorganizaciones
         try:
