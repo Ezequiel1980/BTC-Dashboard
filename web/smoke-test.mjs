@@ -100,11 +100,14 @@ const PAGES = [
 // el código de las otras dos (un error ahí no aparecería hasta que alguien haga clic).
 const bot = PAGES.find((p) => p.entry === 'src/main-bot.jsx');
 PAGES.push({ ...bot, label: 'LIQ-Bot · Análisis', hash: '#analisis' },
-           { ...bot, label: 'LIQ-Bot · Otros bots', hash: '#otros' });
+           // Investigación vive en su propia página; reusa los JSON del bot (el shell pide los mismos).
+           { entry: 'src/main-investigacion.jsx', label: 'Investigación', fixtures: bot.fixtures });
 // Smart Money también: su pestaña por defecto es el libro de órdenes y el Whale Tracker (flujos, ranking,
 // posiciones de ballenas) no se montaba nunca.
 const smart = PAGES.find((p) => p.entry === 'src/main-smart-money.jsx');
-PAGES.push({ ...smart, label: 'Smart Money · Whale Tracker', hash: '#tracker' });
+PAGES.push({ ...smart, label: 'Smart Money · Ballenas', hash: '#ballenas' },
+           { ...smart, label: 'Smart Money · Flujos', hash: '#flujos' },
+           { ...smart, label: 'Smart Money · Actividad', hash: '#actividad' });
 
 /**
  * Busca el fixture por el PATHNAME exacto de la URL pedida.

@@ -927,7 +927,65 @@
      "detalle": "el precio todavía no tocó la entrada (la orden vale 4 h)"
     }
    ]
+  },
+  {
+   "id": "carry_cruzado",
+   "nombre": "Carry cruzado (sombra)",
+   "dinero": "ninguno",
+   "estado": "registrando",
+   "descripcion": "Cada domingo se ordenan los 20 perpetuos por funding.",
+   "primera_fecha": "2026-11-15",
+   "semanas_registradas": 1,
+   "semanas_cerradas": 0,
+   "semanas_para_veredicto": 26,
+   "veredicto_desde": "2027-05-16",
+   "ultima_semana": {
+    "fecha": "2026-11-15",
+    "universo": 20,
+    "configs": {
+     "C7": {
+      "largo": [
+       "BNBUSDT",
+       "WLDUSDT"
+      ],
+      "corto": [
+       "HYPEUSDT",
+       "XRPUSDT"
+      ]
+     },
+     "C30": {
+      "largo": [
+       "WLDUSDT"
+      ],
+      "corto": [
+       "BTCUSDT"
+      ]
+     }
+    }
+   },
+   "criterios": [
+    "drawdown máximo ≤ 35%",
+    "Sharpe neto > 0"
+   ],
+   "veredicto": "Sin resultados todavía."
   }
  ],
- "aclaracion": "Ninguno de estos bots opera en el exchange. Miden estrategias con las mismas reglas de R neto que el LIQ-Bot (comisiones y deslizamiento incluidos)."
+ "aclaracion": "Ninguno de estos bots opera en el exchange. Miden estrategias con las mismas reglas de R neto que el LIQ-Bot (comisiones y deslizamiento incluidos).",
+ "calendario": [
+  {
+   "fecha": "2027-01-15",
+   "bot": "sombra_volatiles",
+   "que": "Sombra de volátiles: evaluación ÚNICA"
+  },
+  {
+   "fecha": "2027-05-12",
+   "bot": "tendencia",
+   "que": "Sombra de tendencia: primera evaluación a 180 días"
+  },
+  {
+   "fecha": "2027-05-16",
+   "bot": "carry_cruzado",
+   "que": "Carry cruzado: primera evaluación a 26 semanas"
+  }
+ ]
 }

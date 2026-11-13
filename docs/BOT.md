@@ -845,7 +845,7 @@ solo archivo invita a tratarlas igual.
 
 ## La página /bot/
 
-La página tiene tres pestañas (el hash permite linkearlas: `/bot/#otros`): **Operativa** (capital, P&L, posiciones, órdenes, calidad de ejecución, historial), **Análisis** (curvas, por qué no entró, variantes, whitelist, evidencia) y **Otros bots** (paper A/B, tendencia, sombra volátil con sus operaciones). Los banners de freno/pausa, el botón de reanudar y la última corrida quedan siempre visibles. `smoke-test.mjs` monta cada pestaña por separado.
+La página tiene tres pestañas (el hash permite linkearlas: `/bot/#otros`): **Operativa** (capital, P&L, posiciones, órdenes, calidad de ejecución, historial) y **Análisis** (curvas, por qué no entró, variantes, whitelist, evidencia). Paper A/B, las sombras (tendencia, volátiles, carry) y su calendario de veredictos viven en `/investigacion/` (antes eran una pestaña de `/bot/`; `/bot/#otros` redirige). Smart Money tiene cuatro pestañas: libro de órdenes, ballenas, flujos on-chain y actividad. Los banners de freno/pausa, el botón de reanudar y la última corrida quedan siempre visibles. `smoke-test.mjs` monta cada pestaña por separado.
 
 Sólo lectura, a propósito. No hay botón para frenar, reanudar ni cambiar de
 modo: levantar el kill switch tiene que ser un acto consciente, con la terminal

@@ -19,14 +19,20 @@ import WhaleTrackerPage, { WhaleTrackerContent } from './WhaleTrackerPage.jsx';
 
 const PESTANAS = [
   { id: 'book', label: 'Libro de órdenes', desc: 'paredes spot y futuros' },
-  { id: 'tracker', label: 'Whale Tracker', desc: 'traders grandes de Hyperliquid' },
+  { id: 'ballenas', label: 'Ballenas', desc: 'consenso, ranking y posiciones' },
+  { id: 'flujos', label: 'Flujos on-chain', desc: 'cómo se mueve el dinero' },
+  { id: 'actividad', label: 'Actividad', desc: 'alertas, fills y estado' },
 ];
+
+// El link viejo /smart-money/#tracker era la página entera del tracker: ahora cae en "Ballenas".
+const ALIAS = { tracker: 'ballenas' };
 
 export default function SmartMoneyPage() {
   const [activa, setActiva] = useState(() => {
     // La pestaña viaja en el hash para que un link pueda apuntar directo a
     // una de las dos: /smart-money/#tracker.
-    const h = (window.location.hash || '').replace('#', '');
+    const h0 = (window.location.hash || '').replace('#', '');
+    const h = ALIAS[h0] || h0;
     return PESTANAS.some((p) => p.id === h) ? h : 'book';
   });
 
@@ -58,7 +64,7 @@ export default function SmartMoneyPage() {
 
       {/* Cada pestaña monta su contenido sin el AppShell propio: el shell lo
           pone esta página, para que no haya dos sidebars anidados. */}
-      {activa === 'book' ? <WhalesContent /> : <WhaleTrackerContent />}
+      {activa === 'book' ? <WhalesContent /> : <WhaleTrackerContent vista={activa} />}
     </AppShell>
   );
 }

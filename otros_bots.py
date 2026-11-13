@@ -26,7 +26,7 @@ import json
 import os
 import sys
 from collections import Counter
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -279,6 +279,54 @@ def sombra_volatiles(filas: List[Dict], ultima_corrida: Optional[str] = None, ve
     }
 
 
+def carry_cruzado(log: List[Dict], hoy: Optional[date] = None) -> Dict:
+    """
+    El carry cruzado (C7 y C30), Fase 12b. Muestra qué se registró y cuándo se evalúa; resultados no hay
+    hasta que cierre la primera semana, y el veredicto es a las 26 semanas (preregistro).
+    """
+    import carry_sombra as CS
+
+    hoy = hoy or datetime.now(timezone.utc).date()
+    semanas = sorted(log, key=lambda r: r["fecha"])
+    ultima = semanas[-1] if semanas else None
+    cerradas = sum(1 for r in semanas if date.fromisoformat(r["fecha"]) + timedelta(days=7) < hoy)
+    return {
+        "id": "carry_cruzado", "nombre": "Carry cruzado (sombra)", "dinero": "ninguno",
+        "estado": "registrando" if semanas else f"esperando el primer domingo ({CS.PRIMERA_FECHA})",
+        "descripcion": "Cada domingo se ordenan los 20 perpetuos de mayor volumen por su funding de los últimos 7 y 30 días: "
+                       "largo en los 4 de funding más bajo y corto en los 4 de funding más alto, neutral al mercado. "
+                       "Es una hipótesis que en el desarrollo (2021-2024) rindió casi todo en 2021: sólo cuenta lo que pase desde ahora.",
+        "primera_fecha": str(CS.PRIMERA_FECHA), "semanas_registradas": len(semanas), "semanas_cerradas": cerradas,
+        "semanas_para_veredicto": CS.SEMANAS_MIN_VEREDICTO,
+        "veredicto_desde": str(CS.PRIMERA_FECHA + timedelta(days=7 * CS.SEMANAS_MIN_VEREDICTO)),
+        "ultima_semana": None if not ultima else {
+            "fecha": ultima["fecha"],
+            "universo": len(ultima.get("universo") or []),
+            "configs": {c: {"largo": sorted(s for s, w in (ultima["pesos"].get(c) or {}).items() if w > 0),
+                            "corto": sorted(s for s, w in (ultima["pesos"].get(c) or {}).items() if w < 0)}
+                        for c in CS.CONFIGS}},
+        "criterios": ["drawdown máximo ≤ 35%", "Sharpe neto > 0", "Sharpe > 0 con costos ×3 y funding ×0,5"],
+        "veredicto": "Sin resultados todavía: el preregistro (Fase 12b) pide 26 semanas cerradas y de nuevo a las 52. "
+                     "En 26 semanas el error del Sharpe es del orden de ±2: sirve para ver si pierde plata, no para confirmar un 1,2.",
+    }
+
+
+def calendario() -> List[Dict]:
+    """Cuándo se mira cada cosa, derivado de las constantes de cada preregistro (no de fechas sueltas)."""
+    import carry_sombra as CS
+    import sombra_evaluar as SE
+    import tendencia_sombra as TS
+
+    return sorted([
+        {"fecha": f"{SE.FECHA_MIN:%Y-%m-%d}", "bot": "sombra_volatiles",
+         "que": f"Sombra de volátiles: evaluación ÚNICA de las reglas de salida (≥ {SE.SENALES_MIN} señales y {SE.DIAS_MIN} días distintos)"},
+        {"fecha": str(TS.PRIMERA_FECHA + timedelta(days=1 + TS.DIAS_MIN_VEREDICTO)), "bot": "tendencia",
+         "que": f"Sombra de tendencia: primera evaluación a {TS.DIAS_MIN_VEREDICTO} días (y otra a los 365)"},
+        {"fecha": str(CS.PRIMERA_FECHA + timedelta(days=7 * CS.SEMANAS_MIN_VEREDICTO)), "bot": "carry_cruzado",
+         "que": f"Carry cruzado: primera evaluación a {CS.SEMANAS_MIN_VEREDICTO} semanas (y otra a las 52)"},
+    ], key=lambda x: x["fecha"])
+
+
 # --- Todo junto --------------------------------------------------------------------
 
 def armar(con_red: bool = True) -> Dict:
@@ -308,7 +356,19 @@ def armar(con_red: bool = True) -> Dict:
     except Exception as e:  # noqa: BLE001
         print(f"sombra volátiles: {e}", file=sys.stderr)
 
-    return {"generado_at": _ahora(), "bots": bots,
+    try:
+        import carry_sombra as CS
+        bots.append(carry_cruzado(CS.leer_log(SOMBRA_DIR / "carry_posiciones.jsonl")))
+    except Exception as e:  # noqa: BLE001
+        print(f"carry cruzado: {e}", file=sys.stderr)
+
+    try:
+        cal = calendario()
+    except Exception as e:  # noqa: BLE001
+        print(f"calendario: {e}", file=sys.stderr)
+        cal = []
+
+    return {"generado_at": _ahora(), "bots": bots, "calendario": cal,
             "aclaracion": "Ninguno de estos bots opera en el exchange. Miden estrategias con las mismas reglas "
                           "de R neto que el LIQ-Bot (comisiones y deslizamiento incluidos)."}
 

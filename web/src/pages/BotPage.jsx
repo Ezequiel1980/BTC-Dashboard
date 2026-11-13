@@ -1,6 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import AppShell from '../components/shell/AppShell.jsx';
-import OtrosBots from '../components/OtrosBots.jsx';
 import BotonReanudar from '../components/BotonReanudar.jsx';
 
 /**
@@ -876,13 +875,13 @@ function PanelWhitelist({ w }) {
 const PESTANAS = [
   { id: 'operativa', label: 'Operativa', desc: 'capital, posiciones e historial' },
   { id: 'analisis', label: 'Análisis', desc: 'curvas, rechazos y variantes' },
-  { id: 'otros', label: 'Otros bots', desc: 'paper, tendencia y sombras' },
 ];
 
 /** La pestaña viaja en el hash (/bot/#otros) para poder linkearla. #otros-bots queda como alias del viejo ancla. */
 function pestanaInicial() {
   const h = (window.location.hash || '').replace('#', '');
-  if (h === 'otros-bots') return 'otros';
+  // Los links viejos (/bot/#otros, /bot/#otros-bots) apuntaban a la pestaña que ahora es su propia página.
+  if (h === 'otros' || h === 'otros-bots') window.location.replace('/investigacion/');
   return PESTANAS.some((x) => x.id === h) ? h : 'operativa';
 }
 
@@ -979,9 +978,9 @@ export default function BotPage() {
                 datos ocultos
               </Etiqueta>
             )}
-            <button type="button" onClick={() => cambiarTab('otros')} className="text-xs text-sky-300 hover:text-sky-200">
-              ver otros bots →
-            </button>
+            <a href="/investigacion/" className="text-xs text-sky-300 hover:text-sky-200">
+              sombras y experimentos →
+            </a>
           </div>
         </header>
 
@@ -1401,12 +1400,6 @@ export default function BotPage() {
         )}
 
         </>)}
-
-        {tab === 'otros' && (
-          <div id="otros-bots">
-            <OtrosBots />
-          </div>
-        )}
 
         <footer className="pb-2 text-xs text-slate-600">
           Solo lectura. Frenar, reanudar y cambiar de modo se hacen desde la VM:

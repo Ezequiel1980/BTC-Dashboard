@@ -80,7 +80,15 @@ function Skeleton() {
 }
 
 /** El contenido sin el shell, para montarlo como pestaña en /smart-money/. */
-export function WhaleTrackerContent() {
+/**
+ * `vista` reparte las tarjetas entre las pestañas de Smart Money:
+ *   ballenas   consenso, ranking, posiciones y wallets seguidas
+ *   flujos     dinero on-chain (estilo Whale Alert)
+ *   actividad  estado del servicio, alertas, fills y cómo leer
+ * Sin `vista` se muestra todo, como antes.
+ */
+export function WhaleTrackerContent({ vista } = {}) {
+  const ver = (v) => !vista || vista === v;
   useMarketSync();
   const [health, setHealth] = useState(null);
   const [walletsData, setWalletsData] = useState(null);
@@ -164,16 +172,17 @@ export function WhaleTrackerContent() {
         <Badge tone="warn">sólo lectura · material de research, no señales de compra</Badge>
       </div>
 
-      <ConsensusCard data={consensusData} />
+      {ver('ballenas') && <ConsensusCard data={consensusData} />}
 
-      <FlujosCard data={flujos} />
+      {ver('flujos') && <FlujosCard data={flujos} />}
 
-      <RankingCard data={rankingData} />
+      {ver('ballenas') && <RankingCard data={rankingData} />}
 
-      <PosicionesCard data={positionsData} />
+      {ver('ballenas') && <PosicionesCard data={positionsData} />}
 
-      <StatusBar health={health} />
+      {ver('actividad') && <StatusBar health={health} />}
 
+      {ver('ballenas') && (
       <Card
         icon="flows"
         title="Wallets trackeadas"
@@ -240,7 +249,9 @@ export function WhaleTrackerContent() {
           visibles pero no se pollean sus fills.
         </p>
       </Card>
+      )}
 
+      {ver('actividad') && (<>
       <Card icon="megaphone" title="Alertas enviadas" actions={<Badge tone="muted">últimas {alerts.length}</Badge>}>
         {!alerts.length ? (
           <div className="py-8 text-center">
@@ -376,6 +387,7 @@ export function WhaleTrackerContent() {
           son una sola ballena, no un consenso.
         </p>
       </Card>
+      </>)}
     </div>
   );
 }

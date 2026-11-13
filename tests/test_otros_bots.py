@@ -200,7 +200,8 @@ def test_armar_publica_los_tres_bots_aunque_falte_lo_demas(tmp_path, monkeypatch
     monkeypatch.setattr(O, "SOMBRA_DIR", tmp_path / "sombra")
     (tmp_path / "paper_state.json").write_text(json.dumps({"closed_trades": [_t("A", 1.0)]}))
     doc = O.armar(con_red=False)
-    assert [b["id"] for b in doc["bots"]] == ["paper_ab", "tendencia", "sombra_volatiles"]
+    assert [b["id"] for b in doc["bots"]] == ["paper_ab", "tendencia", "sombra_volatiles", "carry_cruzado"]
+    assert [c["bot"] for c in doc["calendario"]] == ["sombra_volatiles", "tendencia", "carry_cruzado"]
     assert "R neto" in doc["aclaracion"]
     assert all(b.get("dinero") in ("simulado", "ninguno") for b in doc["bots"])
 
@@ -211,3 +212,29 @@ def test_main_escribe_el_archivo_publico(tmp_path, monkeypatch):
     monkeypatch.setattr(O, "armar", lambda con_red=True: {"generado_at": "x", "bots": []})
     assert O.main() == 0
     assert json.loads((tmp_path / "otros_bots.json").read_text())["bots"] == []
+
+
+# --- Carry cruzado y calendario ------------------------------------------------------------------
+
+def test_carry_sin_registros_dice_cuando_empieza():
+    c = O.carry_cruzado([], hoy=date(2026, 11, 13))
+    assert c["semanas_registradas"] == 0 and c["ultima_semana"] is None
+    assert "2026-11-15" in c["estado"] and c["veredicto_desde"] == "2027-05-16"
+
+
+def test_carry_con_una_semana_lista_largos_y_cortos_sin_resultados():
+    log = [{"fecha": "2026-11-15", "universo": ["A"] * 20, "cierres": {},
+            "pesos": {"C7": {"BNBUSDT": 0.125, "XRPUSDT": -0.125}, "C30": {"BTCUSDT": -0.125, "WLDUSDT": 0.125}}}]
+    c = O.carry_cruzado(log, hoy=date(2026, 11, 20))
+    assert c["estado"] == "registrando" and c["semanas_cerradas"] == 0
+    assert c["ultima_semana"]["configs"]["C7"] == {"largo": ["BNBUSDT"], "corto": ["XRPUSDT"]}
+    assert c["ultima_semana"]["universo"] == 20
+    assert O.carry_cruzado(log, hoy=date(2026, 11, 23))["semanas_cerradas"] == 1
+    texto = json.dumps(c).lower()
+    for prohibido in ("r_medio", "acierto", "retorno", "pnl", "r_multiple"):
+        assert prohibido not in texto, prohibido
+
+
+def test_calendario_deriva_de_los_preregistros():
+    cal = {c["bot"]: c["fecha"] for c in O.calendario()}
+    assert cal == {"sombra_volatiles": "2027-01-15", "tendencia": "2027-05-12", "carry_cruzado": "2027-05-16"}

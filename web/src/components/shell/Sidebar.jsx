@@ -47,6 +47,13 @@ const MODULES = [
       { label: 'LIQ-Bot', href: '/bot/' },
     ],
   },
+  {
+    // Séptimo módulo: lo que se estudia sin dinero (paper, sombras) y cuándo se evalúa cada cosa.
+    id: 'investigacion',
+    label: 'Investigación',
+    icon: 'regime',
+    items: [{ label: 'Sombras y experimentos', href: '/investigacion/' }],
+  },
 ];
 
 export default function Sidebar({ activeHref = '/' }) {

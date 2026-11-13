@@ -384,6 +384,77 @@ function SombraVolatiles({ bot }) {
   );
 }
 
+function CarryCruzado({ bot }) {
+  const u = bot.ultima_semana;
+  const avance = bot.semanas_para_veredicto ? Math.min(100, (100 * bot.semanas_cerradas) / bot.semanas_para_veredicto) : 0;
+  return (
+    <Tarjeta bot={bot}>
+      <div className="grid gap-4 md:grid-cols-2">
+        <div className="space-y-1">
+          <Dato k="semanas cerradas">{bot.semanas_cerradas} de {bot.semanas_para_veredicto}</Dato>
+          <div className="h-1.5 w-full overflow-hidden rounded bg-white/10">
+            <div className="h-full bg-sky-400/70" style={{ width: `${avance}%` }} />
+          </div>
+          <Dato k="semanas registradas">{bot.semanas_registradas}</Dato>
+          <Dato k="primer registro">{bot.primera_fecha}</Dato>
+          <Dato k="primer veredicto desde">{bot.veredicto_desde}</Dato>
+          <p className="pt-1 text-[11px] text-slate-500">Se sostiene si: {(bot.criterios || []).join(' · ')}.</p>
+        </div>
+        <div className="rounded border border-sky-500/20 bg-sky-500/5 p-2 text-[11px] leading-relaxed text-sky-200/80">
+          {bot.veredicto}
+        </div>
+      </div>
+      {u && (
+        <div className="mt-3 text-[11px]">
+          <p className="mb-1 text-slate-500">Posiciones del domingo {u.fecha} (universo de {u.universo} perpetuos)</p>
+          <table className="w-full">
+            <thead className="text-slate-500">
+              <tr className="text-left"><th className="pr-2 font-normal">config</th><th className="pr-2 font-normal">largo</th><th className="font-normal">corto</th></tr>
+            </thead>
+            <tbody className="font-mono text-slate-300">
+              {Object.entries(u.configs).map(([c, v]) => (
+                <tr key={c} className="border-t border-white/5">
+                  <td className="py-1 pr-2">{c}</td>
+                  <td className="pr-2 text-emerald-300/80">{v.largo.map((x) => x.replace('USDT', '')).join(' · ') || '—'}</td>
+                  <td className="text-rose-300/80">{v.corto.map((x) => x.replace('USDT', '')).join(' · ') || '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Tarjeta>
+  );
+}
+
+/** Cuándo se mira cada cosa. Las fechas salen de las constantes de cada preregistro, no de un texto aparte. */
+function Calendario({ items }) {
+  if (!items?.length) return null;
+  const hoy = new Date().toISOString().slice(0, 10);
+  return (
+    <section className="mb-4 rounded-lg border border-white/10 bg-slate-900/40 p-4">
+      <h3 className="mb-2 text-sm font-semibold text-slate-200">Calendario de veredictos</h3>
+      <ul className="space-y-1.5 text-xs">
+        {items.map((c) => {
+          const dias = Math.ceil((new Date(`${c.fecha}T00:00:00Z`) - new Date(`${hoy}T00:00:00Z`)) / 86400000);
+          return (
+            <li key={c.bot} className="flex flex-wrap items-baseline justify-between gap-2">
+              <span className="text-slate-300">{c.que}</span>
+              <span className="font-mono text-slate-400">
+                {c.fecha} <span className="text-slate-600">· {dias > 0 ? `en ${dias} días` : 'ya se puede evaluar'}</span>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-2 text-[10px] text-slate-600">
+        Antes de esas fechas sólo se miran conteos y la evolución de cada operación: elegir reglas con pocos datos es como se
+        termina "descubriendo" una estrategia que era suerte.
+      </p>
+    </section>
+  );
+}
+
 export default function OtrosBots() {
   const [d, setD] = useState(null);
   const [error, setError] = useState(null);
@@ -408,17 +479,19 @@ export default function OtrosBots() {
   return (
     <section className="mt-6">
       <div className="mb-2 flex flex-wrap items-baseline gap-3">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-400">Otros bots</h2>
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-400">Sombras y experimentos</h2>
         <span className="text-xs text-slate-600">
           {d ? `actualizado ${fmtFecha(d.generado_at)}` : error ? `sin datos (${error})` : 'cargando…'}
         </span>
       </div>
       {d?.aclaracion && <p className="mb-3 text-xs leading-relaxed text-slate-500">{d.aclaracion}</p>}
+      <Calendario items={d?.calendario} />
       <div className="space-y-4">
         {(d?.bots || []).map((b) => {
           if (b.id === 'paper_ab') return <PaperAB key={b.id} bot={b} />;
           if (b.id === 'tendencia') return <Tendencia key={b.id} bot={b} />;
           if (b.id === 'sombra_volatiles') return <SombraVolatiles key={b.id} bot={b} />;
+          if (b.id === 'carry_cruzado') return <CarryCruzado key={b.id} bot={b} />;
           return null;
         })}
       </div>

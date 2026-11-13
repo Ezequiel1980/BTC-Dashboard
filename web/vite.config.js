@@ -118,6 +118,8 @@ export default defineConfig(() => {
           // Estado del LIQ-Bot. Página de sólo lectura: no tiene controles
           // para frenar ni reanudar, eso se hace desde la VM a propósito.
           bot: fileURLToPath(new URL('./bot/index.html', import.meta.url)),
+          // Sombras y experimentos preregistrados (antes una pestaña de /bot/).
+          investigacion: fileURLToPath(new URL('./investigacion/index.html', import.meta.url)),
         },
       },
     },
