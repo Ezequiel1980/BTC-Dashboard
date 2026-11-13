@@ -149,6 +149,7 @@ def simular(senal: Dict, velas: Sequence[Sequence[float]], regla: str, *,
     armado = False
     motivo = "horizonte"
     fin = min(len(velas), idx + HORIZONTE_H * 3600 // PASO_S)
+    j_salida = fin - 1       # vela de la salida (para el seguimiento; no cambia ningún resultado)
 
     def sale(precio: float, frac: float) -> None:
         nonlocal bruto, restante, salidas
@@ -162,6 +163,7 @@ def simular(senal: Dict, velas: Sequence[Sequence[float]], regla: str, *,
             motivo = "stop" if stop_act != e else "entrada"
             frac_stop = restante
             sale(stop_act, restante)
+            j_salida = j
             break
         ext = hi if s == 1 else lo
         if disparo is not None and not armado and ((ext >= disparo) if s == 1 else (ext <= disparo)):
@@ -171,6 +173,7 @@ def simular(senal: Dict, velas: Sequence[Sequence[float]], regla: str, *,
         if (ext >= tg) if s == 1 else (ext <= tg):
             motivo = "objetivo"
             sale(tg, restante)
+            j_salida = j
             break
         if armado:
             stop_act = e
@@ -181,7 +184,8 @@ def simular(senal: Dict, velas: Sequence[Sequence[float]], regla: str, *,
                              + (COSTO_SALIDA_PB + extra_salida_pb) * salidas
                              + extra_stop_pb * frac_stop)
     r = bruto - (costo_pb / 1e4) / d
-    return {"llenado": True, "r": r, "motivo": motivo}
+    return {"llenado": True, "r": r, "motivo": motivo, "t_fill": velas[idx][0], "t_salida": velas[j_salida][0],
+            "riesgo_pct": d}
 
 
 # --- Estadística -----------------------------------------------------------

@@ -146,13 +146,37 @@ def test_la_sombra_cuenta_solo_desde_el_13_y_separa_lo_anterior():
     assert s["ultima_corrida"] == "2026-11-14T11:03:00Z"
 
 
-def test_la_sombra_no_publica_ningun_resultado_ni_rendimiento():
+def test_la_sombra_no_publica_ningun_promedio_ni_rendimiento_agregado():
     s = O.sombra_volatiles([_fila("2026-11-14T10:00:00Z")])
-    assert s["sin_resultados"] is True
+    assert s["sin_promedios"] is True and s["operaciones"] is None      # sin velas no hay seguimiento
     texto = json.dumps(s).lower()
     for prohibido in ("r_total", "r_medio", "acierto", "retorno", "drawdown", "profit", "pnl", "r_multiple"):
         assert prohibido not in texto, prohibido
     assert "15/01/2027" in s["veredicto"] and s["requisitos"]["senales"] == 250
+
+
+def _velas_fn(por_sym, ahora):
+    t = int(datetime(2026, 11, 14, 9, 0, tzinfo=timezone.utc).timestamp())
+    precios = [99.0, 100.0, 99.6, 99.0, 98.0, 96.5, 96.0]
+    return {sym: [[t + i * 300, p, p + 0.05, p - 0.05, p] for i, p in enumerate(precios)] for sym in por_sym}
+
+
+def test_el_seguimiento_muestra_cada_operacion_y_ningun_agregado():
+    ahora = int(datetime(2026, 11, 14, 10, 30, tzinfo=timezone.utc).timestamp())
+    s = O.sombra_volatiles([_fila("2026-11-14T09:00:00Z")], velas_fn=_velas_fn, ahora=ahora)
+    ops = s["operaciones"]
+    assert len(ops) == 1 and ops[0]["symbol"] == "SOLUSDT" and ops[0]["estado"] in ("en_curso", "cerrada", "esperando_entrada")
+    assert "trayectoria" in ops[0] or ops[0]["estado"] == "esperando_entrada"
+    raiz = json.dumps({k: v for k, v in s.items() if k != "operaciones"}).lower()
+    for prohibido in ("r_total", "r_medio", "acierto", "retorno", "drawdown", "profit", "pnl", "r_multiple"):
+        assert prohibido not in raiz, prohibido
+
+
+def test_si_fallan_las_velas_se_muestran_las_senales_igual():
+    def mal(*_):
+        raise OSError("sin red")
+    s = O.sombra_volatiles([_fila("2026-11-14T10:00:00Z")], velas_fn=mal)
+    assert s["operaciones"] is None and "sin red" in s["operaciones_error"] and s["senales_validas_para_evaluar"] == 1
 
 
 def test_las_ultimas_senales_no_se_repiten_y_marcan_si_cuentan():

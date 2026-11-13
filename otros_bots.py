@@ -11,10 +11,11 @@ paralelo, todos con R NETO (signals/costos_r.py), para que se lean con la misma 
                    dinero (tendencia_sombra.py).
   sombra_volatiles las señales del motor sobre 10 monedas más volátiles (Fase 9).
 
-LA SOMBRA DE MONEDAS VOLÁTILES NO MUESTRA RESULTADOS, A PROPÓSITO. Su preregistro dice que se evalúa
-una sola vez (≥ 250 señales, ≥ 45 días, desde 2027-01-15) y que antes sólo se miran conteos. Mostrar
-un R acumulado en el panel sería mirar el resultado todos los días: exactamente lo que se acordó no
-hacer. El panel dice cuántas señales hay y cuáles, y cuándo se evalúa.
+LA SOMBRA DE MONEDAS VOLÁTILES MUESTRA CADA OPERACIÓN, NUNCA UN PROMEDIO. Su preregistro dice que la
+evaluación de reglas es una sola vez (≥ 250 señales, ≥ 45 días, desde 2027-01-15). A pedido del usuario
+(2026-11-13) el panel sigue la evolución de cada operación virtual (sombra_seguimiento.py), pero no
+calcula R medio, tasa de acierto ni curva acumulada: con pocas operaciones no dicen nada y son lo que
+invita a ajustar reglas. Mirar cada operación no cambia las reglas ni la muestra de la evaluación.
 
     python3 otros_bots.py        escribe ~/liq-collector/otros_bots.json
 """
@@ -216,12 +217,25 @@ def tendencia(log: List[Dict], datos: Optional[Dict] = None, fb: Optional[Dict] 
 
 # --- Sombra de monedas volátiles ---------------------------------------------------------
 
-def sombra_volatiles(filas: List[Dict], ultima_corrida: Optional[str] = None) -> Dict:
-    """Conteos y últimas señales. Sin resultados: ver el docstring del módulo."""
+def sombra_volatiles(filas: List[Dict], ultima_corrida: Optional[str] = None, velas_fn=None,
+                     ahora: Optional[int] = None) -> Dict:
+    """Conteos, últimas señales y el seguimiento de cada operación virtual (sin promedios: ver el docstring)."""
     import sombra_evaluar as SE
 
     ex = SE.extraer(filas, SE.SOMBRA_SIMBOLOS)
     validas = ex["senales"]
+    operaciones, operaciones_error = None, None
+    if velas_fn is not None and validas:
+        try:
+            import sombra_seguimiento as SS
+            ahora_s = ahora or int(datetime.now(timezone.utc).timestamp())
+            por_sym: Dict[str, List[Dict]] = {}
+            for sg in validas:
+                por_sym.setdefault(sg["symbol"], []).append(sg)
+            operaciones = SS.seguir_todas(validas, velas_fn(por_sym, ahora_s), ahora_s, SE._costos)[:ULTIMAS_OPERACIONES]
+        except Exception as e:  # noqa: BLE001 — sin velas (red caída) se muestran las señales igual
+            operaciones_error = f"no se pudieron bajar las velas: {e}"
+            print(f"sombra volátiles · seguimiento: {e}", file=sys.stderr)
     antes = [f for f in filas if (_parsear(f.get("ts")) or datetime.now(timezone.utc)).timestamp() < SE.INICIO]
     por_simbolo = Counter(s["symbol"] for s in validas)
 
@@ -252,10 +266,14 @@ def sombra_volatiles(filas: List[Dict], ultima_corrida: Optional[str] = None) ->
         "excluidas_por_liquidez": ex["excluidas_liquidez"],
         "ultima_corrida": ultima_corrida,
         "ultimas_senales": ultimas,
-        "sin_resultados": True,
-        "veredicto": "Sin resultados a propósito: el preregistro (Fase 9) pide evaluarla UNA vez, con al menos "
-                     f"{SE.SENALES_MIN} señales y {SE.DIAS_MIN} días distintos, y no antes del "
-                     f"{SE.FECHA_MIN:%d/%m/%Y}. Mirar un resultado cada día es lo que se acordó no hacer.",
+        "operaciones": operaciones,
+        "operaciones_error": operaciones_error,
+        "sin_promedios": True,
+        "veredicto": "Acá se sigue cada operación virtual con la regla actual del bot y costos ajustados a la "
+                     "volatilidad. No hay promedios a propósito: con pocas operaciones no significan nada y "
+                     "empujan a cambiar reglas. La evaluación de las reglas sigue siendo UNA sola vez (preregistro "
+                     f"Fase 9): al menos {SE.SENALES_MIN} señales, {SE.DIAS_MIN} días distintos y no antes del "
+                     f"{SE.FECHA_MIN:%d/%m/%Y}.",
         "requisitos": {"senales": SE.SENALES_MIN, "dias": SE.DIAS_MIN, "fecha": f"{SE.FECHA_MIN:%Y-%m-%d}"},
         "cuentan_desde": "2026-11-13",
     }
@@ -286,7 +304,7 @@ def armar(con_red: bool = True) -> Dict:
         import sombra_evaluar as SE
         filas = SE.cargar_filas([SOMBRA_DIR / "sombra_archivo.jsonl"])
         corrida = (_leer_json(SOMBRA_DIR / "bot_signals.json", {}) or {}).get("generado_at")
-        bots.append(sombra_volatiles(filas, corrida))
+        bots.append(sombra_volatiles(filas, corrida, velas_fn=SE.velas_de if con_red else None))
     except Exception as e:  # noqa: BLE001
         print(f"sombra volátiles: {e}", file=sys.stderr)
 

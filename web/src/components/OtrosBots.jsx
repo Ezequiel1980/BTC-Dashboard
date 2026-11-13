@@ -6,8 +6,9 @@ import { useEffect, useState } from 'react';
  * Lee /api/otros-bots.json (lo publica otros_bots.py). Todos miden en R NETO, igual que los
  * trades reales del LIQ-Bot, para que se lean con la misma vara.
  *
- * LA SOMBRA DE MONEDAS VOLÁTILES NO TIENE RESULTADOS EN PANTALLA, a propósito: su preregistro pide
- * evaluarla una sola vez. El componente muestra conteos y señales, nunca un R acumulado.
+ * LA SOMBRA DE MONEDAS VOLÁTILES MUESTRA CADA OPERACIÓN VIRTUAL, NUNCA UN PROMEDIO: su preregistro pide
+ * evaluar las reglas una sola vez. Se ve la evolución de cada una (estado, R, recorrido), sin R medio,
+ * tasa de acierto ni curva acumulada.
  */
 
 const REFRESCO_MS = 60_000;
@@ -34,6 +35,92 @@ function Insignia({ children, tipo = 'neutro', titulo }) {
     <span title={titulo} className={`inline-flex rounded border px-2 py-0.5 text-[11px] font-medium ${t}`}>
       {children}
     </span>
+  );
+}
+
+const ESTADOS_OP = {
+  esperando_entrada: { texto: 'esperando entrada', tipo: 'espera', titulo: 'La orden límite está puesta; el precio todavía no llegó' },
+  en_curso: { texto: 'en curso', tipo: 'ok', titulo: 'Entró y sigue abierta: el R es el que tendría si se cerrara ahora' },
+  cerrada: { texto: 'cerrada', tipo: 'neutro', titulo: 'Ya terminó (objetivo, stop o 72 h)' },
+  no_lleno: { texto: 'no se llenó', tipo: 'neutro', titulo: 'El precio no llegó a la entrada en 4 h: no se habría operado' },
+  descartada: { texto: 'descartada', tipo: 'neutro', titulo: 'No cumple las reglas tras aplicar el piso de stop' },
+};
+const RESULTADO_OP = { objetivo: 'objetivo', stop: 'stop', tiempo: '72 h' };
+
+/** Recorrido de una operación en R (0 = entrada, −1 = stop, objetivo arriba). */
+function Recorrido({ op }) {
+  const pts = op.trayectoria;
+  if (!pts || pts.length < 2) return <span className="text-slate-600">—</span>;
+  const W = 120;
+  const H = 34;
+  const P = 2;
+  const techo = Math.max(op.objetivo_r ?? 3, ...pts.map((p) => p[1]));
+  const piso = Math.min(-1, ...pts.map((p) => p[1]));
+  const tmax = pts[pts.length - 1][0] || 1;
+  const x = (t) => P + (t / tmax) * (W - 2 * P);
+  const y = (r) => H - P - ((r - piso) / (techo - piso || 1)) * (H - 2 * P);
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="h-8 w-28" preserveAspectRatio="none">
+      <line x1={P} y1={y(op.objetivo_r ?? 3)} x2={W - P} y2={y(op.objetivo_r ?? 3)} stroke="#34d399" strokeOpacity="0.35" strokeDasharray="2 2" />
+      <line x1={P} y1={y(0)} x2={W - P} y2={y(0)} stroke="#94a3b8" strokeOpacity="0.3" strokeDasharray="2 2" />
+      <line x1={P} y1={y(-1)} x2={W - P} y2={y(-1)} stroke="#fb7185" strokeOpacity="0.35" strokeDasharray="2 2" />
+      <polyline points={pts.map(([t, r]) => `${x(t)},${y(r)}`).join(' ')} fill="none"
+                stroke={op.r != null && op.r >= 0 ? '#34d399' : '#fb7185'} strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+function Operaciones({ ops, error }) {
+  if (error) return <p className="mt-3 text-[11px] text-amber-300/80">{error}</p>;
+  if (!ops) return null;
+  if (ops.length === 0) {
+    return <p className="mt-3 text-[11px] text-slate-500">Todavía no hay operaciones virtuales que cumplan la regla (R:R ≥ 3 y liquidez).</p>;
+  }
+  return (
+    <div className="mt-4 overflow-x-auto">
+      <p className="mb-1 text-[11px] text-slate-500">
+        Operaciones virtuales — regla actual del bot, costos incluidos. Línea verde = objetivo, roja = stop, gris = entrada.
+      </p>
+      <table className="w-full text-[11px]">
+        <thead className="text-slate-500">
+          <tr className="text-left">
+            <th className="pr-2 font-normal">señal</th><th className="pr-2 font-normal">moneda</th>
+            <th className="pr-2 font-normal">lado</th><th className="pr-2 font-normal">estado</th>
+            <th className="pr-2 text-right font-normal">entrada</th>
+            <th className="pr-2 text-right font-normal" title="Neto de costos. En curso: el R si se cerrara ahora">R</th>
+            <th className="pr-2 text-right font-normal" title="Mejor y peor momento desde la entrada, en R, antes de costos">mejor / peor</th>
+            <th className="pr-2 font-normal">recorrido</th><th className="font-normal">cierre</th>
+          </tr>
+        </thead>
+        <tbody className="font-mono text-slate-300">
+          {ops.map((o, i) => {
+            const est = ESTADOS_OP[o.estado] || ESTADOS_OP.neutro || { texto: o.estado, tipo: 'neutro' };
+            return (
+              <tr key={i} className="border-t border-white/5">
+                <td className="py-1 pr-2">{fmtFecha(new Date(o.ts * 1000).toISOString())}</td>
+                <td className="pr-2">{(o.symbol || '').replace('USDT', '')}</td>
+                <td className="pr-2">{o.lado}</td>
+                <td className="pr-2"><Insignia tipo={est.tipo} titulo={o.detalle || est.titulo}>{est.texto}</Insignia></td>
+                <td className="pr-2 text-right">{fmtNum(o.entrada, 4)}</td>
+                <td className={`pr-2 text-right font-semibold ${o.r == null ? '' : tono(o.r)}`}>{o.r == null ? '—' : fmtR(o.r)}</td>
+                <td className="pr-2 text-right text-slate-400">
+                  {o.mfe_r != null ? `${fmtR(o.mfe_r, 1)} / ${fmtR(o.mae_r, 1)}` : '—'}
+                </td>
+                <td className="pr-2"><Recorrido op={o} /></td>
+                <td className="font-sans text-slate-500">
+                  {o.estado === 'cerrada' ? `${RESULTADO_OP[o.resultado] || ''} · ${fmtFecha(new Date(o.t_cierre * 1000).toISOString())}`
+                    : o.estado === 'en_curso' ? 'abierta' : ''}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <p className="mt-1 text-[10px] text-slate-600">
+        Sin promedios, a propósito: con pocas operaciones no significan nada. "Sin capital" en las señales es sólo la razón por
+        la que el bot real no las tomaría; acá no importa, porque el R depende del precio y no del tamaño.
+      </p>
+    </div>
   );
 }
 
@@ -257,9 +344,10 @@ function SombraVolatiles({ bot }) {
           )}
         </div>
         <div className="rounded border border-sky-500/20 bg-sky-500/5 p-2 text-[11px] leading-relaxed text-sky-200/80">
-          <b>Sin resultados, a propósito.</b> {bot.veredicto}
+          <b>Seguimiento, no evaluación.</b> {bot.veredicto}
         </div>
       </div>
+      <Operaciones ops={bot.operaciones} error={bot.operaciones_error} />
       {bot.ultimas_senales?.length > 0 && (
         <div className="mt-3 overflow-x-auto">
           <p className="mb-1 text-[11px] text-slate-500">Últimas señales detectadas</p>
