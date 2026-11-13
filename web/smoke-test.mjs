@@ -79,6 +79,7 @@ const PAGES = [
       '/api/hlwhale/consensus': 'dev-data/hlwhale-consensus.json',
       '/api/hlwhale/positions': 'dev-data/hlwhale-positions.json',
       '/api/hlwhale/ranking': 'dev-data/hlwhale-ranking.json',
+      '/api/flujos.json': 'dev-data/flujos.json',
     } },
   { entry: 'src/main-contexto.jsx', label: 'Contexto', fixtures: {
       '/api/liq-levels.json': 'dev-data/liq-levels.json',
@@ -94,6 +95,16 @@ const PAGES = [
       '/api/flujos.json': 'dev-data/flujos.json',
     } },
 ];
+
+// Las pestañas del LIQ-Bot viajan en el hash: cada una se monta aparte, porque la de por defecto no ejercita
+// el código de las otras dos (un error ahí no aparecería hasta que alguien haga clic).
+const bot = PAGES.find((p) => p.entry === 'src/main-bot.jsx');
+PAGES.push({ ...bot, label: 'LIQ-Bot · Análisis', hash: '#analisis' },
+           { ...bot, label: 'LIQ-Bot · Otros bots', hash: '#otros' });
+// Smart Money también: su pestaña por defecto es el libro de órdenes y el Whale Tracker (flujos, ranking,
+// posiciones de ballenas) no se montaba nunca.
+const smart = PAGES.find((p) => p.entry === 'src/main-smart-money.jsx');
+PAGES.push({ ...smart, label: 'Smart Money · Whale Tracker', hash: '#tracker' });
 
 /**
  * Busca el fixture por el PATHNAME exacto de la URL pedida.
@@ -159,7 +170,7 @@ async function bundleToIife(entry) {
   return output.find((o) => o.type === 'chunk').code;
 }
 
-async function testPage({ entry, label, fixtures }) {
+async function testPage({ entry, label, fixtures, hash = '' }) {
   const fixtureFor = makeFixtureLookup(fixtures ?? {});
   let code;
   try {
@@ -178,7 +189,7 @@ async function testPage({ entry, label, fixtures }) {
     runScripts: 'outside-only',
     pretendToBeVisual: true,
     virtualConsole: vc,
-    url: 'http://localhost/',
+    url: `http://localhost/${hash}`,
   });
   const { window } = dom;
 

@@ -845,6 +845,8 @@ solo archivo invita a tratarlas igual.
 
 ## La página /bot/
 
+La página tiene tres pestañas (el hash permite linkearlas: `/bot/#otros`): **Operativa** (capital, P&L, posiciones, órdenes, calidad de ejecución, historial), **Análisis** (curvas, por qué no entró, variantes, whitelist, evidencia) y **Otros bots** (paper A/B, tendencia, sombra volátil con sus operaciones). Los banners de freno/pausa, el botón de reanudar y la última corrida quedan siempre visibles. `smoke-test.mjs` monta cada pestaña por separado.
+
 Sólo lectura, a propósito. No hay botón para frenar, reanudar ni cambiar de
 modo: levantar el kill switch tiene que ser un acto consciente, con la terminal
 abierta y mirando por qué se disparó. Un botón a un click invita a apretarlo

@@ -873,7 +873,29 @@ function PanelWhitelist({ w }) {
   );
 }
 
+const PESTANAS = [
+  { id: 'operativa', label: 'Operativa', desc: 'capital, posiciones e historial' },
+  { id: 'analisis', label: 'Análisis', desc: 'curvas, rechazos y variantes' },
+  { id: 'otros', label: 'Otros bots', desc: 'paper, tendencia y sombras' },
+];
+
+/** La pestaña viaja en el hash (/bot/#otros) para poder linkearla. #otros-bots queda como alias del viejo ancla. */
+function pestanaInicial() {
+  const h = (window.location.hash || '').replace('#', '');
+  if (h === 'otros-bots') return 'otros';
+  return PESTANAS.some((x) => x.id === h) ? h : 'operativa';
+}
+
 export default function BotPage() {
+  const [tab, setTab] = useState(pestanaInicial);
+  const cambiarTab = (id) => {
+    setTab(id);
+    try {
+      window.history.replaceState(null, '', `#${id}`);
+    } catch {
+      /* sin history, la pestaña funciona igual */
+    }
+  };
   const [d, setD] = useState(null);
   const [error, setError] = useState(null);
 
@@ -957,9 +979,9 @@ export default function BotPage() {
                 datos ocultos
               </Etiqueta>
             )}
-            <a href="#otros-bots" className="text-xs text-sky-300 hover:text-sky-200">
-              ver otros bots ↓
-            </a>
+            <button type="button" onClick={() => cambiarTab('otros')} className="text-xs text-sky-300 hover:text-sky-200">
+              ver otros bots →
+            </button>
           </div>
         </header>
 
@@ -993,6 +1015,23 @@ export default function BotPage() {
           </div>
         )}
 
+        <nav className="flex flex-wrap items-center gap-1.5 border-b border-white/10 pb-2">
+          {PESTANAS.map((x) => (
+            <button
+              key={x.id}
+              type="button"
+              onClick={() => cambiarTab(x.id)}
+              className={`rounded-lg px-3 py-1.5 text-left transition-colors ${
+                tab === x.id ? 'bg-white/10 text-slate-100' : 'text-slate-500 hover:text-slate-300'
+              }`}
+            >
+              <span className="block text-xs font-medium">{x.label}</span>
+              <span className="block text-[10px] text-slate-600">{x.desc}</span>
+            </button>
+          ))}
+        </nav>
+
+        {tab === 'operativa' && (<>
         {/* 2 \u2014 Resumen */}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Tarjeta titulo="Capital del bot">
@@ -1211,6 +1250,9 @@ export default function BotPage() {
                      whitelist={d.whitelist?.whitelist} />
         </Tarjeta>
 
+        </>)}
+
+        {tab === 'analisis' && (<>
         {/* 6 \u2014 Graficos */}
         <Tarjeta
           titulo="Curvas y distribucion"
@@ -1268,10 +1310,6 @@ export default function BotPage() {
         >
           <TablaVariantes v={d.variantes} />
         </Tarjeta>
-
-        <div id="otros-bots">
-          <OtrosBots />
-        </div>
 
         <Tarjeta
           titulo="Whitelist del bot"
@@ -1359,6 +1397,14 @@ export default function BotPage() {
               ser tendencia real o un filtro que descarta un lado
               sistemáticamente.
             </p>
+          </div>
+        )}
+
+        </>)}
+
+        {tab === 'otros' && (
+          <div id="otros-bots">
+            <OtrosBots />
           </div>
         )}
 
