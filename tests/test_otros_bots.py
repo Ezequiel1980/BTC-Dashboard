@@ -238,3 +238,11 @@ def test_carry_con_una_semana_lista_largos_y_cortos_sin_resultados():
 def test_calendario_deriva_de_los_preregistros():
     cal = {c["bot"]: c["fecha"] for c in O.calendario()}
     assert cal == {"sombra_volatiles": "2027-01-15", "tendencia": "2027-05-12", "carry_cruzado": "2027-05-16"}
+
+
+def test_el_paper_ab_marca_el_activo_aunque_los_trades_viejos_no_lo_guardaran():
+    estado = {"closed_trades": [_t("A", 1.0), dict(_t("B", -1.0), symbol="ETHUSDT")],
+              "open": {"B": {"setup": "B", "direction": "long", "entry_price": 100.0, "stop": 99.0, "target": 103.0}}}
+    p = O.paper_ab(estado)
+    assert {o["symbol"] for o in p["operaciones"]} == {"BTCUSDT", "ETHUSDT"}
+    assert p["abiertas"][0]["symbol"] == "BTCUSDT"

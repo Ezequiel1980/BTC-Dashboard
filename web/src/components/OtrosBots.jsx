@@ -215,7 +215,7 @@ function PaperAB({ bot }) {
           <p className="mb-1 font-semibold">Abiertos ahora</p>
           {bot.abiertas.map((a, i) => (
             <p key={i} className="font-mono text-[11px]">
-              Setup {a.setup} · {a.lado} · entrada {fmtNum(a.entrada)} · stop {fmtNum(a.stop)} · objetivo{' '}
+              {(a.symbol || '').replace('USDT', '')} · Setup {a.setup} · {a.lado} · entrada {fmtNum(a.entrada)} · stop {fmtNum(a.stop)} · objetivo{' '}
               {fmtNum(a.objetivo)}{a.t1_tomado ? ' · T1 tomado' : ''} · desde {fmtFecha(a.abierto_at)}
             </p>
           ))}
@@ -233,7 +233,7 @@ function PaperAB({ bot }) {
               <table className="w-full text-[11px]">
                 <thead className="text-slate-500">
                   <tr className="text-left">
-                    <th className="pr-2 font-normal">cerrado</th><th className="pr-2 font-normal">setup</th>
+                    <th className="pr-2 font-normal">cerrado</th><th className="pr-2 font-normal">activo</th><th className="pr-2 font-normal">setup</th>
                     <th className="pr-2 font-normal">lado</th><th className="pr-2 text-right font-normal">entrada</th>
                     <th className="pr-2 text-right font-normal">salida</th><th className="pr-2 font-normal">motivo</th>
                     <th className="text-right font-normal">R neto</th>
@@ -243,6 +243,7 @@ function PaperAB({ bot }) {
                   {bot.operaciones.map((o, i) => (
                     <tr key={i} className="border-t border-white/5">
                       <td className="pr-2 py-1">{fmtFecha(o.cerrado_at)}</td>
+                      <td className="pr-2">{(o.symbol || '').replace('USDT', '')}</td>
                       <td className="pr-2">{o.setup}</td>
                       <td className="pr-2">{o.lado}</td>
                       <td className="pr-2 text-right">{fmtNum(o.entrada)}</td>

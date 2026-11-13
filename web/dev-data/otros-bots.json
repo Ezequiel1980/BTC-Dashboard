@@ -61,7 +61,8 @@
      "peso": 0.5,
      "rr_planeado": 5.12,
      "abierto_at": "2026-11-12T13:13:05Z",
-     "cerrado_at": "2026-11-12T14:28:05Z"
+     "cerrado_at": "2026-11-12T14:28:05Z",
+     "symbol": "BTCUSDT"
     },
     {
      "setup": "B",
@@ -74,7 +75,8 @@
      "peso": 0.5,
      "rr_planeado": 7.17,
      "abierto_at": "2026-11-10T15:43:04Z",
-     "cerrado_at": "2026-11-10T16:43:04Z"
+     "cerrado_at": "2026-11-10T16:43:04Z",
+     "symbol": "BTCUSDT"
     },
     {
      "setup": "B",
@@ -87,7 +89,8 @@
      "peso": 0.5,
      "rr_planeado": 4.13,
      "abierto_at": "2026-11-08T21:58:04Z",
-     "cerrado_at": "2026-11-10T15:43:04Z"
+     "cerrado_at": "2026-11-10T15:43:04Z",
+     "symbol": "BTCUSDT"
     },
     {
      "setup": "B",
@@ -100,7 +103,8 @@
      "peso": 0.5,
      "rr_planeado": 12.86,
      "abierto_at": "2026-11-05T23:13:04Z",
-     "cerrado_at": "2026-11-07T23:13:04Z"
+     "cerrado_at": "2026-11-07T23:13:04Z",
+     "symbol": "BTCUSDT"
     },
     {
      "setup": "B",
@@ -113,7 +117,8 @@
      "peso": 0.5,
      "rr_planeado": 5.38,
      "abierto_at": "2026-11-04T15:28:04Z",
-     "cerrado_at": "2026-11-05T23:13:04Z"
+     "cerrado_at": "2026-11-05T23:13:04Z",
+     "symbol": "BTCUSDT"
     },
     {
      "setup": "B",
@@ -126,7 +131,8 @@
      "peso": 0.5,
      "rr_planeado": 5.05,
      "abierto_at": "2026-11-04T14:58:04Z",
-     "cerrado_at": "2026-11-04T15:13:04Z"
+     "cerrado_at": "2026-11-04T15:13:04Z",
+     "symbol": "BTCUSDT"
     },
     {
      "setup": "B",
@@ -139,7 +145,8 @@
      "peso": 0.5,
      "rr_planeado": 4.65,
      "abierto_at": "2026-11-04T03:13:05Z",
-     "cerrado_at": "2026-11-04T07:28:04Z"
+     "cerrado_at": "2026-11-04T07:28:04Z",
+     "symbol": "BTCUSDT"
     },
     {
      "setup": "B",
@@ -152,7 +159,8 @@
      "peso": 0.5,
      "rr_planeado": 3.24,
      "abierto_at": "2026-10-30T18:58:03Z",
-     "cerrado_at": "2026-11-01T18:58:03Z"
+     "cerrado_at": "2026-11-01T18:58:03Z",
+     "symbol": "BTCUSDT"
     },
     {
      "setup": "B",
@@ -165,7 +173,8 @@
      "peso": 0.5,
      "rr_planeado": 8.75,
      "abierto_at": "2026-10-30T00:43:04Z",
-     "cerrado_at": "2026-10-30T18:58:03Z"
+     "cerrado_at": "2026-10-30T18:58:03Z",
+     "symbol": "BTCUSDT"
     },
     {
      "setup": "B",
@@ -178,7 +187,8 @@
      "peso": 0.5,
      "rr_planeado": 4.0,
      "abierto_at": "2026-10-29T20:58:04Z",
-     "cerrado_at": "2026-10-30T00:13:03Z"
+     "cerrado_at": "2026-10-30T00:13:03Z",
+     "symbol": "BTCUSDT"
     },
     {
      "setup": "B",
@@ -191,7 +201,8 @@
      "peso": 0.5,
      "rr_planeado": 5.38,
      "abierto_at": "2026-10-24T16:13:03Z",
-     "cerrado_at": "2026-10-26T03:58:05Z"
+     "cerrado_at": "2026-10-26T03:58:05Z",
+     "symbol": "BTCUSDT"
     },
     {
      "setup": "B",
@@ -204,7 +215,8 @@
      "peso": 0.5,
      "rr_planeado": 4.76,
      "abierto_at": "2026-10-24T14:43:03Z",
-     "cerrado_at": "2026-10-24T15:28:04Z"
+     "cerrado_at": "2026-10-24T15:28:04Z",
+     "symbol": "BTCUSDT"
     },
     {
      "setup": "B",
@@ -217,7 +229,8 @@
      "peso": 0.5,
      "rr_planeado": 8.02,
      "abierto_at": "2026-10-21T16:43:04Z",
-     "cerrado_at": "2026-10-22T16:58:04Z"
+     "cerrado_at": "2026-10-22T16:58:04Z",
+     "symbol": "BTCUSDT"
     },
     {
      "setup": "B",
@@ -230,7 +243,8 @@
      "peso": 0.5,
      "rr_planeado": null,
      "abierto_at": "2026-10-15T13:45:04Z",
-     "cerrado_at": "2026-10-17T13:58:03Z"
+     "cerrado_at": "2026-10-17T13:58:03Z",
+     "symbol": "BTCUSDT"
     },
     {
      "setup": "B",
@@ -243,7 +257,8 @@
      "peso": 0.5,
      "rr_planeado": null,
      "abierto_at": "2026-10-08T19:30:04Z",
-     "cerrado_at": "2026-10-10T19:45:04Z"
+     "cerrado_at": "2026-10-10T19:45:04Z",
+     "symbol": "BTCUSDT"
     },
     {
      "setup": "B",
@@ -256,7 +271,8 @@
      "peso": 0.5,
      "rr_planeado": null,
      "abierto_at": "2026-10-08T15:45:03Z",
-     "cerrado_at": "2026-10-08T17:15:04Z"
+     "cerrado_at": "2026-10-08T17:15:04Z",
+     "symbol": "BTCUSDT"
     },
     {
      "setup": "A",
@@ -269,7 +285,8 @@
      "peso": 1.0,
      "rr_planeado": null,
      "abierto_at": "2026-10-08T04:30:03Z",
-     "cerrado_at": "2026-10-08T15:30:03Z"
+     "cerrado_at": "2026-10-08T15:30:03Z",
+     "symbol": "BTCUSDT"
     },
     {
      "setup": "A",
@@ -282,7 +299,8 @@
      "peso": 1.0,
      "rr_planeado": null,
      "abierto_at": "2026-10-07T10:15:03Z",
-     "cerrado_at": "2026-10-08T04:30:03Z"
+     "cerrado_at": "2026-10-08T04:30:03Z",
+     "symbol": "BTCUSDT"
     },
     {
      "setup": "B",
@@ -295,7 +313,8 @@
      "peso": 0.5,
      "rr_planeado": null,
      "abierto_at": "2026-10-07T14:00:04Z",
-     "cerrado_at": "2026-10-08T03:30:03Z"
+     "cerrado_at": "2026-10-08T03:30:03Z",
+     "symbol": "BTCUSDT"
     },
     {
      "setup": "A",
@@ -308,7 +327,8 @@
      "peso": 1.0,
      "rr_planeado": null,
      "abierto_at": "2026-10-06T16:45:04Z",
-     "cerrado_at": "2026-10-07T10:15:03Z"
+     "cerrado_at": "2026-10-07T10:15:03Z",
+     "symbol": "BTCUSDT"
     },
     {
      "setup": "A",
@@ -321,7 +341,8 @@
      "peso": 1.0,
      "rr_planeado": null,
      "abierto_at": "2026-10-06T01:45:04Z",
-     "cerrado_at": "2026-10-06T11:30:04Z"
+     "cerrado_at": "2026-10-06T11:30:04Z",
+     "symbol": "BTCUSDT"
     },
     {
      "setup": "A",
@@ -334,7 +355,8 @@
      "peso": 1.0,
      "rr_planeado": null,
      "abierto_at": "2026-10-02T14:15:04Z",
-     "cerrado_at": "2026-10-04T14:15:05Z"
+     "cerrado_at": "2026-10-04T14:15:05Z",
+     "symbol": "BTCUSDT"
     },
     {
      "setup": "A",
@@ -347,7 +369,8 @@
      "peso": 1.0,
      "rr_planeado": null,
      "abierto_at": "2026-10-02T08:00:05Z",
-     "cerrado_at": "2026-10-02T12:45:04Z"
+     "cerrado_at": "2026-10-02T12:45:04Z",
+     "symbol": "BTCUSDT"
     },
     {
      "setup": "A",
@@ -360,7 +383,8 @@
      "peso": 1.0,
      "rr_planeado": null,
      "abierto_at": "2026-10-01T20:00:04Z",
-     "cerrado_at": "2026-10-02T04:00:05Z"
+     "cerrado_at": "2026-10-02T04:00:05Z",
+     "symbol": "BTCUSDT"
     },
     {
      "setup": "A",
@@ -373,7 +397,8 @@
      "peso": 1.0,
      "rr_planeado": null,
      "abierto_at": "2026-09-30T14:30:04Z",
-     "cerrado_at": "2026-10-01T17:30:04Z"
+     "cerrado_at": "2026-10-01T17:30:04Z",
+     "symbol": "BTCUSDT"
     }
    ],
    "abiertas": [],

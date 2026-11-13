@@ -35,6 +35,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 DATA_DIR = Path(os.path.expanduser(os.environ.get("LIQ_DATA_DIR", "~/liq-collector")))
 SOMBRA_DIR = Path(os.path.expanduser(os.environ.get("SOMBRA_DIR", "~/liq-sombra")))
 ULTIMAS_OPERACIONES = 25
+# Los trades del paper A/B anteriores a 2026-11-13 no guardaban el símbolo: el tracker sólo lee el mapa de BTC.
+SYMBOL_LEGADO = "BTCUSDT"
 
 
 def _ahora() -> str:
@@ -109,7 +111,7 @@ def paper_ab(estado: Dict, ahora: Optional[datetime] = None) -> Dict:
     operaciones = []
     for t in reversed(cerrados[-ULTIMAS_OPERACIONES:]):
         operaciones.append({
-            "setup": t.get("setup"), "lado": t.get("direction"),
+            "symbol": t.get("symbol") or SYMBOL_LEGADO, "setup": t.get("setup"), "lado": t.get("direction"),
             "entrada": t.get("entry_price"), "salida": t.get("exit_price"),
             "motivo": t.get("exit_reason"), "r": t.get("r_multiple"), "r_bruto": t.get("r_bruto"),
             "peso": t.get("size_weight", 1.0), "rr_planeado": t.get("rr_planeado"),
@@ -118,7 +120,7 @@ def paper_ab(estado: Dict, ahora: Optional[datetime] = None) -> Dict:
 
     abiertas = []
     for clave, t in (estado.get("open") or {}).items():
-        abiertas.append({"setup": t.get("setup") or clave, "lado": t.get("direction"),
+        abiertas.append({"symbol": t.get("symbol") or SYMBOL_LEGADO, "setup": t.get("setup") or clave, "lado": t.get("direction"),
                          "entrada": t.get("entry_price"), "stop": t.get("stop"),
                          "objetivo": t.get("target") or t.get("t2") or t.get("t1"),
                          "t1_tomado": bool(t.get("t1_hit")), "abierto_at": t.get("entry_at")})

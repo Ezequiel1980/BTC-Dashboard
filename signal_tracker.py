@@ -52,6 +52,10 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from signals import costos_r  # noqa: E402  (la definición única de R)
 
+# El tracker lee liq_levels.json, que el collector arma SOLO para este símbolo (collector.SYMBOL). Se guarda en cada
+# operación para que, si algún día mira otro activo, el panel lo muestre sin tocar nada más.
+SYMBOL_DEL_MAPA = "BTCUSDT"
+
 # ============================================================================
 # CONFIGURACIÓN
 # ============================================================================
@@ -289,6 +293,7 @@ def try_open_setup_a(levels: Dict, state: Dict, now: datetime) -> Optional[Dict]
 
     trade = {
         "setup": "A",
+        "symbol": SYMBOL_DEL_MAPA,
         "model_version": _version_del_modelo(),
         "rr_planeado": round(rr, 2) if rr else None,
         "direction": direction,
@@ -468,6 +473,7 @@ def process_pending_b(levels: Dict, state: Dict, now: datetime) -> Optional[Dict
 
         opened = {
             "setup": "B",
+            "symbol": SYMBOL_DEL_MAPA,
             "model_version": _version_del_modelo(),
             "rr_planeado": round(rr, 2) if rr else None,
             "direction": direction,
