@@ -208,7 +208,7 @@ def resumen_24h(eventos: List[Dict], ahora: datetime) -> Dict:
     """
     corte = (ahora - timedelta(hours=24)).strftime("%Y-%m-%dT%H:%M:%SZ")
     rec = [e for e in eventos if e["t"] >= corte]
-    clase = lambda e: "stable" if e["activo"] in ("USDT", "USDC") else e["activo"]
+    clase = lambda e: "stable" if e["activo"] in ("USDT", "USDC") else ("BTC" if e["activo"] in ("BTC", "WBTC") else e["activo"])
     por_clase: Dict[str, Dict[str, float]] = {}
     por_exchange: Dict[str, Dict[str, float]] = {}
     hl = {"depositos_usd": 0.0, "retiros_usd": 0.0, "n_depositos": 0, "n_retiros": 0}
@@ -260,14 +260,22 @@ def leer_eventos(ruta: Path = EVENTOS) -> List[Dict]:
 
 
 def agregar(nuevos: List[Dict], ruta: Path = EVENTOS) -> List[Dict]:
-    """Sólo agrega los que no estaban. Devuelve lo agregado."""
-    vistos = {e["id"] for e in leer_eventos(ruta)}
-    nuevos = [e for e in nuevos if e["id"] not in vistos]
-    if nuevos:
-        with open(ruta, "a", encoding="utf-8", newline="\n") as f:
-            for e in nuevos:
-                f.write(json.dumps(e, ensure_ascii=False) + "\n")
-    return nuevos
+    """Sólo agrega los que no estaban. Devuelve lo agregado. Con candado: lo escriben a la vez el colector de Ethereum y el de Bitcoin."""
+    try:
+        import fcntl
+    except ImportError:                                    # Windows (tests): sin candado
+        fcntl = None
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    with open(str(ruta) + ".lock", "a") as candado:
+        if fcntl:
+            fcntl.flock(candado, fcntl.LOCK_EX)
+        vistos = {e["id"] for e in leer_eventos(ruta)}
+        nuevos = [e for e in nuevos if e["id"] not in vistos]
+        if nuevos:
+            with open(ruta, "a", encoding="utf-8", newline="\n") as f:
+                for e in nuevos:
+                    f.write(json.dumps(e, ensure_ascii=False) + "\n")
+        return nuevos
 
 
 def publicar(etiquetas: Dict, ahora: Optional[datetime] = None, salida: Path = SALIDA, eventos_ruta: Path = EVENTOS) -> Dict:

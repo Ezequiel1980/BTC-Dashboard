@@ -17,7 +17,7 @@ import { CLASE, aplicarBase, cantidadAplicable, netoPorClase } from '../lib/fluj
  *  - "Ventana" cuenta desde la hora del dato (`generado`), no desde el reloj del navegador.
  */
 
-const NOMBRE_CLASE = { stable: 'Stablecoins', BTC: 'BTC (WBTC)', ETH: 'ETH' };
+const NOMBRE_CLASE = { stable: 'Stablecoins', BTC: 'BTC (nativo y WBTC)', ETH: 'ETH' };
 
 const TIPOS = [
   { id: 'entrada_exchange', texto: 'entra a exchange', tono: 'info' },
@@ -28,15 +28,18 @@ const TIPOS = [
   { id: 'tesoreria', texto: 'tesorería', tono: 'muted' },
   { id: 'deposito_hyperliquid', texto: 'depósito a Hyperliquid', tono: 'info' },
   { id: 'retiro_hyperliquid', texto: 'retiro de Hyperliquid', tono: 'info' },
+  { id: 'btc_dormidas', texto: 'monedas dormidas', tono: 'warn' },
+  { id: 'btc_consolidacion', texto: 'consolidación', tono: 'muted' },
+  { id: 'btc_reparto', texto: 'reparto', tono: 'muted' },
   { id: 'transferencia', texto: 'transferencia', tono: 'muted' },
 ];
 const TIPO = Object.fromEntries(TIPOS.map((t) => [t.id, t]));
-const SENALES = ['entrada_exchange', 'salida_exchange', 'mint', 'burn', 'tesoreria', 'deposito_hyperliquid', 'retiro_hyperliquid'];
+const SENALES = ['entrada_exchange', 'salida_exchange', 'mint', 'burn', 'tesoreria', 'deposito_hyperliquid', 'retiro_hyperliquid', 'btc_dormidas'];
 
 const ACTIVOS = [
   { id: 'todos', texto: 'Todos' },
   { id: 'stable', texto: 'Stablecoins' },
-  { id: 'BTC', texto: 'BTC (WBTC)' },
+  { id: 'BTC', texto: 'BTC (nativo y WBTC)' },
   { id: 'ETH', texto: 'ETH' },
   { id: 'USDT', texto: 'USDT' },
   { id: 'USDC', texto: 'USDC' },
@@ -60,8 +63,8 @@ const CLAVE = 'liq_flujos_filtros';
 const fmtUsd = (v) =>
   v == null ? '—' : Math.abs(v) >= 1e9 ? `$${(v / 1e9).toFixed(2)}B` : Math.abs(v) >= 1e6 ? `$${(v / 1e6).toFixed(1)}M` : `$${(v / 1e3).toFixed(0)}K`;
 const fmtHora = (t) => (t ? `${t.slice(5, 10)} ${t.slice(11, 16)} UTC` : '—');
-const extremo = (nombre, dir) => nombre || `${dir.slice(0, 6)}…${dir.slice(-4)}`;
-const EXPLORADOR_TX = { ethereum: 'https://etherscan.io/tx/', arbitrum: 'https://arbiscan.io/tx/' };
+const extremo = (nombre, dir) => nombre || (dir ? `${dir.slice(0, 6)}…${dir.slice(-4)}` : '—');
+const EXPLORADOR_TX = { ethereum: 'https://etherscan.io/tx/', arbitrum: 'https://arbiscan.io/tx/', bitcoin: 'https://mempool.space/tx/' };
 const fmtCant = (v, activo) => (v >= 1000 ? Math.round(v).toLocaleString('es-AR') : v.toFixed(activo === 'WBTC' ? 2 : 1));
 
 function cargarFiltros() {
@@ -84,14 +87,20 @@ function Fila({ e, compacta }) {
            title={`${fmtCant(e.monto, e.activo)} ${e.activo}`}>
           {fmtUsd(e.usd)}
         </a>
-        {!compacta && ['WBTC', 'ETH'].includes(e.activo) && <span className="ml-1 text-[10px] text-faint">{fmtCant(e.monto, e.activo)}</span>}
+        {!compacta && ['BTC', 'WBTC', 'ETH'].includes(e.activo) && <span className="ml-1 text-[10px] text-faint">{fmtCant(e.monto, e.activo)}</span>}
       </td>
       <td className="px-2 py-1.5 text-dim">
         <span className={e.de_nombre ? 'text-ink' : ''}>{extremo(e.de_nombre, e.de)}</span>
         {' → '}
         <span className={e.a_nombre ? 'text-ink' : ''}>{extremo(e.a_nombre, e.a)}</span>
       </td>
-      {!compacta && <td className="px-2 py-1.5"><Badge tone={t.tono} size="sm">{t.texto}</Badge></td>}
+      {!compacta && (
+        <td className="px-2 py-1.5">
+          <Badge tone={t.tono} size="sm" title={e.n_entradas ? `${e.n_entradas} entradas → ${e.n_salidas} salidas` : undefined}>
+            {t.texto}{e.edad_anios ? ` · ${String(e.edad_anios).replace('.', ',')} años` : ''}
+          </Badge>
+        </td>
+      )}
     </tr>
   );
 }
@@ -250,7 +259,7 @@ export default function FlujosOnchain({ data }) {
             )}
             <p className="mt-2 text-[10px] leading-snug text-faint">
               Positivo = llegó más a exchanges de lo que salió. Se suele leer como más oferta potencial (o, en stablecoins,
-              munición para comprar); acá no está verificado que anticipe el precio. BTC es sólo WBTC.
+              munición para comprar); acá no está verificado que anticipe el precio. En BTC nativo todavía no hay etiquetas de exchanges: sólo cuentan WBTC y las direcciones que se etiqueten.
             </p>
           </div>
 
@@ -268,8 +277,8 @@ export default function FlujosOnchain({ data }) {
       </div>
 
       <p className="mt-3 text-[10px] text-faint">
-        {data.cobertura?.nota} Cadenas: Ethereum (USDT, USDC, WBTC, ETH) y Arbitrum (bridge de Hyperliquid). Bitcoin nativo no está incluido.
-        Una entrada a un exchange no es una venta: es plata que quedó donde se puede vender. Datos al {fmtHora(data.generado)}.
+        {data.cobertura?.nota} Cadenas: Ethereum (USDT, USDC, WBTC, ETH), Arbitrum (bridge de Hyperliquid) y Bitcoin nativo. En Bitcoin se ve el tamaño y la
+        antigüedad de lo que se mueve, no de quién es (sin etiquetas): el monto puede incluir cambio. Una entrada a un exchange no es una venta: es plata que quedó donde se puede vender. Datos al {fmtHora(data.generado)}.
       </p>
     </Card>
   );

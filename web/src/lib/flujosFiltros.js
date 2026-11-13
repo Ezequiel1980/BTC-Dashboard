@@ -2,7 +2,7 @@
  * Lógica de filtrado de los flujos on-chain, sin React: se prueba aparte (flujosFiltros.test.mjs).
  */
 
-export const CLASE = { USDT: 'stable', USDC: 'stable', WBTC: 'BTC', ETH: 'ETH' };
+export const CLASE = { USDT: 'stable', USDC: 'stable', WBTC: 'BTC', BTC: 'BTC', ETH: 'ETH' };
 // La cantidad en unidades sólo se puede comparar si todo lo elegido tiene la misma unidad: BTC (WBTC), ETH o stablecoins
 // (1 unidad ≈ 1 USD). Con "todos" o "BTC y ETH" se mezclarían unidades distintas.
 const MEZCLAN_UNIDADES = ['todos', 'btceth'];

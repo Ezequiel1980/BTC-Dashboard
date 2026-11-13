@@ -44,4 +44,9 @@ assert.deepEqual(n.ETH, { entra: 22e6, sale: 31e6, nEntra: 1, nSale: 1 });
 assert.deepEqual(n.BTC, { entra: 0, sale: 38e6, nEntra: 0, nSale: 1 });
 assert.equal(netoPorClase(aplicarBase(E, { ...F0, ventana: 48 }, REF)).stable.entra, 67e6 + 99e6, 'la ventana cambia el neto');
 assert.deepEqual(netoPorClase([]), {});
+// BTC nativo y WBTC son la misma clase
+const EB = [ev('x', 5, 'BTC', 900, 63e6, 'btc_dormidas'), ev('y', 6, 'WBTC', 410, 38e6, 'salida_exchange', 'Binance 14', null)];
+assert.equal(aplicarBase(EB, { ...F0, activo: 'BTC' }, REF).length, 2);
+assert.equal(aplicarBase(EB, { ...F0, activo: 'BTC', minCantidad: '500' }, REF).map((e) => e.id).join(''), 'x', 'cantidad en BTC');
+assert.deepEqual(netoPorClase(EB), { BTC: { entra: 0, sale: 38e6, nEntra: 0, nSale: 1 } });
 console.log('flujosFiltros: ok');
