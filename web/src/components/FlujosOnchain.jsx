@@ -50,15 +50,18 @@ const MONTOS = [
   { v: 100e6, t: '≥ $100M' }, { v: 250e6, t: '≥ $250M' },
 ];
 
+// Se guardan los tipos OCULTOS y no los visibles: así un tipo nuevo (como los de BTC) aparece encendido para quien ya
+// tenía filtros guardados, en vez de quedar apagado sin que nadie lo haya apagado.
 const FILTROS_INICIALES = {
-  ventana: 24, activo: 'todos', tipos: TIPOS.map((t) => t.id), minUsd: 0, minCantidad: '', exchange: '', ocultarAnonimas: false,
+  ventana: 24, activo: 'todos', ocultos: [], minUsd: 0, minCantidad: '', exchange: '', ocultarAnonimas: false,
 };
+const NO_SENALES = TIPOS.map((t) => t.id).filter((id) => !SENALES.includes(id));
 const PRESETS = [
   { id: 'todo', texto: 'Todo', f: FILTROS_INICIALES },
-  { id: 'senales', texto: 'Sólo lo que importa', f: { ...FILTROS_INICIALES, tipos: SENALES, ocultarAnonimas: true } },
-  { id: 'btceth', texto: 'BTC y ETH', f: { ...FILTROS_INICIALES, activo: 'btceth', tipos: SENALES } },
+  { id: 'senales', texto: 'Sólo lo que importa', f: { ...FILTROS_INICIALES, ocultos: NO_SENALES, ocultarAnonimas: true } },
+  { id: 'btceth', texto: 'BTC y ETH', f: { ...FILTROS_INICIALES, activo: 'btceth' } },
 ];
-const CLAVE = 'liq_flujos_filtros';
+const CLAVE = 'liq_flujos_filtros_v2';
 
 const fmtUsd = (v) =>
   v == null ? '—' : Math.abs(v) >= 1e9 ? `$${(v / 1e9).toFixed(2)}B` : Math.abs(v) >= 1e6 ? `$${(v / 1e6).toFixed(1)}M` : `$${(v / 1e3).toFixed(0)}K`;
@@ -132,7 +135,12 @@ export default function FlujosOnchain({ data }) {
     [eventos],
   );
   const base = useMemo(() => aplicarBase(eventos, f, referencia), [eventos, f, referencia]);
-  const lista = useMemo(() => base.filter((e) => f.tipos.includes(e.tipo)), [base, f.tipos]);
+  const lista = useMemo(() => base.filter((e) => !f.ocultos.includes(e.tipo)), [base, f.ocultos]);
+  const porTipo = useMemo(() => {
+    const c = {};
+    for (const e of base) c[e.tipo] = (c[e.tipo] || 0) + 1;
+    return c;
+  }, [base]);
   const neto = useMemo(() => netoPorClase(base), [base]);
   const clave = useMemo(() => {
     const top = (tipo) => base.filter((e) => e.tipo === tipo).sort((a, b) => b.usd - a.usd).slice(0, 5);
@@ -152,7 +160,8 @@ export default function FlujosOnchain({ data }) {
   }
 
   const unico = cantidadAplicable(f.activo);
-  const alternarTipo = (id) => set('tipos')(f.tipos.includes(id) ? f.tipos.filter((x) => x !== id) : [...f.tipos, id]);
+  const alternarTipo = (id) => set('ocultos')(f.ocultos.includes(id) ? f.ocultos.filter((x) => x !== id) : [...f.ocultos, id]);
+  const escondidosPorTipo = base.length - lista.length;
   const filas = verTodos ? lista : lista.slice(0, 40);
   const activosOpc = f.activo === 'btceth' ? [...ACTIVOS, { id: 'btceth', texto: 'BTC y ETH' }] : ACTIVOS;
 
@@ -195,11 +204,11 @@ export default function FlujosOnchain({ data }) {
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           <span className="mr-1 text-[10px] uppercase tracking-wider text-faint">Tipos</span>
           {TIPOS.map((t) => {
-            const on = f.tipos.includes(t.id);
+            const on = !f.ocultos.includes(t.id);
             return (
               <button key={t.id} type="button" onClick={() => alternarTipo(t.id)}
                       className={`rounded-full border px-2 py-0.5 text-[10.5px] ${on ? 'border-info/50 bg-info/10 text-ink' : 'border-line text-faint line-through'}`}>
-                {t.texto}
+                {t.texto}{porTipo[t.id] ? ` (${porTipo[t.id]})` : ''}
               </button>
             );
           })}
@@ -222,7 +231,19 @@ export default function FlujosOnchain({ data }) {
             <tbody>
               {filas.map((e) => <Fila key={e.id} e={e} />)}
               {filas.length === 0 && (
-                <tr><td colSpan={5} className="px-2 py-6 text-center text-dim">Ningún movimiento cumple estos filtros.</td></tr>
+                <tr>
+                  <td colSpan={5} className="px-2 py-6 text-center text-dim">
+                    {escondidosPorTipo > 0 ? (
+                      <>
+                        Hay {escondidosPorTipo} movimiento{escondidosPorTipo === 1 ? '' : 's'} en esta ventana, pero los filtros de <b>tipo</b> los
+                        ocultan (los tipos tachados de arriba).{' '}
+                        <button type="button" onClick={() => set('ocultos')([])} className="text-info hover:underline">Mostrar todos los tipos</button>
+                      </>
+                    ) : (
+                      'Ningún movimiento cumple estos filtros. Probá con una ventana más larga o sin monto mínimo.'
+                    )}
+                  </td>
+                </tr>
               )}
             </tbody>
           </table>

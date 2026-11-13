@@ -41,17 +41,22 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 import flujos_colector as F
 
-BASE = os.environ.get("BTC_API", "https://blockstream.info/api")
+# Varias fuentes públicas compatibles (esplora): si una limita (429), se pasa a la siguiente y a la limitada se la deja
+# descansar. blockstream.info cortó a los pocos minutos de leer bloques seguidos; mempool.emzy.de es una instancia
+# comunitaria, así que se la trata con cuidado (pausa entre páginas).
+BASES = [b.strip() for b in os.environ.get("BTC_API", "https://blockstream.info/api,https://mempool.emzy.de/api").split(",") if b.strip()]
+DESCANSO_S = 600
+ESTADO_FUENTES = F.DIR / "flujos_btc_fuentes.json"        # {base: hasta cuándo descansa (epoch s)}
 CURSOR = F.DIR / "flujos_cursor_btc.json"          # propio: el de Ethereum se reescribe entero en cada ciclo
 ETIQUETAS_BTC = F.DIR / "btc_etiquetas.json"       # {dirección EXACTA: [nombre, "exchange"]} — vacío hasta tener fuentes verificadas
 
-UMBRAL_BTC = float(os.environ.get("BTC_UMBRAL_BTC", "500"))         # monto a otras direcciones
+UMBRAL_BTC = float(os.environ.get("BTC_UMBRAL_BTC", "300"))         # monto a otras direcciones (~US$ 20 M)
 DORMIDA_MIN_BTC = float(os.environ.get("BTC_DORMIDA_MIN_BTC", "100"))
 DORMIDA_MIN_ANIOS = float(os.environ.get("BTC_DORMIDA_MIN_ANIOS", "5"))
 CONSOLIDACION_MIN_ENTRADAS = 10
 REPARTO_MIN_SALIDAS = 10
 MAX_BLOQUES_POR_CICLO = 4
-PAUSA = 0.25
+PAUSA = 0.3
 SEGUNDOS_POR_ANIO = 365.25 * 86400
 
 
@@ -59,24 +64,54 @@ class ErrorApi(Exception):
     pass
 
 
-def _get(url: str, texto: bool = False, intentos: int = 3):
+def _abrir(url: str) -> str:
+    """Una sola petición. Aparte para poder reemplazarla en los tests."""
+    r = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "liq-flujos/1.0"}), timeout=40)
+    return r.read().decode()
+
+
+def _descansos() -> Dict[str, float]:
+    try:
+        return json.loads(ESTADO_FUENTES.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _poner_a_descansar(base: str) -> None:
+    d = _descansos()
+    d[base] = time.time() + DESCANSO_S
+    try:
+        ESTADO_FUENTES.write_text(json.dumps(d), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _get(ruta: str, texto: bool = False):
+    """
+    GET a la primera fuente que no esté descansando. Una que responde 429/503 se deja descansar DESCANSO_S y se prueba
+    la siguiente en la MISMA petición. Si todas fallan, ErrorApi (el ciclo corta y reintenta después).
+    """
     ultimo = None
-    for i in range(intentos):
-        try:
-            time.sleep(PAUSA)
-            r = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "liq-flujos/1.0"}), timeout=40)
-            cuerpo = r.read().decode()
-            return cuerpo if texto else json.loads(cuerpo)
-        except urllib.error.HTTPError as e:
-            ultimo = e
-            if e.code in (429, 503):
-                time.sleep(5 * (i + 1))
-                continue
-            raise ErrorApi(f"HTTP {e.code}") from e
-        except (urllib.error.URLError, TimeoutError) as e:
-            ultimo = e
-            time.sleep(2 * (i + 1))
-    raise ErrorApi(f"sin respuesta: {ultimo!r}"[:200])
+    for base in BASES:
+        if _descansos().get(base, 0) > time.time():
+            continue
+        for intento in range(2):
+            try:
+                time.sleep(PAUSA)
+                cuerpo = _abrir(base + ruta)
+                return cuerpo if texto else json.loads(cuerpo)
+            except urllib.error.HTTPError as e:
+                ultimo = e
+                if e.code in (429, 503):
+                    _poner_a_descansar(base)
+                    break
+                raise ErrorApi(f"HTTP {e.code} en {base}") from e
+            except (urllib.error.URLError, TimeoutError, OSError) as e:
+                ultimo = e
+                time.sleep(2 * (intento + 1))
+        else:
+            _poner_a_descansar(base)
+    raise ErrorApi(f"ninguna fuente respondió: {ultimo!r}"[:200])
 
 
 def cargar_etiquetas_btc(ruta: Path = ETIQUETAS_BTC) -> Dict[str, Tuple[str, str]]:
@@ -156,7 +191,7 @@ def analizar_tx(tx: Dict, px_btc: float, etiquetas: Dict[str, Tuple[str, str]], 
 def edad_de_entrada(vin: Dict) -> Optional[float]:
     """Años desde que se confirmó la transacción que creó esa entrada."""
     try:
-        st = _get(f"{BASE}/tx/{vin['txid']}/status")
+        st = _get(f"/tx/{vin['txid']}/status")
         if st.get("block_time"):
             return (time.time() - st["block_time"]) / SEGUNDOS_POR_ANIO
     except ErrorApi:
@@ -167,7 +202,7 @@ def edad_de_entrada(vin: Dict) -> Optional[float]:
 def procesar_bloque(hash_bloque: str, n_tx: int, px_btc: float, etiquetas: Dict, edad_de=edad_de_entrada) -> List[Dict]:
     eventos: List[Dict] = []
     for ini in range(0, n_tx, 25):
-        for tx in _get(f"{BASE}/block/{hash_bloque}/txs/{ini}"):
+        for tx in _get(f"/block/{hash_bloque}/txs/{ini}"):
             ev = analizar_tx(tx, px_btc, etiquetas, int(time.time()), edad_de)
             if ev:
                 ts = datetime.fromtimestamp(tx["status"]["block_time"], timezone.utc)
@@ -185,17 +220,25 @@ def _cursor() -> Dict[str, int]:
 
 
 def main() -> int:
+    try:
+        return _main()
+    except (ErrorApi, urllib.error.URLError, OSError) as e:        # una fuente caída no es un error del cron
+        print(f"{datetime.now(timezone.utc):%Y-%m-%d %H:%M}Z bitcoin: sin datos este ciclo ({e}); se reintenta en el próximo")
+        return 0
+
+
+def _main() -> int:
     F.DIR.mkdir(parents=True, exist_ok=True)
     etiquetas_btc = cargar_etiquetas_btc()
     px = F.precios()["BTC"]
     cur = _cursor()
-    altura = int(_get(f"{BASE}/blocks/tip/height", texto=True))
+    altura = int(_get("/blocks/tip/height", texto=True))
     ultimo_listo = cur.get("bitcoin:bloque", altura - 2)          # primera vez: sólo los 2 últimos bloques, sin backfill
     nuevos = 0
     for h in range(ultimo_listo + 1, min(altura - 1, ultimo_listo + MAX_BLOQUES_POR_CICLO) + 1):   # un margen contra reorganizaciones
         try:
-            hash_b = _get(f"{BASE}/block-height/{h}", texto=True)
-            n_tx = _get(f"{BASE}/block/{hash_b}")["tx_count"]
+            hash_b = _get(f"/block-height/{h}", texto=True)
+            n_tx = _get(f"/block/{hash_b}")["tx_count"]
             evs = procesar_bloque(hash_b, n_tx, px, etiquetas_btc)
         except ErrorApi as e:
             print(f"{datetime.now(timezone.utc):%H:%M}Z bloque {h}: {e} — se reintenta en el próximo ciclo", file=sys.stderr)

@@ -34,7 +34,8 @@ def test_lo_que_vuelve_a_las_mismas_direcciones_no_cuenta_como_movimiento():
 
 
 def test_por_debajo_del_umbral_no_se_registra():
-    assert _a(_tx([_in("1A", 400)], [_out("bc1b", 399.9)])) is None
+    assert _a(_tx([_in("1A", 250)], [_out("bc1b", 249.9)])) is None
+    assert _a(_tx([_in("1A", 310)], [_out("bc1b", 309.9)])) is not None
 
 
 def test_la_coinbase_se_ignora():
@@ -94,3 +95,66 @@ def test_btc_y_wbtc_suman_en_la_misma_clase_del_resumen():
     evs.append({**evs[0], "id": "bitcoin:x:0", "activo": "BTC", "cadena": "bitcoin", "usd": 30e6})
     r = F.resumen_24h(evs, ahora)
     assert set(r["por_clase"]) == {"BTC"} and r["por_clase"]["BTC"]["entradas_usd"] == 37e6
+
+
+# --- Fuentes con failover -------------------------------------------------------------------------
+
+def _con_fuentes(monkeypatch, tmp_path, respuestas):
+    """respuestas: {base: callable(url) -> str | lanza}. Devuelve la lista de URLs pedidas."""
+    pedidos = []
+    monkeypatch.setattr(B, "BASES", list(respuestas))
+    monkeypatch.setattr(B, "ESTADO_FUENTES", tmp_path / "fuentes.json")
+    monkeypatch.setattr(B, "PAUSA", 0)
+
+    def abrir(url):
+        pedidos.append(url)
+        for base, f in respuestas.items():
+            if url.startswith(base):
+                return f(url)
+        raise AssertionError(url)
+    monkeypatch.setattr(B, "_abrir", abrir)
+    return pedidos
+
+
+def _http(code):
+    import urllib.error
+    def f(url):
+        raise urllib.error.HTTPError(url, code, "x", {}, None)
+    return f
+
+
+def test_si_una_fuente_limita_se_pasa_a_la_siguiente_en_la_misma_peticion(monkeypatch, tmp_path):
+    pedidos = _con_fuentes(monkeypatch, tmp_path, {"https://a": _http(429), "https://b": lambda u: "975700"})
+    assert B._get("/blocks/tip/height", texto=True) == "975700"
+    assert pedidos == ["https://a/blocks/tip/height", "https://b/blocks/tip/height"]
+
+
+def test_la_fuente_limitada_descansa_y_no_se_vuelve_a_pedir(monkeypatch, tmp_path):
+    pedidos = _con_fuentes(monkeypatch, tmp_path, {"https://a": _http(429), "https://b": lambda u: "1"})
+    B._get("/x", texto=True)
+    pedidos.clear()
+    B._get("/y", texto=True)
+    assert pedidos == ["https://b/y"]
+
+
+def test_el_descanso_termina(monkeypatch, tmp_path):
+    pedidos = _con_fuentes(monkeypatch, tmp_path, {"https://a": lambda u: "ok", "https://b": lambda u: "b"})
+    (tmp_path / "fuentes.json").write_text('{"https://a": 1}')           # descanso vencido (epoch 1)
+    assert B._get("/z", texto=True) == "ok"
+
+
+def test_si_todas_limitan_es_error_controlado_y_main_no_se_cae(monkeypatch, tmp_path, capsys):
+    _con_fuentes(monkeypatch, tmp_path, {"https://a": _http(429), "https://b": _http(503)})
+    import pytest
+    with pytest.raises(B.ErrorApi):
+        B._get("/x", texto=True)
+    monkeypatch.setattr(B.F, "DIR", tmp_path)
+    monkeypatch.setattr(B, "_main", lambda: (_ for _ in ()).throw(B.ErrorApi("todas limitadas")))
+    assert B.main() == 0 and "sin datos este ciclo" in capsys.readouterr().out
+
+
+def test_un_error_http_que_no_es_de_limite_no_prueba_otra_fuente(monkeypatch, tmp_path):
+    import pytest
+    _con_fuentes(monkeypatch, tmp_path, {"https://a": _http(404), "https://b": lambda u: "no debería"})
+    with pytest.raises(B.ErrorApi):
+        B._get("/block-height/999999999", texto=True)
