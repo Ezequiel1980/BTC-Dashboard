@@ -111,10 +111,69 @@ def sma(arr: np.ndarray, n: int, i: Optional[int] = None) -> Optional[float]:
 # BINANCE: precio, medias, RSI semanal, serie para el sparkline
 # ============================================================================
 
+FONDO_BANDA = 0.05          # precio a más de ±5% de la SMA200
+FONDO_CONFIRMAR = 4         # cierres semanales seguidos que confirman un cambio
+FONDO_PENDIENTE_SEM = 4     # la pendiente de la SMA200 se mide contra 4 semanas antes
+
+
+def tendencia_de_fondo(fechas: list, closes: list) -> dict:
+    """
+    La tendencia de fondo que usa el régimen de ciclo. Se calcula desde el historial, así que da lo mismo en
+    cualquier navegador (antes vivía en localStorage y cada dispositivo podía mostrar otra fase).
+
+    Reglas (fijadas 2026-11-14, no optimizadas contra resultados):
+      * se mira sólo el cierre semanal (domingo UTC);
+      * alcista = precio > SMA200·1,05 Y la SMA200 subiendo (vs 4 semanas antes);
+        bajista = precio < SMA200·0,95 Y la SMA200 bajando; lo demás no cambia nada;
+      * un cambio necesita 4 cierres semanales seguidos del otro lado.
+
+    Por qué: la regla anterior (precio diario vs SMA200 ±5%) llamaba "Alcista · alta liquidez" a cualquier rebote de
+    6% sobre una SMA200 que venía cayendo (20/08/2026 a 73k) y volvía a "Bearish" con la caída siguiente (13/11).
+    22 cambios desde 2019; ésta, 7. El costo: confirma tarde (4 semanas o más después del giro).
+    """
+    n = len(closes)
+    lag = 7 * FONDO_PENDIENTE_SEM
+    estado, desde, precio_desde = None, None, None
+    racha, lado_racha = 0, None
+    contra = 0                    # cierres semanales seguidos con el PRECIO del otro lado de la banda (con o sin pendiente)
+    cambios = []
+    for i in range(200 + lag, n):
+        if fechas[i].weekday() != 6:
+            continue
+        sma_hoy = sum(closes[i - 200:i]) / 200
+        sma_ant = sum(closes[i - 200 - lag:i - lag]) / 200
+        m, sube = closes[i] / sma_hoy, sma_hoy > sma_ant
+        lado = "up" if (m > 1 + FONDO_BANDA and sube) else "down" if (m < 1 - FONDO_BANDA and not sube) else None
+        precio_contra = (estado == "up" and m < 1 - FONDO_BANDA) or (estado == "down" and m > 1 + FONDO_BANDA)
+        contra = contra + 1 if precio_contra else 0
+        if lado is not None and lado != estado:
+            racha = racha + 1 if lado == lado_racha else 1
+            lado_racha = lado
+            if estado is None or racha >= FONDO_CONFIRMAR:
+                if estado is not None:
+                    cambios.append({"fecha": fechas[i].isoformat(), "a": lado, "precio": round(closes[i])})
+                estado, desde, precio_desde, racha, lado_racha, contra = lado, fechas[i].isoformat(), round(closes[i]), 0, None, 0
+        elif lado == estado:
+            racha, lado_racha = 0, None
+    sma_hoy = sum(closes[-200:]) / 200
+    sma_ant = sum(closes[-200 - lag:-lag]) / 200
+    return {
+        "estado": estado, "desde": desde, "precio_desde": precio_desde,
+        # En revisión: el precio cerró del otro lado de la banda. `confirmados` cuenta los que además tienen la pendiente
+        # de la SMA200 a favor del cambio; recién con 4 confirmados cambia el estado.
+        "revision": ({"hacia": "down" if estado == "up" else "up", "cierres_precio": contra, "confirmados": racha,
+                      "necesarios": FONDO_CONFIRMAR} if (contra or racha) else None),
+        "hoy": {"mayer": round(closes[-1] / sma_hoy, 3), "sma_sube": sma_hoy > sma_ant},
+        "cambios": cambios[-6:],
+        "reglas": f"cierre semanal, precio ±{FONDO_BANDA:.0%} de la SMA200 con su pendiente a favor, {FONDO_CONFIRMAR} cierres seguidos",
+    }
+
+
 def get_binance() -> dict:
     kd = get_json("https://api.binance.com/api/v3/klines",
                    {"symbol": "BTCUSDT", "interval": "1d", "limit": 1000})
     closes = np.array([float(k[4]) for k in kd])
+    fechas_d = [datetime.fromtimestamp(k[0] / 1000, timezone.utc).date() for k in kd]
     price = float(closes[-1])
     prev_close = float(kd[-2][4])
     chg24h = (price / prev_close - 1) * 100
@@ -167,6 +226,7 @@ def get_binance() -> dict:
         "price": price, "chg24h": chg24h, "mayer": mayer, "sma200": s200,
         "wmaDist": wma_dist, "wma200": w200, "rsi": rsi,
         "vol24hUsd": vol24h_usd,
+        "fondo": tendencia_de_fondo(fechas_d, closes.tolist()),
         "spark": {"cs": cs.tolist(), "smas": smas},
     }
 
@@ -285,8 +345,11 @@ def fetch_onchain_free() -> Optional[dict]:
     pero limitado). Sin el intermediario del original (un segundo endpoint
     Vercel sólo para tener su propio edge cache): acá el cache es un archivo
     local, ver `onchain_free()`."""
+    # Desde ~2026-11 el plan gratis sólo da datos con 7 días de demora ("Real-time data (last 7 days) requires an
+    # active subscription"). Con una ventana de 5 días no llegaba NADA y se servía el cache viejo sin avisar
+    # (quedó congelado del 01/11 al 14/11). Se pide una ventana de 21 días y se informa la fecha real del dato.
     end = utc_now().strftime("%Y-%m-%d")
-    start = (utc_now() - timedelta(days=5)).strftime("%Y-%m-%d")
+    start = (utc_now() - timedelta(days=21)).strftime("%Y-%m-%d")
     base = "https://api.bitcoin-data.com/v1"
 
     def last(rows: list, field: str) -> Optional[float]:
@@ -305,6 +368,7 @@ def fetch_onchain_free() -> Optional[dict]:
         "z": last(z, "mvrvZscore"),
         "nupl": last(nupl, "nupl"),
         "realizedPrice": last(rp, "realizedPrice"),
+        "dataDate": (nupl[-1].get("d") if nupl else None),
         "updatedAt": utc_now().isoformat(),
     }
 
@@ -439,6 +503,40 @@ def bs_gamma(spot: float, strike: float, years_to_expiry: float, iv: float) -> f
     return math.exp(-0.5 * d1 * d1) / (math.sqrt(2 * math.pi) * spot * iv * math.sqrt(years_to_expiry))
 
 
+def gex_total_en(spot: float, opciones: list) -> float:
+    """GEX neto de TODA la cadena si el subyacente estuviera en `spot` (calls +, puts −)."""
+    tot = 0.0
+    for strike, es_call, years, iv, oi in opciones:
+        g = bs_gamma(spot, strike, years, iv) * spot * spot * 0.01 * oi
+        tot += g if es_call else -g
+    return tot
+
+
+def buscar_flip(spot: float, opciones: list, rango: float = 0.35, paso: float = 0.005) -> Optional[float]:
+    """
+    Gamma flip: el precio del subyacente en el que el GEX neto de la cadena cambia de signo.
+
+    Se recalcula el gamma de TODAS las opciones en una grilla de precios hipotéticos (spot ± `rango`) y se busca
+    el cruce por cero; si hay varios, el más cercano al spot. Es el método estándar (SpotGamma y similares).
+
+    El método anterior acumulaba el GEX por strike calculado en el spot ACTUAL y buscaba dónde cambiaba de signo esa
+    suma. Cuando el neto total es negativo (más gamma de puts, lo normal en una caída) la suma no cruza nunca y el
+    flip quedaba vacío durante semanas. Medido el 2026-11-14: viejo = None; éste ≈ $71.800 con spot $65.400.
+    """
+    if not opciones:
+        return None
+    n = int(rango / paso)
+    grilla = [spot * (1 + paso * i) for i in range(-n, n + 1)]
+    valores = [gex_total_en(x, opciones) for x in grilla]
+    cruces = []
+    for (x0, v0), (x1, v1) in zip(zip(grilla, valores), zip(grilla[1:], valores[1:])):
+        if v0 == 0:
+            cruces.append(x0)
+        elif (v0 < 0) != (v1 < 0):
+            cruces.append(x0 + (x1 - x0) * (-v0 / (v1 - v0)))
+    return min(cruces, key=lambda x: abs(x - spot)) if cruces else None
+
+
 def get_gex(spot_price: Optional[float]) -> dict:
     if not spot_price:
         raise RuntimeError("Sin precio spot para calcular gamma")
@@ -451,6 +549,7 @@ def get_gex(spot_price: Optional[float]) -> dict:
     by_strike: dict = {}
     call_gex = put_gex = 0.0
     used = 0
+    opciones = []
 
     for o in book.get("result") or []:
         oi = o.get("open_interest") or 0.0
@@ -466,6 +565,7 @@ def get_gex(spot_price: Optional[float]) -> dict:
         if years <= 0 or iv <= 0:
             continue
 
+        opciones.append((strike, opt_type == "C", years, iv, oi))
         gamma = bs_gamma(spot_price, strike, years, iv)
         # $ de gamma por 1% de movimiento del subyacente, convención estándar
         # (S² * 0.01) para poder sumar strikes y vencimientos distintos.
@@ -489,25 +589,14 @@ def get_gex(spot_price: Optional[float]) -> dict:
         key=lambda r: r["strike"],
     )
 
-    # Gamma flip: strike donde la exposición NETA ACUMULADA (ordenando de
-    # menor a mayor strike) cambia de signo. Es una lectura aproximada de
-    # "por debajo de este nivel el posicionamiento se vuelve netamente
-    # negativo" bajo la convención de signo de arriba — no un nivel mágico.
-    flip_price = None
-    cum = 0.0
-    prev_strike = prev_cum = None
-    for row in profile:
-        cum += row["net_gex"]
-        if prev_cum is not None and (prev_cum < 0) != (cum < 0):
-            span = cum - prev_cum
-            flip_price = prev_strike + (row["strike"] - prev_strike) * (-prev_cum / span) if span else row["strike"]
-        prev_strike, prev_cum = row["strike"], cum
+    flip_price = buscar_flip(spot_price, opciones)
 
     return {
         "net_gex_usd": call_gex - put_gex,
         "call_gex_usd": call_gex,
         "put_gex_usd": put_gex,
         "flip_price": round(flip_price, 2) if flip_price is not None else None,
+        "flip_metodo": "gex_total_vs_spot",
         "spot_used": spot_price,
         "n_instruments": used,
         "profile": [
@@ -596,7 +685,15 @@ def collect() -> None:
             out["onchain"].update({
                 "mvrv": free["mvrv"], "z": free["z"], "nupl": free["nupl"],
                 "realizedPrice": free["realizedPrice"], "freeSource": "bitcoin-data.com",
+                "dataDate": free.get("dataDate"), "fetchedAt": free.get("updatedAt"),
             })
+            # Un cache de hace más de 2 días se avisa: antes se servía el del 01/11 durante dos semanas como si fuera de hoy.
+            try:
+                viejo = utc_now() - datetime.fromisoformat(free["updatedAt"]) > timedelta(hours=48)
+            except Exception:
+                viejo = False
+            if viejo:
+                out["onchain"]["stale"] = True
         except Exception as e:
             manual = {}
             if MANUAL_ONCHAIN_PATH.exists():
@@ -613,7 +710,9 @@ def collect() -> None:
                 out["onchain"]["paywalled"] = ["mvrv", "z", "nupl", "realizedPrice"]
                 logger.warning(f"On-chain gratis falló ({e}) y no hay fallback manual")
 
-        if out["sources"]["onchain"] == "ok" and out["onchain"].get("paywalled"):
+        if out["sources"]["onchain"] == "ok" and out["onchain"].get("stale"):
+            out["sources"]["onchain"] = f"stale: MVRV/Z-Score/NUPL/Realized Price del {out['onchain'].get('fetchedAt', '?')[:10]} (la fuente gratuita no respondió)"
+        elif out["sources"]["onchain"] == "ok" and out["onchain"].get("paywalled"):
             out["sources"]["onchain"] = "parcial: MVRV/Z-Score/NUPL/Realized Price sin datos (fuente gratuita agotada)"
         elif out["sources"]["onchain"] == "ok" and out["onchain"].get("manualDate"):
             out["sources"]["onchain"] = f"parcial: MVRV/Z-Score/NUPL/Realized Price son manuales ({out['onchain']['manualDate']})"

@@ -66,8 +66,13 @@ export function topSignals(s) {
  * 2. El umbral de tendencia era duro en Mayer = 1.0, sin histéresis.
  * 3. Los drivers (Mayer y NUPL) no se mostraban, así que el cambio de
  *    régimen parecía salir de la nada.
+ * 4. (2026-11-14) La tendencia era el precio DIARIO contra la SMA200 ±5%, guardada en localStorage: cualquier rebote de
+ *    6% sobre una SMA200 que venía cayendo pasaba a "R2 · Alcista" (20/08/2026, 73k) y la caída siguiente volvía a R4
+ *    (13/11). Además cada navegador tenía su propia "tendencia previa". Ahora la tendencia de fondo la calcula el
+ *    colector desde el historial (`market.fondo`: cierre semanal, pendiente de la SMA200 y 4 cierres de confirmación),
+ *    igual para todos. La histéresis local queda sólo como respaldo si ese dato falta.
  */
-export function classifyRegime(ns, nt, mayer, nupl, prev) {
+export function classifyRegime(ns, nt, mayer, nupl, prev, fondo = null) {
   // Falta de dato no es un régimen.
   const faltan = [];
   if (mayer == null) faltan.push('Mayer (Binance)');
@@ -76,10 +81,15 @@ export function classifyRegime(ns, nt, mayer, nupl, prev) {
     return { reg: null, trend: prev?.trend ?? null, note: `sin datos para clasificar, falta ${faltan.join(' y ')}.` };
   }
 
-  // Histéresis: la tendencia sólo cambia al SALIR de la banda.
-  let trend = prev?.trend ?? null;
-  if (mayer > 1 + MAYER_BAND) trend = 'up';
-  else if (mayer < 1 - MAYER_BAND) trend = 'down';
+  let trend;
+  if (fondo?.estado) {
+    trend = fondo.estado;
+  } else {
+    // Respaldo (data.json viejo sin `fondo`): histéresis local, la regla anterior.
+    trend = prev?.trend ?? null;
+    if (mayer > 1 + MAYER_BAND) trend = 'up';
+    else if (mayer < 1 - MAYER_BAND) trend = 'down';
+  }
 
   if (ns >= 4) return { reg: 'R1', trend, note: `${ns} señales de suelo activas → acumulación macro.` };
   if (nt >= 4) return { reg: 'R3', trend, note: `${nt} señales de techo activas → distribución obligatoria.` };
@@ -91,12 +101,16 @@ export function classifyRegime(ns, nt, mayer, nupl, prev) {
   if (trend === 'down') {
     return ns >= 2
       ? { reg: 'R1', trend, note: `Bajo la SMA200 con ${ns} señales de suelo apareciendo → transición R4→R1.` }
-      : { reg: 'R4', trend, note: 'Bajo la SMA200 sin señales de suelo suficientes → contracción.' };
+      : { reg: 'R4', trend, note: fondo?.estado
+          ? `Tendencia de fondo bajista y ${ns} señal(es) de suelo (hacen falta 2 para pasar a R1) → contracción.`
+          : 'Bajo la SMA200 sin señales de suelo suficientes → contracción.' };
   }
 
   // trend === 'up'
   if (nupl > NUPL_CONSTRUCTIVO) {
-    return { reg: 'R2', trend, note: `Sobre la SMA200 (Mayer ${mayer.toFixed(2)}) con NUPL ${nupl.toFixed(2)} constructivo.` };
+    return { reg: 'R2', trend, note: fondo?.estado
+      ? `Tendencia de fondo alcista con NUPL ${nupl.toFixed(2)} constructivo (> ${NUPL_CONSTRUCTIVO}).`
+      : `Sobre la SMA200 (Mayer ${mayer.toFixed(2)}) con NUPL ${nupl.toFixed(2)} constructivo.` };
   }
 
   // Este es exactamente el caso que antes se colaba a R2 por el `else` final.
@@ -118,6 +132,7 @@ export function toSignalInput(d) {
     z: oc.z,
     nupl: oc.nupl,
     mayer: m.mayer,
+    fondo: m.fondo ?? null,
     rpDist: m.price != null && oc.realizedPrice ? (m.price / oc.realizedPrice - 1) * 100 : null,
     puell: oc.puell,
     hashState: oc.hashState,
@@ -137,6 +152,35 @@ export function loadPrevRegime() {
   } catch {
     return null;
   }
+}
+
+/**
+ * La explicación de la tendencia de fondo, en palabras: desde cuándo, qué la confirmó y si está en revisión.
+ * Devuelve { linea, revision } (revision: texto o null).
+ */
+export function explicarFondo(fondo, fmtFecha = (x) => x) {
+  if (!fondo?.estado) return null;
+  const nombre = fondo.estado === 'up' ? 'alcista' : 'bajista';
+  const linea =
+    `Tendencia de fondo ${nombre} desde el ${fmtFecha(fondo.desde)} (BTC ${fondo.precio_desde?.toLocaleString('es-AR')}), ` +
+    `confirmada con ${fondo.reglas}.`;
+  const r = fondo.revision;
+  const hoy = fondo.hoy || {};
+  let revision = null;
+  const contraHoy = (fondo.estado === 'up' && hoy.mayer < 0.95) || (fondo.estado === 'down' && hoy.mayer > 1.05);
+  if (r || contraHoy) {
+    const hacia = fondo.estado === 'up' ? 'R4 (bajista)' : 'R2 (alcista)';
+    const lado = fondo.estado === 'up' ? 'bajo' : 'sobre';
+    const pendiente = fondo.estado === 'up' ? 'empiece a bajar' : 'empiece a subir';
+    const pendienteOk = fondo.estado === 'up' ? hoy.sma_sube === false : hoy.sma_sube === true;
+    revision =
+      `En revisión: hoy el precio está ${Math.abs((hoy.mayer - 1) * 100).toFixed(0)}% ${lado} la SMA200` +
+      (r ? `, con ${r.cierres_precio} cierre(s) semanal(es) seguido(s) así` : ' (todavía sin cierre semanal que lo confirme)') +
+      `. Pasa a ${hacia} cuando la SMA200 ${pendiente}${pendienteOk ? ' (ya lo hace)' : ' (todavía no)'} y haya ` +
+      `${r?.necesarios ?? 4} cierres semanales seguidos ${lado} la banda` +
+      (r?.confirmados ? ` — van ${r.confirmados}.` : '.');
+  }
+  return { linea, revision };
 }
 
 export function savePrevRegime(v) {

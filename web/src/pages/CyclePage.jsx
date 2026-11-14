@@ -7,7 +7,7 @@ import GexProfile from '../components/cycle/GexProfile.jsx';
 import Icon from '../components/ui/Icon.jsx';
 import { useMarketSync } from '../hooks/useMarketSync.js';
 import {
-  REGIMES, floorSignals, topSignals, classifyRegime, toSignalInput, loadPrevRegime, savePrevRegime,
+  REGIMES, floorSignals, topSignals, classifyRegime, toSignalInput, loadPrevRegime, savePrevRegime, explicarFondo,
 } from '../lib/cycleSignals.js';
 import { fmt, pct } from '../lib/informeReadings.js';
 
@@ -27,7 +27,7 @@ const GLOSARIO = {
   gex:
     'Gamma Exposure estimada desde la cadena de opciones de Deribit (Black-Scholes con la IV que publica cada instrumento, no hay fuente que dé el GEX de BTC ya calculado). Positivo = bajo la convención de signo (calls suman, puts restan) los market makers estarían netos largos gamma y tienden a comprar caídas / vender subas, amortiguando el movimiento. Negativo = lo contrario, tienden a acelerarlo. OJO: esa convención de signo viene de años de backtesting en SPX (SqueezeMetrics) y en BTC NO está validada — buena parte del open interest de Deribit es institucional (basis trades), no flujo minorista comprando calls como en el caso que originó la convención. Tratar como mapa de posicionamiento, no como señal con edge medido.',
   gexFlip:
-    'Strike donde la exposición neta acumulada (de menor a mayor precio) cambia de signo, bajo la misma convención de arriba. Compara el PRECIO ACTUAL contra este nivel, no contra el neto de toda la cadena: por debajo del flip, el posicionamiento local sería neto corto gamma (los dealers cubrirían a favor del movimiento, amplificándolo); por encima, neto largo (cubrirían en contra, amortiguándolo). Puede no coincidir con el badge de "GEX neto" de al lado — ese suma TODA la cadena, incluyendo strikes lejanos que pesan en el total pero no interactúan con el precio de hoy. No es un nivel con memoria de precio como un soporte real.',
+    'Precio de BTC en el que el GEX neto de TODA la cadena cambiaría de signo: se recalcula el gamma de cada opción a precios hipotéticos y se busca el cruce por cero más cercano al precio actual (bajo la misma convención de signo de arriba). Compara el PRECIO ACTUAL contra este nivel, no contra el neto de toda la cadena: por debajo del flip, el posicionamiento local sería neto corto gamma (los dealers cubrirían a favor del movimiento, amplificándolo); por encima, neto largo (cubrirían en contra, amortiguándolo). No es un nivel con memoria de precio como un soporte real.',
 };
 
 const fmtCompactUsd = (n) => {
@@ -80,7 +80,7 @@ export function CycleContent() {
     if (!s) return null;
     const ns = floor.filter(([, on]) => on).length;
     const nt = top.filter(([, on]) => on).length;
-    return classifyRegime(ns, nt, s.mayer, s.nupl, prevRef.current);
+    return classifyRegime(ns, nt, s.mayer, s.nupl, prevRef.current, s.fondo);
   }, [s, floor, top]);
 
   const prev = prevRef.current;
@@ -106,6 +106,7 @@ export function CycleContent() {
   const oc = d.onchain ?? {};
   const f = d.futures ?? {};
   const dv = d.derivs ?? {};
+  const fondoTxt = explicarFondo(m.fondo, (x) => (x ? x.split('-').reverse().slice(0, 2).join('/') : '—'));
   const hashLabel =
     oc.hashState === 'cross' ? '✚ Cruce alcista' : oc.hashState === 'above' ? 'SMA30 > SMA60 · sana' : 'Capitulación de mineros';
 
@@ -149,16 +150,21 @@ export function CycleContent() {
                 <Icon name="warning" className="h-3 w-3" /> cambió desde {prev.reg}
               </Badge>
             )}
-            <Badge tone="muted">tendencia: {{ up: 'alcista', down: 'bajista' }[regime?.trend] ?? 'sin definir'}</Badge>
+            <Badge tone="muted">tendencia de fondo: {{ up: 'alcista', down: 'bajista' }[regime?.trend] ?? 'sin definir'}</Badge>
+            {fondoTxt?.revision && <Badge tone="warn">en revisión</Badge>}
+            {oc.stale && <Badge tone="warn">on-chain desactualizado</Badge>}
           </div>
 
           <p className="mt-2 text-[11.3px] leading-relaxed text-dim">
             {regime?.reg ? regime.note : `INDETERMINADO — ${regime?.note ?? ''}`}
             {!regime?.reg && prev?.reg && ` Se mantiene la última postura determinada: ${prev.reg}.`}
           </p>
+          {fondoTxt && <p className="mt-1.5 text-[11px] leading-relaxed text-dim">{fondoTxt.linea}</p>}
+          {fondoTxt?.revision && <p className="mt-1 text-[11px] leading-relaxed text-warn">{fondoTxt.revision}</p>}
           <p className="mt-1.5 text-[10.5px] text-faint">
-            Drivers — Mayer {m.mayer != null ? m.mayer.toFixed(3) : '—'} · NUPL {oc.nupl != null ? oc.nupl.toFixed(3) : '—'}.
-            Confirmar 4 semanas + macro antes de actuar.
+            Drivers — Mayer {m.mayer != null ? m.mayer.toFixed(3) : '—'} · NUPL {oc.nupl != null ? oc.nupl.toFixed(3) : '—'}
+            {oc.stale && ` (NUPL/MVRV/Z del ${(oc.fetchedAt || '').slice(0, 10)}: la fuente gratuita no respondió)`}.
+            {' '}R1 y R3 salen de contar señales de suelo y de techo (4 o más); R2 y R4 de la tendencia de fondo.
           </p>
         </Card>
 
