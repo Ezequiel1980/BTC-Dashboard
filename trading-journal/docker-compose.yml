@@ -19,6 +19,8 @@ services:
     image: trading-journal:local
     container_name: trading-journal
     restart: unless-stopped
+    # Si la VM se queda sin memoria, que el kernel mate ESTO antes que al bot o al servidor web (default 0).
+    oom_score_adj: 500
     init: true
 
     ports:

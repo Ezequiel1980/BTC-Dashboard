@@ -16,6 +16,8 @@ services:
     image: hyperliquid-whale-tracker:local
     container_name: hyperliquid-whale-tracker
     restart: unless-stopped
+    # Si la VM se queda sin memoria, que el kernel mate ESTO antes que al bot o al servidor web (default 0).
+    oom_score_adj: 500
     init: true
 
     ports:
