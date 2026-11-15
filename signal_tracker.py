@@ -527,7 +527,7 @@ def estadisticas_por_version(state: Dict) -> Dict:
             }
             for t in trades
         ]
-        resumen = S.evaluar(eventos, 0.5, nombre=version, por_regimen=False)
+        resumen = S.evaluar_expectativa(eventos, nombre=version, por_regimen=False)
         salida[version] = {
             "n": len(trades),
             "n_efectivo": resumen.get("n_efectivo"),
@@ -543,6 +543,16 @@ def estadisticas_por_version(state: Dict) -> Dict:
     return salida
 
 
+def _multiplo_objetivo(t: Dict) -> Optional[float]:
+    """Cuántas veces el riesgo está el objetivo: |objetivo − entrada| ÷ |entrada − stop|. None si no se puede."""
+    try:
+        riesgo = abs(float(t["entry_price"]) - float(t["stop"]))
+        premio = abs(float(t["target"]) - float(t["entry_price"]))
+        return premio / riesgo if riesgo > 0 else None
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 def evaluar_setups(state: Dict) -> Dict:
     """
     Evalúa cada setup, y cada setup POR DIRECCIÓN, con signal_scorecard.
@@ -553,10 +563,9 @@ def evaluar_setups(state: Dict) -> Dict:
     que cayó 90% del tiempo no demostró nada — habría ganado igual tirando
     una moneda cargada.
 
-    La tasa base es 0,5 por defecto: un trade con stop y target simétricos en
-    R:R tiene esa probabilidad de tocar uno antes que el otro si el precio
-    fuera un paseo aleatorio. No es perfecto (el R:R real no es 1:1), pero es
-    la referencia honesta y explícita, que es más de lo que había.
+    DESDE EL 2026-11-15 EL VEREDICTO SALE DE LA EXPECTATIVA EN R NETO (> 0, bootstrap por clusters), no del acierto
+    contra 0,5: con R:R 3 el equilibrio está cerca del 29% y esa tasa base medía otra cosa. Criterio preregistrado en
+    docs/BOT.md. Se muestra el acierto de equilibrio de cada setup, (1 + c) / (1 + k).
     """
     try:
         import signal_scorecard as S
@@ -577,24 +586,26 @@ def evaluar_setups(state: Dict) -> Dict:
             "fecha": (t.get("exit_at") or t.get("entry_at") or "")[:10],
             "r": t.get("r_multiple"),
             "regimen": t.get("regimen"),
+            "k": _multiplo_objetivo(t),
+            "c": ((t.get("costo_comisiones_r") or 0) + (t.get("costo_deslizamiento_r") or 0)
+                  if t.get("r_definicion") == "neto" else None),
         }
 
     salida: Dict[str, Dict] = {}
 
     # Global, por setup, y por setup+dirección.
-    salida["todos"] = S.evaluar([evento(t) for t in cerrados], 0.5, nombre="todos")
+    salida["todos"] = S.evaluar_expectativa([evento(t) for t in cerrados], nombre="todos")
 
     setups = sorted({t.get("setup") for t in cerrados if t.get("setup")})
     for st in setups:
         del_setup = [t for t in cerrados if t.get("setup") == st]
-        salida[st] = S.evaluar([evento(t) for t in del_setup], 0.5, nombre=f"Setup {st}")
+        salida[st] = S.evaluar_expectativa([evento(t) for t in del_setup], nombre=f"Setup {st}")
 
         for direccion in ("long", "short"):
             subset = [t for t in del_setup if t.get("direction") == direccion]
             if subset:
-                salida[f"{st}-{direccion}"] = S.evaluar(
-                    [evento(t) for t in subset], 0.5,
-                    nombre=f"Setup {st} {direccion}", por_regimen=False,
+                salida[f"{st}-{direccion}"] = S.evaluar_expectativa(
+                    [evento(t) for t in subset], nombre=f"Setup {st} {direccion}", por_regimen=False,
                 )
 
         # Por símbolo y por variante de sesgo.
@@ -608,9 +619,8 @@ def evaluar_setups(state: Dict) -> Dict:
             valores = sorted({t.get(campo) for t in del_setup if t.get(campo)})
             for val in valores:
                 subset = [t for t in del_setup if t.get(campo) == val]
-                salida[f"{st}-{val}"] = S.evaluar(
-                    [evento(t) for t in subset], 0.5,
-                    nombre=f"Setup {st} {val}", por_regimen=False,
+                salida[f"{st}-{val}"] = S.evaluar_expectativa(
+                    [evento(t) for t in subset], nombre=f"Setup {st} {val}", por_regimen=False,
                 )
 
     return salida

@@ -222,6 +222,102 @@ def evaluar(
     return salida
 
 
+REPETICIONES_BOOTSTRAP = 20_000
+SEMILLA_BOOTSTRAP = 20261115
+
+
+def acierto_equilibrio(k: float, c: float) -> float:
+    """
+    Qué porcentaje de aciertos hace falta para no perder, con objetivo de k veces el riesgo y costo de c R por operación.
+
+    Un acierto vale k − c, un stop cuesta 1 + c: p·(k − c) = (1 − p)·(1 + c)  →  p = (1 + c) / (1 + k).
+    """
+    return (1.0 + c) / (1.0 + k)
+
+
+def p_expectativa_positiva(eventos: Sequence[dict], repeticiones: int = REPETICIONES_BOOTSTRAP,
+                           semilla: int = SEMILLA_BOOTSTRAP) -> Optional[float]:
+    """
+    p-valor (una cola) de H0: E[R neto] <= 0 contra E[R neto] > 0, por bootstrap de CLUSTERS.
+
+    Cluster = (fecha, dirección), el mismo agrupamiento del n efectivo: varios trades del mismo día y lado son un
+    solo movimiento de mercado y no se pueden remuestrear como si fueran independientes. Se impone la nula restando
+    la media a cada R, se remuestrean clusters con reposición y
+    p = (1 + #{media* >= media observada}) / (repeticiones + 1). Determinista (semilla fija).
+    """
+    import random
+
+    grupos: dict = defaultdict(list)
+    for e in eventos:
+        if e.get("r") is None:
+            continue
+        grupos[((e.get("fecha") or e.get("date") or "")[:10], e.get("direccion") or e.get("side"))].append(float(e["r"]))
+    total = sum(len(v) for v in grupos.values())
+    if total < 2 or len(grupos) < 2:
+        return None
+    media = sum(sum(v) for v in grupos.values()) / total
+    sumas = [sum(x - media for x in v) for v in grupos.values()]      # nula: media 0
+    cuentas = [len(v) for v in grupos.values()]
+    m = len(sumas)
+    rng = random.Random(semilla)
+    mayores = 0
+    idx = range(m)
+    for _ in range(repeticiones):
+        ss = nn = 0
+        for i in rng.choices(idx, k=m):
+            ss += sumas[i]
+            nn += cuentas[i]
+        if ss / nn >= media - 1e-12:
+            mayores += 1
+    return (1 + mayores) / (repeticiones + 1)
+
+
+def evaluar_expectativa(eventos: Sequence[dict], *, nombre: str = "señal", por_regimen: bool = True,
+                        repeticiones: int = REPETICIONES_BOOTSTRAP) -> dict:
+    """
+    Criterio v2 (preregistrado el 2026-11-15, docs/BOT.md): ¿el R neto esperado es mayor que cero?
+
+    Mismo formato de salida que `evaluar`, pero el veredicto sale de la expectativa en R neto (bootstrap por clusters)
+    y no del acierto contra 0,5. Cada evento puede traer `k` (múltiplo del objetivo) y `c` (costo en R) para mostrar el
+    acierto de equilibrio. El acierto contra 0,5 queda en `p_acierto_vs_050`, informativo y sin efecto.
+    """
+    salida = evaluar(eventos, 0.5, nombre=nombre, por_regimen=False)
+    if not eventos:
+        return salida
+    salida["p_acierto_vs_050"] = salida.get("p_valor")
+    salida["criterio"] = "expectativa_r_neto"
+    salida.pop("tasa_base", None)
+    salida.pop("diferencia", None)
+
+    ks = [float(e["k"]) for e in eventos if e.get("k") is not None]
+    cs = [float(e["c"]) for e in eventos if e.get("c") is not None]
+    if ks and cs:
+        k, c = sum(ks) / len(ks), sum(cs) / len(cs)
+        salida["k_medio"], salida["costo_medio_r"] = round(k, 3), round(c, 3)
+        salida["acierto_equilibrio"] = round(acierto_equilibrio(k, c), 4)
+
+    p = p_expectativa_positiva(eventos, repeticiones)
+    salida["p_valor"] = round(p, 4) if p is not None else None
+    media = (salida.get("expectativa_r") or {}).get("media")
+    efectivo = salida.get("n_efectivo", 0)
+    if efectivo < N_MINIMO_EFECTIVO:
+        salida["veredicto"], salida["motivo"] = "sin_evidencia", f"n efectivo {efectivo} < {N_MINIMO_EFECTIVO}"
+    elif p is not None and p < ALFA and media is not None and media > 0:
+        salida["veredicto"], salida["motivo"] = "edge_probable", f"R neto esperado {media:+.3f} > 0 (p={p:.3f})"
+    else:
+        salida["veredicto"] = "sin_edge"
+        salida["motivo"] = (f"R neto esperado {media:+.3f}, indistinguible de cero o negativo (p={p:.3f})"
+                            if p is not None and media is not None else "no se pudo testear")
+    if por_regimen:
+        grupos: dict = defaultdict(list)
+        for e in eventos:
+            if e.get("regimen"):
+                grupos[e["regimen"]].append(e)
+        salida["por_regimen"] = {r: evaluar_expectativa(evs, nombre=r, por_regimen=False, repeticiones=repeticiones)
+                                 for r, evs in grupos.items()}
+    return salida
+
+
 def _por_regimen(eventos: Sequence[dict], tasa_base) -> dict:
     """La misma señal puede andar en tendencia y fallar en rango. Separarlo
     evita que un régimen tape al otro en el promedio."""

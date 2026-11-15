@@ -1393,7 +1393,12 @@ export default function BotPage() {
                       n efectivo {v?.n_efectivo ?? '—'}
                     </span>
                     {v?.p_valor != null && (
-                      <span className="text-xs text-slate-400">p={v.p_valor}</span>
+                      <span className="text-xs text-slate-400" title="p de que el R neto esperado sea mayor que cero (bootstrap por clusters)">p={v.p_valor}</span>
+                    )}
+                    {v?.acierto_equilibrio != null && (
+                      <span className="text-xs text-slate-400" title="(1+c)/(1+k): el acierto mínimo para no perder con el objetivo y el costo de este setup">
+                        acierto {v.acierto != null ? `${(v.acierto * 100).toFixed(0)}%` : '—'} · equilibrio {(v.acierto_equilibrio * 100).toFixed(1)}%
+                      </span>
                     )}
                     {exp.media != null && (
                       <span className="text-xs text-slate-400">
