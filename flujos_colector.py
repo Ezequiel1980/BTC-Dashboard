@@ -386,6 +386,14 @@ def ciclo_arbitrum(px: Dict[str, float], etiquetas: Dict, cursor: Dict[str, int]
 
 
 def main(argv: List[str]) -> int:
+    try:
+        return _main(argv)
+    except (ErrorRpc, urllib.error.URLError, OSError) as e:       # DNS caído, sin red: no es un error del cron
+        print(f"{datetime.now(timezone.utc):%Y-%m-%d %H:%M}Z flujos: sin datos este ciclo ({type(e).__name__}); se reintenta en el próximo")
+        return 0
+
+
+def _main(argv: List[str]) -> int:
     DIR.mkdir(parents=True, exist_ok=True)
     etiquetas = cargar_etiquetas()
     if "--resumen" in argv:

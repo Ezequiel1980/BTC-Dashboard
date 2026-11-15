@@ -25,6 +25,7 @@ logger = logging.getLogger(__name__)
 
 UMBRAL_MIN = 35          # el ciclo es cada 15: dos ciclos perdidos y un margen
 CICLO_MIN = 15
+HUECO_MIN = 45           # la propia vigía corre cada 10 min: más que esto entre dos corridas = la máquina estuvo parada
 
 
 def _dir() -> Path:
@@ -79,8 +80,32 @@ def revisar(ahora: Optional[datetime] = None, data_dir: Optional[Path] = None,
     caido = edad is None or edad > umbral_min
     estaba_caido = bool(previo.get("caido"))
 
+    # ¿Hubo un hueco de actividad? Si pasó mucho desde la corrida anterior de la vigía, la que estuvo parada fue la
+    # MÁQUINA (la PC se suspendió o se apagó, la VM se pausó), no sólo el bot: ni la vigía pudo avisar mientras duró.
+    # Pasó el 13/11/2026 (13 h con la VM congelada por una suspensión de Windows) y nadie se enteró hasta mirar los logs.
+    hueco_min = None
+    try:
+        anterior = datetime.fromisoformat(previo["revisado_at"]) if previo.get("revisado_at") else None
+        if anterior is not None:
+            if anterior.tzinfo is None:
+                anterior = anterior.replace(tzinfo=timezone.utc)
+            m = (ahora - anterior).total_seconds() / 60
+            hueco_min = m if m > HUECO_MIN else None
+    except (ValueError, TypeError):
+        hueco_min = None
+
     accion = "nada"
-    if caido and not estaba_caido:
+    if hueco_min is not None:
+        horas = hueco_min / 60
+        enviar("Hubo un hueco de actividad",
+               f"No se registró nada durante {horas:.1f} h (de {anterior.strftime('%Y-%m-%d %H:%M')} a "
+               f"{ahora.strftime('%Y-%m-%d %H:%M')} UTC): la máquina estuvo parada. Si la VM corre en tu PC, "
+               "lo más probable es que Windows se suspendió o se apagó.\n"
+               "En ese período NO hay señales, ciclos del bot, flujos on-chain ni datos del mapa. "
+               "Las posiciones abiertas siguen protegidas por su stop y objetivo en el exchange.")
+        accion = "aviso_hueco"
+        caido, estaba_caido = False, False        # los ciclos se reanudan en minutos: si siguen caídos, avisa el próximo ciclo
+    elif caido and not estaba_caido:
         cuando = latido.strftime("%Y-%m-%d %H:%M UTC") if latido else "nunca"
         enviar("El bot dejó de correr",
                f"Hace {'más de ' + str(umbral_min) if edad is None else round(edad)} min que no hay ciclo "
@@ -92,7 +117,7 @@ def revisar(ahora: Optional[datetime] = None, data_dir: Optional[Path] = None,
         enviar("El bot volvió a correr", f"Ciclo al día (último hace {round(edad)} min).")
         accion = "aviso_recuperado"
 
-    estado = {"caido": caido, "revisado_at": ahora.isoformat(timespec="seconds"),
+    estado = {"caido": caido, "hueco_min": None if hueco_min is None else round(hueco_min), "revisado_at": ahora.isoformat(timespec="seconds"),
               "edad_min": None if edad is None else round(edad, 1),
               "ultimo_latido": latido.isoformat(timespec="seconds") if latido else None,
               "umbral_min": umbral_min}

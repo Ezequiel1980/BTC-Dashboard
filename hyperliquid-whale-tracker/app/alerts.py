@@ -84,6 +84,7 @@ def _send_telegram(text: str) -> bool:
         )
         r.raise_for_status()
         return True
-    except Exception:  # noqa: BLE001 — un fallo de Telegram nunca tira el ciclo
-        logger.exception("falló el envío a Telegram")
+    except Exception as e:  # noqa: BLE001 — un fallo de Telegram nunca tira el ciclo
+        # Sin traceback ni mensaje: el de httpx (raise_for_status) trae la URL completa, con el token del bot.
+        logger.warning("falló el envío a Telegram (%s)", type(e).__name__)
         return False

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from typing import Dict, List, Optional
 
 import requests
@@ -31,6 +32,15 @@ TOKEN = os.environ.get("LIQ_TELEGRAM_BOT_TOKEN") or ""
 CHAT = os.environ.get("LIQ_TELEGRAM_CHAT_ID") or ""
 
 TELEGRAM_API = "https://api.telegram.org"
+
+
+_TOKEN_EN_URL = re.compile(r"bot\d{6,}:[A-Za-z0-9_-]{20,}")
+
+
+def sin_token(texto) -> str:
+    """El texto sin el token del bot: `requests` mete la URL completa (`/bot<token>/sendMessage`) en sus errores."""
+    t = _TOKEN_EN_URL.sub("bot<oculto>", str(texto))
+    return t.replace(TOKEN, "<oculto>") if TOKEN else t
 
 
 def _mandar(texto: str) -> bool:
@@ -56,7 +66,7 @@ def _mandar(texto: str) -> bool:
             return False
         return True
     except Exception as e:  # noqa: BLE001
-        logger.warning(f"no se pudo avisar por Telegram: {e}")
+        logger.warning(f"no se pudo avisar por Telegram: {sin_token(e)}")
         return False
 
 

@@ -213,9 +213,21 @@ function CurvaCuenta({ datos, campo, color, etiqueta }) {
   const rango = max - min || 1;
   const x = (i) => P + (i * (W - 2 * P)) / Math.max(datos.length - 1, 1);
   const y = (v) => H - P - ((v - min) / rango) * (H - 2 * P);
-  const puntos = datos.map((d, i) => `${x(i)},${y(d[campo])}`).join(' ');
   const ultimo = vals[vals.length - 1];
   const cambio = ultimo - vals[0];
+  // Un hueco de más de 3 h sin registros (el bot frenado no anotaba el saldo hasta 2026-11-15) no se une con una línea
+  // sólida: se dibuja punteado, para que no parezca un dato.
+  const ms = (t) => Date.parse(String(t).replace(' ', 'T') + ':00');
+  const tramos = [[]];
+  const huecos = [];
+  datos.forEach((d, i) => {
+    const prev = datos[i - 1];
+    if (prev && ms(d.t) - ms(prev.t) > 3 * 3600_000) {
+      huecos.push([i - 1, i]);
+      tramos.push([]);
+    }
+    tramos[tramos.length - 1].push(`${x(i)},${y(d[campo])}`);
+  });
   return (
     <div>
       <div className="mb-1 flex justify-between text-xs text-slate-500">
@@ -225,8 +237,18 @@ function CurvaCuenta({ datos, campo, color, etiqueta }) {
         </span>
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full" preserveAspectRatio="none">
-        <polyline points={puntos} fill="none" stroke={color} strokeWidth="1.5" />
+        {tramos.map((t, k) => <polyline key={k} points={t.join(' ')} fill="none" stroke={color} strokeWidth="1.5" />)}
+        {huecos.map(([a, b], k) => (
+          <line key={`h${k}`} x1={x(a)} y1={y(datos[a][campo])} x2={x(b)} y2={y(datos[b][campo])}
+                stroke={color} strokeWidth="1.2" strokeDasharray="3 3" strokeOpacity="0.55" />
+        ))}
       </svg>
+      {huecos.length > 0 && (
+        <p className="mt-0.5 text-[10px] text-amber-300/70">
+          Línea punteada: sin registros ({datos[huecos[0][0]].t} a {datos[huecos[0][1]].t}). La VM estuvo suspendida ~13 h
+          (13-14/11) y el bot frenado no anotaba el saldo; desde el 15/11 sí.
+        </p>
+      )}
       <div className="mt-1 flex justify-between text-[10px] text-slate-600">
         <span>{datos[0].t}</span>
         <span>{datos[datos.length - 1].t}</span>

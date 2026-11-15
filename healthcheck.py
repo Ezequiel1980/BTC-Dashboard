@@ -351,7 +351,9 @@ def send_telegram(text: str) -> None:
         )
         r.raise_for_status()
     except Exception as e:
-        logger.error(f"Falló el envío a Telegram: {e}")
+        # El error de `requests` trae la URL completa, que incluye el token del bot: no va al log.
+        import re
+        logger.error("Falló el envío a Telegram: " + re.sub(r"bot\d{6,}:[A-Za-z0-9_-]{20,}", "bot<oculto>", str(e)))
 
 
 # ============================================================================

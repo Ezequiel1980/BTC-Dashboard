@@ -71,7 +71,8 @@ try:
     requests.post(f"https://api.telegram.org/bot{token}/sendMessage",
                   json={"chat_id": chat, "text": sys.argv[1]}, timeout=10)
 except Exception as e:  # noqa: BLE001
-    print(f"CICLO fallo el aviso: {e}")
+    # El mensaje de `requests` trae la URL con el token del bot: sólo el tipo de error.
+    print(f"CICLO fallo el aviso ({type(e).__name__})")
 PY
 }
 

@@ -67,3 +67,37 @@ def test_series_de_la_cuenta_sale_del_historial(tmp_path, monkeypatch):
         '{"ts": "2026-11-12T15:31:03Z", "equity_total": 172804.09, "usdt": 49590.1}\n', encoding="utf-8")
     c = reporte.series()["cuenta"]
     assert [x["usdt"] for x in c] == [49585.29, 49590.1] and c[1]["equity_total"] == 172804.09
+
+
+# --- Huecos de actividad (la máquina estuvo parada) -------------------------------------------------------------
+
+def test_un_hueco_largo_entre_corridas_avisa_que_la_maquina_estuvo_parada(tmp_path):
+    _estado(tmp_path, 5)                                                       # el bot acaba de volver
+    (tmp_path / "bot_vigia.json").write_text(json.dumps(
+        {"caido": False, "revisado_at": (AHORA - timedelta(hours=13, minutes=11)).isoformat(timespec="seconds")}), encoding="utf-8")
+    env = []
+    r = vigia.revisar(ahora=AHORA, data_dir=tmp_path, enviar=lambda t, c: env.append((t, c)))
+    assert r["accion"] == "aviso_hueco" and r["hueco_min"] == 791
+    assert len(env) == 1 and "hueco" in env[0][0].lower() and "13.2 h" in env[0][1] and "suspend" in env[0][1]
+
+
+def test_tras_un_hueco_no_se_dispara_ademas_el_aviso_de_bot_caido(tmp_path):
+    _estado(tmp_path, 800)                                                     # el último ciclo es de hace 13 h
+    (tmp_path / "bot_vigia.json").write_text(json.dumps(
+        {"caido": False, "revisado_at": (AHORA - timedelta(hours=13)).isoformat(timespec="seconds")}), encoding="utf-8")
+    env = []
+    r = vigia.revisar(ahora=AHORA, data_dir=tmp_path, enviar=lambda t, c: env.append(t))
+    assert env == ["Hubo un hueco de actividad"] and r["caido"] is False       # el próximo ciclo lo dirá si sigue caído
+    # y si diez minutos después el bot sigue sin correr, ahí sí avisa
+    (tmp_path / "bot_vigia.json").write_text(json.dumps(
+        {"caido": False, "revisado_at": (AHORA - timedelta(minutes=10)).isoformat(timespec="seconds")}), encoding="utf-8")
+    r2 = vigia.revisar(ahora=AHORA, data_dir=tmp_path, enviar=lambda t, c: env.append(t))
+    assert r2["accion"] == "aviso_caida"
+
+
+def test_las_corridas_normales_cada_10_minutos_no_son_un_hueco(tmp_path):
+    _estado(tmp_path, 5)
+    (tmp_path / "bot_vigia.json").write_text(json.dumps(
+        {"caido": False, "revisado_at": (AHORA - timedelta(minutes=10)).isoformat(timespec="seconds")}), encoding="utf-8")
+    r = vigia.revisar(ahora=AHORA, data_dir=tmp_path, enviar=lambda t, c: None)
+    assert r["accion"] == "nada" and r["hueco_min"] is None
