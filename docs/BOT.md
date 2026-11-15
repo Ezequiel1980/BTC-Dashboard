@@ -505,6 +505,35 @@ cron cada 5 min) que sólo cancela lo que ya venció, sin mirar freno ni pausas 
 * El ciclo y esta tarea comparten un candado del sistema (`execution/bloqueo.py`, `bot_trades.lock`) porque ambos
   reescriben `bot_trades.json`; corren de a uno y ninguno espera para siempre.
 
+## Criterio del scorecard v2 (PREREGISTRADO el 2026-11-15, antes de recalcular)
+
+**Por qué.** El veredicto comparaba el porcentaje de aciertos contra una tasa base de **0,5**. Con R:R 3 el
+equilibrio está cerca del 29% y un setup puede ganar plata acertando 33%: la prueba medía "¿acierta más que una
+moneda?", que no es la pregunta. Con A en 33,3% de aciertos daba `diferencia −16,7%` y `p=0,136` sobre un resultado
+que en R neto es −0,06R. La pregunta correcta es si el **R neto esperado es mayor que cero**.
+
+**Estado ANTES del cambio (congelado para poder compararlo).** Paper A/B al 2026-11-15, `paper_trades.json`:
+A n=36, n efectivo 29, acierto 33,3%, expectativa −0,062R, p=0,136 (contra 0,5), `sin_evidencia`;
+B n=29, n efectivo 20, expectativa +0,245R, `sin_evidencia`; todos n=65, n efectivo 47, expectativa +0,075R.
+
+**Definición.**
+
+1. Eventos: los trades cerrados del paper A/B con `r_multiple` neto (comisiones y deslizamiento ya descontados).
+2. Hipótesis nula: E[R neto] ≤ 0. Alternativa (una cola): E[R neto] > 0.
+3. Prueba: **bootstrap por clusters**. Cluster = (fecha de salida, dirección), el mismo que define el n efectivo: dos
+   trades del mismo día y lado son un solo movimiento de mercado. Se resta la media a todos los R (se impone la nula),
+   se remuestrean clusters con reposición 20.000 veces (semilla 20261115) y
+   `p = (1 + #{media* ≥ media observada}) / (20.000 + 1)`.
+4. Veredicto (los umbrales no cambian): `sin_evidencia` si n efectivo < 100; `edge_probable` si p < 0,05 **y** la
+   media > 0; `sin_edge` en el resto. El gating (`modos.puede_ir_live`: muestra mínima, veredicto `edge_probable` y límite
+   inferior del IC95 de la expectativa > 0) **no se toca y sigue bloqueando LIVE en mainnet**.
+5. Acierto de equilibrio por setup: `(1 + c) / (1 + k)`, con `k` = múltiplo medio del objetivo
+   (|objetivo − entrada| ÷ |entrada − stop|) y `c` = costo medio en R (comisiones + deslizamiento) de los trades del setup.
+   Se muestra junto al acierto observado, como información: no decide el veredicto.
+6. El acierto contra 0,5 y su p se conservan en el JSON como `p_acierto_vs_050` (informativo, sin efecto).
+
+**No se hace:** cambiar el n mínimo, el alfa, la definición de R, ni mirar subconjuntos para buscar uno que dé.
+
 ## Kill switch
 
 Desde la **config v8 (2026-11-15)** el kill switch ya no frena por pérdidas: la pérdida diaria (3R) y la
@@ -714,10 +743,15 @@ tocaron: ya eran netos. `LOGICA_VERSION` pasa a 5: no cambia qué se opera sino 
 
 **Lo que NO cambia con esto, y conviene tener presente.** Un R:R de 3 no es 3 a 1: con
 0,18R de costo un acierto vale +2,82R y un stop cuesta −1,18R, es decir **2,4 a 1 neto**.
-El acierto de equilibrio no es 25% sino ~29,5%. El tope diario de −3R del kill switch usa
+El acierto de equilibrio no es 25% sino ~29,5% (con el costo vigente de 0,16R: 29,0%). El tope diario de −3R del kill switch usa
 R neto: dos stops suman −2,4R y el tercero lo dispara (−3,6R), como pasó el 3/11.
 
 ## El costo de operar, medido (2026-11-01)
+
+> **Costo esperado vigente: 0,16 R por operación** (0,159 R medido con el piso de stop de 0,375% activo, sobre
+> 1.758 señales históricas). Los 0,18 R de más abajo son el promedio de ANTES del piso (10 trades reales y las mismas
+> señales sin piso 0,181 R). 7,5 pb ÷ 0,375% = 0,20 R es el techo (un stop justo en el piso), no el promedio: el costo
+> en R es inversamente proporcional a la distancia del stop, y casi todos los stops son más anchos que el piso.
 
 **Es fijo en puntos básicos del nocional y casi no se puede bajar.** Reconstruido
 sobre los 7 trades reales con dólares (pnl de precio menos pnl registrado):
