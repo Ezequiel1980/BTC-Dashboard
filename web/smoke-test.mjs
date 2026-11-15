@@ -81,6 +81,7 @@ const PAGES = [
       '/api/hlwhale/ranking': 'dev-data/hlwhale-ranking.json',
       '/api/flujos.json': 'dev-data/flujos.json',
       '/api/capitalizaciones.json': 'dev-data/capitalizaciones.json',
+      '/api/rescates.json': 'dev-data/rescates.json',
     } },
   { entry: 'src/main-contexto.jsx', label: 'Contexto', fixtures: {
       '/api/liq-levels.json': 'dev-data/liq-levels.json',
