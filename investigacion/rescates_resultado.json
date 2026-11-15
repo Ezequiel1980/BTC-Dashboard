@@ -1,0 +1,51 @@
+{
+ "desarrollo": {
+  "semanas": 209,
+  "pruebas": {
+   "A": {
+    "rho": -0.037,
+    "p": 0.3128,
+    "p_positivo": 0.6923,
+    "n": 209,
+    "desplazamientos": 194
+   },
+   "B": {
+    "rho": -0.0439,
+    "p": 0.2974,
+    "p_positivo": 0.7077,
+    "n": 209,
+    "desplazamientos": 194
+   },
+   "C": {
+    "rho": -0.0854,
+    "p": 0.2205,
+    "p_positivo": 0.7846,
+    "n": 209,
+    "desplazamientos": 194
+   }
+  },
+  "sobrevivientes": [],
+  "descriptivo": {
+   "rho_contemporaneo": 0.108,
+   "retorno_medio_semana_siguiente_por_quintil_pct": [
+    0.03,
+    2.88,
+    1.13,
+    -0.39,
+    0.69
+   ],
+   "semanas_por_quintil": [
+    42,
+    42,
+    41,
+    42,
+    42
+   ]
+  }
+ },
+ "reserva": null,
+ "ejecutado_sobre": {
+  "huella": "0e8e04e1f252ce89",
+  "semanas_totales": 426
+ }
+}

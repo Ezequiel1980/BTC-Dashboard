@@ -1826,6 +1826,37 @@ muestra, y no verlo no prueba que no exista.** Es una limitación de datos, no u
 **No se hace:** cambiar la ventana de 52 semanas, otro horizonte, otra normalización, otra definición de rescate, otro corte
 de muestras, ni agregar pruebas después de ver números.
 
+#### Resultado de la Fase 14: sin evidencia con esta muestra (2026-11-15)
+
+Corrido una sola vez con `rescates_estudio.py` (11 tests: señal sembrada, señal nula, sin mirar el futuro, reserva cerrada sin
+sobrevivientes). 209 semanas de desarrollo. **La reserva no se abrió.**
+
+    prueba                                       rho      p unilateral   p del lado opuesto
+    A  z vs retorno de la semana siguiente     −0,037       0,313          0,692
+    B  residuo de z (control por precio)       −0,044       0,297          0,708
+    C  z vs retorno a 4 semanas                −0,085       0,221          0,785
+
+Umbral: p ≤ 0,0167 con rho negativo. **Ninguna prueba sobrevive.** Según lo preregistrado, la reserva queda cerrada y la
+pregunta se cierra como "sin evidencia con esta muestra".
+
+**Cómo leerlo, sin forzarlo.**
+
+1. Los tres coeficientes tienen el signo de la hipótesis (negativos), pero son muy chicos (−0,04 a −0,09) y están a la altura
+   del azar: con 209 semanas, un coeficiente de ese tamaño sale por casualidad 2 de cada 10 veces o más.
+2. **Lo que sí se puede decir:** con este error (~0,14 a 95%), un vínculo fuerte entre los rescates de USDC y el retorno de BTC
+   queda descartado; uno de −0,17 o peor sería visible y no apareció. **Lo que no se puede decir:** que no exista un efecto
+   débil. Esta muestra no lo ve, y no verlo no prueba que no esté. Es una limitación de datos.
+3. El control B responde a la sospecha de que los rescates suben durante las caídas: quitando la parte explicada por el precio
+   de la misma semana, el resultado casi no cambia (−0,044 contra −0,037). La relación contemporánea (descriptiva, sin valor
+   de decisión) ni siquiera es negativa: ρ = +0,11. A escala semanal los rescates de USDC no son un fenómeno de pánico.
+4. El descriptivo por quintil de z (retorno medio de la semana siguiente: 0,0%, +2,9%, +1,1%, −0,4%, +0,7%) no es monótono: es
+   lo que se espera de ruido.
+
+**Qué NO se hace:** no se invierte la señal (el lado opuesto tampoco es significativo: p = 0,69), no se prueba otra ventana,
+otro horizonte, otra normalización ni los rescates diarios, y no se abre la reserva (2024-01-07 en adelante), que queda virgen
+por si en el futuro se plantea otra hipótesis sobre estos datos. La serie sigue en el panel como contexto, sin afirmar que anticipe
+nada.
+
 ## 5. Lo que este plan NO promete
 
 - **No** promete que haya edge. Siete cosas medidas dieron nulo y una sola dio
