@@ -71,6 +71,9 @@ case "${1:-ciclo}" in
     senales)  exec "${PY}" bot_signals.py "${@:2}" ;;
     # Corre por su propio cron: avisa si el ciclo dejó de correr.
     vigia)    exec "${PY}" -m execution.cli vigia ;;
+    # Cancela las entradas límite vencidas (> 4 h). Por su propio cron y con su propio candado, así que
+    # funciona aunque el ciclo falle, se cuelgue o esté frenado.
+    vencidas) exec "${PY}" -m execution.cli vencidas ;;
     resumen)  exec "${PY}" -m execution.cli resumen --enviar ;;
     estado)   exec "${PY}" -m execution.cli estado ;;
     reanudar) exec "${PY}" -m execution.cli reanudar "${2:-manual}" ;;

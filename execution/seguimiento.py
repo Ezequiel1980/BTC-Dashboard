@@ -603,6 +603,57 @@ def cancelar_entradas_pendientes(motivo: str) -> List[Dict]:
     return canceladas
 
 
+def cancelar_entradas_vencidas() -> List[Dict]:
+    """
+    Cancela las entradas límite (modo LIVE) que llevan más de `HORAS_VALIDEZ_ENTRADA` horas sin llenarse.
+
+    Es el vencimiento de siempre (`_resolver_live`) pero PARA CORRER SOLO, fuera del ciclo del bot. El 13/11/2026
+    el ciclo cortó (freno) y una orden límite de ETH siguió viva casi 47 horas en Bybit: si el ciclo falla, se
+    cuelga o no corre, el vencimiento no puede depender de él. Esto no mira el freno ni las pausas, ni genera
+    señales ni coloca nada: sólo cancela lo que ya venció.
+
+    Dos cautelas, porque corre sin el resto del ciclo mirando:
+      * si hay una posición abierta en ese símbolo la orden pudo llenarse (total o parcialmente): se deja al
+        seguimiento del ciclo, que sabe repartir la posición. Cancelar y marcar "cancelado" una orden llenada a
+        medias escondería una posición abierta.
+      * se marca "cancelado" SÓLO si Bybit confirmó la cancelación (como `cancelar_entradas_pendientes`).
+    """
+    from signals import bybit_auth
+
+    d = _leer()
+    canceladas: List[Dict] = []
+    for t in d.get("trades") or []:
+        if t.get("modo") != "LIVE" or t.get("estado") not in ("pendiente", "colocada"):
+            continue
+        colocado = _parsear(t.get("abierto_at"))
+        if not colocado:
+            continue
+        horas = (_ahora() - colocado).total_seconds() / 3600
+        if horas <= HORAS_VALIDEZ_ENTRADA:
+            continue
+        try:
+            pos = bybit_auth.posiciones(t["symbol"])
+            if not pos.get("ok"):
+                logger.warning(f"vencidas: no se pudo consultar la posición de {t.get('symbol')}; se reintenta")
+                continue
+            if any(float(p.get("size") or 0) > 0 for p in (pos.get("result") or {}).get("list") or []):
+                continue
+            if not _cancelar_orden(t):
+                continue
+        except Exception as e:  # noqa: BLE001
+            logger.error(f"vencidas: {t.get('symbol')}: {e!r}")
+            continue
+        t.update({"estado": "cancelado", "cerrado_at": _ts(_ahora()), "r_multiple": None,
+                  "motivo_cierre": (f"la entrada no se llenó en {HORAS_VALIDEZ_ENTRADA:.0f} h "
+                                    f"(cancelada por la tarea de vencimiento, tenía {horas:.1f} h)")})
+        canceladas.append({"symbol": t.get("symbol"), "setup": t.get("setup"), "side": t.get("side"),
+                           "horas": round(horas, 1), "motivo": t["motivo_cierre"]})
+        logger.warning(f"vencidas · entrada cancelada: {t.get('symbol')} {t.get('side')} ({horas:.1f} h)")
+    if canceladas:
+        _guardar(d)
+    return canceladas
+
+
 def actualizar() -> Dict:
     """
     Revisa todos los trades abiertos y cierra los que correspondan.

@@ -492,6 +492,19 @@ Estado al 2026-10-15: ningún setup pasa el portón.
 | A | SIN EVIDENCIA | 29 | 0,136 | +0,026R IC95 [−0,48, +0,54] |
 | B | SIN EVIDENCIA | 6 | 0,6875 | +0,944R IC95 [−1,44, +3,33] |
 
+## Vencimiento de entradas, fuera del ciclo (config v8)
+
+Una orden límite de entrada que no se llena en 4 h (`BOT_HORAS_VALIDEZ_ENTRADA`) se cancela. Eso lo hacía sólo el
+seguimiento del ciclo, así que si el ciclo cortaba (el freno del 13/11), se colgaba o no corría, la orden seguía viva
+(47 h en Bybit). Ahora hay además una **tarea independiente**: `correr_bot.sh vencidas` (`execution.cli vencidas`,
+cron cada 5 min) que sólo cancela lo que ya venció, sin mirar freno ni pausas ni generar señales.
+
+* No cancela si hay una posición abierta en el símbolo (la orden pudo llenarse, total o parcialmente): eso lo
+  resuelve el ciclo, que sabe repartir la posición. Marca "cancelado" sólo si Bybit confirmó la cancelación.
+* Si actúa, avisa por Telegram: significa que el ciclo no llegó a vencer la orden.
+* El ciclo y esta tarea comparten un candado del sistema (`execution/bloqueo.py`, `bot_trades.lock`) porque ambos
+  reescriben `bot_trades.json`; corren de a uno y ninguno espera para siempre.
+
 ## Kill switch
 
 Desde la **config v8 (2026-11-15)** el kill switch ya no frena por pérdidas: la pérdida diaria (3R) y la

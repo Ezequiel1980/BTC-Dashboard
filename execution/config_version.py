@@ -92,6 +92,8 @@ HISTORIAL_PATH = DATA_DIR / "bot_config_versions.json"
 #      cambiar el día operativo y el lunes (semana de calendario, no 7 días móviles). El kill switch queda
 #      para: posición desconocida, posición sin stop, reconciliación, feed caído y 3 errores seguidos
 #      (más el piso de la etapa micro). Los mismos topes, otro mecanismo: cambia cuánto tiempo opera el bot.
+#      Mismo bump: una tarea independiente del ciclo (`cli vencidas`, cada 5 min) cancela las entradas límite
+#      de más de 4 h. No cambia qué se opera (el ciclo ya las vencía), sólo que no depende de que el ciclo corra.
 LOGICA_VERSION = "7"
 
 PARAMETROS = {

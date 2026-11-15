@@ -9,6 +9,7 @@ Las acciones manuales del bot.
     python -m execution.cli modo A PAPER
     python -m execution.cli resumen
     python -m execution.cli ciclo [--saltear-horario]
+    python -m execution.cli vencidas                  # cancela entradas límite de más de 4 h; corre solo, cada 5 min
 
 Hay un comando para reanudar y ninguno para "reanudar y seguir donde iba":
 después de un kill switch, el ciclo siguiente arranca de cero con todas las
@@ -120,8 +121,31 @@ def main(argv=None) -> int:
         return 0
 
     if cmd == "ciclo":
-        from . import ciclo
-        _p(ciclo.correr(saltear_horario="--saltear-horario" in resto))
+        from . import bloqueo, ciclo
+        try:
+            with bloqueo.exclusivo(esperar_seg=120):
+                _p(ciclo.correr(saltear_horario="--saltear-horario" in resto))
+        except bloqueo.SinCandado as e:
+            logging.getLogger(__name__).error(f"ciclo salteado: {e}")
+            return 1
+        return 0
+
+    if cmd == "vencidas":
+        from . import avisos, bloqueo, seguimiento
+        try:
+            with bloqueo.exclusivo(esperar_seg=120):
+                canceladas = seguimiento.cancelar_entradas_vencidas()
+        except bloqueo.SinCandado as e:
+            logging.getLogger(__name__).warning(f"vencidas: {e}; se reintenta en el próximo turno")
+            return 0
+        _p({"canceladas": canceladas})
+        if canceladas:
+            try:        # que esto actúe significa que el ciclo no venció la orden: hay que saberlo
+                avisos.alarma("Entrada vencida cancelada fuera del ciclo",
+                              "\n".join(f"{c['symbol']} {c['side']}: {c['horas']} h sin llenarse" for c in canceladas)
+                              + "\n\nLa cancelación la hizo la tarea independiente: el ciclo principal no llegó a hacerlo.")
+            except Exception as e:  # noqa: BLE001
+                logging.getLogger(__name__).error(f"aviso de vencidas: {type(e).__name__}")
         return 0
 
     print(f"comando desconocido: {cmd}")
