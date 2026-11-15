@@ -1857,6 +1857,57 @@ otro horizonte, otra normalización ni los rescates diarios, y no se abre la res
 por si en el futuro se plantea otra hipótesis sobre estos datos. La serie sigue en el panel como contexto, sin afirmar que anticipe
 nada.
 
+### Fase 15 — ¿La emisión neta de USDT anticipa los retornos de BTC? (PREREGISTRO, 2026-11-15)
+
+**Por qué existe.** La Fase 14 midió sólo los rescates de USDC, que tiene ~40% de la capitalización de USDT. USDT es la
+moneda con la que se opera casi todo. Pero los rescates de clientes de USDT NO son observables (sólo los lotes de la
+tesorería de Tether: 572 eventos en 8 años, pocos para una prueba semanal). Lo que sí tiene años de historia es su
+**emisión neta**: cuánto crece o encoge el circulante por semana (DefiLlama, todas las cadenas). Es otra variable (neta, no
+bruta) y otra hipótesis, y se trata como tal: nueva, con sus propios criterios y su propia reserva.
+
+**Hipótesis (positiva).** Las semanas con emisión neta inusualmente ALTA de USDT son seguidas por retornos de BTC más ALTOS
+(entra poder de compra al sistema), y las de emisión baja o negativa por retornos más bajos. Al revés que la Fase 14, la
+dirección esperada es POSITIVA.
+
+**Cuenta honesta de pruebas.** Esta pregunta ("¿el flujo de stablecoins anticipa a BTC?") ya tuvo 3 pruebas en la Fase 14 y
+ninguna sobrevivió. Para no regalar significancia por mirar la misma pregunta con otra moneda, el umbral cuenta las 6:
+**α = 0,05 / 6 = 0,0083.**
+
+**Datos congelados** (`investigacion/usdt_snapshot.json`, SHA-256 `9f564901df7441804bf3e1be4b909536dff51d786d452ce75443ca2895d633d0`): circulante diario de USDT (DefiLlama, USD,
+todas las cadenas) y cierre diario de BTC (Binance), 2017-11-29 a 2026-11-15. El script se niega a correr si no coincide.
+
+**Calidad del dato (decidida mirando SÓLO el circulante, nunca los retornos).** Antes de 2021 la fuente tiene saltos de
+cobertura que no son emisión: +27.280% en una semana de enero de 2018, 14 semanas con variaciones de más del 10% en 2019 y 3
+en 2020, y circulante de $0,03 B a fines de 2018 cuando USDT ya valía miles de millones. Desde 2021 la serie es coherente
+(máximo semanal 12%, después menos de 9%). Por eso el desarrollo empieza en 2022 (la ventana de 52 semanas de la señal usa
+2021, ya limpio).
+
+**Construcción de la señal** (todo con información disponible al cierre del domingo).
+
+- Semana = lunes a domingo UTC; identificador = el domingo.
+- `tasa_t` = circulante del domingo `t` / circulante del domingo anterior − 1 (emisión neta como fracción del tamaño).
+- `z_t` = (`tasa_t` − media de las 52 semanas anteriores) / desvío de esas 52 semanas. Ventana fija en 52.
+- `r_t`, `R1_t`, `R4_t`: retorno logarítmico de BTC de la misma semana, de la siguiente y de las 4 siguientes (domingo a domingo).
+
+**Muestras.** Desarrollo: domingos del 2022-01-02 al 2024-12-29 (~156 semanas). Reserva: del 2025-01-05 en adelante (~97
+semanas). **La reserva se abre por código y sólo con un sobreviviente.**
+
+**Las mismas tres pruebas que la Fase 14, con el signo cambiado:** A = `z_t` contra `R1_t`; B = el residuo de `z_t` sobre `r_t`
+(quita lo que explica el precio de la misma semana: la emisión suele SEGUIR al precio, porque la demanda de dólares sube con
+las subas) contra `R1_t`; C = `z_t` contra `R4_t`. Correlación de Spearman; nulo por desplazamientos circulares de la señal
+(entre 8 y n−8 semanas); `p` unilateral para ρ **positivo**.
+
+**Supervivencia:** `p ≤ 0,0083` con ρ positivo en el desarrollo. En la reserva, éxito si ρ > 0 y `p ≤ 0,05`.
+
+**Potencia, dicha antes de mirar.** Con ~156 semanas el error de una correlación es ~0,08. Para `p ≤ 0,0083` hace falta un
+ρ de alrededor de +0,20 o más fuerte: **menos potencia que la Fase 14**, y un resultado nulo sólo descartará vínculos
+fuertes, no efectos débiles.
+
+**Se calcula pero no decide:** ρ contemporáneo de `z_t` con `r_t` y retorno medio de la semana siguiente por quintil.
+
+**No se hace:** otra ventana, otro horizonte, otra normalización, otro corte de muestras, agregar el circulante de otras
+monedas o de USDC, invertir la señal si da negativa, ni más pruebas después de ver números.
+
 ## 5. Lo que este plan NO promete
 
 - **No** promete que haya edge. Siete cosas medidas dieron nulo y una sola dio
