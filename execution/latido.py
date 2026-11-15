@@ -33,6 +33,7 @@ def ping() -> bool:
         if r.status_code >= 400:
             logger.warning(f"latido externo: respondió HTTP {r.status_code}")
             return False
+        logger.info("latido externo enviado")        # sin la URL: sólo para poder verificar que el ciclo lo manda
         return True
     except Exception as e:  # noqa: BLE001
         logger.warning(f"latido externo falló: {type(e).__name__}")      # el texto de la excepción trae la URL

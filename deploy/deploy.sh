@@ -479,6 +479,11 @@ scp -q "${REPO_DIR}/backtest_cs.py" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/"
 # El scorecard y el seguidor del paper A/B corren por cron (collector.py && signal_tracker.py) y son los que calculan el
 # veredicto que decide si un setup puede pasar a LIVE. No se subían con el deploy: el 2026-11-15 el criterio nuevo del scorecard
 # tuvo que copiarse a mano.
+# El backup diario de las sombras (a un repo privado) y su escáner de secretos. El cron se instala aparte, DESPUÉS de verificar el primer push.
+for f in backup_sombras.sh escanear_secretos.py; do
+    sed 's/$//' "${REPO_DIR}/deploy/${f}" | $SSH "cat > ${COLLECTOR_DIR}/${f}"
+done
+$SSH "chmod +x ${COLLECTOR_DIR}/backup_sombras.sh"
 for f in signal_scorecard.py signal_tracker.py; do
     scp -q "${REPO_DIR}/${f}" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/${f}"
 done
