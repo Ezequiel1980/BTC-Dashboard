@@ -73,6 +73,7 @@ verificar_pixeles() {
     scp -q "${REPO_DIR}/qa/captura.py" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/qa/"
     scp -q "${REPO_DIR}/qa/png.py" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/qa/"
     scp -q "${REPO_DIR}/qa/aire_velas.py" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/qa/"
+    scp -q "${REPO_DIR}/qa/verificar_aire.py" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/qa/"
     scp -q "${REPO_DIR}/qa/carril_perfil.py" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/qa/"
     echo ""
     echo "[6/6] Test de píxeles del heatmap (Chromium headless)..."
@@ -86,7 +87,8 @@ verificar_pixeles() {
     # primero, y uno que lo ensanche hasta tapar las velas, al revés.
     echo ""
     echo "      ¿queda mapa pegado a las velas?"
-    $SSH "cd ${COLLECTOR_DIR} && python3 qa/aire_velas.py qa/deploy-${VM_SIMBOLO:-BTCUSDT}-5m.png qa/deploy-${VM_SIMBOLO:-BTCUSDT}-4H.png --tope 0.15 2>&1 | grep -E 'CELDA|OK:|FALLA|SIN VERIFICAR|velas \('"         | sed 's/^/      /'         || echo "      ⚠ la sonda de aire no pudo correr"
+    # Con UN reintento (captura nueva, esperando a que el gráfico se estabilice) y guardando las capturas fallidas con fecha en qa/fallidas/.
+    $SSH "cd ${COLLECTOR_DIR} && python3 qa/verificar_aire.py --simbolo ${VM_SIMBOLO:-BTCUSDT} --tope 0.15 2>&1 | grep -E 'CELDA|OK:|FALLA|SIN VERIFICAR|velas \(|intento|reintentando'"         | sed 's/^/      /' || echo "      ⚠ la sonda de aire no pudo correr"
 
     # Y que el carril del perfil no tenga mapa adentro. Es la contraparte
     # del anterior — uno pide que no haya mapa alrededor de las velas, este

@@ -268,6 +268,47 @@ def _precio_del_mapa(url: str, symbol: str) -> Optional[float]:
         return None
 
 
+def estabilizada(lecturas, n: int = 3, tol: float = 0.02) -> bool:
+    """
+    ¿Las últimas `n` lecturas son iguales (dentro de `tol`) y mayores que cero? Es la condición de "el gráfico dejó de moverse".
+    Pura, para poder probarla sin navegador.
+    """
+    if len(lecturas) < n:
+        return False
+    ult = lecturas[-n:]
+    if min(ult) <= 0:
+        return False
+    return (max(ult) - min(ult)) <= tol * max(ult)
+
+
+_JS_PIXELES_DE_VELA = """() => {
+    const cerca = (r, g, b, c) => Math.abs(r - c[0]) <= 10 && Math.abs(g - c[1]) <= 10 && Math.abs(b - c[2]) <= 10;
+    const V = [[0x26, 0xa6, 0x9a], [0xef, 0x53, 0x50]];
+    let mejor = 0;
+    for (const c of document.querySelectorAll('canvas')) {
+        const r = c.getBoundingClientRect();
+        if (r.width < 200 || r.height < 100) continue;
+        try {
+            const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+            let n = 0;
+            for (let i = 0; i < d.length; i += 4) {
+                if (d[i + 3] > 200 && (cerca(d[i], d[i + 1], d[i + 2], V[0]) || cerca(d[i], d[i + 1], d[i + 2], V[1]))) n++;
+            }
+            if (n > mejor) mejor = n;
+        } catch (e) { /* canvas WebGL o tainted */ }
+    }
+    return mejor;
+}"""
+
+
+def _pixeles_de_vela(pagina) -> int:
+    """Píxeles con color de vela en el canvas del gráfico. Cambia cuando cambian el zoom, el timeframe o la escala de precio."""
+    try:
+        return int(pagina.evaluate(_JS_PIXELES_DE_VELA) or 0)
+    except Exception:  # noqa: BLE001
+        return 0
+
+
 def _contar_canvas(pagina) -> int:
     """
     Píxeles de rampa en el canvas con más, sin guardar nada.
@@ -421,6 +462,17 @@ def capturar(url: str, symbol: str, timeframes: List[str],
                 else:
                     estable = 0
                 previo = actual
+
+            # Y a que se estabilicen las VELAS: el heatmap puede estar quieto mientras el gráfico todavía cambia de timeframe, de zoom
+            # o de escala de precio. El 15/11/2026 la sonda de aire midió 7 velas (y 17,66% de celdas pegadas) en una captura tomada
+            # con el gráfico a medio acomodar; en otras, la captura rotulada "4H" tenía entre 19 y 103 velas según el momento.
+            # Se espera a que los píxeles de vela den lo mismo (±2%) tres lecturas seguidas, hasta 15 s.
+            velas_leidas: List[int] = []
+            for _ in range(30):
+                pagina.wait_for_timeout(500)
+                velas_leidas.append(_pixeles_de_vela(pagina))
+                if estabilizada(velas_leidas):
+                    break
 
             # Zoom opcional, con la rueda sobre el centro del gráfico.
             #
