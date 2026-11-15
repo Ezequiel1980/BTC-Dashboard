@@ -1,10 +1,12 @@
-import importlib.util
-import io
 import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 RAIZ = Path(__file__).resolve().parents[1]
+if not (RAIZ / "deploy" / "cron_flock.py").exists():          # en la VM el script de deploy no se sube
+    pytest.skip("deploy/cron_flock.py no está desplegado acá", allow_module_level=True)
 ANTES = """# comentario
 13,28,43,58 * * * * cd /home/ubuntu/liq-collector && ./venv/bin/python3 collector.py >> a.log 2>&1 && ./venv/bin/python3 signal_tracker.py >> a.log 2>&1
 */30 * * * * cd /home/ubuntu/btc-cycle-collector && /x/python3 /home/ubuntu/btc-cycle-collector/collector.py >> b.log 2>&1

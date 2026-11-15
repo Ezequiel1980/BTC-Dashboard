@@ -497,6 +497,16 @@ $SSH "
 "
 echo "      muestreador del libro en cron (cada minuto)"
 
+# El vencimiento de entradas límite (> 4 h), fuera del ciclo del bot: si el ciclo falla o está frenado, la orden igual se cancela.
+# Sólo cancela lo ya vencido (ver execution/seguimiento.cancelar_entradas_vencidas), así que habilitarlo no abre riesgo.
+VENCIDAS_CRON="3-58/5 * * * * timeout 300 ${COLLECTOR_DIR}/correr_bot.sh vencidas >> ${COLLECTOR_DIR}/bot_vencidas.log 2>&1"
+$SSH "
+    crontab -l 2>/dev/null | grep -v 'correr_bot.sh vencidas' > /tmp/cv2.txt || true
+    echo '${VENCIDAS_CRON}' >> /tmp/cv2.txt
+    crontab /tmp/cv2.txt && rm -f /tmp/cv2.txt
+"
+echo "      vencimiento de entradas en cron (cada 5 min)"
+
 # Los tests corren EN LA VM y con el mismo Python que va a correr el bot. Que
 # pasen en Windows no dice nada sobre la versión de requests o el zoneinfo que
 # hay allá.
@@ -571,6 +581,20 @@ fi
 # nginx corre como www-data y necesita atravesar el home del usuario para
 # llegar al JSON del collector. Los homes suelen venir en 750, que lo bloquea.
 echo ""
+# --- 3g. Candados (flock) en el crontab ---------------------------------------
+# Las secciones de arriba reinstalan sus líneas de cron SIN candado (cache_velas, liq_heatmap, muestreador): el 2026-11-15 un deploy
+# deshizo así los flock recién puestos. Se aplican al final, y cron_flock.py es idempotente (no toca lo que ya tiene flock).
+echo ""
+echo "[3g/5] Candados (flock) en el crontab..."
+scp -q "${REPO_DIR}/deploy/cron_flock.py" "${VM_USER}@${VM_HOST}:/tmp/cron_flock.py"
+$SSH "
+    crontab -l > ~/crontab-antes-flock.bak 2>/dev/null || exit 0
+    python3 /tmp/cron_flock.py < ~/crontab-antes-flock.bak > /tmp/cron_con_flock.txt || exit 1
+    # Sólo se instala si quedó el mismo número de líneas y no vacío: ante la duda, el crontab queda como estaba.
+    [ -s /tmp/cron_con_flock.txt ] && [ \"\$(wc -l < /tmp/cron_con_flock.txt)\" = \"\$(wc -l < ~/crontab-antes-flock.bak)\" ]         && crontab /tmp/cron_con_flock.txt && echo '      crontab con candados' || echo '      ⚠ crontab sin cambios (el filtro no devolvió lo esperado)'
+    rm -f /tmp/cron_flock.py /tmp/cron_con_flock.txt
+"
+
 echo "[4/5] Ajustando permisos de lectura para nginx..."
 $SSH "
     chmod o+x /home/${VM_USER} 2>/dev/null || true
