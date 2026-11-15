@@ -153,6 +153,17 @@ def _publicar_sin_romper(out: Dict) -> None:
         logger.error(f"no se pudo publicar el estado: {e!r}")
 
 
+def _anotar_equity(comp, equity) -> None:
+    """Una línea por hora con el saldo en USDT y el equity total (el panel dibuja la curva de la cuenta con esto)."""
+    from . import pausas
+    if comp and equity:
+        pausas.anotar_historial({
+            "equity_total": comp.get("equity_total"),
+            "capital_bot": round(equity, 2), "usdt": comp["usdt_equity"],
+            "expuesto_usd": comp["expuesto_a_precio_usd"], "btc_usd": comp["btc_usd"],
+        })
+
+
 def _ciclo_frenado(out: Dict, motivo: str) -> Dict:
     """
     Qué hace el bot mientras está frenado: NO genera ni coloca nada, pero sigue ocupándose de lo que ya existe.
@@ -161,7 +172,9 @@ def _ciclo_frenado(out: Dict, motivo: str) -> Dict:
         no queden congelados en el momento del freno;
       * cancela las entradas pendientes: un bot frenado no puede dejar riesgo nuevo esperando llenarse;
       * publica el estado: antes el ciclo cortaba acá sin publicar, y el panel mostraba "operando" y una orden viva
-        durante dos días (13-15/11/2026) mientras Telegram decía FRENADO.
+        durante dos días (13-15/11/2026) mientras Telegram decía FRENADO;
+      * anota el saldo cada hora: el historial también se cortaba con el freno y la curva del panel quedaba congelada
+        en el saldo previo a los stops que lo dispararon.
     """
     from . import avisos, seguimiento
 
@@ -182,6 +195,10 @@ def _ciclo_frenado(out: Dict, motivo: str) -> Dict:
                           + "\n\nLas posiciones abiertas siguen con su stop y su objetivo en el exchange.")
     except Exception as e:  # noqa: BLE001
         logger.error(f"cancelar entradas con el bot frenado: {e!r}")
+    try:
+        _anotar_equity(_composicion(), _capital())
+    except Exception as e:  # noqa: BLE001
+        logger.error(f"historial de saldo con el bot frenado: {e!r}")
     _publicar_sin_romper(out)
     return out
 
@@ -280,12 +297,7 @@ def correr(*, saltear_horario: bool = False,
     equity_usdt = comp["usdt_equity"] if comp else None
     pausa = pausas.revisar(equity, equity_usdt)
     out["pausa"] = pausa
-    if comp and equity:
-        pausas.anotar_historial({
-            "equity_total": comp.get("equity_total"),
-            "capital_bot": round(equity, 2), "usdt": comp["usdt_equity"],
-            "expuesto_usd": comp["expuesto_a_precio_usd"], "btc_usd": comp["btc_usd"],
-        })
+    _anotar_equity(comp, equity)
     if pausa.get("pausado"):
         avisos.pausa_por_perdida(pausa)
 

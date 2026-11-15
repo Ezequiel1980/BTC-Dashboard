@@ -106,3 +106,24 @@ def test_si_publicar_falla_el_ciclo_igual_devuelve_el_motivo(datos_aislados, mon
         raise RuntimeError("bybit caído")
     monkeypatch.setattr(ciclo, "publicar_estado", mal)
     assert "kill switch activo" in ciclo.correr()["motivo"]
+
+
+def test_el_bot_frenado_sigue_anotando_el_saldo_cada_hora(datos_aislados, monkeypatch):
+    from execution import ciclo, pausas
+    anotados = []
+    monkeypatch.setattr(pausas, "anotar_historial", lambda d: anotados.append(d) or True)
+    monkeypatch.setattr(ciclo, "_composicion", lambda: {"equity_total": 170000.0, "usdt_equity": 49573.02,
+                                                        "expuesto_a_precio_usd": 120000.0, "btc_usd": 65000.0})
+    monkeypatch.setattr(ciclo, "_capital", lambda: 49573.02)
+    _ciclo_con_freno(datos_aislados, monkeypatch, [])
+    assert len(anotados) == 1 and anotados[0]["usdt"] == 49573.02 and anotados[0]["capital_bot"] == 49573.02
+
+
+def test_si_no_se_puede_leer_la_cuenta_no_se_anota_nada_ni_se_rompe(datos_aislados, monkeypatch):
+    from execution import ciclo, pausas
+    anotados = []
+    monkeypatch.setattr(pausas, "anotar_historial", lambda d: anotados.append(d))
+    monkeypatch.setattr(ciclo, "_composicion", lambda: None)
+    monkeypatch.setattr(ciclo, "_capital", lambda: None)
+    r, _ = _ciclo_con_freno(datos_aislados, monkeypatch, [])
+    assert anotados == [] and r["ejecutado"] is False
