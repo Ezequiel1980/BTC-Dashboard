@@ -257,11 +257,15 @@ Tests: `node web/smoke-test.mjs` (monta las 7 páginas en jsdom) y
 
 La VM tiene 3,9 GB de RAM. Desde esta fecha tiene **swap de 2 GB** (`/swapfile`, en `/etc/fstab`) y:
 
-* **El modelo por eventos** (`ciclo_eventos.sh`) corre con `oom_score_adj` +500 y en un scope de systemd con `MemoryMax=2000M` y
-  `MemorySwapMax=0` (`LIQ_MEMORY_MAX` lo cambia). Si se pasa, muere solo (137, con aviso por Telegram) sin llevarse al bot.
+* **El modelo por eventos** (`ciclo_eventos.sh`) corre con `oom_score_adj` +500 y en un scope de systemd con `MemoryMax` y
+  `MemorySwapMax` (`LIQ_MEMORY_MAX` / `LIQ_SWAP_MAX`). Si se pasa, muere solo (137, con aviso por Telegram) sin llevarse al bot.
   Sin `systemd --user` corre sin tope y lo anota en el log.
 * **Los contenedores** del Whale Tracker y el Journal llevan `oom_score_adj: 500` en su compose (y se aplicó en vivo, sin reiniciar).
 * **El crontab**: cada tarea va envuelta en `flock -n /tmp/liq-<nombre>.lock -c '...'` (`deploy/cron_flock.py`, idempotente) para que una
   corrida no se pise con la anterior. Excepciones: el modelo (tiene su propio candado), el ciclo y `vencidas` del bot (usan
   `execution/bloqueo.py`), la vigía (debe correr siempre) y el gzip de archivo.
 * **El journal de systemd** está limitado a 200 MB (`/etc/systemd/journald.conf.d/limite.conf`); antes llegó a 1,7 GB.
+
+**Ampliación del 2026-11-15** (Multipass, `multipass set local.openclaw-vm2.{cpus,memory,disk}` con la VM detenida): 4 CPU, 8 GiB de RAM y
+40 GiB de disco (antes 2 / 3,9 / 20). La raíz creció sola en el arranque (cloud-init). Con esa RAM el modelo (pico medido 1,9 GB) ya no
+compite por memoria: `MemoryMax` quedó en 3000M como tope sólo para un modelo desbocado, y el swap de 2 GB queda de red de seguridad.
