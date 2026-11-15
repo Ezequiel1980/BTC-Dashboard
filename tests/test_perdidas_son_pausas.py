@@ -121,3 +121,17 @@ def test_el_kill_switch_ya_no_tiene_topes_de_perdida():
 def test_la_version_de_logica_subio_para_crear_la_config_v8():
     from execution import config_version as cv
     assert int(cv.LOGICA_VERSION) >= 7
+
+
+def test_publicar_estado_no_depende_de_los_topes_en_r_del_kill_switch(datos_aislados, monkeypatch):
+    """El 15/11 20:01 el ciclo real falló con KeyError: 'diario_r' porque publicar_estado seguía leyéndolos del freno."""
+    from execution import ciclo
+    monkeypatch.setattr(ciclo, "capital_completo", lambda: {})
+    monkeypatch.setattr(ciclo, "_composicion", lambda: None)
+    try:
+        out = ciclo.publicar_estado()
+    except KeyError as e:
+        pytest.fail(f"publicar_estado depende de una clave que ya no existe: {e}")
+    topes = json.loads((datos_aislados / "bot_status.json").read_text(encoding="utf-8"))["topes"]
+    assert set(topes["freno_r"]) == {"piso_micro_usd", "feed_seg", "errores"}
+    assert topes["pausa_pct"]["diaria_r"] == 3.0 and topes["pausa_pct"]["semanal_r"] == 8.0

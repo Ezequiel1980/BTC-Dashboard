@@ -565,9 +565,7 @@ def publicar_estado(ultima: Optional[Dict] = None) -> Dict:
         # decorativo— daba la impresión de que el bot tiene menos red de la
         # que tiene.
         "topes": {
-            "freno_r": {"diario_r": ks["topes"]["diario_r"],
-                        "semanal_r": ks["topes"]["semanal_r"],
-                        "piso_micro_usd": ks["topes"]["piso_micro_usd"],
+            "freno_r": {"piso_micro_usd": ks["topes"]["piso_micro_usd"],
                         "feed_seg": ks["topes"]["feed_seg"],
                         "errores": ks["topes"]["errores"]},
             "pausa_pct": pausas_estado().get("topes") or {},
