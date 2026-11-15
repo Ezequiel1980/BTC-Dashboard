@@ -484,6 +484,9 @@ for f in backup_sombras.sh escanear_secretos.py; do
     sed 's/$//' "${REPO_DIR}/deploy/${f}" | $SSH "cat > ${COLLECTOR_DIR}/${f}"
 done
 $SSH "chmod +x ${COLLECTOR_DIR}/backup_sombras.sh"
+BACKUP_CRON="5 5 * * * flock -n /tmp/liq-backup_sombras.lock -c \"${COLLECTOR_DIR}/backup_sombras.sh >> ${COLLECTOR_DIR}/backup_sombras.log 2>&1\""
+$SSH "crontab -l 2>/dev/null | grep -v 'backup_sombras.sh' > /tmp/cb.txt || true; echo '${BACKUP_CRON}' >> /tmp/cb.txt; crontab /tmp/cb.txt && rm -f /tmp/cb.txt"
+echo "      backup diario de las sombras en cron (05:05 UTC)"
 for f in signal_scorecard.py signal_tracker.py; do
     scp -q "${REPO_DIR}/${f}" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/${f}"
 done
