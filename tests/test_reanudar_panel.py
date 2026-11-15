@@ -33,7 +33,9 @@ def servidor():
         return 200, {"ok": True, "codigo": "reanudado", "mensaje": "listo"}
 
     lim = B.Limitador(maximo=3, ventana=600)
-    srv = B.crear_servidor("127.0.0.1", 0, TOKEN, ejecutar=ejecutar, limitador=lim)
+    # `entorno` explícito: sin esto el servidor lee el entorno real de la máquina (bot_status.json / ~/liq-bot/.env), y en la VM
+    # (bot en demo) el token no se exige desde 127.0.0.1: el test pasaba en Windows y fallaba en la VM. None = falla cerrado.
+    srv = B.crear_servidor("127.0.0.1", 0, TOKEN, ejecutar=ejecutar, limitador=lim, entorno=lambda: None)
     hilo = threading.Thread(target=srv.serve_forever, daemon=True)
     hilo.start()
     yield srv, llamadas, lim

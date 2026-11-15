@@ -225,10 +225,12 @@ def crear_servidor(host: str, puerto: int, token: str,
 def main(argv: List[str]) -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     if "--crear-token" in argv:
-        creado = crear_token()
+        creado = crear_token(TOKEN_PATH)
         print(f"token {'creado' if creado else 'ya existía'} en {TOKEN_PATH} (permisos 600)")
         return 0
-    token = leer_token()
+    # TOKEN_PATH se pasa explícito: el default de `leer_token` se fija al definir la función y un cambio posterior del
+    # módulo (o un test) no lo alcanzaría.
+    token = leer_token(TOKEN_PATH)
     if not token:
         print(f"no hay un token válido en {TOKEN_PATH}: el servidor NO arranca (falla cerrado). "
               "Crear con: python3 bot_control.py --crear-token", file=sys.stderr)

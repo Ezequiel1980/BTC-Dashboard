@@ -474,6 +474,12 @@ scp -q "${REPO_DIR}/execution/"*.py "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/exec
 # la ventana de NY depende de la base de datos de zonas horarias.
 scp -q "${REPO_DIR}/tests/"test_*.py "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/tests/"
 scp -q "${REPO_DIR}/backtest_cs.py" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/"
+# El scorecard y el seguidor del paper A/B corren por cron (collector.py && signal_tracker.py) y son los que calculan el
+# veredicto que decide si un setup puede pasar a LIVE. No se subían con el deploy: el 2026-11-15 el criterio nuevo del scorecard
+# tuvo que copiarse a mano.
+for f in signal_scorecard.py signal_tracker.py; do
+    scp -q "${REPO_DIR}/${f}" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/${f}"
+done
 # Con los finales de línea normalizados: ver el comentario de ciclo_eventos.sh más arriba.
 sed 's/\r$//' "${REPO_DIR}/correr_bot.sh" | $SSH "cat > ${COLLECTOR_DIR}/correr_bot.sh"
 $SSH "chmod +x ${COLLECTOR_DIR}/correr_bot.sh"
@@ -494,7 +500,9 @@ echo "      muestreador del libro en cron (cada minuto)"
 # Los tests corren EN LA VM y con el mismo Python que va a correr el bot. Que
 # pasen en Windows no dice nada sobre la versión de requests o el zoneinfo que
 # hay allá.
-if $SSH "cd ${COLLECTOR_DIR} && ./venv/bin/python3 -m pytest tests/ -q 2>&1 | tail -3"; then
+# Sólo los tests de lo que está desplegado (tests/conftest.py ignora —y lista— los de módulos que no se suben, como los estudios
+# de investigación). Y el resultado sale del exit code de pytest: antes salía del `tail`, que siempre da 0, y el "OK" no decía nada.
+if $SSH "cd ${COLLECTOR_DIR} && LIQ_TESTS_SOLO_DESPLEGADO=1 ./venv/bin/python3 -m pytest tests/ -q 2>&1 | tail -12; exit \${PIPESTATUS[0]}"; then
     echo "      tests del bot OK"
 else
     echo "      ⚠ los tests del bot fallaron — el bot NO debería operar así"

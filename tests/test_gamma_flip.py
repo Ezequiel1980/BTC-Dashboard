@@ -1,9 +1,20 @@
 """Gamma flip: el precio donde el GEX neto de la cadena cambia de signo, aunque el neto actual sea negativo."""
-import sys
+import importlib.util
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "btc_cycle"))
-import collector as C  # noqa: E402
+import pytest
+
+# El colector del ciclo se llama `collector.py` igual que el de liquidaciones, así que NO se importa por nombre (en la VM
+# `import collector` traía el otro y 8 tests fallaban con "no attribute"): se carga por ruta. En el repo vive en btc_cycle/;
+# en la VM, donde corre, en ~/btc-cycle-collector/.
+_CANDIDATOS = [Path(__file__).resolve().parent.parent / "btc_cycle" / "collector.py",
+               Path.home() / "btc-cycle-collector" / "collector.py"]
+_RUTA = next((c for c in _CANDIDATOS if c.exists()), None)
+if _RUTA is None:
+    pytest.skip("el colector del ciclo BTC no está desplegado acá", allow_module_level=True)
+_spec = importlib.util.spec_from_file_location("btc_cycle_collector", _RUTA)
+C = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(C)
 
 
 def test_encuentra_el_flip_cuando_el_neto_actual_es_negativo():
