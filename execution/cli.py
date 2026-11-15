@@ -125,6 +125,8 @@ def main(argv=None) -> int:
         try:
             with bloqueo.exclusivo(esperar_seg=120):
                 _p(ciclo.correr(saltear_horario="--saltear-horario" in resto))
+            from . import latido
+            latido.ping()           # sólo si el ciclo terminó: si falla o no corre, el servicio externo avisa
         except bloqueo.SinCandado as e:
             logging.getLogger(__name__).error(f"ciclo salteado: {e}")
             return 1

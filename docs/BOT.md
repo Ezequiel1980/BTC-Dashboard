@@ -492,6 +492,14 @@ Estado al 2026-10-15: ningún setup pasa el portón.
 | A | SIN EVIDENCIA | 29 | 0,136 | +0,026R IC95 [−0,48, +0,54] |
 | B | SIN EVIDENCIA | 6 | 0,6875 | +0,944R IC95 [−1,44, +3,33] |
 
+## Latido externo
+
+Al terminar cada ciclo (`execution/latido.py`) el bot hace un GET a la URL de la variable de entorno
+`LIQ_HEARTBEAT_URL` (en `~/liq-bot/.env` de la VM, nunca en el repo ni en los logs: es un secreto, quien la conozca
+puede tapar una caída con pings falsos). Un servicio fuera de la PC (healthchecks.io) alerta si dejan de llegar:
+configurar allí período 15 min y margen 5 min (alerta a los 20 min). No reemplaza a la vigía, que corre en la misma
+VM y se calla con ella cuando Windows suspende la PC. Si el ciclo falla o no corre, no hay ping.
+
 ## Vencimiento de entradas, fuera del ciclo (config v8)
 
 Una orden límite de entrada que no se llena en 4 h (`BOT_HORAS_VALIDEZ_ENTRADA`) se cancela. Eso lo hacía sólo el
