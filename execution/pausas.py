@@ -22,7 +22,9 @@ para eso entrenaría a levantar frenos sin leer, que es justo lo que arruina al
 otro mecanismo.
 
 Las dos capas conviven: los topes en R (3R diario, 8R semanal) miden el
-desempeño del setup, y estos miden el daño a la cuenta. Con margen fijo ya no
+desempeño del setup, y estos miden el daño a la cuenta. Desde la config v8 los topes en R también
+son pausas (antes frenaban al bot y había que reanudarlo a mano): el diario se rearma al cambiar el
+día operativo y el semanal el lunes (`modos.inicio_del_dia` / `inicio_de_semana`). Con margen fijo ya no
 son lo mismo — un trade con stop ancho puede costar 1R y 3% del capital a la
 vez — así que hace falta que los dos estén.
 """
@@ -41,6 +43,8 @@ logger = logging.getLogger(__name__)
 DATA_DIR = Path(os.path.expanduser(os.environ.get("LIQ_DATA_DIR", "~/liq-collector")))
 ESTADO_PATH = DATA_DIR / "bot_pausas.json"
 
+MAX_PERDIDA_DIARIA_R = float(os.environ.get("BOT_MAX_PERDIDA_DIARIA_R", "3.0"))
+MAX_PERDIDA_SEMANAL_R = float(os.environ.get("BOT_MAX_PERDIDA_SEMANAL_R", "8.0"))
 MAX_PERDIDA_DIARIA_PCT = float(os.environ.get("BOT_MAX_PERDIDA_DIARIA_PCT", "2.0"))
 MAX_PERDIDA_SEMANAL_PCT = float(os.environ.get("BOT_MAX_PERDIDA_SEMANAL_PCT", "5.0"))
 MAX_DRAWDOWN_PCT = float(os.environ.get("BOT_MAX_DRAWDOWN_PCT", "10.0"))
@@ -150,6 +154,19 @@ def registrar_equity(capital_bot: Optional[float], equity_usdt: Optional[float] 
     return d
 
 
+def _motivos_en_r(ahora: datetime) -> Dict:
+    """Pérdida en R del día y de la semana de calendario, y los motivos de pausa si pasan el tope."""
+    from . import kill_switch, modos
+    r_hoy = kill_switch.r_del_periodo(modos.inicio_del_dia(ahora))
+    r_semana = kill_switch.r_del_periodo(modos.inicio_de_semana(ahora))
+    motivos: List[str] = []
+    if r_hoy <= -MAX_PERDIDA_DIARIA_R:
+        motivos.append(f"pérdida diaria {r_hoy:.2f}R (tope {-MAX_PERDIDA_DIARIA_R}R): se rearma al cambiar el día")
+    if r_semana <= -MAX_PERDIDA_SEMANAL_R:
+        motivos.append(f"pérdida semanal {r_semana:.2f}R (tope {-MAX_PERDIDA_SEMANAL_R}R): se rearma el lunes")
+    return {"r_hoy": round(r_hoy, 2), "r_semana": round(r_semana, 2), "motivos": motivos}
+
+
 def revisar(capital_bot: Optional[float], equity_usdt: Optional[float] = None) -> Dict:
     """
     ¿Hay que pausar las entradas nuevas?
@@ -163,8 +180,10 @@ def revisar(capital_bot: Optional[float], equity_usdt: Optional[float] = None) -
     ellas se dispara justo cuando no se puede leer la cuenta.
     """
     ahora = _ahora()
+    en_r = _motivos_en_r(ahora)            # no necesita el capital: se evalúa siempre
     if not capital_bot:
-        return {"pausado": False, "motivos": [],
+        return {"pausado": bool(en_r["motivos"]), "motivos": en_r["motivos"],
+                "r_hoy": en_r["r_hoy"], "r_semana": en_r["r_semana"],
                 "sin_evaluar": "no se pudo leer el capital del bot"}
 
     d = registrar_equity(capital_bot, equity_usdt)
@@ -199,7 +218,7 @@ def revisar(capital_bot: Optional[float], equity_usdt: Optional[float] = None) -
         drawdown = drawdown_total
         base = "capital_total"
 
-    motivos: List[str] = []
+    motivos: List[str] = list(en_r["motivos"])
     if pct_dia <= -MAX_PERDIDA_DIARIA_PCT:
         motivos.append(f"pérdida diaria {pct_dia:.2f}% del capital "
                        f"(tope {MAX_PERDIDA_DIARIA_PCT}%)")
@@ -223,6 +242,8 @@ def revisar(capital_bot: Optional[float], equity_usdt: Optional[float] = None) -
         "pnl_dia_pct": round(pct_dia, 3),
         "pnl_semana_usd": round(pnl_semana, 2),
         "pnl_semana_pct": round(pct_semana, 3),
+        "r_hoy": en_r["r_hoy"],
+        "r_semana": en_r["r_semana"],
         "drawdown_pct": round(drawdown, 3),
         "drawdown_base": base,
         # Informativo: lo que cayó el capital TOTAL desde su máximo, incluido el precio del BTC/ETH.
@@ -230,6 +251,8 @@ def revisar(capital_bot: Optional[float], equity_usdt: Optional[float] = None) -
         "maximo_usdt": d.get("maximo_usdt"),
         "usdt_actual": round(equity_usdt, 2) if equity_usdt is not None else None,
         "topes": {
+            "diaria_r": MAX_PERDIDA_DIARIA_R,
+            "semanal_r": MAX_PERDIDA_SEMANAL_R,
             "diaria_pct": MAX_PERDIDA_DIARIA_PCT,
             "semanal_pct": MAX_PERDIDA_SEMANAL_PCT,
             "drawdown_pct": MAX_DRAWDOWN_PCT,
@@ -238,7 +261,8 @@ def revisar(capital_bot: Optional[float], equity_usdt: Optional[float] = None) -
     }
 
     d.update({k: estado[k] for k in ("pausado", "motivos", "drawdown_pct", "drawdown_base",
-                                     "drawdown_capital_total_pct", "pnl_dia_pct", "pnl_semana_pct")})
+                                     "drawdown_capital_total_pct", "pnl_dia_pct", "pnl_semana_pct",
+                                     "r_hoy", "r_semana")})
     d["ultima_revision"] = _ts(ahora)
     _guardar(d)
 
@@ -261,6 +285,8 @@ def estado_legible() -> Dict:
         "usdt_actual": d.get("usdt_actual"),
         "maximo_usdt": d.get("maximo_usdt"),
         "topes": {
+            "diaria_r": MAX_PERDIDA_DIARIA_R,
+            "semanal_r": MAX_PERDIDA_SEMANAL_R,
             "diaria_pct": MAX_PERDIDA_DIARIA_PCT,
             "semanal_pct": MAX_PERDIDA_SEMANAL_PCT,
             "drawdown_pct": MAX_DRAWDOWN_PCT,

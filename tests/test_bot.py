@@ -616,25 +616,6 @@ def test_equity_bajo_el_piso_frena():
     assert "etapa micro" in kill_switch.leer()["motivo"]
 
 
-def test_perdida_diaria_frena(datos_aislados):
-    """3R perdidos en el día frenan el bot."""
-    from execution import kill_switch
-
-    ahora = datetime.now(timezone.utc)
-    (datos_aislados / "bot_trades.json").write_text(json.dumps({"trades": [
-        {"estado": "cerrado", "r_multiple": -1.0,
-         "cerrado_at": ahora.strftime("%Y-%m-%dT%H:%M:%SZ")},
-        {"estado": "cerrado", "r_multiple": -1.0,
-         "cerrado_at": ahora.strftime("%Y-%m-%dT%H:%M:%SZ")},
-        {"estado": "cerrado", "r_multiple": -1.2,
-         "cerrado_at": ahora.strftime("%Y-%m-%dT%H:%M:%SZ")},
-    ]}), encoding="utf-8")
-
-    kill_switch.revisar(reconciliar=False, feed_edad_seg=1)
-    assert kill_switch.activo()
-    assert "diaria" in kill_switch.leer()["motivo"]
-
-
 def test_estado_ilegible_se_trata_como_frenado(datos_aislados):
     """
     Si el archivo de estado está corrupto, el bot está frenado.

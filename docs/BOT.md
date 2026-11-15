@@ -494,21 +494,26 @@ Estado al 2026-10-15: ningún setup pasa el portón.
 
 ## Kill switch
 
-Siete condiciones. Las tres primeras son de pérdida; las cuatro últimas son de
-que el bot dejó de saber lo que está haciendo, y ésas son peores — un bot que
-pierde al menos está operando la estrategia que se le pidió.
+Desde la **config v8 (2026-11-15)** el kill switch ya no frena por pérdidas: la pérdida diaria (3R) y la
+semanal (8R) son **pausas** (ver más abajo) que impiden entradas nuevas y se rearman solas. El 13/11 tres stops
+seguidos (−3,48R) frenaron el bot y alguien tuvo que reanudarlo a mano dos días después, por algo que el bot
+había hecho tal como se le pidió. El freno queda para cuando el bot **dejó de saber lo que está haciendo**:
 
 | # | Condición | Tope |
 |---|---|---|
-| 1 | pérdida diaria | ≥ 3R |
-| 2 | pérdida semanal | ≥ 8R |
-| 3 | piso de la etapa micro | < 30 USD (ver nota) |
-| 4 | heartbeat del listener | > 5 min |
-| 5 | errores de ejecución seguidos | 3 |
-| 6 | posición que el bot no abrió | cualquiera |
-| 7 | posición abierta sin stop | cualquiera |
+| 1 | piso de la etapa micro | < 30 USD (ver nota) |
+| 2 | heartbeat del listener | > 5 min |
+| 3 | errores de ejecución seguidos | 3 |
+| 4 | posición que el bot no abrió | cualquiera |
+| 5 | posición abierta sin stop | cualquiera |
+| 6 | no se pudo consultar las posiciones del exchange (reconciliación) | cualquiera |
 
-La condición 3 quedó como respaldo de una cuenta chica. Con el sizing por
+Pausas en R (config v8): pérdida diaria ≥ 3R se rearma al cambiar el día operativo (`modos.inicio_del_dia`,
+medianoche de Argentina = 03:00 UTC, el mismo corte que la veda y la pausa del 2%); la semanal ≥ 8R se rearma el
+lunes (`modos.inicio_de_semana`, semana de calendario, no 7 días móviles). Sólo cuentan los trades del bot
+(no los VIRTUAL).
+
+El piso de la etapa micro quedó como respaldo de una cuenta chica. Con el sizing por
 porcentaje, el daño a la cuenta lo controlan las pausas de más abajo, que
 funcionan igual con cualquier tamaño de capital — un piso en USD absolutos no
 puede hacer eso.
@@ -865,7 +870,7 @@ público para cualquiera que llegue al dashboard.
 | Archivo | Qué |
 |---|---|
 | `execution/modos.py` | OFF/PAPER/LIVE por setup y el portón |
-| `execution/kill_switch.py` | las siete condiciones del freno |
+| `execution/kill_switch.py` | las condiciones del freno |
 | `execution/pausas.py` | pausas por % del capital, que se levantan solas |
 | `signals/capital.py` | capital del bot y margen por trade, contra el equity |
 | `execution/ordenes.py` | el único módulo que le manda algo al exchange |
@@ -899,7 +904,7 @@ valores fijos. Un test que necesita internet no se corre antes de cada deploy, y
 uno que no se corre no sirve.
 
 Cubren: el sizing por margen (incluido que el riesgo escale con el stop y que
-el redondeo vaya hacia abajo), el stop por ATR, las siete condiciones del kill
+el redondeo vaya hacia abajo), el stop por ATR, las condiciones del kill
 switch, las tres pausas por porcentaje y que se levanten solas, cada regla
 dura, el portón de LIVE (incluido el IC que cruza cero), la degradación
 automática, la idempotencia de órdenes, el cierre de trades con su empate

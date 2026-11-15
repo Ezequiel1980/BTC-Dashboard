@@ -84,6 +84,23 @@ def inicio_del_dia(ahora):
         return ahora.replace(hour=0, minute=0, second=0, microsecond=0)
 
 
+def inicio_de_semana(ahora):
+    """
+    El lunes 00:00 de la semana operativa en curso, en UTC (la misma zona que `inicio_del_dia`).
+
+    La semana del tope de pérdida es de calendario y no "los últimos 7 días": así el tope se rearma de
+    golpe el lunes, y no se va soltando de a poco a medida que cada pérdida cumple siete días.
+    """
+    from datetime import timedelta
+    dia = inicio_del_dia(ahora)
+    try:
+        from zoneinfo import ZoneInfo
+        wd = dia.astimezone(ZoneInfo(TZ_OPERATIVA)).weekday()
+    except Exception:  # noqa: BLE001
+        wd = dia.weekday()
+    return dia - timedelta(days=wd)
+
+
 def es_resultado_del_bot(trade: Dict) -> bool:
     """
     ¿Este trade cerrado es plata que el bot ganó o perdió?

@@ -18,7 +18,7 @@ se verifica el estado REAL de la cuenta, en vivo:
 Si algo falla, NO se reanuda y se devuelve la lista de problemas. Si todo está bien se reanuda, se deja
 registro de quién y cuándo (`bot_reanudaciones.jsonl`) y se avisa por Telegram.
 
-Reanudar no es "seguir donde iba": el ciclo siguiente arranca de cero con las siete condiciones del kill
+Reanudar no es "seguir donde iba": el ciclo siguiente arranca de cero con las condiciones del kill
 switch. Si la que lo disparó sigue presente, vuelve a frenar, que es lo que tiene que pasar.
 """
 
@@ -96,7 +96,7 @@ def reanudar_con_chequeos(quien: str = "panel") -> Dict:
     try:
         avisos.alarma("Bot reanudado",
                       f"Lo reanudó <b>{quien}</b>.\nHabía frenado por: {motivo}\n\n"
-                      "El próximo ciclo revalida las siete condiciones del kill switch: si la que lo "
+                      "El próximo ciclo revalida las condiciones del kill switch: si la que lo "
                       "disparó sigue presente, vuelve a frenar y te avisa.")
     except Exception as e:  # noqa: BLE001
         logger.warning(f"no se pudo avisar la reanudación: {e}")

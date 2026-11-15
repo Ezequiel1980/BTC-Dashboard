@@ -1,17 +1,22 @@
 """
 El freno de mano. Lo único que puede apagar el bot sin que nadie lo mire.
 
-Son siete condiciones. Las primeras tres son de pérdida, las otras cuatro son
-de que el bot dejó de saber lo que está haciendo — y esas son peores, porque
-un bot que pierde al menos está operando la estrategia que se le pidió.
+Son cinco condiciones de que el bot dejó de saber lo que está haciendo — y esas son
+peores que perder, porque un bot que pierde al menos está operando la estrategia que se le pidió:
 
-    1. PÉRDIDA DIARIA        ≥ 3R en el día
-    2. PÉRDIDA SEMANAL       ≥ 8R en la semana
-    3. ETAPA MICRO           el equity cayó por debajo del piso de la etapa
-    4. FEED CAÍDO            más de 5 minutos sin datos frescos
-    5. ERRORES SEGUIDOS      3 fallos de ejecución consecutivos
-    6. POSICIÓN DESCONOCIDA  hay algo abierto que el bot no puso
-    7. SIN PROTECCIÓN        una posición abierta sin stop en el exchange
+    1. FEED CAÍDO            más de 5 minutos sin datos frescos
+    2. ERRORES SEGUIDOS      3 fallos de ejecución consecutivos
+    3. POSICIÓN DESCONOCIDA  hay algo abierto que el bot no puso
+    4. SIN PROTECCIÓN        una posición abierta sin stop en el exchange
+    5. RECONCILIACIÓN        no se pudo consultar las posiciones del exchange
+
+más el piso de la etapa micro (el equity cayó por debajo de un mínimo absoluto), que sigue acá a
+propósito: no es una pérdida de la jornada sino un límite de supervivencia de la cuenta.
+
+LAS PÉRDIDAS DIARIA (3R) Y SEMANAL (8R) YA NO FRENAN (config v8, 2026-11-15). Son pausas de
+`pausas.py`: impiden entradas nuevas y se rearman solas al cambiar el día o la semana. El 13/11 tres
+stops seguidos (−3,48R) dispararon el freno y hubo que reanudarlo a mano dos días después: un bot que
+perdió operando como se le pidió no necesita un humano para volver mañana.
 
 PARAR ES UNA DECISIÓN DEL CÓDIGO; ARRANCAR, UNA DECISIÓN DE UNA PERSONA
 -----------------------------------------------------------------------
@@ -40,11 +45,7 @@ logger = logging.getLogger(__name__)
 DATA_DIR = Path(os.path.expanduser(os.environ.get("LIQ_DATA_DIR", "~/liq-collector")))
 ESTADO_PATH = DATA_DIR / "bot_kill_switch.json"
 
-# Topes de pérdida, en múltiplos de R. Con riesgo de 2 USD por trade, 3R son
-# 6 USD: parece poco, y es a propósito. El objetivo de esta etapa no es ganar,
-# es juntar muestra sin que una racha mala consuma el capital de prueba.
-MAX_PERDIDA_DIARIA_R = float(os.environ.get("BOT_MAX_PERDIDA_DIARIA_R", "3.0"))
-MAX_PERDIDA_SEMANAL_R = float(os.environ.get("BOT_MAX_PERDIDA_SEMANAL_R", "8.0"))
+# Los topes de pérdida en R (diario 3R, semanal 8R) viven en pausas.py desde la config v8.
 
 # Piso de la etapa micro. Debajo de esto el bot para y la etapa se revisa.
 ETAPA_MICRO_PISO_USD = float(os.environ.get("BOT_ETAPA_MICRO_PISO_USD", "30"))
@@ -199,7 +200,7 @@ def revisar(*, reconciliar: bool = True,
             feed_edad_seg: Optional[float] = None,
             equity_usd: Optional[float] = None) -> Dict:
     """
-    Corre las siete condiciones. Devuelve qué disparó, si algo disparó.
+    Corre las condiciones del freno. Devuelve qué disparó, si algo disparó.
 
     Se evalúan TODAS antes de disparar, igual que las reglas duras: si el feed
     está caído Y hay una posición sin stop, el aviso tiene que decir las dos
@@ -210,18 +211,14 @@ def revisar(*, reconciliar: bool = True,
     causas: List[str] = []
     detalle: Dict = {}
 
-    # 1 y 2 — pérdida acumulada
+    # R de hoy y de la semana, sólo para mostrar en el aviso y el panel
     from . import modos
     r_hoy = r_del_periodo(modos.inicio_del_dia(ahora))
     r_semana = r_del_periodo(ahora - timedelta(days=7))
     detalle["r_hoy"] = round(r_hoy, 2)
     detalle["r_semana"] = round(r_semana, 2)
 
-    if r_hoy <= -MAX_PERDIDA_DIARIA_R:
-        causas.append(f"pérdida diaria {r_hoy:.2f}R (tope {-MAX_PERDIDA_DIARIA_R}R)")
-    if r_semana <= -MAX_PERDIDA_SEMANAL_R:
-        causas.append(f"pérdida semanal {r_semana:.2f}R "
-                      f"(tope {-MAX_PERDIDA_SEMANAL_R}R)")
+    # Informativos: ya NO frenan (ver el docstring del módulo). Los evalúa pausas.revisar.
 
     # 3 — piso de la etapa micro
     if equity_usd is not None:
@@ -290,8 +287,6 @@ def estado_legible() -> Dict:
         "desde": e.get("cuando"),
         "errores_seguidos": e.get("errores_seguidos", 0),
         "topes": {
-            "diario_r": MAX_PERDIDA_DIARIA_R,
-            "semanal_r": MAX_PERDIDA_SEMANAL_R,
             "piso_micro_usd": ETAPA_MICRO_PISO_USD,
             "feed_seg": MAX_FEED_SEGUNDOS,
             "errores": MAX_ERRORES_SEGUIDOS,

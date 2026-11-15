@@ -87,7 +87,12 @@ HISTORIAL_PATH = DATA_DIR / "bot_config_versions.json"
 #      Ahora capital = saldo en USDT (BOT_BASE_CAPITAL=usdt, 100%) y margen por trade = 10% de ese
 #      capital (antes 5% del 50% del equity: ~4.360 USD de margen; ahora ~4.960). El tope de riesgo
 #      de 55 USD por trade (BOT_RIESGO_MAX_USD) no cambia.
-LOGICA_VERSION = "6"
+#   7  LAS PÉRDIDAS EN R SON PAUSAS (2026-11-15, config v8 del historial). La pérdida diaria (3R) y la
+#      semanal (8R) dejan de disparar el kill switch y pasan a pausar las entradas; se rearman solas al
+#      cambiar el día operativo y el lunes (semana de calendario, no 7 días móviles). El kill switch queda
+#      para: posición desconocida, posición sin stop, reconciliación, feed caído y 3 errores seguidos
+#      (más el piso de la etapa micro). Los mismos topes, otro mecanismo: cambia cuánto tiempo opera el bot.
+LOGICA_VERSION = "7"
 
 PARAMETROS = {
     # La versión de la lógica entra al hash como un parámetro más.
