@@ -1766,6 +1766,66 @@ comisión: lo que decide es la comisión en % del **nocional** contra el movimie
 
 ---
 
+### Fase 14 — ¿Los rescates de USDC anticipan caídas de BTC? (PREREGISTRO, 2026-11-15)
+
+**Pregunta.** Las semanas con rescates de USDC inusualmente altos, ¿son seguidas por retornos de BTC más bajos? Es una
+hipótesis de dos pasos: que los rescates reflejan dinero que sale del sistema antes de que se note en el precio, y que ese
+dinero era demanda de BTC. Ninguno de los dos pasos está medido. **No se mide una estrategia** (no hay entradas ni costos):
+se mide si la señal contiene información sobre el precio. Si no la contiene, no hay estrategia que construir encima.
+
+**Datos congelados** (`investigacion/rescates_snapshot.json`, SHA-256 `0e8e04e1f252ce8994746ff7b57827311845d6975040ff56bf08ed1477d835fb`): rescates diarios de USDC (quemas de las
+direcciones de Circle en Ethereum, sin los puentes), circulante diario de USDC (DefiLlama) y cierre diario de BTC (Binance),
+2018-09-01 a 2026-11-15. El script se niega a correr si el archivo no coincide con esa huella.
+
+**Construcción de la señal (todo con información disponible al cierre del domingo; nada del futuro).**
+
+- Semana = lunes a domingo UTC; se usa el domingo como identificador. Sólo semanas completas.
+- `tasa_t` = rescates de la semana / circulante de USDC del domingo ANTERIOR. Normaliza por tamaño: los rescates crecen con la
+  moneda (USDC pasó de $0,5 B a $70 B) y sin esto la señal sería el tiempo.
+- `z_t` = (`tasa_t` − media de las 52 semanas anteriores) / desvío de esas 52 semanas. Pide 52 semanas previas completas. La
+  ventana de 52 se fija ahora y no se toca.
+- `r_t` = ln(cierre del domingo t / cierre del domingo t−1) (el retorno de la misma semana).
+- `R1_t` = ln(cierre t+1 / cierre t) y `R4_t` = ln(cierre t+4 / cierre t): lo que PASA después de conocer la señal.
+
+**Muestras.** Desarrollo: domingos del 2020-01-05 al 2023-12-31 (~208 semanas). Reserva: del 2024-01-07 en adelante hasta la
+última semana con retorno conocido (~150 semanas). **La reserva se abre por código y sólo si hay un sobreviviente del
+desarrollo.** Antes de 2020 el circulante de USDC es menor a $1 B y la señal es ruido.
+
+**Tres pruebas, fijadas de antemano (no hay más).**
+
+| | Señal | Contra | Qué responde |
+|---|---|---|---|
+| A (principal) | `z_t` | `R1_t` | ¿rescates inusuales anticipan el retorno de la semana siguiente? |
+| B (control) | `e_t`, el residuo de `z_t` sobre `r_t` | `R1_t` | lo mismo, pero quitando la parte de los rescates que ya se explica por el precio de esa misma semana (los rescates suben DURANTE las caídas; sin este control la prueba A podría medir sólo que las caídas se siguen de caídas) |
+| C (secundaria) | `z_t` | `R4_t` | ¿y a 4 semanas? (ventanas que se solapan: por eso el nulo de abajo) |
+
+**Estadístico y nulo.** Correlación de Spearman entre señal y retorno. Nulo: desplazamientos circulares de la serie de la
+señal entre 8 y n−8 semanas (conserva su autocorrelación, rompe su relación con el precio); `p` unilateral = (1 + cuántos
+desplazamientos dan ρ ≤ el observado) / (1 + cantidad de desplazamientos). La hipótesis es **negativa** (rescates altos →
+retornos bajos).
+
+**Criterio de supervivencia (tres pruebas → Bonferroni):** `p ≤ 0,05 / 3 = 0,0167` con ρ negativo en el desarrollo. Una
+prueba que sobrevive se evalúa en la reserva con el mismo método: éxito si ρ < 0 y `p ≤ 0,05`.
+
+**Lo que se calcula pero NO decide nada** (descriptivo): la correlación contemporánea de `z_t` con `r_t` y el retorno medio de
+la semana siguiente por quintil de `z_t`.
+
+**Potencia, dicha antes de mirar.** Con ~208 semanas el error de una correlación es ~0,07: para que una prueba unilateral dé
+`p ≤ 0,0167` hace falta un ρ de alrededor de −0,17 o más fuerte. **Un vínculo más débil que eso no se puede ver con esta
+muestra, y no verlo no prueba que no exista.** Es una limitación de datos, no un hallazgo.
+
+**Qué se hace con cada resultado.**
+
+| Resultado | Acción |
+|---|---|
+| Ninguna prueba sobrevive en el desarrollo | Se cierra. La reserva no se abre. Se informa como "sin evidencia con esta muestra" |
+| Alguna sobrevive y se sostiene en la reserva | Hipótesis fuerte: se discute una sombra hacia adelante, nunca una estrategia directa |
+| Sobrevive en el desarrollo y falla en la reserva | Se descarta: era un ajuste al período |
+| ρ significativamente POSITIVO (rescates altos → retornos altos) | Se informa. **No se invierte la señal** ni se prueba "lo contrario" |
+
+**No se hace:** cambiar la ventana de 52 semanas, otro horizonte, otra normalización, otra definición de rescate, otro corte
+de muestras, ni agregar pruebas después de ver números.
+
 ## 5. Lo que este plan NO promete
 
 - **No** promete que haya edge. Siete cosas medidas dieron nulo y una sola dio
