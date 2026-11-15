@@ -8,7 +8,12 @@ equivale a decirle al bot "seguí operando". Por eso:
 
   * escucha sólo en 127.0.0.1; nginx lo expone en /api/bot-control/ ;
   * exige un TOKEN (archivo `~/liq-bot/panel_token`, permisos 600) en el encabezado X-Panel-Token, comparado
-    en tiempo constante. Sin archivo de token no arranca: falla cerrado;
+    en tiempo constante. Sin archivo de token no arranca: falla cerrado. EXCEPCIÓN (2026-11-15): desde la red propia
+    (direcciones privadas: la VM está detrás del router de la casa) y con el bot en DEMO no se pide token, porque
+    reanudar es una acción de uso diario y teclear un token cada vez es una molestia que lleva a desactivar la
+    protección. Fuera de la red propia, o con el bot en mainnet, o si no se puede confirmar el entorno, el token sigue
+    siendo obligatorio (falla cerrado). Las demás defensas (confirmación explícita, Origin, chequeos en vivo de la
+    cuenta) rigen siempre;
   * 5 intentos fallidos desde una IP bloquean esa IP 10 minutos;
   * una sola acción posible (POST /reanudar), cuerpo de hasta 1 KB, y `confirmo: true` obligatorio;
   * no hace la acción él mismo: llama a `correr_bot.sh reanudar-seguro`, que carga las credenciales sólo en ese
@@ -22,6 +27,7 @@ equivale a decirle al bot "seguí operando". Por eso:
 from __future__ import annotations
 
 import hmac
+import ipaddress
 import json
 import logging
 import os
@@ -39,6 +45,8 @@ logger = logging.getLogger("bot_control")
 PUERTO = int(os.environ.get("BOT_CONTROL_PORT", "8092"))
 TOKEN_PATH = Path(os.path.expanduser(os.environ.get("BOT_CONTROL_TOKEN", "~/liq-bot/panel_token")))
 CORREDOR = os.environ.get("BOT_CORREDOR", os.path.expanduser("~/liq-collector/correr_bot.sh"))
+DATA_DIR = Path(os.path.expanduser(os.environ.get("LIQ_DATA_DIR", "~/liq-collector")))
+SIN_TOKEN_EN_RED_PROPIA = os.environ.get("BOT_CONTROL_SIN_TOKEN_EN_RED_PROPIA", "1") != "0"
 TOKEN_MIN_LARGO = 16
 INTENTOS_MAX = 5
 VENTANA_BLOQUEO_S = 600
@@ -70,6 +78,27 @@ class Limitador:
     def acierto(self, ip: str) -> None:
         with self._lock:
             self._fallos.pop(ip, None)
+
+
+def leer_entorno() -> Optional[str]:
+    """El entorno del bot (demo/mainnet) según el último estado publicado. None si no se puede confirmar."""
+    try:
+        return json.loads((DATA_DIR / "bot_status.json").read_text(encoding="utf-8")).get("entorno")
+    except (OSError, ValueError):
+        return None
+
+
+def ip_de_red_propia(ip: str) -> bool:
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    return a.is_private or a.is_loopback
+
+
+def requiere_token(ip: str, entorno: Optional[str]) -> bool:
+    """Sólo se omite el token con el bot en DEMO y la petición desde una dirección privada. Todo lo demás lo exige."""
+    return not (SIN_TOKEN_EN_RED_PROPIA and entorno == "demo" and ip_de_red_propia(ip))
 
 
 def leer_token(ruta: Path = TOKEN_PATH) -> Optional[str]:
@@ -112,7 +141,8 @@ def ejecutar_reanudar(quien: str) -> Tuple[int, Dict]:
 
 def crear_servidor(host: str, puerto: int, token: str,
                    ejecutar: Callable[[str], Tuple[int, Dict]] = ejecutar_reanudar,
-                   limitador: Optional[Limitador] = None) -> ThreadingHTTPServer:
+                   limitador: Optional[Limitador] = None,
+                   entorno: Callable[[], Optional[str]] = leer_entorno) -> ThreadingHTTPServer:
     limitador = limitador or Limitador()
 
     class Manejador(BaseHTTPRequestHandler):
@@ -137,7 +167,8 @@ def crear_servidor(host: str, puerto: int, token: str,
 
         def do_GET(self):  # noqa: N802
             if self.path == "/salud":
-                return self._responder(200, {"ok": True})
+                # `requiere_token` lo usa el botón del panel para decidir si muestra el campo del token.
+                return self._responder(200, {"ok": True, "requiere_token": requiere_token(self._ip(), entorno())})
             return self._responder(404, {"ok": False, "mensaje": "no existe"})
 
         def do_POST(self):  # noqa: N802
@@ -168,14 +199,17 @@ def crear_servidor(host: str, puerto: int, token: str,
             except ValueError:
                 return self._responder(400, {"ok": False, "mensaje": "cuerpo inválido"})
 
-            enviado = self.headers.get("X-Panel-Token") or ""
-            if not hmac.compare_digest(enviado.encode("utf-8"), token.encode("utf-8")):
-                limitador.fallo(ip)
-                logger.warning("token incorrecto desde %s", ip)
-                time.sleep(0.5)                      # frena la fuerza bruta aun antes del bloqueo
-                return self._responder(401, {"ok": False, "codigo": "token",
-                                             "mensaje": "El token es incorrecto."})
-            limitador.acierto(ip)
+            if requiere_token(ip, entorno()):
+                enviado = self.headers.get("X-Panel-Token") or ""
+                if not hmac.compare_digest(enviado.encode("utf-8"), token.encode("utf-8")):
+                    limitador.fallo(ip)
+                    logger.warning("token incorrecto desde %s", ip)
+                    time.sleep(0.5)                      # frena la fuerza bruta aun antes del bloqueo
+                    return self._responder(401, {"ok": False, "codigo": "token",
+                                                 "mensaje": "El token es incorrecto."})
+                limitador.acierto(ip)
+            else:
+                logger.warning("reanudar desde %s sin token (red propia, bot en demo)", ip)
 
             if cuerpo.get("confirmo") is not True:
                 return self._responder(400, {"ok": False, "codigo": "sin_confirmar",

@@ -913,6 +913,7 @@ Cuando el kill switch frena al bot, la página /bot/ muestra el banner rojo con 
   `ssh openclaw-vm2 cat ~/liq-bot/panel_token` (archivo con permisos 600, se crea una sola vez; nunca se imprime en los logs).
 - No levanta el freno a ciegas: `execution/control.py` verifica en vivo que Bybit y el bot coincidan y que toda posición tenga su stop. Si algo no cuadra, devuelve la lista de problemas y el freno sigue puesto.
 - Si todo está en orden, el próximo ciclo (cada 15 min) revalida las 7 condiciones; si la que lo disparó sigue presente, vuelve a frenar y avisa por Telegram.
+- **Token:** desde la red propia (direcciones privadas) y con el bot en DEMO NO se pide (el servidor lo decide y el panel oculta el campo). Se sigue pidiendo desde una IP pública, con el bot en mainnet o si no se puede confirmar el entorno (falla cerrado). Apagable con `BOT_CONTROL_SIN_TOKEN_EN_RED_PROPIA=0`.
 - Backend: `bot_control.py` (servicio systemd de usuario `bot-control`, sólo 127.0.0.1:8092, nginx lo expone en `/api/bot-control/`). 5 tokens incorrectos bloquean la IP 10 minutos. Cada intento queda en `bot_reanudaciones.jsonl`.
 - La vía manual sigue: `correr_bot.sh reanudar` (o `reanudar-seguro` con chequeos).
 - En la vista pública (`publico`) el botón no se muestra.

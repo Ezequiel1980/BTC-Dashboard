@@ -136,7 +136,8 @@ def test_la_ip_real_viene_del_encabezado_de_nginx(servidor):
 def test_la_salud_responde_sin_token(servidor):
     srv, _, _ = servidor
     with urllib.request.urlopen(f"http://127.0.0.1:{srv.server_address[1]}/salud", timeout=5) as r:
-        assert json.loads(r.read()) == {"ok": True}
+        # sin bot_status.json no se conoce el entorno: falla cerrado, hace falta token
+        assert json.loads(r.read()) == {"ok": True, "requiere_token": True}
 
 
 # --- El token ---------------------------------------------------------------------------------
@@ -326,3 +327,80 @@ def test_el_cli_devuelve_solo_json_y_el_codigo_de_salida(freno, monkeypatch, cap
     _sin_telegram(monkeypatch)
     rc = cli.main(["reanudar-seguro", "panel:1.1.1.1"])
     assert rc == 0 and json.loads(capsys.readouterr().out)["ok"] is True
+
+
+
+# --- Sin token desde la red propia y con el bot en DEMO -----------------------------------------
+
+def test_requiere_token_solo_se_omite_en_demo_y_red_propia():
+    assert B.requiere_token("192.168.1.20", "demo") is False
+    assert B.requiere_token("172.26.176.1", "demo") is False
+    assert B.requiere_token("127.0.0.1", "demo") is False
+    assert B.requiere_token("186.22.17.13", "demo") is True, "una dirección pública siempre exige token"
+    assert B.requiere_token("192.168.1.20", "mainnet") is True, "con plata real siempre exige token"
+    assert B.requiere_token("192.168.1.20", None) is True, "si no se puede confirmar el entorno, falla cerrado"
+    assert B.requiere_token("no-es-una-ip", "demo") is True
+
+
+def test_la_variable_de_entorno_puede_apagar_la_excepcion(monkeypatch):
+    monkeypatch.setattr(B, "SIN_TOKEN_EN_RED_PROPIA", False)
+    assert B.requiere_token("192.168.1.20", "demo") is True
+
+
+@pytest.fixture
+def servidor_demo():
+    llamadas = []
+    entorno = {"v": "demo"}
+
+    def ejecutar(quien):
+        llamadas.append(quien)
+        return 200, {"ok": True, "codigo": "reanudado", "mensaje": "listo"}
+
+    srv = B.crear_servidor("127.0.0.1", 0, TOKEN, ejecutar=ejecutar, limitador=B.Limitador(maximo=3, ventana=600),
+                           entorno=lambda: entorno["v"])
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield srv, llamadas, entorno
+    srv.shutdown()
+    srv.server_close()
+
+
+def test_desde_la_red_propia_y_en_demo_reanuda_sin_token(servidor_demo):
+    srv, llamadas, _ = servidor_demo
+    codigo, r = _post(srv, token=None, headers={"X-Real-IP": "192.168.1.20"})
+    assert codigo == 200 and r["ok"] and llamadas == ["panel:192.168.1.20"]
+
+
+def test_sin_token_sigue_exigiendo_la_confirmacion_explicita(servidor_demo):
+    srv, llamadas, _ = servidor_demo
+    assert _post(srv, token=None, cuerpo={}, headers={"X-Real-IP": "192.168.1.20"})[0] == 400 and llamadas == []
+
+
+def test_desde_una_ip_publica_pide_token_aunque_sea_demo(servidor_demo):
+    srv, llamadas, _ = servidor_demo
+    assert _post(srv, token=None, headers={"X-Real-IP": "186.22.17.13"})[0] == 401 and llamadas == []
+    assert _post(srv, token=TOKEN, headers={"X-Real-IP": "186.22.17.13"})[0] == 200
+
+
+def test_en_mainnet_pide_token_incluso_desde_la_red_propia(servidor_demo):
+    srv, llamadas, entorno = servidor_demo
+    entorno["v"] = "mainnet"
+    assert _post(srv, token=None, headers={"X-Real-IP": "192.168.1.20"})[0] == 401 and llamadas == []
+
+
+def test_la_salud_informa_si_hace_falta_token(servidor_demo):
+    srv, _, entorno = servidor_demo
+
+    def salud(ip):
+        req = urllib.request.Request(f"http://127.0.0.1:{srv.server_address[1]}/salud", headers={"X-Real-IP": ip})
+        return json.loads(urllib.request.urlopen(req, timeout=5).read())
+    assert salud("192.168.1.20") == {"ok": True, "requiere_token": False}
+    assert salud("186.22.17.13")["requiere_token"] is True
+    entorno["v"] = "mainnet"
+    assert salud("192.168.1.20")["requiere_token"] is True
+
+
+def test_los_intentos_sin_token_desde_la_red_propia_no_bloquean_ni_cuentan_fallos(servidor_demo):
+    srv, llamadas, _ = servidor_demo
+    for _ in range(5):
+        assert _post(srv, token=None, headers={"X-Real-IP": "192.168.1.20"})[0] == 200
+    assert len(llamadas) == 5

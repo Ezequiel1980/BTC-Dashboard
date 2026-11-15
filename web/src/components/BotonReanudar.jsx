@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 /**
  * BotonReanudar — levanta el kill switch del LIQ-Bot desde el panel.
@@ -6,7 +6,8 @@ import { useState } from 'react';
  * Reanudar es la decisión de una persona (ver execution/kill_switch.py): el freno dice que algo que
  * el bot creía no era cierto. Por eso el botón:
  *   - pide confirmar, expresamente, que se revisó la cuenta en Bybit;
- *   - pide el token del panel (archivo ~/liq-bot/panel_token en la VM);
+ *   - pide el token del panel (archivo ~/liq-bot/panel_token en la VM) SALVO que el servidor diga que no hace falta:
+ *     desde la red propia y con el bot en DEMO no se pide (el servidor decide, no este componente);
  *   - NO levanta el freno a ciegas: el servidor verifica en vivo que Bybit y el bot coinciden y que no hay
  *     posiciones sin stop. Si algo falla, devuelve la lista de problemas y el freno sigue puesto.
  *
@@ -25,6 +26,18 @@ export default function BotonReanudar() {
   const [recordar, setRecordar] = useState(() => !!leer());
   const [reviso, setReviso] = useState(false);
   const [estado, setEstado] = useState(null);
+  // null = todavía no se sabe: se trata como "hace falta" (falla cerrado).
+  const [requiereToken, setRequiereToken] = useState(null);
+
+  useEffect(() => {
+    if (!abierto) return;
+    let vivo = true;
+    fetch('/api/bot-control/salud', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => { if (vivo) setRequiereToken(j ? j.requiere_token !== false : true); })
+      .catch(() => { if (vivo) setRequiereToken(true); });
+    return () => { vivo = false; };
+  }, [abierto]);
 
   const enviar = async () => {
     setEstado({ tipo: 'enviando' });
@@ -72,7 +85,8 @@ export default function BotonReanudar() {
     );
   }
 
-  const puedeEnviar = reviso && token.trim().length >= 16 && estado?.tipo !== 'enviando';
+  const hayQuePedirToken = requiereToken !== false;
+  const puedeEnviar = reviso && (!hayQuePedirToken || token.trim().length >= 16) && estado?.tipo !== 'enviando';
 
   return (
     <div className="mt-3 rounded border border-white/15 bg-black/30 p-3 text-xs text-slate-300">
@@ -91,19 +105,27 @@ export default function BotonReanudar() {
         </span>
       </label>
 
-      <label className="mb-1 block text-slate-400">Token del panel</label>
-      <input
-        type="password"
-        autoComplete="off"
-        value={token}
-        onChange={(e) => setToken(e.target.value)}
-        placeholder="el contenido de ~/liq-bot/panel_token"
-        className="mb-2 w-full rounded border border-white/15 bg-black/40 px-2 py-1 font-mono text-xs text-slate-100"
-      />
-      <label className="mb-3 flex items-center gap-2 text-slate-500">
-        <input type="checkbox" checked={recordar} onChange={(e) => setRecordar(e.target.checked)} />
-        recordar el token en este navegador
-      </label>
+      {hayQuePedirToken ? (
+        <>
+          <label className="mb-1 block text-slate-400">Token del panel</label>
+          <input
+            type="password"
+            autoComplete="off"
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
+            placeholder="el contenido de ~/liq-bot/panel_token"
+            className="mb-2 w-full rounded border border-white/15 bg-black/40 px-2 py-1 font-mono text-xs text-slate-100"
+          />
+          <label className="mb-3 flex items-center gap-2 text-slate-500">
+            <input type="checkbox" checked={recordar} onChange={(e) => setRecordar(e.target.checked)} />
+            recordar el token en este navegador
+          </label>
+        </>
+      ) : (
+        <p className="mb-3 text-slate-500">
+          No hace falta token: estás en tu red y el bot está en DEMO. Desde afuera de tu red, o con el bot en mainnet, se vuelve a pedir.
+        </p>
+      )}
 
       {estado?.tipo === 'error' && (
         <div className="mb-3 rounded border border-rose-500/30 bg-rose-500/10 p-2 text-rose-200">
