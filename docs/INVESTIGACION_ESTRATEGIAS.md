@@ -1908,6 +1908,34 @@ fuertes, no efectos débiles.
 **No se hace:** otra ventana, otro horizonte, otra normalización, otro corte de muestras, agregar el circulante de otras
 monedas o de USDC, invertir la señal si da negativa, ni más pruebas después de ver números.
 
+#### Resultado de la Fase 15: sin evidencia con esta muestra (2026-11-15)
+
+Corrido una sola vez con `emision_usdt_estudio.py` (8 tests). 157 semanas de desarrollo (2022-2024). **La reserva no se abrió.**
+
+    prueba                                       rho      p (lado positivo)   p del lado opuesto
+    A  z vs retorno de la semana siguiente     −0,029          0,608               0,399
+    B  residuo de z (control por precio)       −0,106          0,909               0,098
+    C  z vs retorno a 4 semanas                +0,015          0,427               0,580
+
+Umbral: p ≤ 0,0083 con rho positivo. **Ninguna prueba sobrevive.** Reserva cerrada; la pregunta se cierra como "sin evidencia con
+esta muestra".
+
+**Cómo leerlo, sin forzarlo.**
+
+1. Los coeficientes son chicos y de signos mezclados (−0,03, −0,11, +0,02): ruido. El del control B es el más negativo, pero ni
+   siquiera del lado opuesto es significativo (p = 0,098 contra un umbral de 0,0083), y por regla no se invierte la señal.
+2. **Lo único que aparece con claridad es descriptivo y era la sospecha que dejó escrita el preregistro:** la correlación de
+   la emisión de la semana con el retorno de BTC de ESA MISMA semana es +0,37. La emisión de USDT SIGUE al precio (cuando
+   BTC sube, entra más dólar a las plataformas), no lo anticipa.
+3. **Potencia:** con ~157 semanas sólo se ve un vínculo de alrededor de +0,20 o más fuerte. Un efecto débil o a otro plazo
+   no se puede descartar; esta muestra no lo ve. La limitación vino del dato (la fuente sólo es confiable desde 2021).
+4. Sumadas la Fase 14 y la 15 (6 pruebas sobre "¿el flujo de stablecoins anticipa a BTC a 1-4 semanas?"), ninguna sobrevive y no
+   hay una sola que se acerque al umbral.
+
+**Qué NO se hace:** no se invierte, no se agrega USDC ni el circulante total, no se cambia la ventana, el horizonte o las muestras.
+La reserva (2025-01-05 en adelante) queda virgen. Esta pregunta queda cerrada; si se reabre, que sea con datos nuevos recolectados
+hacia adelante o con una variable distinta (por ejemplo flujos de ETF), preregistrada.
+
 ## 5. Lo que este plan NO promete
 
 - **No** promete que haya edge. Siete cosas medidas dieron nulo y una sola dio
