@@ -93,14 +93,15 @@ fi
 # contenedor encima) el kernel elegía a quién matar, y puede elegir al bot o al servidor web.
 #   * oom_score_adj +500: si hay que matar algo, que sea esto (un ciclo del mapa se pierde y se repone en
 #     5 minutos; una orden sin supervisar, no). Subir el valor no necesita privilegios.
-#   * MemoryMax: un tope propio (cgroup) para que el modelo muera SOLO, sin llevarse a nadie, y sin hacer
-#     swap (MemorySwapMax=0: prefiero un ciclo perdido a una VM que se arrastra por el disco).
+#   * MemoryMax 2800M + hasta 1 GB de swap: un tope propio (cgroup) para que un modelo desbocado muera SOLO, sin llevarse a nadie.
+#     MEDIDO el 2026-11-15: el modelo llega a ~1,9 GB de pico. Con 2000M y sin swap lo mataba en cada ciclo (137): el tope tiene que
+#     quedar POR ENCIMA de lo normal y sólo cortar lo anormal.
 # Si systemd --user no está disponible (otro entorno, cron sin sesión) corre igual, sin tope.
 echo "${LIQ_OOM_SCORE_ADJ:-500}" > /proc/self/oom_score_adj 2>/dev/null || true
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 LIMITE=()
-if systemd-run --user --scope --quiet -p MemoryMax="${LIQ_MEMORY_MAX:-2000M}" -p MemorySwapMax=0 true 2>/dev/null; then
-    LIMITE=(systemd-run --user --scope --quiet -p MemoryMax="${LIQ_MEMORY_MAX:-2000M}" -p MemorySwapMax=0 --)
+if systemd-run --user --scope --quiet -p MemoryMax="${LIQ_MEMORY_MAX:-2800M}" -p MemorySwapMax=${LIQ_SWAP_MAX:-1G} true 2>/dev/null; then
+    LIMITE=(systemd-run --user --scope --quiet -p MemoryMax="${LIQ_MEMORY_MAX:-2800M}" -p MemorySwapMax=${LIQ_SWAP_MAX:-1G} --)
 else
     anotar "sin systemd --user: el modelo corre sin tope de memoria"
 fi
