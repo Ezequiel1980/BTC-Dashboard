@@ -2,6 +2,7 @@ import { useState } from 'react';
 import AppShell from '../components/shell/AppShell.jsx';
 import WhalesPage, { WhalesContent } from './WhalesPage.jsx';
 import WhaleTrackerPage, { WhaleTrackerContent } from './WhaleTrackerPage.jsx';
+import CapitalizacionRotacion from '../components/CapitalizacionRotacion.jsx';
 
 /**
  * Smart Money — el libro de órdenes y los traders grandes, en una sola página.
@@ -21,6 +22,7 @@ const PESTANAS = [
   { id: 'book', label: 'Libro de órdenes', desc: 'paredes spot y futuros' },
   { id: 'ballenas', label: 'Ballenas', desc: 'consenso, ranking y posiciones' },
   { id: 'flujos', label: 'Flujos on-chain', desc: 'cómo se mueve el dinero' },
+  { id: 'capitalizacion', label: 'Capitalización', desc: 'stablecoins, BTC y ETH' },
   { id: 'actividad', label: 'Actividad', desc: 'alertas, fills y estado' },
 ];
 
@@ -64,7 +66,9 @@ export default function SmartMoneyPage() {
 
       {/* Cada pestaña monta su contenido sin el AppShell propio: el shell lo
           pone esta página, para que no haya dos sidebars anidados. */}
-      {activa === 'book' ? <WhalesContent /> : <WhaleTrackerContent vista={activa} />}
+      {activa === 'book' ? <WhalesContent />
+        : activa === 'capitalizacion' ? <CapitalizacionRotacion />
+          : <WhaleTrackerContent vista={activa} />}
     </AppShell>
   );
 }

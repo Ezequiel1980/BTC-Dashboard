@@ -80,6 +80,7 @@ const PAGES = [
       '/api/hlwhale/positions': 'dev-data/hlwhale-positions.json',
       '/api/hlwhale/ranking': 'dev-data/hlwhale-ranking.json',
       '/api/flujos.json': 'dev-data/flujos.json',
+      '/api/capitalizaciones.json': 'dev-data/capitalizaciones.json',
     } },
   { entry: 'src/main-contexto.jsx', label: 'Contexto', fixtures: {
       '/api/liq-levels.json': 'dev-data/liq-levels.json',
@@ -105,7 +106,8 @@ PAGES.push({ ...bot, label: 'LIQ-Bot · Análisis', hash: '#analisis' },
 // Smart Money también: su pestaña por defecto es el libro de órdenes y el Whale Tracker (flujos, ranking,
 // posiciones de ballenas) no se montaba nunca.
 const smart = PAGES.find((p) => p.entry === 'src/main-smart-money.jsx');
-PAGES.push({ ...smart, label: 'Smart Money · Ballenas', hash: '#ballenas' },
+PAGES.push({ ...smart, label: 'Smart Money · Capitalización', hash: '#capitalizacion' },
+           { ...smart, label: 'Smart Money · Ballenas', hash: '#ballenas' },
            { ...smart, label: 'Smart Money · Flujos', hash: '#flujos' },
            { ...smart, label: 'Smart Money · Actividad', hash: '#actividad' });
 
