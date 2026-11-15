@@ -145,6 +145,47 @@ def _composicion() -> Optional[Dict]:
         return None
 
 
+def _publicar_sin_romper(out: Dict) -> None:
+    """Publica el estado del panel; un fallo acá no puede tapar el motivo por el que el ciclo cortó."""
+    try:
+        publicar_estado(out)
+    except Exception as e:  # noqa: BLE001
+        logger.error(f"no se pudo publicar el estado: {e!r}")
+
+
+def _ciclo_frenado(out: Dict, motivo: str) -> Dict:
+    """
+    Qué hace el bot mientras está frenado: NO genera ni coloca nada, pero sigue ocupándose de lo que ya existe.
+
+      * seguimiento: registra lo que cerró (stop/objetivo) y los cambios de estado, para que el panel y el scorecard
+        no queden congelados en el momento del freno;
+      * cancela las entradas pendientes: un bot frenado no puede dejar riesgo nuevo esperando llenarse;
+      * publica el estado: antes el ciclo cortaba acá sin publicar, y el panel mostraba "operando" y una orden viva
+        durante dos días (13-15/11/2026) mientras Telegram decía FRENADO.
+    """
+    from . import avisos, seguimiento
+
+    try:
+        seg = seguimiento.actualizar()
+        out["seguimiento"] = seg
+        for c in seg.get("cambios") or []:
+            if c.get("a") in ("cerrado", "cancelado"):
+                avisos.trade_cerrado(c)
+    except Exception as e:  # noqa: BLE001
+        logger.error(f"seguimiento con el bot frenado: {e!r}")
+    try:
+        canceladas = seguimiento.cancelar_entradas_pendientes(motivo)
+        if canceladas:
+            out["entradas_canceladas"] = canceladas
+            avisos.alarma("Kill switch: se cancelaron entradas pendientes",
+                          "\n".join(f"• {c['symbol']} {c['side']} (setup {c['setup']})" for c in canceladas)
+                          + "\n\nLas posiciones abiertas siguen con su stop y su objetivo en el exchange.")
+    except Exception as e:  # noqa: BLE001
+        logger.error(f"cancelar entradas con el bot frenado: {e!r}")
+    _publicar_sin_romper(out)
+    return out
+
+
 def correr(*, saltear_horario: bool = False,
            symbols: Optional[List[str]] = None) -> Dict:
     """Una pasada. Devuelve qué hizo y por qué."""
@@ -163,7 +204,7 @@ def correr(*, saltear_horario: bool = False,
         out.update({"ejecutado": False,
                     "motivo": f"kill switch activo: {e.get('motivo')}"})
         logger.warning(out["motivo"])
-        return out
+        return _ciclo_frenado(out, e.get("motivo") or "sin motivo")
 
     # 2 — salud
     #
@@ -183,12 +224,14 @@ def correr(*, saltear_horario: bool = False,
                         "motivo": "salud: " + " | ".join(
                             est_salud.get("problemas") or ["sin detalle"])})
             logger.warning(out["motivo"])
+            _publicar_sin_romper(out)
             return out
     except Exception as e:  # noqa: BLE001
         # No poder chequear la salud no es lo mismo que estar sano: se pausa.
         logger.error(f"chequeo de salud: {e!r}")
         out.update({"ejecutado": False, "pausado": True,
                     "motivo": f"no se pudo chequear la salud: {e!r}"})
+        _publicar_sin_romper(out)
         return out
 
     # 3 y 4 — reconciliación, feed, equity, degradación
@@ -226,7 +269,7 @@ def correr(*, saltear_horario: bool = False,
     if revision.get("disparado"):
         avisos.kill_switch_disparo(kill_switch.leer())
         out.update({"ejecutado": False, "motivo": "kill switch disparó en la revisión"})
-        return out
+        return _ciclo_frenado(out, kill_switch.leer().get("motivo") or "sin motivo")
 
     # 4a — pausas por porcentaje del capital.
     #

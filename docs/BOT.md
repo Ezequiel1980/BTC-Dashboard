@@ -843,6 +843,10 @@ Las credenciales de Telegram viven en `~/liq-collector/alertas.env`, separadas
 de las de Bybit: filtrarse tiene consecuencias muy distintas, y tenerlas en un
 solo archivo invita a tratarlas igual.
 
+## Qué hace el bot mientras está frenado
+
+Frenado = no genera ni coloca nada nuevo. Pero el ciclo NO corta: sigue (1) registrando lo que cerró o cambió de estado (`seguimiento.actualizar`), (2) cancelando las entradas límite pendientes (`seguimiento.cancelar_entradas_pendientes`; las posiciones abiertas conservan su stop y objetivo en el exchange) y (3) publicando `bot_status.json`, para que el panel diga FRENADO. Antes cortaba en el freno sin hacer nada de eso: el 13-15/11/2026 el panel mostró "operando" dos días y una orden límite de ETH vivió 47 h en Bybit (su vencimiento de 4 h lo hace el seguimiento). Las pausas de salud también publican el estado.
+
 ## La página /bot/
 
 La página tiene tres pestañas (el hash permite linkearlas: `/bot/#otros`): **Operativa** (capital, P&L, posiciones, órdenes, calidad de ejecución, historial) y **Análisis** (curvas, por qué no entró, variantes, whitelist, evidencia). Paper A/B, las sombras (tendencia, volátiles, carry) y su calendario de veredictos viven en `/investigacion/` (antes eran una pestaña de `/bot/`; `/bot/#otros` redirige). Smart Money tiene cuatro pestañas: libro de órdenes, ballenas, flujos on-chain y actividad. Los banners de freno/pausa, el botón de reanudar y la última corrida quedan siempre visibles. `smoke-test.mjs` monta cada pestaña por separado.

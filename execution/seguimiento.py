@@ -554,8 +554,8 @@ def _resolver_live(trade: Dict, hermanos: Optional[List[Dict]] = None) -> Option
     return None
 
 
-def _cancelar_orden(trade: Dict) -> None:
-    """Cancela en el exchange una orden que venció sin llenarse."""
+def _cancelar_orden(trade: Dict) -> bool:
+    """Cancela en el exchange una orden que venció sin llenarse. True si Bybit confirmó la cancelación."""
     from signals import bybit_auth
     resp = bybit_auth.post("/v5/order/cancel", {
         "category": "linear", "symbol": trade["symbol"],
@@ -563,9 +563,44 @@ def _cancelar_orden(trade: Dict) -> None:
     })
     if resp.get("ok"):
         logger.info(f"orden vencida cancelada · {trade['symbol']}")
-    else:
-        # Que no se pueda cancelar casi siempre significa que ya no existe.
-        logger.info(f"no se canceló {trade['symbol']}: {resp.get('motivo')}")
+        return True
+    # Que no se pueda cancelar casi siempre significa que ya no existe.
+    logger.info(f"no se canceló {trade['symbol']}: {resp.get('motivo')}")
+    return False
+
+
+def cancelar_entradas_pendientes(motivo: str) -> List[Dict]:
+    """
+    Cancela las órdenes de ENTRADA que todavía no se llenaron (modo LIVE). No toca posiciones abiertas: su stop y su
+    objetivo siguen en el exchange.
+
+    Existe por lo que pasó el 13/11/2026: el kill switch frenó al bot 15 minutos después de colocar una orden límite
+    de ETH, y como el ciclo cortaba en el freno, el vencimiento de 4 h (que hace el seguimiento) nunca corrió: la orden
+    siguió viva en Bybit casi 47 horas. Un bot frenado no puede dejar riesgo nuevo esperando llenarse.
+
+    Se marca "cancelado" SÓLO si Bybit confirmó la cancelación. Si no la confirma (por ejemplo porque justo se llenó) no
+    se inventa nada: el seguimiento del próximo ciclo pregunta al exchange qué pasó con ese trade.
+    """
+    d = _leer()
+    canceladas: List[Dict] = []
+    for t in d.get("trades") or []:
+        if t.get("modo") != "LIVE" or t.get("estado") not in ("pendiente", "colocada"):
+            continue
+        try:
+            ok = _cancelar_orden(t)
+        except Exception as e:  # noqa: BLE001
+            logger.error(f"no se pudo cancelar la entrada de {t.get('symbol')}: {e!r}")
+            continue
+        if not ok:
+            continue
+        t.update({"estado": "cancelado", "cerrado_at": _ts(_ahora()),
+                  "motivo_cierre": f"cancelada por el kill switch: {motivo}", "r_multiple": None})
+        canceladas.append({"symbol": t.get("symbol"), "setup": t.get("setup"), "side": t.get("side"),
+                           "de": "colocada", "a": "cancelado", "motivo": t["motivo_cierre"], "r_multiple": None})
+        logger.warning(f"kill switch · entrada pendiente cancelada: {t.get('symbol')} {t.get('side')}")
+    if canceladas:
+        _guardar(d)
+    return canceladas
 
 
 def actualizar() -> Dict:
