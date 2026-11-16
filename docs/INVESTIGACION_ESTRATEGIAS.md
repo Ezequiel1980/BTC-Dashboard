@@ -2171,6 +2171,62 @@ Cumplen 0 de 5 hipótesis evaluables (la sexta, sin potencia, no cuenta). La que
 
 **Qué queda diferido** (sin cambios): barrido con confluencia de mapa y absorción por interés abierto, hasta ≥ 12 meses de archivo (no antes de 2027-10-03).
 
+### Fase 18 — Gatillo "Modelo 2022 + mapa de liquidación" (PREREGISTRO, 2026-11-16, ANTES de bajar un dato ni detectar una señal)
+
+**Pedido:** probar la regla de siete pasos que pasó Ezequiel (sesgo 4h, zona 1h del pool, CHoCH de 15m con imbalance dentro del pool, confirmación en 5m, entrada límite en el imbalance, stop en el extremo que originó el CHoCH, objetivo en el siguiente pool con mínimo 3R). **Estudio aparte: no toca el bot, el motor ni las sombras.** Si algo pasa, no se implementa; se abre un estudio de bot nuevo después del primer veredicto.
+
+**Decisiones acordadas antes de escribir esto:** (1) el sesgo de 4h es "dirección del último BOS/CHoCH de 4h"; (2) se prueba en **dos fases**: la A decide, la B es descriptiva.
+
+#### Qué se puede y qué no se puede probar (dicho antes de medir)
+
+- **Fase A (decide):** la mecánica completa (pasos 1 a 7) sobre **7 años** de BTC y ETH perpetuos de Binance, con el **pool aproximado** por pivotes de 1H sin barrer (estructura de precio), porque el mapa de liquidación real sólo está archivado desde 2026-11-01 (~2 semanas, un régimen). **Esto prueba el esquema de entrada y salida, no el mapa.** Un resultado positivo o negativo de la Fase A no dice nada sobre si el mapa real agrega algo.
+- **Fase B (no decide):** con el mapa real, sobre las operaciones de la Fase A que caigan dentro del archivo de snapshots. Con menos de 30 operaciones se informa "sin potencia". Se hace después, aparte.
+
+#### Datos y reglas comunes (fijas, sin tunear)
+
+Velas de 5 min de Binance (`fapi`), desde 2019-09 (BTC) y desde el listado (ETH). **15m, 1H y 4H se arman agregando las de 5m** alineadas a UTC; una vela de timeframe mayor sólo es visible desde su cierre. ATR(14). Pivote = máximo (mínimo) mayor que los 3 anteriores y los 3 posteriores, conocido 3 velas después. Una operación a la vez por símbolo: mientras hay una orden pendiente o una posición abierta, se ignoran las señales nuevas.
+
+#### La regla, en lado largo (el corto es el espejo exacto)
+
+| Paso | Definición fija |
+|---|---|
+| 1. Sesgo 4h | El último evento BOS/CHoCH de la estructura de 4h fue hacia arriba. |
+| 2. Pool (zona 1H) | Pivote bajo de 1H confirmado, **no barrido** (ninguna vela de 1H posterior lo perforó) y de ≤ 300 velas de antigüedad. **Zona del pool = nivel ± 0,5 ATR(1H).** |
+| 3. Gatillo 15m | `CHOCH_UP` de 15m **y** un imbalance alcista que la propia vela de cierre del CHoCH deja: `low[t] > high[t-2]`, de tamaño ≥ 0,1 ATR(15m); zona del imbalance = [`high[t-2]`, `low[t]`]. **Filtro:** la zona del imbalance se **cruza** con la zona de algún pool bajo vigente. Si no, no hay operación. |
+| 4. Confirmación 5m | En las 12 velas de 5m siguientes al cierre del CHoCH, la primera vela de 5m que cierre con un `BOS_UP`/`CHOCH_UP` de 5m **o** con un imbalance alcista de 5m (`low[u] > high[u-2]`). La orden se coloca en el cierre de esa vela. Si no aparece, no hay operación. |
+| 5. Entrada | Límite en el **punto medio** del imbalance de 15m (una sola variante; "parte alta" no se prueba). Debe quedar por debajo del cierre de la vela de confirmación. Vigencia: 48 velas de 5m (4 h). Se cancela si antes de llenarse el precio toca el objetivo. |
+| 6. Stop | Mínimo más bajo entre el pivote alto roto por el CHoCH y la vela del CHoCH, **menos 0,1 ATR(15m)**. Si queda por encima de la entrada, no hay operación. |
+| 7. Objetivo | El pivote alto de 1H sin barrer **más cercano por encima de la entrada** (el "siguiente pool"). Si (objetivo − entrada)/(entrada − stop) < 3, no hay operación. |
+
+**Resolución (velas de 5m):** se llena si el mínimo toca la entrada; en la vela de llenado y en las siguientes, si toca stop y objetivo en la misma vela, **gana el stop**. Sin cierre por tiempo (como el bot LIVE); lo que siga abierto al final de los datos se excluye. **Costo:** 0,15% de ida y vuelta, convertido a R con el riesgo de cada operación. R neto = R bruto − costo en R.
+
+#### Hipótesis única que decide (Fase A)
+
+**H:** el R neto medio de las operaciones es mayor que el de operaciones de control con **el mismo diseño de salida y entrada en momentos al azar**.
+
+**Control:** para cada operación real se arma una operación espejo en un momento al azar de 5m del mismo (símbolo, trimestre), misma dirección, y con la entrada, el stop y el objetivo a las **mismas distancias relativas** (% del precio de cierre al colocar la orden) y la misma vigencia y regla de llenado. Esto aísla si el *momento* que eligen el sesgo, el pool y la estructura aporta algo, y no la geometría ni el sesgo de llenado de una orden límite. Se repite 1.000 veces; p unilateral; semilla 20261116.
+
+**H se cumple si pasa las cuatro:**
+
+1. R neto medio > 0 y p < **0,05** contra el control (una sola hipótesis);
+2. R neto medio ≥ **+0,10 R**;
+3. R neto medio > 0 en BTC y en ETH por separado;
+4. R neto medio > 0 en las dos mitades de los 7 años.
+
+**Muestra mínima:** menos de **100 operaciones** en total → **"sin potencia"** (no cuenta ni como cumplida ni como refutada). Se informa siempre el porcentaje de aciertos **contra el del control** (la tasa base).
+
+**Secundario (se informa, no decide):** (a) sin el filtro del pool (el imbalance puede estar en cualquier lado); (b) sin el sesgo de 4h (cualquier CHoCH). Sirven para ver cuánto aporta cada paso. **Intentos:** familia `smc/modelo2022`, N = 3 (1 principal + 2 secundarios).
+
+#### Qué se hace con el resultado
+
+| Resultado | Acción |
+|---|---|
+| H se cumple | Estudio nuevo y preregistrado de bot (parámetros, riesgo, R:R, fase B con el mapa real). **Nada en producción**; no antes del primer veredicto. |
+| H no se cumple | Se anota. No se invierte ni se ajustan umbrales para "rescatar" la regla. Los IFBG/BPR y CISD que mencionó Ezequiel son estudios aparte, cada uno con su preregistro. |
+| Sin potencia | Se informa la cantidad y los secundarios, sin concluir. |
+
+**Expectativa honesta, escrita antes de medir:** probabilidad baja y riesgo alto de terminar "sin potencia": entre el sesgo, el cruce con el pool, la confirmación de 5m y el mínimo de 3R, salen pocas operaciones por año. Un objetivo a ≥ 3R implica acertar poco (menos de ~25%), y el costo de 0,15% pesa mucho cuando el stop está cerca. El mismo patrón "el precio sigue más de lo que vuelve" de las Fases 10 y 17 juega en contra de toda regla de reversión.
+
 ## 5. Lo que este plan NO promete
 
 - **No** promete que haya edge. Siete cosas medidas dieron nulo y una sola dio
