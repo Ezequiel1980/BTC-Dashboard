@@ -280,6 +280,21 @@ class Database:
         wallet: Optional[str] = None,
         only_flagged: bool = False,
     ) -> list[dict]:
+        # SIN FILTRO: no se ordena toda la tabla. `/api/health` pedía los últimos 5 fills cada minuto y el panel los últimos 100:
+        # con `ORDER BY fill_time DESC` y ningún índice por fill_time, SQLite recorría y ordenaba 4,2 millones de filas (1,5 a 9 s
+        # cada vez, medido el 15/11/2026). Los fills entran en orden de llegada, así que los más recientes por fill_time están entre
+        # los últimos por `id` (la clave primaria, que se recorre de atrás hacia adelante sin ordenar nada): se toma esa ventana y se
+        # ordena sólo ella. La ventana (>= 2.000 filas, 40 veces el límite) cubre horas de actividad; un fill llega a lo sumo minutos
+        # después de ocurrir, así que nunca queda fuera de la ventana uno de los más recientes.
+        if not wallet and not only_flagged:
+            ventana = max(limit * 40, 2000)
+            with self.connect() as conn:
+                rows = conn.execute(
+                    "SELECT * FROM (SELECT * FROM rhwt_fills ORDER BY id DESC LIMIT ?) ORDER BY fill_time DESC LIMIT ?",
+                    (ventana, limit),
+                ).fetchall()
+            return [dict(r) for r in rows]
+
         query = "SELECT * FROM rhwt_fills WHERE 1=1"
         params: list = []
         if wallet:
