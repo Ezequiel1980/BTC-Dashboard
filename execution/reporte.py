@@ -43,8 +43,9 @@ TRADES = DATA_DIR / "bot_trades.json"
 
 PUBLICO = os.environ.get("BOT_PAGE_PUBLIC", "false").lower() in ("1", "true", "yes")
 
-# Horas que puede estar abierta una posición antes del time stop. Mismo valor
-# que usa seguimiento.py; se lee de la misma variable.
+# OJO, SÓLO PARA MOSTRAR: el bot LIVE NO tiene cierre por tiempo. Una posición real vive hasta el stop o el objetivo que están en el exchange; las 24 h
+# eran la regla de los virtuales y el paper hasta el corte del 2026-11-17 (ver seguimiento.CORTE_SIN_TIEMPO y docs/SIMULADORES.md). Los campos
+# `time_stop_horas` y `horas_para_time_stop` se conservan por compatibilidad con el JSON ya publicado, pero la pantalla ya no los muestra como un cierre que va a ocurrir.
 HORAS_MAX_POSICION = float(os.environ.get("BOT_HORAS_MAX_POSICION", "24"))
 HORAS_VALIDEZ_ENTRADA = float(os.environ.get("BOT_HORAS_VALIDEZ_ENTRADA", "4"))
 

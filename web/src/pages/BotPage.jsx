@@ -368,7 +368,7 @@ function Posiciones({ ps, publico }) {
               <Fila k="SL" v={<><Valor v={p.sl} fmt={(x) => String(x)} publico={publico} /> <span className="text-slate-500">({fmtPct(p.dist_sl_pct)})</span></>} />
               <Fila k="TP" v={<><Valor v={p.tp} fmt={(x) => String(x)} publico={publico} /> <span className="text-slate-500">({fmtPct(p.dist_tp_pct)})</span></>} />
               <Fila k="liquidacion" v={<><Valor v={p.liquidacion} fmt={(x) => String(x)} publico={publico} /> <span className="text-slate-500">({fmtPct(p.dist_liq_pct)})</span></>} />
-              <Fila k="abierta" v={`${p.horas_abierta ?? '\u2014'} h \u00b7 time stop en ${p.horas_para_time_stop ?? '\u2014'} h`} />
+              <Fila k="abierta" v={`${p.horas_abierta ?? '\u2014'} h \u00b7 sin cierre por tiempo: sale por el stop o el objetivo`} />
             </div>
           </div>
         </div>
