@@ -17,6 +17,16 @@
 
 set -euo pipefail
 
+# SE EJECUTA DESDE UNA COPIA TEMPORAL. bash lee un script de a trozos mientras corre: si el archivo cambia en el medio (un editor, un parche), la
+# ejecución sigue en una posición que ya no existe y falla con errores absurdos (pasó el 2026-11-16: "line 589: ntraron: command not found"). Con la
+# copia, editar deploy.sh durante una corrida no la toca. DEPLOY_SCRIPT_DIR conserva la carpeta original para ubicar el repo.
+if [ -z "${DEPLOY_DESDE_TEMPORAL:-}" ]; then
+    DEPLOY_COPIA="$(mktemp "${TMPDIR:-/tmp}/deploy-XXXXXX.sh")"
+    cp "${BASH_SOURCE[0]}" "${DEPLOY_COPIA}"
+    DEPLOY_DESDE_TEMPORAL=1 DEPLOY_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" DEPLOY_COPIA="${DEPLOY_COPIA}" exec bash "${DEPLOY_COPIA}" "$@"
+fi
+trap 'rm -f "${DEPLOY_COPIA:-}"' EXIT
+
 VM_HOST="${VM_HOST:-openclaw-vm2}"
 # El usuario de la VM, no el de la máquina desde la que se deploya. Antes
 # esto era $USER: rompía con "unbound variable" en Git Bash (que no lo
@@ -29,7 +39,7 @@ CYCLE_DATA_DIR="${CYCLE_DATA_DIR:-/home/${VM_USER}/btc-cycle-collector}"
 INFORME_DATA_DIR="${INFORME_DATA_DIR:-/home/${VM_USER}/informe-collector}"
 WHALE_DATA_DIR="${WHALE_DATA_DIR:-/home/${VM_USER}/whale-collector}"
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="${DEPLOY_SCRIPT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 REPO_DIR="$(dirname "${SCRIPT_DIR}")"
 WEB_DIR="${REPO_DIR}/web"
 
