@@ -123,6 +123,11 @@ def tasas(trades: Sequence[Dict], estado_paper: Dict, vencidas_b: int) -> Dict:
     for v in por.values():
         n = v["llenadas"] + v["no_llenadas"]
         v["tasa_llenado"] = round(v["llenadas"] / n, 3) if n else None
+    # Estos dos no tienen una tasa honesta: el paper A entra a mercado en la señal (no hay orden que llenar) y las confirmaciones vencidas
+    # del paper B sólo se registran desde que existe este módulo (antes el paper las descartaba sin dejar rastro).
+    por["A (paper)"].update({"tasa_llenado": None, "nota": "el paper A entra a mercado en la señal: no hay orden límite que llenar"})
+    if not vencidas_b:
+        por["B (paper, confirmación)"].update({"tasa_llenado": None, "nota": "sin historial de confirmaciones vencidas: se registran desde el 2026-11-16"})
     return por
 
 

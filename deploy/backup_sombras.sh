@@ -46,6 +46,8 @@ for f in "$ORIGEN"/*.jsonl; do
     [ -e "$f" ] && cp -L "$f" "sombras/$(basename "$f")"
 done
 [ -f "$INTENTOS" ] && cp -L "$INTENTOS" investigacion/intentos.jsonl
+NOLLENADAS="$(dirname "$INTENTOS")/no_llenadas.jsonl"
+[ -f "$NOLLENADAS" ] && cp -L "$NOLLENADAS" investigacion/no_llenadas.jsonl      # Fase 16: señales no llenadas (se genera sola, no se puede reconstruir)
 
 # El escaneo es sobre lo que se va a subir. Sin escáner no se sube nada.
 ENVS_EXISTENTES=""

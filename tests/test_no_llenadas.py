@@ -70,7 +70,8 @@ def test_tasas_de_llenado_por_setup_son_solo_conteos():
     paper = {"closed_trades": [{"setup": "A"}, {"setup": "B"}, {"setup": "B"}], "open": {}}
     t = N.tasas(trades, paper, vencidas_b=2)
     assert t["A (bot, LIVE)"] == {"llenadas": 2, "no_llenadas": 1, "tasa_llenado": 0.667}
-    assert t["B (paper, confirmación)"]["tasa_llenado"] == 0.5 and t["A (paper)"]["tasa_llenado"] == 1.0
+    assert t["B (paper, confirmación)"]["tasa_llenado"] == 0.5 and t["A (paper)"]["tasa_llenado"] is None
+    assert N.tasas(trades, paper, vencidas_b=0)["B (paper, confirmación)"]["tasa_llenado"] is None      # sin historial no hay tasa
     assert "r_" not in json.dumps(t)
 
 
