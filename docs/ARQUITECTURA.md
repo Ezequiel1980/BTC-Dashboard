@@ -269,3 +269,25 @@ La VM tiene 3,9 GB de RAM. Desde esta fecha tiene **swap de 2 GB** (`/swapfile`,
 **Ampliación del 2026-11-15** (Multipass, `multipass set local.openclaw-vm2.{cpus,memory,disk}` con la VM detenida): 4 CPU, 8 GiB de RAM y
 40 GiB de disco (antes 2 / 3,9 / 20). La raíz creció sola en el arranque (cloud-init). Con esa RAM el modelo (pico medido 1,9 GB) ya no
 compite por memoria: `MemoryMax` quedó en 3000M como tope sólo para un modelo desbocado, y el swap de 2 GB queda de red de seguridad.
+
+---
+
+## Modelo de pools: caché de descarga y regla de identidad (2026-11-16)
+
+El modelo (`liq_pools_eventos.py`) ya no baja 28 días por símbolo en cada ciclo: `modelo_cache.py` guarda en `~/liq-collector/cache_modelo/`
+las velas (5m y 1m), el openInterestHist y el topLongShortPositionRatio, y cada ciclo pide sólo lo nuevo. Se vuelven a pedir las últimas 3 velas
+(la última está en curso) y las últimas 6 h de OI/LS (por si Binance revisa lo reciente; en una prueba de 42 minutos sobre 3 símbolos no se
+observó ninguna revisión, pero el margen es barato), y cada 24 h se baja todo de cero. Si el caché falta, está dañado o no cubre la ventana, se
+baja todo como antes (`LIQ_EVENTOS_CACHE=0` lo apaga). Además `correr()` ya no devuelve el resultado completo de cada símbolo, sólo sus métricas:
+el pico de memoria del ciclo bajó de ~2,2 GB a ~1,5 GB.
+
+**REGLA: la salida del mapa tiene que ser idéntica, byte a byte (salvo `generado_at`), antes de reemplazar el modelo, y comparada sobre los
+MISMOS datos de entrada.** `qa/modelo_identico.py` baja UNA vez los datos crudos de Binance (`capturar`) y corre la versión actual y la nueva contra
+un Binance falso que sirve esa copia con el reloj congelado (`comparar`): bajar cada una por su cuenta difiere por el momento de la descarga, no por el
+código. Escenarios: caché vacío, un ciclo previo (con la vela en curso y las muestras recientes sin revisar), cuatro ciclos seguidos, y un control
+negativo (ventana de revisión ~0) que tiene que DIFERIR. Cualquier diferencia = no desplegar. La referencia congelada para el test del repo es
+`tests/fixtures/liq_pools_eventos_referencia.py`. `qa/medir_modelo.py` mide CPU y memoria por configuración; `qa/medir_revision_oi.py`, las revisiones del OI.
+
+Medido en la VM con los 12 símbolos reales (28 días): salida idéntica en los tres escenarios, requests 828 → 48 por ciclo. Ciclo real: 248 s → 131 s
+(modelo 208 → 92 s; el render, 40 s, no cambió). Con hilos: 2 → 92 s y 0,85 GB, 4 → 95 s y 1,2 GB, 8 → 98 s y 2,4 GB, 12 → 97 s y 3,3 GB: el cálculo es Python
+puro y los hilos no lo paralelizan (GIL), así que más hilos sólo suman memoria (`LIQ_EVENTOS_HILOS`; el default sigue en 4).
