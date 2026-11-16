@@ -2102,6 +2102,58 @@ mala noticia sobre la estrategia sino una limitación del tamaño de muestra.
 
 **No cambia.** El bot (config v8 congelada), sus reglas de entrada, stop y objetivo, el gating (sigue bloqueando LIVE en mainnet), la sombra de la Fase 9 y la H72. `G.simular` (72 h, llena al tocar) sigue siendo el simulador de las Fases 8 y 9 porque sus preregistros lo fijan; `docs/SIMULADORES.md` dice cuál mide qué.
 
+### Fase 17 — Gatillos de smart money y Wyckoff que faltaban (PREREGISTRO, 2026-11-16, ANTES de detectar un solo evento)
+
+**Pedido:** "hacé backtesting de esos gatillos" (barrido de liquidez, absorción por interés abierto, order block, clímax de volumen). **Es un estudio de eventos aparte: no toca el bot, el motor ni las sombras** (el congelamiento del 16/11 no lo alcanza). Si algo pasa, **no se implementa**: se abre un estudio nuevo y preregistrado de bot, y recién después del primer veredicto.
+
+**Lo ya medido y no se repite:** Fase 10 (spring/upthrust sobre rango, BOS, CHoCH), Setups C (FVG) y S (barrido de rango en NY). Este estudio usa las mismas velas (BTC y ETH perpetuos de Binance, 1H y 4H, desde 2019-09), el mismo horizonte (24 velas), el mismo nulo y el mismo criterio de cuatro condiciones.
+
+#### Qué NO se prueba, y por qué (dicho antes de mirar)
+
+- **Barrido + confluencia con el mapa de liquidación:** el mapa por eventos sólo existe archivado desde 2026-11-01 (`snapshot_pools.py`): ~2 semanas de un solo régimen. No hay muestra.
+- **Absorción por interés abierto:** el OI de 5 min sólo está archivado desde 2026-10-03 (~44 días) y Binance no deja reconstruir más atrás (retiene 29 días). Con una definición razonable salen menos de 10 eventos: no decide nada.
+- Ambos quedan **diferidos**: se reabren cuando el archivo tenga ≥ 12 meses (no antes de 2027-10-03), con preregistro nuevo.
+
+#### Los tres gatillos (definiciones fijas, velas cerradas, sin mirar adelante, sin tunear)
+
+Todo con ATR(14) y pivotes de 3 velas a cada lado (se conocen 3 velas después), como en `wyckoff_smc.py`.
+
+| Familia | Evento "alcista" / "bajista" | Definición |
+|---|---|---|
+| **BARRIDO** (máximos/mínimos iguales) | `SWEEP_LOW` / `SWEEP_HIGH` | Dos pivotes bajos (altos) ya confirmados, a ≤ 0,1 ATR entre sí, separados entre 5 y 60 velas, definen un nivel (el menor/mayor de los dos). Vigente hasta ser barrido o cumplir 100 velas. Evento: una vela perfora el nivel en ≥ 0,1 ATR y **cierra de vuelta del lado de adentro**. |
+| **OB** (order block con mitigación) | `OB_BULL` / `OB_BEAR` | Vela de desplazamiento: cuerpo ≥ 2 ATR(previo) y cierra más allá del extremo de las 10 velas anteriores. OB = la última vela de color contrario en las 5 anteriores; zona = [mínimo, máximo] de esa vela. Evento: la primera vela posterior (dentro de 100) que entra en la zona **sin cerrar más allá de su borde lejano** (si cierra más allá, el OB se invalida y no hay evento). |
+| **CLIMAX** (clímax de volumen) | `SC` / `BC` | Vela con volumen ≥ 3× el promedio de las 40 anteriores y rango ≥ 2 ATR(previo), que marca el mínimo (máximo) de las últimas 40 velas. `SC` (clímax de venta): bajista. `BC` (clímax de compra): alcista. |
+
+**Sin superposición:** entre dos eventos aceptados de la misma familia, símbolo y timeframe, ≥ 24 velas.
+
+#### Hipótesis (una por familia y timeframe; las seis deciden)
+
+**H:** el retorno a **24 velas** tras el evento alcista (`SWEEP_LOW`, `OB_BULL`, `SC`) es mayor que tras el bajista (`SWEEP_HIGH`, `OB_BEAR`, `BC`). D = media(ret. bruto tras el alcista) − media(ret. bruto tras el bajista), log-retorno **sin firmar** (la deriva es común y se cancela). BTC y ETH juntos, cada timeframe por separado.
+
+**Nulo:** las etiquetas se barajan dentro de cada (símbolo, trimestre), 10.000 veces, p unilateral, semilla 20261116.
+
+**Una hipótesis se cumple si pasa las cuatro:**
+
+1. D > 0 con p < **0,0083** (0,05 repartido entre las seis, Bonferroni);
+2. D ≥ **+0,30%** (el doble del costo de ida y vuelta de 0,15%);
+3. D > 0 en BTC y en ETH por separado;
+4. D > 0 en las dos mitades de los 7 años.
+
+**Muestra mínima:** si algún lado tiene menos de 30 eventos, esa hipótesis se informa como **"sin potencia"** y no cuenta ni como cumplida ni como refutada.
+
+**Intentos:** familia `smc/gatillos`, N = 6.
+
+#### Qué se hace con el resultado
+
+| Resultado | Acción |
+|---|---|
+| Alguna se cumple | Estudio nuevo y preregistrado de un bot (entrada, stop, objetivo, costos, R:R). **Nada en producción**; no antes del primer veredicto. |
+| Ninguna se cumple | Se anota como las otras fases. La capa visual, si se hace, va marcada "sin ventaja medida". **No se invierte la señal** por un signo negativo (sería una hipótesis nueva sobre datos ya vistos). |
+
+**Se informa, no decide:** retorno medio por lado, por símbolo y por mitad, y el efecto de volumen relativo.
+
+**Expectativa honesta, escrita antes de medir:** probabilidad baja. Los tres son variantes de "un extremo fue rechazado", la misma idea que Fase 10 midió sin ventaja, y son populares. Los resultados de TradingView/blogs no cuentan como evidencia: no hay nulo ni costos. Aun así es la primera medición con muestra grande de estos tres, así que vale en las dos direcciones.
+
 ## 5. Lo que este plan NO promete
 
 - **No** promete que haya edge. Siete cosas medidas dieron nulo y una sola dio
