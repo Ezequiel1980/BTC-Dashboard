@@ -2154,6 +2154,23 @@ Todo con ATR(14) y pivotes de 3 velas a cada lado (se conocen 3 velas después),
 
 **Expectativa honesta, escrita antes de medir:** probabilidad baja. Los tres son variantes de "un extremo fue rechazado", la misma idea que Fase 10 midió sin ventaja, y son populares. Los resultados de TradingView/blogs no cuentan como evidencia: no hay nulo ni costos. Aun así es la primera medición con muestra grande de estos tres, así que vale en las dos direcciones.
 
+#### Resultado de la Fase 17: ninguno de los tres gatillos se cumple (2026-11-16)
+
+Corrido una sola vez con `smc_gatillos_estudio.py` (11 tests de detectores, incluido el de no-mirar-adelante), con los parámetros y el alfa (0,05/6 = 0,0083) del preregistro. Semilla 20261116, 10.000 permutaciones.
+
+    1H   BARRIDO  SWEEP_LOW 150 / SWEEP_HIGH 142   D = +0,13%   p = 0,38   BTC +0,46% · ETH −0,07%
+         OB       OB_BULL 536 / OB_BEAR 494         D = −0,33%   p = 0,99
+         CLIMAX   SC 829 / BC 779                   D = −0,43%   p = 0,97
+    4H   BARRIDO  29 / 38  → SIN POTENCIA (menos de 30 de un lado)
+         OB       OB_BULL 137 / OB_BEAR 133         D = +0,71%   p = 0,29   BTC −0,45% · ETH +2,09%
+         CLIMAX   SC 166 / BC 133                   D = −2,81%   p = 0,99
+
+Cumplen 0 de 5 hipótesis evaluables (la sexta, sin potencia, no cuenta). La que más se acerca, el order block en 4H, pasa la condición de tamaño y la de las dos mitades, pero no la de p (0,29) ni la de BTC y ETH por separado (BTC −0,45%).
+
+**Lo que se ve y su valor.** Después de un clímax, el retorno medio a 24 velas fue **mayor tras el de compra que tras el de venta** (4H: BC +1,93% contra SC −0,88%): el precio siguió en el sentido del clímax en vez de revertir. Es lo mismo que Fase 10 y la nota de que "el precio sigue más de lo que vuelve". **No se invierte la señal:** el signo negativo se vio post hoc y probar "seguir el clímax" sería una hipótesis nueva sobre datos ya vistos; si se quisiera, va con preregistro propio.
+
+**Qué queda diferido** (sin cambios): barrido con confluencia de mapa y absorción por interés abierto, hasta ≥ 12 meses de archivo (no antes de 2027-10-03).
+
 ## 5. Lo que este plan NO promete
 
 - **No** promete que haya edge. Siete cosas medidas dieron nulo y una sola dio
