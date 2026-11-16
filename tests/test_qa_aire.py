@@ -54,3 +54,41 @@ def test_guardar_fallidas_no_sobrescribe(tmp_path):
     b = V.guardar_fallidas([png], 1, ahora, d)[0]                      # mismo segundo, mismo intento
     assert a != b and a.read_bytes() == b"uno" and b.read_bytes() == b"dos"
     assert a.name == "20261115-210000-intento1-deploy-BTCUSDT-5m.png" and a.with_suffix(".geom.json").exists()
+
+
+# --- Tarea 14: menos de 20 velas = "sin medir" ---------------------------------------------------
+
+def _png(ruta, W, H, pixeles):
+    import struct, zlib
+    filas = b"".join(b"\x00" + b"".join(bytes(pixeles(x, y)) for x in range(W)) for y in range(H))
+    def ch(t, d):
+        c = struct.pack(">I", len(d)) + t + d
+        return c + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+    ruta.write_bytes(b"\x89PNG\r\n\x1a\n" + ch(b"IHDR", struct.pack(">IIBBBBB", W, H, 8, 2, 0, 0, 0))
+                     + ch(b"IDAT", zlib.compress(filas)) + ch(b"IEND", b""))
+
+
+def _grafico(ruta, n_velas):
+    import aire_velas as A
+    W, H = 20 + 12 * n_velas, 80
+    fondo = A.FONDO
+
+    def px(x, y):
+        k, r = divmod(x - 10, 12)
+        if 0 <= k < n_velas and r in (3, 4) and 20 <= y < 50:           # mecha de 2 px de ancho, 30 de alto, color de vela
+            return (0xef, 0x53, 0x50)
+        return fondo
+    _png(ruta, W, H, px)
+
+
+def test_con_menos_de_20_velas_no_se_mide(tmp_path, capsys):
+    import aire_velas as A
+    _grafico(tmp_path / "poco.png", 7)
+    assert A.medir(str(tmp_path / "poco.png")) is None
+    assert "SIN MEDIR" in capsys.readouterr().out
+
+
+def test_con_20_o_mas_velas_si_se_mide(tmp_path):
+    import aire_velas as A
+    _grafico(tmp_path / "mucho.png", 25)
+    assert A.medir(str(tmp_path / "mucho.png")) == 0.0

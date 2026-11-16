@@ -64,6 +64,11 @@ def componentes(mascara, W, H):
     return salida
 
 
+# Con pocas velas el anillo medido es diminuto (5 velas = ~700 px) y UN píxel de celda ya pasa el tope: la sonda del 15/11/2026
+# dio 17,66% sobre 7 velas y 0,00% sobre 88 del mismo gráfico. Una captura con menos de esto es "sin medir", no un resultado.
+MIN_VELAS = 20
+
+
 def medir(ruta, radio=3, tol=10):
     W, H, ch, px = leer_png(ruta)
 
@@ -97,6 +102,10 @@ def medir(ruta, radio=3, tol=10):
     n_px = sum(vela)
     if not n_px:
         print(ruta + ': no encontre velas')
+        return None
+    if n_velas < MIN_VELAS:
+        print('%s: SIN MEDIR, solo %d velas (< %d): el anillo es demasiado chico para que el porcentaje signifique algo'
+              % (ruta, n_velas, MIN_VELAS))
         return None
 
     anillo = []
