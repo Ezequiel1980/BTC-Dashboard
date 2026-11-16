@@ -1993,6 +1993,34 @@ esta muestra".
 La reserva (2025-01-05 en adelante) queda virgen. Esta pregunta queda cerrada; si se reabre, que sea con datos nuevos recolectados
 hacia adelante o con una variable distinta (por ejemplo flujos de ETF), preregistrada.
 
+### Fase 16 — Alinear el setup con el horizonte validado (SOLO INVESTIGACIÓN; registro del 2026-11-16, ANTES de medir)
+
+**Por qué.** El único efecto validado es que la liquidez atrae al precio, y crece con el horizonte (hasta 72 h). El bot lo opera con un stop de piso 0,375% y una
+entrada que vence a las 4 h: un stop así queda dentro del ruido normal de BTC en ese plazo. Esta fase **mide** cuánto se mueve el precio EN CONTRA de las señales
+antes de llegar al pool, y qué costa mantener 72 h. **No toca el bot ni las sombras, no abre la reserva y no arranca ninguna sombra.** La parte C es una *propuesta* de preregistro
+que espera aprobación.
+
+**Intento:** se registra **1** (familia `bot/horizonte-72h`, descriptivo) antes de medir. La propuesta de la parte C sumará los suyos cuando se preregistre.
+
+**Datos y reserva.** Señales históricas = filas de decisiones archivadas (bot real y sombra; 17 símbolos, 2026-10-17 a hoy), extracción de la Fase 8 (V1 aprobada, R:R ≥ 3 al emitirse, límite,
+setup A, primera fila de cada (símbolo, lado, nivel) con hueco de 12 h), agrupadas en **eventos** con la Enmienda 1 de la Fase 9 (la primera señal abre el evento; si no se llena en 4 h termina; si se llena, 76 h).
+**Desarrollo: señales con `ts` anterior al 2026-11-13 00:00 UTC. Reserva: del 2026-11-13 en adelante: no se mide, sólo se cuenta.** Contaminación declarada: son los mismos datos de las Fases 8 y 9
+y del costo medido; son ~4 semanas de un solo régimen (casi todo cortos, mercado bajista). Nada de lo que salga de acá es evidencia de ventaja: es descripción para diseñar.
+
+**A. Señales no llenadas (se registran en paralelo, sin tocar el paper).** Por cada señal de las del paper A/B y del bot cuya entrada límite no se llenó en 4 h, se anota (`investigacion/no_llenadas.jsonl`, sólo se agrega):
+setup, moneda, lado, `ts`, entrada/stop/objetivo, y un **resultado hipotético** = qué habría pasado entrando A MERCADO en la apertura de la vela siguiente a la señal, con el mismo stop y objetivo (en niveles) y la
+salida por stop primero / objetivo / 72 h, con los costos de la Fase 9. Es la forma de ver el sesgo de llenado: la orden límite se llena cuando el precio viene en contra y no se llena cuando la señal funciona de una.
+Se reporta la **tasa de llenado por setup**.
+
+**B. Excursión adversa máxima (MAE).** Sólo desarrollo, sobre el primer evento llenado de cada (moneda, lado). Desde el llenado (primera vela de 5 min que toca la entrada, dentro de las 4 h) hasta lo primero entre
+*(a)* la vela cuyo extremo toca el pool objetivo y *(b)* las 72 h: MAE = el mayor movimiento EN CONTRA de la posición, con el extremo de cada vela, **en % de la entrada y en múltiplos del ATR 1h de la señal**.
+Se reporta por percentiles (50/75/80/90/95, con n) **separando las que llegaron al pool de las que no**, y para las que llegaron, cuánto MAE hubo antes del toque. Descriptivo extra: qué fracción de las que llegaron habría sido
+sacada por un stop puesto en cada percentil (convención del simulador: stop primero dentro de una misma vela). **No se calcula el R de ninguna regla.**
+**Costo en R con funding a 72 h:** comisiones de la Fase 9 (7,5 pb entre entrada y salida) más el **funding real de Binance** (`/fapi/v1/fundingRate`) acumulado durante las 72 h desde el llenado (con el signo de la posición: el corto cobra
+si es positivo), en pb del nocional y convertido a R con la distancia de stop de cada percentil de MAE.
+
+**Qué NO se hace.** No se simulan variantes ni se optimiza nada; no se mira la reserva; no se agrega ninguna moneda ni se cambia ninguna regla de entrada; no se arranca una sombra. Con n chico los percentiles altos (90/95) son frágiles y se informan con su n.
+
 ## 5. Lo que este plan NO promete
 
 - **No** promete que haya edge. Siete cosas medidas dieron nulo y una sola dio
