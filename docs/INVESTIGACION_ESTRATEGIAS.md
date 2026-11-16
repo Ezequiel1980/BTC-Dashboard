@@ -2021,6 +2021,57 @@ si es positivo), en pb del nocional y convertido a R con la distancia de stop de
 
 **Qué NO se hace.** No se simulan variantes ni se optimiza nada; no se mira la reserva; no se agrega ninguna moneda ni se cambia ninguna regla de entrada; no se arranca una sombra. Con n chico los percentiles altos (90/95) son frágiles y se informan con su n.
 
+### Fase 16 — Setup H72 en sombra (PREREGISTRO, 2026-11-16, ANTES de registrar la primera señal)
+
+**Aprobado por Ezequiel el 2026-11-16, con cuatro agregados (control emparejado, mínimo por lado, 12 símbolos con tope, declaración de los datos de desarrollo).** Es una sombra hacia adelante
+sin dinero. **La reserva de la Fase 16 (señales desde el 2026-11-13) NO se abre.** No toca el bot (la configuración v8 queda congelada), ni la sombra de la Fase 9, ni el paper. Sólo agrega a su propio
+archivo `~/liq-sombra/h72_sombra.jsonl`, que entra al backup diario. **Las señales cuentan desde el 2026-11-17 00:00 UTC.**
+
+**Lo que NO es evidencia, escrito antes de empezar.** Los 29 eventos llenados de desarrollo (251 señales históricas: 248 cortas y 3 largas) son **casi todos cortos, en un mercado bajista de ~4 semanas y un solo régimen**. **El 79% de
+llegadas al pool (23 de 29) y los percentiles de MAE salen de ahí y NO son una estimación de la tasa futura ni de la excursión futura**: en un mercado que cae, un corto llega al pool de abajo casi siempre. K (abajo) se fijó
+con ese material; con n = 23 el percentil 80 es frágil. Todo lo que se mida hacia adelante es lo que decide; el desarrollo sólo sirvió para elegir un K y no se vuelve a tocar.
+
+**El setup (todo fijo, nada se tunea).**
+
+| Pieza | Regla |
+|---|---|
+| Señales | Las del motor del bot: Setup A, variante V1 aprobada, entrada límite, con la extracción de la Fase 8 (R:R ≥ 3 **con el stop original de la señal**, primera fila de cada (símbolo, lado, nivel) con hueco de 12 h) y el filtro de liquidez de la Fase 9. H72 **no** exige R:R ≥ 3 con su propio stop (será ≈ 1) |
+| Universo | Los **12 símbolos del mapa**: BTC, ETH, SOL, BNB, XRP, NEAR, HYPE, AAVE, ARB, XAUT, ZEC y RUNE. Tope de **22 eventos llenados por moneda** (15% del umbral de 150; se fija en absoluto, como en la Enmienda 1, para no depender del total) |
+| Unidad | El **evento llenado** de la Enmienda 1 de la Fase 9: la primera señal abre el evento; sin llenado en 4 h termina y la moneda/lado queda libre; con llenado ocupa 76 h. Sólo la primera señal se evalúa |
+| Entrada | Límite en el nivel de la señal; se llena si el rango de una vela de 5 min lo toca dentro de las 4 h |
+| Stop | Entrada ± **K × ATR 1h de la señal, K = 3,2** (percentil 80 del MAE, en ATR, de las que llegaron al pool en desarrollo), con piso de 0,375% del precio. **K es único: es 1 intento** |
+| Objetivo | El pool de la señal (su nivel objetivo) |
+| Salida por tiempo | Al cierre de la vela de 5 min que cumple 72 h desde el llenado |
+| Orden dentro de una vela | Stop primero, luego objetivo (convención del simulador) |
+| Tamaño | Riesgo fijo en USD (referencia 55 USD) ÷ distancia del stop, con el margen y el apalancamiento 3x del bot como tope. En la sombra el resultado se mide en R, así que el tamaño no lo cambia |
+| Costos | Entrada maker 2 pb; cada salida 5,5 pb + el spread de la señal; las salidas por stop, además, 10% del ATR 1h (Fase 9); **más el funding real de Binance** (`/fapi/v1/fundingRate`) durante la tenencia, con el signo de la posición. En R, dividido por la distancia del stop |
+
+**Control emparejado (agregado 1).** Por cada evento llenado, **N = 200 entradas al azar en la misma moneda, el mismo lado y la misma semana UTC** (lunes 00:00 a domingo 24:00 que contiene la señal), con **igual
+distancia de stop (la del evento, en %), igual distancia al objetivo (en %) y salida a las 72 h**. La entrada es la apertura de una vela de 5 min elegida al azar de esa semana entre las que tienen 72 h completas; mismos costos que el
+evento (incluido el funding real de su tenencia). **Semilla fija: `SEMILLA = 20261116`**; el generador de cada evento se siembra con `"{SEMILLA}|{id del evento}"`, donde el id es `símbolo|lado|t0` (determinista y reproducible). El R del control de un evento
+es el promedio de sus 200 entradas.
+
+**Evaluación: una sola vez**, con `h72_sombra.py --evaluar`, que se niega a correr antes de **≥ 150 eventos llenados (después del tope), ≥ 60 días UTC distintos con eventos llenados y el 2027-02-01**. Pasa si cumple las seis:
+
+1. R neto medio por evento ≥ **+0,15 R** y p unilateral < **0,01** contra cero, por inversión de signo de las sumas **diarias** (el día UTC de la señal es la unidad);
+2. **supera al control emparejado**: la diferencia media (evento − control) > 0 con p < **0,01**, con las mismas sumas diarias (agregado 1);
+3. el R neto medio y la diferencia con el control son positivos en **las dos mitades** del período (cortado por la fecha mediana de los eventos);
+4. el R neto medio sigue > 0 con el **costo al doble** (comisiones, spread, deslizamiento y funding cuando es un costo; el funding que se cobra no se duplica);
+5. **mínimo por lado (agregado 2): ≥ 40 eventos llenados largos y ≥ 40 cortos para un veredicto general.** Si falta un lado, el veredicto **se limita al otro y se dice**, con las condiciones 1 a 4 calculadas sólo sobre ese lado;
+6. ninguna moneda aporta más de 22 eventos (el tope se aplica antes de calcular).
+
+**Futilidad (una sola mirada, a los 60 eventos llenados).** Se cierra la sombra si el límite superior del IC 95% del R neto medio queda por debajo de **+0,05 R**, o si el límite superior del IC 95% de la tasa de llegada al pool queda por debajo
+del equilibrio, (1 + c) / (1 + k), con k y c medidos en esos mismos eventos. Después de esa mirada no se vuelve a mirar hasta el umbral. No se ajusta K, ni nada, si la sombra se cierra por futilidad.
+
+**Potencia, antes de medir.** Con unidad = evento y salidas casi binarias (σ ≈ 1 R), 150 eventos detectan sólo ~0,26 R con potencia 80% y p < 0,01; una mejora verdadera de +0,15 R pasa la condición 1 ~31% de las veces. El control suma ruido (su
+promedio tiene su propia varianza, aunque con 200 entradas es chica). Un "no pasa" no descarta una mejora chica.
+
+**Límites que se conocen de antemano.** (a) El régimen: si todo el período es bajista, los cortos llegan al pool por el régimen y no por el setup; el control emparejado (misma semana, mismo lado) existe justamente para descontar eso, y aun así un solo
+régimen no es una prueba. (b) La sombra no replica el tope de 2 posiciones ni el de correlación del bot real: mide eventos, **no una cartera**. (c) Asume que tocar el límite es llenarse. (d) No mide la fricción real de una orden.
+(e) Los largos son raros en este mercado: es probable que el mínimo de 40 largos no se alcance y el veredicto quede limitado a cortos.
+
+**Qué se muestra en pantalla.** Sólo la fecha de evaluación en el calendario y conteos; ningún R ni promedio, a propósito. **Intentos:** +1 (familia `bot/horizonte-72h`, K = 3,2; el control no suma).
+
 ## 5. Lo que este plan NO promete
 
 - **No** promete que haya edge. Siete cosas medidas dieron nulo y una sola dio
