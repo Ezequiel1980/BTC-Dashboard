@@ -1,0 +1,92 @@
+{
+  "PRINCIPAL": {
+    "variante": "PRINCIPAL",
+    "ordenes": 22,
+    "resueltas": 10,
+    "por_resultado": {
+      "win": 2,
+      "loss": 8,
+      "nofill": 9,
+      "cancel": 3,
+      "abierta": 0,
+      "nodata": 0
+    },
+    "r_neto_medio": -0.7551751242866225,
+    "aciertos": 0.2,
+    "rr_medio": 6.780625443811552,
+    "por_simbolo": {
+      "BTCUSDT": -1.2310972099818922,
+      "ETHUSDT": -0.27925303859135264
+    },
+    "mitades": [
+      -0.6106657593833067,
+      -0.8996844891899383
+    ],
+    "control_r_medio": -0.5122268000813192,
+    "control_aciertos": 0.15266538038844538,
+    "p": 0.5574425574425574,
+    "veredicto": "SIN POTENCIA"
+  },
+  "SIN_POOL": {
+    "variante": "SIN_POOL",
+    "ordenes": 560,
+    "resueltas": 307,
+    "por_resultado": {
+      "win": 48,
+      "loss": 259,
+      "nofill": 148,
+      "cancel": 105,
+      "abierta": 0,
+      "nodata": 0
+    },
+    "r_neto_medio": -0.6080099519399856,
+    "aciertos": 0.1563517915309446,
+    "rr_medio": 5.941857573836755,
+    "por_simbolo": {
+      "BTCUSDT": -0.4639983248182568,
+      "ETHUSDT": -0.7964161408060069
+    },
+    "mitades": [
+      -0.52415205265066,
+      -0.6913233194157442
+    ],
+    "control_r_medio": -0.5563129169523393,
+    "control_aciertos": 0.16897214010715453,
+    "p": 0.6213786213786214,
+    "condiciones": {
+      "1_R>0_y_p<0.05": false,
+      "2_R>=0.10": false,
+      "3_R>0_en_BTC_y_ETH": false,
+      "4_R>0_en_ambas_mitades": false
+    },
+    "veredicto": "no se cumple"
+  },
+  "SIN_SESGO": {
+    "variante": "SIN_SESGO",
+    "ordenes": 36,
+    "resueltas": 19,
+    "por_resultado": {
+      "win": 5,
+      "loss": 14,
+      "nofill": 13,
+      "cancel": 4,
+      "abierta": 0,
+      "nodata": 0
+    },
+    "r_neto_medio": 0.10184760117357972,
+    "aciertos": 0.2631578947368421,
+    "rr_medio": 6.390592353257835,
+    "por_simbolo": {
+      "BTCUSDT": -0.5206114739684219,
+      "ETHUSDT": 0.9577288294938322
+    },
+    "mitades": [
+      -1.283777279411071,
+      1.3489099936997655
+    ],
+    "control_r_medio": -0.5475250296312759,
+    "control_aciertos": 0.14203556425522101,
+    "p": 0.14985014985014986,
+    "veredicto": "SIN POTENCIA"
+  }
+}

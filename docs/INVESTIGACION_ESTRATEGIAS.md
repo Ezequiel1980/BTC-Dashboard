@@ -2227,6 +2227,27 @@ Velas de 5 min de Binance (`fapi`), desde 2019-09 (BTC) y desde el listado (ETH)
 
 **Expectativa honesta, escrita antes de medir:** probabilidad baja y riesgo alto de terminar "sin potencia": entre el sesgo, el cruce con el pool, la confirmación de 5m y el mínimo de 3R, salen pocas operaciones por año. Un objetivo a ≥ 3R implica acertar poco (menos de ~25%), y el costo de 0,15% pesa mucho cuando el stop está cerca. El mismo patrón "el precio sigue más de lo que vuelve" de las Fases 10 y 17 juega en contra de toda regla de reversión.
 
+#### Resultado de la Fase 18 (fase A): la regla completa casi no dispara y no se puede concluir; sin el pool, no supera al azar (2026-11-16)
+
+Corrido una sola vez con `smc_modelo2022_estudio.py` (12 tests), sobre 756.347 velas de 5m de BTC (2019-09-08 a 2026-11-16) y 733.432 de ETH (desde 2019-11-27), sin huecos ni duplicados. Semilla 20261116, 1.000 repeticiones del control.
+
+    PRINCIPAL   órdenes 22, resueltas 10 (2 ganan, 8 pierden; 9 sin llenar, 3 canceladas)   → SIN POTENCIA (mínimo 100)
+                R neto medio −0,76 · aciertos 20% (control 15%) · p = 0,56 — sólo descriptivo
+    SIN_POOL    órdenes 560, resueltas 307 (48 ganan, 259 pierden)
+                R neto medio −0,61 · aciertos 15,6% (control 16,9%) · R del control −0,56 · p = 0,62 · RR medio 5,9
+                BTC −0,46 · ETH −0,80 · mitades −0,52 / −0,69   → no se cumple (0 de 4 condiciones)
+    SIN_SESGO   órdenes 36, resueltas 19                                                  → SIN POTENCIA
+                R neto medio +0,10 · aciertos 26% (control 14%) · p = 0,15 (BTC −0,52 · ETH +0,96)
+
+**Lectura.**
+- **La regla completa (con sesgo + pool + 5m + 3R) dio 22 órdenes en 7 años y 10 operaciones resueltas.** Es mucho menos que lo que preveía el preregistro ("pocas por año"): el cruce del imbalance con un pool vigente por sí solo descarta el 96% de lo que pasa el resto de los filtros (560 → 22). Con 10 operaciones no hay nada que decir, ni a favor ni en contra.
+- **Lo único con muestra (SIN_POOL, 307 operaciones): el esquema de entrada y salida no le gana a entrar al azar con la misma salida.** Acierta 15,6% contra 16,9% del control, y el R neto medio es −0,61 contra −0,56 del control. Con objetivos a ~6R el punto de equilibrio bruto ronda el 14%; el costo de 0,15% sobre stops cortos hace el resto. Es decir: el momento que eligen el CHoCH y el imbalance no aporta información medible.
+- **El 40% de las órdenes del esquema no se llena** (9 de 22 y 148 de 560 sin llenar, más las canceladas por tocar antes el objetivo): la entrada en el punto medio del imbalance se pierde cuando el precio se va sin retroceder.
+- **Qué NO dice este estudio:** no dice nada sobre el mapa de liquidación real. El "pool" fue una aproximación por pivotes de 1H. La Fase B (con el mapa real, sobre las operaciones que caigan en el archivo de snapshots) **no se corre**: con 22 órdenes en total, las que caen en 2 semanas serían ninguna o casi.
+- **SIN_SESGO (+0,10 R, ETH +0,96, mitades −1,28 / +1,35):** 19 operaciones, resultado dominado por una mitad y un símbolo. No es evidencia.
+
+**Qué se hace.** No se ajustan umbrales ni se relaja el filtro del pool para "hacer dispararse" la regla: eso sería buscar sobre los mismos datos. Si Ezequiel quiere probar una versión con más disparos (por ejemplo, el imbalance tocando el pool a ≤ 1 ATR en vez de cruzándolo, o sin el mínimo de 3R), va como **estudio nuevo con su propio preregistro** y con el N de intentos sumado. Los IFBG/BPR y CISD siguen disponibles como estudios aparte. Nada de esto toca el bot, el motor ni las sombras.
+
 ## 5. Lo que este plan NO promete
 
 - **No** promete que haya edge. Siete cosas medidas dieron nulo y una sola dio
