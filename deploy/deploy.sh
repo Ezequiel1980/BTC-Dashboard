@@ -383,7 +383,7 @@ if [ "${SKIP_NGINX}" -eq 0 ]; then
     # tiene sentido que corran en paralelo pegándole dos veces a la API.
     # `simbolos_mapa.py` va con ellos: los dos lo importan para saber qué
     # símbolos dibujar. Sin él en la VM, el modelo no arranca.
-    scp -q "${REPO_DIR}/liq_pools_eventos.py" "${REPO_DIR}/liq_pools_eventos_render.py" "${REPO_DIR}/simbolos_mapa.py"         "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/"
+    scp -q "${REPO_DIR}/liq_pools_eventos.py" "${REPO_DIR}/modelo_cache.py" "${REPO_DIR}/liq_pools_eventos_render.py" "${REPO_DIR}/simbolos_mapa.py"         "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/"
 
     # SIEMPRE por `ciclo_eventos.sh`, nunca el comando suelto.
     #

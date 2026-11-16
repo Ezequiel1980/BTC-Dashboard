@@ -85,6 +85,7 @@ from typing import Dict, List, Optional, Tuple
 import requests
 
 from binance_cliente import Bloqueado, pedir
+import modelo_cache as _cache
 
 logging.basicConfig(level=logging.INFO,
                     format="%(asctime)s %(levelname)s %(message)s")
@@ -262,7 +263,9 @@ def cuantizar(t_ms: int, ahora_ms: int) -> int:
     paso = resolucion_ms(ahora_ms - t_ms)
     return t_ms // paso * paso
 
-HILOS = 4
+# Hilos en paralelo. Con el caché la descarga casi desaparece y lo que queda es CPU de Python puro, que los hilos no paralelizan
+# (GIL): subirlo mucho sólo suma memoria. Configurable para medirlo; el default es el de siempre.
+HILOS = int(os.environ.get("LIQ_EVENTOS_HILOS", "4"))
 
 # Repartir el ΔOI entre las velas de 1m de cada vela de 5m. Es lo que da la
 # textura fina del mapa; apagarlo vuelve al VWAP único por vela.
@@ -311,17 +314,17 @@ def _get(ruta: str, params: Dict, intentos: int = 3) -> Optional[Dict]:
     return None
 
 
-def klines(symbol: str, intervalo: str, desde: datetime) -> List[List]:
-    """
-    Velas de un intervalo desde una fecha, paginando hacia adelante.
+_PASO_MS = {"1m": 60_000, "5m": 300_000}
 
-    A diferencia de `/futures/data/*`, el endpoint de klines SÍ respeta
-    `startTime` para posicionarse, así que acá la paginación hacia adelante
-    funciona.
+
+def _klines_tramo(symbol: str, intervalo: str, inicio_ms: int, fin: int) -> Tuple[List[List], bool]:
+    """
+    Velas desde `inicio_ms` hasta `fin`, paginando hacia adelante. Devuelve (filas, completo): `completo` es False si una request
+    FALLÓ a mitad (no si la API simplemente no tiene más), y en ese caso no hay que guardar el resultado en el caché.
     """
     out: List[List] = []
-    cursor = int(desde.timestamp() * 1000)
-    fin = int(datetime.now(timezone.utc).timestamp() * 1000)
+    cursor = inicio_ms
+    completo = True
 
     while cursor < fin:
         lote = _get("/fapi/v1/klines", {
@@ -329,6 +332,7 @@ def klines(symbol: str, intervalo: str, desde: datetime) -> List[List]:
             "startTime": cursor, "limit": LIMITE_KLINES,
         })
         if not lote:
+            completo = lote is not None
             break
         out.extend(lote)
         ultimo = int(lote[-1][0])
@@ -338,14 +342,52 @@ def klines(symbol: str, intervalo: str, desde: datetime) -> List[List]:
         if len(lote) < LIMITE_KLINES:
             break
         time.sleep(0.2)
-    return out
+    return out, completo
 
 
-def klines_5m(symbol: str, desde: datetime) -> List[List]:
-    return klines(symbol, "5m", desde)
+def klines(symbol: str, intervalo: str, desde: datetime, usar_cache: bool = False) -> List[List]:
+    """
+    Velas de un intervalo desde una fecha, paginando hacia adelante.
+
+    A diferencia de `/futures/data/*`, el endpoint de klines SÍ respeta
+    `startTime` para posicionarse, así que acá la paginación hacia adelante
+    funciona.
+
+    Con `usar_cache` (sólo lo pide `construir`) se guarda en disco lo bajado y el ciclo siguiente pide sólo las últimas velas: las
+    cerradas no cambian, y la última está en curso, por eso se vuelven a pedir `REVISION_KLINES_VELAS`. Ver modelo_cache.py.
+    """
+    desde_ms = int(desde.timestamp() * 1000)
+    fin = int(datetime.now(timezone.utc).timestamp() * 1000)
+    if not (usar_cache and _cache.ACTIVO):
+        return _klines_tramo(symbol, intervalo, desde_ms, fin)[0]
+
+    nombre = f"klines_{symbol}_{intervalo}"
+    c = _cache.cargar(DATA_DIR, nombre)
+    previo: List[List] = []
+    completo_ms = fin
+    if (c and c.get("cubre_desde_ms") is not None and c["cubre_desde_ms"] <= desde_ms
+            and fin - int(c.get("completo_ms", 0)) <= _cache.REFRESCO_COMPLETO_H * 3600_000):
+        previo = [r for r in c["filas"] if int(r[0]) >= desde_ms]
+        completo_ms = int(c["completo_ms"])
+
+    if previo:
+        inicio = max(desde_ms, int(previo[-1][0]) - _cache.REVISION_KLINES_VELAS * _PASO_MS[intervalo])
+        nuevas, completo = _klines_tramo(symbol, intervalo, inicio, fin)
+        filas = [r for r in previo if int(r[0]) < inicio] + nuevas
+    else:
+        filas, completo = _klines_tramo(symbol, intervalo, desde_ms, fin)
+        completo_ms = fin
+
+    if completo and filas:
+        _cache.guardar(DATA_DIR, nombre, {"cubre_desde_ms": desde_ms, "completo_ms": completo_ms, "filas": filas})
+    return filas
 
 
-def subprecios_1m(symbol: str, desde: datetime) -> Dict[int, List[Tuple[float, float]]]:
+def klines_5m(symbol: str, desde: datetime, usar_cache: bool = False) -> List[List]:
+    return klines(symbol, "5m", desde, usar_cache)
+
+
+def subprecios_1m(symbol: str, desde: datetime, usar_cache: bool = False) -> Dict[int, List[Tuple[float, float]]]:
     """
     Los sub-precios de cada vela de 5m: (precio, peso) por vela de 1m.
 
@@ -361,7 +403,7 @@ def subprecios_1m(symbol: str, desde: datetime) -> Dict[int, List[Tuple[float, f
     más datos y 27 requests por símbolo en vez de 6. Es el costo de la
     textura.
     """
-    v1 = klines(symbol, "1m", desde)
+    v1 = klines(symbol, "1m", desde, usar_cache)
     if not v1:
         return {}
 
@@ -415,7 +457,7 @@ def subprecios_1m(symbol: str, desde: datetime) -> Dict[int, List[Tuple[float, f
 
 
 def _serie_hacia_atras(ruta: str, symbol: str, campo: str,
-                       desde: datetime, por_pagina: int = 500) -> Dict[int, float]:
+                       desde: datetime, por_pagina: int = 500, usar_cache: bool = False) -> Dict[int, float]:
     """
     Serie de los endpoints `/futures/data/*`, paginada HACIA ATRÁS.
 
@@ -436,10 +478,48 @@ def _serie_hacia_atras(ruta: str, symbol: str, campo: str,
 
     Así que se camina hacia atrás: se pide la ventana que termina en `cursor`,
     se guarda, y `cursor` pasa a ser la muestra más vieja recibida.
+
+    Con `usar_cache` (sólo `construir`): Binance REVISA las muestras recientes, así que lo guardado se usa sólo para lo más viejo
+    que `REVISION_SERIE_H` horas; el tramo reciente se baja SIEMPRE de nuevo y pisa lo guardado.
     """
-    out: Dict[int, float] = {}
-    cursor = int(datetime.now(timezone.utc).timestamp() * 1000)
+    ahora_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
     piso = int(desde.timestamp() * 1000)
+    if not (usar_cache and _cache.ACTIVO):
+        return _bajar_serie(ruta, symbol, campo, piso, por_pagina, ahora_ms)[0]
+
+    nombre = f"serie_{ruta.rsplit('/', 1)[-1]}_{symbol}"
+    c = _cache.cargar(DATA_DIR, nombre)
+    previo: Dict[int, float] = {}
+    completo_ms = ahora_ms
+    frontera = piso
+    if (c and c.get("campo") == campo and c.get("cubre_desde_ms") is not None and c["cubre_desde_ms"] <= piso
+            and ahora_ms - int(c.get("completo_ms", 0)) <= _cache.REFRESCO_COMPLETO_H * 3600_000):
+        previo = {int(t): v for t, v in c["datos"] if int(t) >= piso}
+        completo_ms = int(c["completo_ms"])
+        if previo:
+            frontera = max(piso, max(previo) - int(_cache.REVISION_SERIE_H * 3600_000))
+
+    reciente, completo = _bajar_serie(ruta, symbol, campo, frontera, por_pagina, ahora_ms)
+    if previo:
+        # Completo: lo guardado vale sólo por debajo de la frontera (arriba mandan las muestras recién bajadas, que Binance pudo
+        # revisar). Incompleto (una request falló): lo guardado vale hasta donde llegó lo nuevo, para no dejar un hueco.
+        corte = frontera if completo else (min(reciente) if reciente else float("inf"))
+        out = {t: v for t, v in previo.items() if t < corte}
+        out.update(reciente)
+    else:
+        out, completo_ms = reciente, ahora_ms
+
+    if completo and out:
+        _cache.guardar(DATA_DIR, nombre, {"campo": campo, "cubre_desde_ms": piso, "completo_ms": completo_ms,
+                                          "datos": sorted(out.items())})
+    return out
+
+
+def _bajar_serie(ruta: str, symbol: str, campo: str, piso: int, por_pagina: int,
+                 cursor: int) -> Tuple[Dict[int, float], bool]:
+    """Camina hacia atrás desde `cursor` hasta `piso`. Devuelve (muestras con t >= piso, completo); completo es False si una request falló."""
+    out: Dict[int, float] = {}
+    completo = True
     paginas = 0
 
     while cursor > piso and paginas < 40:
@@ -449,6 +529,7 @@ def _serie_hacia_atras(ruta: str, symbol: str, campo: str,
         })
         paginas += 1
         if not lote:
+            completo = lote is not None
             break
 
         mas_viejo = cursor
@@ -472,11 +553,13 @@ def _serie_hacia_atras(ruta: str, symbol: str, campo: str,
             break
         cursor = mas_viejo - 1
         time.sleep(0.2)
+    else:
+        completo = completo and cursor <= piso
 
-    return out
+    return out, completo
 
 
-def oi_hist(symbol: str, desde: datetime) -> Dict[int, float]:
+def oi_hist(symbol: str, desde: datetime, usar_cache: bool = False) -> Dict[int, float]:
     """
     Interés abierto por vela de 5m, indexado por timestamp de apertura.
 
@@ -484,10 +567,10 @@ def oi_hist(symbol: str, desde: datetime) -> Dict[int, float]:
     /fapi/v1/openInterest y da sólo el valor actual.
     """
     return _serie_hacia_atras("/futures/data/openInterestHist", symbol,
-                              "sumOpenInterest", desde)
+                              "sumOpenInterest", desde, usar_cache=usar_cache)
 
 
-def ls_ratio(symbol: str, desde: datetime) -> Dict[int, float]:
+def ls_ratio(symbol: str, desde: datetime, usar_cache: bool = False) -> Dict[int, float]:
     """
     Long/short ratio de cuentas top, por vela de 5m.
 
@@ -495,7 +578,7 @@ def ls_ratio(symbol: str, desde: datetime) -> Dict[int, float]:
     cuánto notional está de cada lado, no cuántas cuentas.
     """
     return _serie_hacia_atras("/futures/data/topLongShortPositionRatio",
-                              symbol, "longShortRatio", desde)
+                              symbol, "longShortRatio", desde, usar_cache=usar_cache)
 
 
 # ── El modelo ──────────────────────────────────────────────────────────────
@@ -558,7 +641,7 @@ def construir(symbol: str, dias: int = DIAS_MAXIMOS) -> Optional[Dict]:
 
     desde = datetime.now(timezone.utc) - timedelta(days=dias)
 
-    velas = klines_5m(symbol, desde)
+    velas = klines_5m(symbol, desde, usar_cache=True)
     if len(velas) < 50:
         # SE DISTINGUE "no hay datos" de "la API me frenó".
         #
@@ -576,17 +659,17 @@ def construir(symbol: str, dias: int = DIAS_MAXIMOS) -> Optional[Dict]:
             logger.warning(f"{symbol}: sólo {len(velas)} velas de 5m")
         return None
 
-    oi = oi_hist(symbol, desde)
+    oi = oi_hist(symbol, desde, usar_cache=True)
     if not oi:
         logger.warning(f"{symbol}: sin interés abierto medido")
         return None
 
-    ratios = ls_ratio(symbol, desde)
+    ratios = ls_ratio(symbol, desde, usar_cache=True)
 
     # Los sub-precios de 1m. Si no se pudieron traer, el modelo cae al VWAP
     # de la vela de 5m: pierde textura pero sigue funcionando, que es mejor
     # que no generar mapa.
-    subs = subprecios_1m(symbol, desde) if SUBPRECIOS_1M else {}
+    subs = subprecios_1m(symbol, desde, usar_cache=True) if SUBPRECIOS_1M else {}
     if SUBPRECIOS_1M and not subs:
         logger.warning(f"{symbol}: sin velas de 1m, se usa el VWAP de 5m")
 
@@ -1161,7 +1244,9 @@ def correr(symbol: str, dias: int = DIAS_MAXIMOS) -> Optional[Dict]:
         f"{m['pct_tocados_antes_24h']}% tocados <24h · "
         f"dist mediana {m['distancia_mediana_pct']}%"
     )
-    return d
+    # SÓLO lo que el índice necesita. Antes se devolvía `d` entero y `main` guardaba los 12 resultados completos (cientos de miles de
+    # pools cada uno) hasta escribir el índice: ese era el pico de 1,7 GB. El archivo del símbolo ya quedó escrito arriba.
+    return {"symbol": d["symbol"], "metricas": m}
 
 
 def main() -> int:
