@@ -1,0 +1,126 @@
+{
+  "1h": {
+    "BARRIDO": {
+      "D": 0.001341342662057761,
+      "p": 0.38346165383461656,
+      "n1": 150,
+      "n0": 142,
+      "por_simbolo": {
+        "BTCUSDT": 0.004556199012480892,
+        "ETHUSDT": -0.0006891482718603464
+      },
+      "mitades": [
+        0.0002187079501145006,
+        0.0024639773740010194
+      ],
+      "condiciones": {
+        "1_D>0_y_p<alfa": false,
+        "2_D>=0.30%": false,
+        "3_D>0_en_BTC_y_ETH": false,
+        "4_D>0_en_ambas_mitades": true
+      },
+      "veredicto": "no se cumple"
+    },
+    "OB": {
+      "D": -0.0033056179345580866,
+      "p": 0.9871012898710129,
+      "n1": 536,
+      "n0": 494,
+      "por_simbolo": {
+        "BTCUSDT": 0.00023343706017683234,
+        "ETHUSDT": -0.007198403352243193
+      },
+      "mitades": [
+        -0.0066000734671574895,
+        -5.786200978868071e-05
+      ],
+      "condiciones": {
+        "1_D>0_y_p<alfa": false,
+        "2_D>=0.30%": false,
+        "3_D>0_en_BTC_y_ETH": false,
+        "4_D>0_en_ambas_mitades": false
+      },
+      "veredicto": "no se cumple"
+    },
+    "CLIMAX": {
+      "D": -0.004296553747249161,
+      "p": 0.9711028897110289,
+      "n1": 829,
+      "n0": 779,
+      "por_simbolo": {
+        "BTCUSDT": -0.003829610146409416,
+        "ETHUSDT": -0.004829846277643503
+      },
+      "mitades": [
+        -0.005932306075212242,
+        -0.00272725477653261
+      ],
+      "condiciones": {
+        "1_D>0_y_p<alfa": false,
+        "2_D>=0.30%": false,
+        "3_D>0_en_BTC_y_ETH": false,
+        "4_D>0_en_ambas_mitades": false
+      },
+      "veredicto": "no se cumple"
+    }
+  },
+  "4h": {
+    "BARRIDO": {
+      "D": -0.016175005841605868,
+      "p": 0.8813118688131187,
+      "n1": 29,
+      "n0": 38,
+      "por_simbolo": {
+        "BTCUSDT": -0.04434180590337542,
+        "ETHUSDT": 0.014250575401150356
+      },
+      "mitades": [
+        -0.012555814585367066,
+        -0.020428663235314233
+      ],
+      "veredicto": "SIN POTENCIA"
+    },
+    "OB": {
+      "D": 0.007045956932768558,
+      "p": 0.28987101289871015,
+      "n1": 137,
+      "n0": 133,
+      "por_simbolo": {
+        "BTCUSDT": -0.004500538806231177,
+        "ETHUSDT": 0.020926913623629542
+      },
+      "mitades": [
+        0.0011773080313674618,
+        0.012835287226878957
+      ],
+      "condiciones": {
+        "1_D>0_y_p<alfa": false,
+        "2_D>=0.30%": true,
+        "3_D>0_en_BTC_y_ETH": false,
+        "4_D>0_en_ambas_mitades": true
+      },
+      "veredicto": "no se cumple"
+    },
+    "CLIMAX": {
+      "D": -0.028045058376656735,
+      "p": 0.9926007399260074,
+      "n1": 166,
+      "n0": 133,
+      "por_simbolo": {
+        "BTCUSDT": -0.018546288757264516,
+        "ETHUSDT": -0.03974540888076131
+      },
+      "mitades": [
+        -0.035848593079029566,
+        -0.020305369133904086
+      ],
+      "condiciones": {
+        "1_D>0_y_p<alfa": false,
+        "2_D>=0.30%": false,
+        "3_D>0_en_BTC_y_ETH": false,
+        "4_D>0_en_ambas_mitades": false
+      },
+      "veredicto": "no se cumple"
+    }
+  }
+}
