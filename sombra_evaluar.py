@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-sombra_evaluar.py — Fase 9: las reglas de salida sobre señales NUEVAS de activos
-más volátiles. Implementa el preregistro de docs/INVESTIGACION_ESTRATEGIAS.md.
+sombra_evaluar.py — Fase 9: las reglas de salida sobre señales NUEVAS de otras 10
+monedas del mapa (lista elegida a mano el 24/10; no son "las más volátiles"). Implementa el preregistro de docs/INVESTIGACION_ESTRATEGIAS.md.
 
 Dos modos:
 
@@ -28,14 +28,17 @@ import sys
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Dict, List, Sequence
+from typing import Dict, List, Optional, Sequence
 
 import gestion_salidas_test as G
 
 INICIO = int(datetime(2026, 11, 13, tzinfo=timezone.utc).timestamp())
 FECHA_MIN = datetime(2027, 1, 15, tzinfo=timezone.utc)
-SENALES_MIN = 250
-DIAS_MIN = 45
+SENALES_MIN = 250             # LEGADO (preregistro original); desde la Enmienda 1 (2026-11-16) decide EVENTOS_MIN
+EVENTOS_MIN = 100             # Enmienda 1: eventos LLENADOS que deciden (después del tope por moneda)
+TOPE_POR_MONEDA = 15          # Enmienda 1: máximo de eventos llenados por moneda (15% del umbral de 100)
+DIAS_MIN = 45                 # días UTC distintos con al menos un evento llenado
+VENTANA_EVENTO_LLENADO_S = (G.VENTANA_ENTRADA_H + G.HORIZONTE_H) * 3600     # 76 h: 4 h de validez + 72 h de horizonte
 SOMBRA_SIMBOLOS = ["AAVEUSDT", "ARBUSDT", "BNBUSDT", "HYPEUSDT", "NEARUSDT",
                    "RUNEUSDT", "SOLUSDT", "XAUTUSDT", "XRPUSDT", "ZECUSDT"]
 REAL_SIMBOLOS = ["BTCUSDT", "ETHUSDT"]
@@ -106,6 +109,82 @@ def _costos(senal: Dict) -> Dict[str, float]:
             "extra_stop_pb": SLIP_STOP_FRAC_ATR * senal.get("atr_pct", 0.0) * 1e4}
 
 
+# --- Eventos (Enmienda 1 a la Fase 9, 2026-11-16) -----------------------------------------------
+
+def toca_entrada(senal: Dict, velas: Sequence[Sequence[float]], ahora: int) -> Optional[bool]:
+    """
+    ¿Se llenó la entrada límite de la señal? Misma regla que `G.simular`: la primera vela de 5 min desde `ts`, dentro de las
+    `VENTANA_ENTRADA_H` horas, cuyo rango toca el nivel. Sólo cuenta con velas CERRADAS (hasta `ahora`).
+
+    True / False cuando ya se sabe; None cuando todavía no (la ventana de 4 h no terminó y no hubo toque, o no hay velas).
+    Depende sólo de precios y tiempos: nunca de un resultado en R.
+    """
+    cerradas = [v for v in velas if v[0] + G.PASO_S <= ahora]
+    if not cerradas:
+        return None
+    lado = 1 if senal["side"] == "long" else -1
+    e = senal["entry"]
+    tope = senal["ts"] + G.VENTANA_ENTRADA_H * 3600
+    for v in cerradas:
+        if v[0] < senal["ts"]:
+            continue
+        if v[0] >= tope:
+            break
+        if (v[3] <= e) if lado == 1 else (v[2] >= e):
+            return True
+    if ahora >= tope and cerradas[-1][0] + G.PASO_S >= tope:       # la ventana ya terminó y hay velas hasta el final: no se llenó
+        return False
+    return None
+
+
+def eventos(senales: Sequence[Dict], velas_por_simbolo: Dict[str, list], ahora: int) -> List[Dict]:
+    """
+    Agrupa las señales en EVENTOS por (moneda, lado). La primera señal abre el evento y es la única que se evalúa; las demás, mientras
+    el evento está abierto, son re-emisiones. Si la entrada NO se llena en 4 h, el evento termina al vencer y la moneda/lado queda libre;
+    si se llena, ocupa 76 h desde `t0`. Una señal en `fin` o después abre un evento nuevo. `llenado` es True/False/None (aún no se sabe).
+    """
+    por: Dict[tuple, List[Dict]] = defaultdict(list)
+    for sg in senales:
+        por[(sg["symbol"], sg["side"])].append(sg)
+    out: List[Dict] = []
+    for (sym, lado), lista in sorted(por.items()):
+        actual = None
+        for sg in sorted(lista, key=lambda x: x["ts"]):
+            if actual is not None and sg["ts"] < actual["fin"]:
+                actual["reemisiones"] += 1
+                continue
+            llenado = toca_entrada(sg, velas_por_simbolo.get(sym, []), ahora)
+            fin = sg["ts"] + (VENTANA_EVENTO_LLENADO_S if llenado else G.VENTANA_ENTRADA_H * 3600)
+            actual = {**sg, "t0": sg["ts"], "llenado": llenado, "fin": fin, "reemisiones": 0}
+            out.append(actual)
+    return sorted(out, key=lambda e: e["t0"])
+
+
+def aplicar_tope(llenados: Sequence[Dict], tope: int = TOPE_POR_MONEDA) -> Dict[str, List[Dict]]:
+    """Por moneda se conservan los `tope` eventos llenados MÁS TEMPRANOS; el resto se excluye (y se reporta)."""
+    por: Dict[str, List[Dict]] = defaultdict(list)
+    for e in sorted(llenados, key=lambda x: x["t0"]):
+        por[e["symbol"]].append(e)
+    deciden = [e for lista in por.values() for e in lista[:tope]]
+    excluidos = [e for lista in por.values() for e in lista[tope:]]
+    return {"deciden": sorted(deciden, key=lambda e: e["t0"]), "excluidos": sorted(excluidos, key=lambda e: e["t0"])}
+
+
+def resumen_eventos(evs: Sequence[Dict]) -> Dict:
+    """Conteos y tasa de llenado, por moneda y total. Sin ningún resultado en R."""
+    def uno(lista):
+        ll = sum(1 for e in lista if e["llenado"] is True)
+        nl_ = sum(1 for e in lista if e["llenado"] is False)
+        res = {"eventos": len(lista), "llenados": ll, "no_llenados": nl_, "en_curso": len(lista) - ll - nl_,
+               "reemisiones": sum(e["reemisiones"] for e in lista)}
+        res["tasa_llenado"] = round(ll / (ll + nl_), 3) if (ll + nl_) else None
+        return res
+    por: Dict[str, List[Dict]] = defaultdict(list)
+    for e in evs:
+        por[e["symbol"]].append(e)
+    return {"total": uno(list(evs)), "por_simbolo": {k: uno(v) for k, v in sorted(por.items(), key=lambda kv: -len(kv[1]))}}
+
+
 def evaluar_f9(res: Dict[str, List[float]], res_doble: Dict[str, List[float]],
                dias: List[str]) -> Dict[str, Dict]:
     """Las cinco condiciones del preregistro (la quinta: R medio > 0 con costo x2)."""
@@ -168,10 +247,34 @@ def main(argv: List[str]) -> int:
         print(f"spread (pb): mediana {sp[n // 2]:.1f}, p90 {sp[int(n * .9)]:.1f}, máx {sp[-1]:.1f}"
               f" · ATR 1h (%): mediana {at[n // 2]:.2f}, p90 {at[int(n * .9)]:.2f}")
 
-    listo = n >= SENALES_MIN and nd >= DIAS_MIN and datetime.now(timezone.utc) >= FECHA_MIN
+    # Enmienda 1: la unidad es el EVENTO. Se agrupa con las velas (llenado) y se aplica el tope por moneda.
+    por_simbolo0 = defaultdict(list)
+    for sg in senales:
+        por_simbolo0[sg["symbol"]].append(sg)
+    try:
+        velas_ev = velas_de(por_simbolo0, ahora) if senales else {}
+    except Exception as e:  # noqa: BLE001 — sin velas no se sabe qué se llenó
+        print(f"(sin velas, no se puede saber qué se llenó: {e})")
+        velas_ev = {}
+    evs = eventos(senales, velas_ev, ahora)
+    llenados = [e for e in evs if e["llenado"] is True]
+    tope = aplicar_tope(llenados)
+    dias_ll = {datetime.fromtimestamp(e["t0"], timezone.utc).strftime("%Y-%m-%d") for e in tope["deciden"]}
+    rs = resumen_eventos(evs)
+    t = rs["total"]
+    print(f"Eventos: {t['eventos']} ({t['llenados']} llenados, {t['no_llenados']} no llenados, {t['en_curso']} en curso; "
+          f"{t['reemisiones']} re-emisiones), tasa de llenado {t['tasa_llenado']}")
+    print(f"Tras el tope de {TOPE_POR_MONEDA} por moneda deciden {len(tope['deciden'])} eventos llenados "
+          f"en {len(dias_ll)} días ({len(tope['excluidos'])} excluidos por el tope)")
+    for sym, x in rs["por_simbolo"].items():
+        print(f"  {sym:9} eventos {x['eventos']:>3}  llenados {x['llenados']:>3}  no llenados {x['no_llenados']:>3}  "
+              f"en curso {x['en_curso']:>2}  re-emisiones {x['reemisiones']:>3}  tasa de llenado {x['tasa_llenado']}")
+
+    listo = (len(tope["deciden"]) >= EVENTOS_MIN and len(dias_ll) >= DIAS_MIN
+             and datetime.now(timezone.utc) >= FECHA_MIN)
     if not a.evaluar:
-        print(f"\nPARCIAL — sin resultados. Para evaluar hacen falta {SENALES_MIN} señales "
-              f"({n}), {DIAS_MIN} días ({nd}) y llegar al {FECHA_MIN:%Y-%m-%d}.")
+        print(f"\nPARCIAL — sin resultados. Para evaluar hacen falta {EVENTOS_MIN} eventos llenados tras el tope "
+              f"({len(tope['deciden'])}), {DIAS_MIN} días ({len(dias_ll)}) y llegar al {FECHA_MIN:%Y-%m-%d}.")
         return 0
     if not listo and not a.forzar:
         print("\nNO SE EVALÚA: el preregistro pide una sola evaluación, con la muestra y la "
@@ -180,6 +283,8 @@ def main(argv: List[str]) -> int:
     if not listo:
         print("\n*** CORRIDA FORZADA: VIOLA EL PREREGISTRO. No es la evaluación; no decide nada. ***")
 
+    # Enmienda 1: se evalúa SÓLO la primera señal de cada evento llenado que decide (después del tope por moneda).
+    senales = tope["deciden"]
     por_simbolo = defaultdict(list)
     for s in senales:
         por_simbolo[s["symbol"]].append(s)

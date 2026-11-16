@@ -263,9 +263,10 @@ def cuantizar(t_ms: int, ahora_ms: int) -> int:
     paso = resolucion_ms(ahora_ms - t_ms)
     return t_ms // paso * paso
 
-# Hilos en paralelo. Con el caché la descarga casi desaparece y lo que queda es CPU de Python puro, que los hilos no paralelizan
-# (GIL): subirlo mucho sólo suma memoria. Configurable para medirlo; el default es el de siempre.
-HILOS = int(os.environ.get("LIQ_EVENTOS_HILOS", "4"))
+# Hilos en paralelo. Con el caché la descarga casi desaparece y lo que queda es CPU de Python puro, que los hilos no paralelizan (GIL):
+# medido el 2026-11-16 sobre los 12 símbolos reales, 2 hilos tardan lo mismo que 4, 8 o 12 (92-98 s) y usan 0,85 GB contra 1,2 / 2,4 / 3,3 GB.
+# Bajado de 4 a 2 (2026-11-16) tras pasar por la prueba de identidad byte a byte. Configurable con LIQ_EVENTOS_HILOS.
+HILOS = int(os.environ.get("LIQ_EVENTOS_HILOS", "2"))
 
 # Repartir el ΔOI entre las velas de 1m de cada vela de 5m. Es lo que da la
 # textura fina del mapa; apagarlo vuelve al VWAP único por vela.

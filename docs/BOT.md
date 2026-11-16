@@ -432,11 +432,11 @@ pasado con los otros diez símbolos del mapa existe una **instancia de sombra**
 
 Símbolos: AAVE, ARB, BNB, HYPE, NEAR, RUNE, SOL, XAUT, XRP, ZEC.
 
-Se evalúa **una sola vez** con `sombra_evaluar.py --evaluar`, con ≥ 250 señales, ≥ 45
-días distintos y a partir del 2027-01-15 (preregistro en
-`docs/INVESTIGACION_ESTRATEGIAS.md`, Fase 9). Antes de eso `sombra_evaluar.py` sin
-argumentos sólo muestra conteos, tasas de llenado y spreads. Los activos más
-volátiles entran con costo por señal (su spread más deslizamiento en los stops) y
+Se evalúa **una sola vez** con `sombra_evaluar.py --evaluar`, con ≥ 100 **eventos llenados** (máximo 15 por moneda), ≥ 45
+días distintos y a partir del 2027-01-15 (preregistro y **Enmienda 1 del 2026-11-16** en
+`docs/INVESTIGACION_ESTRATEGIAS.md`, Fase 9). Un evento junta las re-emisiones de la misma oportunidad (el motor corre cada 15 min); si la
+entrada no se llena en 4 h el evento termina, y si se llena ocupa 76 h. Antes de eso `sombra_evaluar.py` sin
+argumentos sólo muestra conteos, tasas de llenado y spreads. Las diez monedas (**las otras diez de la lista del mapa, elegida a mano el 24/10; no son "las más volátiles"**: XAUT es la de menor volatilidad) entran con costo por señal (su spread más deslizamiento en los stops) y
 con los stops anchos medidos en ATR.
 
 Para **apagarla**: sacar las tres líneas de la Fase 9 del crontab. No deja nada
@@ -673,10 +673,10 @@ y todos miden **R neto**, igual que los trades reales:
 |---|---|---|
 | **Paper A/B** | el seguidor original de los setups A y B (`signal_tracker.py`, `paper_state.json`) | trades, acierto, R neto total y medio, drawdown, por setup, últimos 7 días, curva de R, abiertos y las últimas 25 operaciones |
 | **Tendencia diaria (sombra)** | las 3 mejores configuraciones de la Fase 11, BTC y ETH (`tendencia_sombra.py`) | posición de hoy de cada una; desde el 13/11, retorno, caída máxima y comparación con comprar y mantener; las operaciones (cambios de posición) |
-| **Sombra de monedas volátiles** | el motor de señales sobre 10 monedas más volátiles, sin credenciales (Fase 9) | cuántas señales cuentan para la evaluación (0 de 250), por moneda, y las últimas señales con el motivo por el que no pasaron |
+| **Sombra de otras 10 monedas del mapa** | el motor de señales sobre las 10 monedas que el bot real no opera (lista elegida a mano el 24/10), sin credenciales (Fase 9). Mide señales, **no una cartera**: no replica el tope de 2 posiciones ni el de correlación | eventos (llenados, no llenados, en curso y tasa de llenado) y cuántos deciden de 100, además de las señales, por moneda, y las últimas señales con el motivo por el que no pasaron |
 
-**La sombra de monedas volátiles no muestra resultados, a propósito:** su preregistro pide evaluarla una sola vez (≥ 250
-señales, ≥ 45 días, desde el 15/01/2027). Un R acumulado en pantalla sería mirar el resultado todos los días. Hay un test
+**La sombra de otras 10 monedas no muestra promedios, a propósito:** su preregistro pide evaluarla una sola vez (≥ 100
+eventos llenados, ≥ 45 días, desde el 15/01/2027). Un R acumulado en pantalla sería mirar el resultado todos los días. Hay un test
 que impide que se publique cualquier campo de rendimiento. Las variantes V1–V4 siguen en su tabla propia más arriba.
 El Hyperliquid paper trader del repositorio no está corriendo en la VM, así que no aparece.
 

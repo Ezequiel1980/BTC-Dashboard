@@ -326,21 +326,29 @@ function Tendencia({ bot }) {
 
 function SombraVolatiles({ bot }) {
   const req = bot.requisitos || {};
-  const avance = req.senales ? Math.min(100, (100 * bot.senales_validas_para_evaluar) / req.senales) : 0;
+  const ev = bot.eventos || {};
+  const avance = req.eventos ? Math.min(100, (100 * (bot.eventos_que_deciden || 0)) / req.eventos) : 0;
   return (
     <Tarjeta bot={bot}>
       <div className="grid gap-4 md:grid-cols-2">
         <div className="space-y-1">
-          <Dato k="señales que cuentan (desde el 13/11)">{bot.senales_validas_para_evaluar} de {req.senales}</Dato>
+          <Dato k="eventos llenados que deciden (máx. por moneda)">{bot.eventos_que_deciden ?? 0} de {req.eventos} ({req.tope_por_moneda})</Dato>
           <div className="h-1.5 w-full overflow-hidden rounded bg-white/10">
             <div className="h-full bg-sky-400/70" style={{ width: `${avance}%` }} />
           </div>
+          <Dato k="eventos (la misma oportunidad re-emitida cuenta una vez)">
+            {ev.eventos ?? 0}: {ev.llenados ?? 0} llenados · {ev.no_llenados ?? 0} no llenados · {ev.en_curso ?? 0} en curso
+            {ev.tasa_llenado != null && ` · tasa de llenado ${(100 * ev.tasa_llenado).toFixed(0)}%`}
+          </Dato>
+          <Dato k="días con eventos llenados">{bot.dias_con_eventos_llenados ?? 0} de {req.dias}</Dato>
+          <Dato k="señales que cuentan (desde el 13/11)">{bot.senales_validas_para_evaluar}, de las que {ev.reemisiones ?? 0} son re-emisiones</Dato>
           <Dato k="vistas antes del 13/11 (no cuentan)">{bot.filas_antes_de_empezar}</Dato>
           <Dato k="excluidas por liquidez">{bot.excluidas_por_liquidez}</Dato>
           <Dato k="última corrida">{fmtFecha(bot.ultima_corrida)}</Dato>
-          {Object.keys(bot.por_simbolo || {}).length > 0 && (
+          {Object.keys(bot.eventos_por_simbolo || {}).length > 0 && (
             <p className="pt-1 text-[11px] text-slate-400">
-              {Object.entries(bot.por_simbolo).map(([s, n]) => `${s.replace('USDT', '')} ${n}`).join(' · ')}
+              eventos por moneda: {Object.entries(bot.eventos_por_simbolo).map(([s, x]) => `${s.replace('USDT', '')} ${x.eventos}`).join(' · ')}
+              {' '}(señales: {Object.entries(bot.por_simbolo || {}).map(([s, n]) => `${s.replace('USDT', '')} ${n}`).join(' · ')})
             </p>
           )}
         </div>

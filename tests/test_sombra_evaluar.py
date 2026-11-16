@@ -165,3 +165,89 @@ def test_el_modo_parcial_no_imprime_resultados(tmp_path, capsys):
     salida = capsys.readouterr().out
     assert rc == 0 and "PARCIAL" in salida
     assert "R medio" not in salida
+
+
+# --- Enmienda 1 (2026-11-16): eventos, llenado y tope por moneda ---------------------------------------
+
+H = 3600
+
+
+def _vela(t, hi, lo):
+    return [t, (hi + lo) / 2, hi, lo, (hi + lo) / 2]
+
+
+def _velas(ini, horas, hi, lo, toca_en=None, nivel=None):
+    """Velas de 5 min; en la hora `toca_en` el máximo llega a `nivel`."""
+    out = []
+    for k in range(horas * 12):
+        t = ini + k * 300
+        h = nivel if (toca_en is not None and t >= ini + toca_en * H and t < ini + toca_en * H + 300) else hi
+        out.append(_vela(t, h, lo))
+    return out
+
+
+def _sg(sym, ts, entry=100.0, side="short"):
+    return {"symbol": sym, "side": side, "ts": ts, "entry": entry, "stop": entry * 1.01, "target": entry * 0.97}
+
+
+def test_si_la_entrada_se_llena_el_evento_ocupa_76_horas_y_las_reemisiones_no_cuentan():
+    t0 = 1_700_000_000 // 300 * 300
+    velas = {"AAA": _velas(t0, 100, hi=99.0, lo=95.0, toca_en=1, nivel=100.5)}
+    sg = [_sg("AAA", t0 + k * 900) for k in range(0, 40)]            # una señal cada 15 min durante 10 h
+    ev = S.eventos(sg, velas, ahora=t0 + 100 * H)
+    assert len(ev) == 1 and ev[0]["llenado"] is True and ev[0]["reemisiones"] == 39
+    assert ev[0]["fin"] == t0 + 76 * H
+
+
+def test_si_no_se_llena_en_4_horas_el_evento_termina_al_vencer_y_la_moneda_queda_libre():
+    t0 = 1_700_000_000 // 300 * 300
+    velas = {"AAA": _velas(t0, 100, hi=99.0, lo=95.0)}               # nunca toca 100
+    sg = [_sg("AAA", t0), _sg("AAA", t0 + 2 * H), _sg("AAA", t0 + 4 * H), _sg("AAA", t0 + 5 * H)]
+    ev = S.eventos(sg, velas, ahora=t0 + 100 * H)
+    assert [e["llenado"] for e in ev] == [False, False]              # la de las 4 h abre OTRO evento (el primero venció)
+    assert [e["t0"] for e in ev] == [t0, t0 + 4 * H] and ev[0]["reemisiones"] == 1 and ev[1]["reemisiones"] == 1
+    assert ev[0]["fin"] == t0 + 4 * H
+
+
+def test_despues_de_las_76_horas_una_senal_nueva_abre_otro_evento():
+    t0 = 1_700_000_000 // 300 * 300
+    velas = {"AAA": _velas(t0, 200, hi=99.0, lo=95.0, toca_en=1, nivel=100.5)}
+    sg = [_sg("AAA", t0), _sg("AAA", t0 + 75 * H), _sg("AAA", t0 + 76 * H)]
+    ev = S.eventos(sg, velas, ahora=t0 + 190 * H)
+    assert len(ev) == 2 and ev[0]["reemisiones"] == 1 and ev[1]["t0"] == t0 + 76 * H
+
+
+def test_moneda_y_lado_son_eventos_independientes():
+    t0 = 1_700_000_000 // 300 * 300
+    velas = {"AAA": _velas(t0, 100, 101.0, 99.0), "BBB": _velas(t0, 100, 101.0, 99.0)}
+    sg = [_sg("AAA", t0), _sg("BBB", t0 + 600), _sg("AAA", t0 + 900, side="long", entry=100.0)]
+    assert len(S.eventos(sg, velas, ahora=t0 + 100 * H)) == 3
+
+
+def test_antes_de_las_4_horas_y_sin_toque_el_llenado_es_desconocido_no_falso():
+    t0 = 1_700_000_000 // 300 * 300
+    velas = {"AAA": _velas(t0, 2, hi=99.0, lo=95.0)}
+    ev = S.eventos([_sg("AAA", t0)], velas, ahora=t0 + 2 * H)
+    assert ev[0]["llenado"] is None
+    assert S.resumen_eventos(ev)["total"]["en_curso"] == 1
+
+
+def test_sin_velas_el_llenado_es_desconocido():
+    assert S.eventos([_sg("AAA", 1_700_000_000)], {}, ahora=1_800_000_000)[0]["llenado"] is None
+
+
+def test_el_tope_por_moneda_conserva_los_mas_tempranos_y_reporta_los_excluidos():
+    evs = [{"symbol": "XAUT", "t0": i, "llenado": True, "reemisiones": 0} for i in range(20)] + \
+          [{"symbol": "SOL", "t0": 100 + i, "llenado": True, "reemisiones": 0} for i in range(3)]
+    r = S.aplicar_tope(evs, tope=15)
+    assert sum(e["symbol"] == "XAUT" for e in r["deciden"]) == 15 and len(r["excluidos"]) == 5
+    assert max(e["t0"] for e in r["deciden"] if e["symbol"] == "XAUT") == 14           # los 15 más tempranos
+    assert S.TOPE_POR_MONEDA == 15 and S.EVENTOS_MIN == 100 and S.DIAS_MIN == 45
+
+
+def test_resumen_de_eventos_tasa_de_llenado_sin_ningun_resultado():
+    evs = [{"symbol": "A", "llenado": True, "reemisiones": 2}, {"symbol": "A", "llenado": False, "reemisiones": 0},
+           {"symbol": "B", "llenado": None, "reemisiones": 1}]
+    r = S.resumen_eventos(evs)
+    assert r["total"]["tasa_llenado"] == 0.5 and r["por_simbolo"]["B"]["tasa_llenado"] is None
+    assert not any(k in str(r) for k in ("r_medio", "acierto", "pnl"))

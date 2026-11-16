@@ -152,7 +152,7 @@ def test_la_sombra_no_publica_ningun_promedio_ni_rendimiento_agregado():
     texto = json.dumps(s).lower()
     for prohibido in ("r_total", "r_medio", "acierto", "retorno", "drawdown", "profit", "pnl", "r_multiple"):
         assert prohibido not in texto, prohibido
-    assert "15/01/2027" in s["veredicto"] and s["requisitos"]["senales"] == 250
+    assert "15/01/2027" in s["veredicto"] and s["requisitos"]["eventos"] == 100 and s["requisitos"]["tope_por_moneda"] == 15
 
 
 def _velas_fn(por_sym, ahora):
@@ -246,3 +246,19 @@ def test_el_paper_ab_marca_el_activo_aunque_los_trades_viejos_no_lo_guardaran():
     p = O.paper_ab(estado)
     assert {o["symbol"] for o in p["operaciones"]} == {"BTCUSDT", "ETHUSDT"}
     assert p["abiertas"][0]["symbol"] == "BTCUSDT"
+
+
+def test_la_sombra_se_llama_por_lo_que_es_y_muestra_eventos_ademas_de_senales():
+    """Enmienda 1: la lista de monedas la eligió Ezequiel a mano (no son 'las más volátiles') y la unidad es el evento."""
+    filas = [_fila("2026-11-14T10:00:00Z", nivel=90.0), _fila("2026-11-14T10:15:00Z", nivel=90.01),
+             _fila("2026-11-14T10:30:00Z", nivel=90.02), _fila("2026-11-14T10:00:00Z", sym="ZECUSDT", nivel=80.0)]
+    s = O.sombra_volatiles(filas)
+    assert "volátiles" not in s["nombre"].lower() and "más volátiles" not in s["descripcion"].replace("\\\"", "\"").replace("\"más volátiles\"", "")
+    assert "elegida a mano el 24/10" in s["descripcion"] and "no replica el tope de 2 posiciones" in s["descripcion"]
+    assert s["senales_validas_para_evaluar"] == 4
+    assert s["eventos"]["eventos"] == 2 and s["eventos"]["reemisiones"] == 2          # 3 señales de SOL = 1 evento + 2 re-emisiones
+    assert s["eventos"]["en_curso"] == 2 and s["eventos"]["tasa_llenado"] is None      # sin velas no se sabe qué se llenó
+    assert set(s["eventos_por_simbolo"]) == {"SOLUSDT", "ZECUSDT"} and s["eventos_que_deciden"] == 0
+    texto = json.dumps(s).lower()
+    for prohibido in ("r_medio", "acierto", "retorno", "pnl", "r_multiple"):
+        assert prohibido not in texto, prohibido

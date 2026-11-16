@@ -9,7 +9,7 @@ paralelo, todos con R NETO (signals/costos_r.py), para que se lean con la misma 
                    salidas con velas; no manda órdenes.
   tendencia        las 3 mejores configuraciones de tendencia de la Fase 11, hacia adelante y sin
                    dinero (tendencia_sombra.py).
-  sombra_volatiles las señales del motor sobre 10 monedas más volátiles (Fase 9).
+  sombra_volatiles las señales del motor sobre otras 10 monedas del mapa (lista elegida a mano el 24/10; Fase 9).
 
 LA SOMBRA DE MONEDAS VOLÁTILES MUESTRA CADA OPERACIÓN, NUNCA UN PROMEDIO. Su preregistro dice que la
 evaluación de reglas es una sola vez (≥ 250 señales, ≥ 45 días, desde 2027-01-15). A pedido del usuario
@@ -227,17 +227,25 @@ def sombra_volatiles(filas: List[Dict], ultima_corrida: Optional[str] = None, ve
     ex = SE.extraer(filas, SE.SOMBRA_SIMBOLOS)
     validas = ex["senales"]
     operaciones, operaciones_error = None, None
+    ahora_s = ahora or int(datetime.now(timezone.utc).timestamp())
+    velas_por_sym: Dict[str, list] = {}
     if velas_fn is not None and validas:
         try:
             import sombra_seguimiento as SS
-            ahora_s = ahora or int(datetime.now(timezone.utc).timestamp())
             por_sym: Dict[str, List[Dict]] = {}
             for sg in validas:
                 por_sym.setdefault(sg["symbol"], []).append(sg)
-            operaciones = SS.seguir_todas(validas, velas_fn(por_sym, ahora_s), ahora_s, SE._costos)[:ULTIMAS_OPERACIONES]
+            velas_por_sym = velas_fn(por_sym, ahora_s)
+            operaciones = SS.seguir_todas(validas, velas_por_sym, ahora_s, SE._costos)[:ULTIMAS_OPERACIONES]
         except Exception as e:  # noqa: BLE001 — sin velas (red caída) se muestran las señales igual
             operaciones_error = f"no se pudieron bajar las velas: {e}"
             print(f"sombra volátiles · seguimiento: {e}", file=sys.stderr)
+    # Enmienda 1 a la Fase 9 (2026-11-16): la unidad de evaluación es el EVENTO (ver docs/INVESTIGACION_ESTRATEGIAS.md). Sólo conteos y la tasa de
+    # llenado, que depende de precios y tiempos: ningún resultado.
+    evs = SE.eventos(validas, velas_por_sym, ahora_s)
+    res_ev = SE.resumen_eventos(evs)
+    deciden = SE.aplicar_tope([e for e in evs if e["llenado"] is True])["deciden"]
+    dias_ev = {datetime.fromtimestamp(e["t0"], timezone.utc).strftime("%Y-%m-%d") for e in deciden}
     antes = [f for f in filas if (_parsear(f.get("ts")) or datetime.now(timezone.utc)).timestamp() < SE.INICIO]
     por_simbolo = Counter(s["symbol"] for s in validas)
 
@@ -257,13 +265,20 @@ def sombra_volatiles(filas: List[Dict], ultima_corrida: Optional[str] = None, ve
             break
 
     return {
-        "id": "sombra_volatiles", "nombre": "Sombra de monedas volátiles", "estado": "recolectando",
+        "id": "sombra_volatiles", "nombre": "Sombra de otras 10 monedas del mapa", "estado": "recolectando",
         "dinero": "ninguno",
         "descripcion": "El mismo motor de señales del LIQ-Bot corre sobre AAVE, ARB, BNB, HYPE, NEAR, RUNE, SOL, "
-                       "XAUT, XRP y ZEC, sin credenciales ni órdenes. Sirve para juntar una muestra más grande "
-                       "de señales y probar reglas de salida con costos ajustados a la volatilidad.",
+                       "XAUT, XRP y ZEC (las otras diez de la lista del mapa, elegida a mano el 24/10), sin credenciales "
+                       "ni órdenes. No son las \"más volátiles\": XAUT es la de menor volatilidad. Sirve para juntar una "
+                       "muestra más grande y probar reglas de salida con costos ajustados a cada moneda. Mide señales, "
+                       "no una cartera: no replica el tope de 2 posiciones ni el de correlación del bot real.",
         "senales_validas_para_evaluar": len(validas),
         "por_simbolo": dict(por_simbolo.most_common()),
+        # Un evento junta las re-emisiones de la misma oportunidad (el motor corre cada 15 min); es la unidad de evaluación.
+        "eventos": res_ev["total"],
+        "eventos_por_simbolo": res_ev["por_simbolo"],
+        "eventos_que_deciden": len(deciden),
+        "dias_con_eventos_llenados": len(dias_ev),
         "filas_antes_de_empezar": len(antes),
         "excluidas_por_liquidez": ex["excluidas_liquidez"],
         "ultima_corrida": ultima_corrida,
@@ -274,9 +289,10 @@ def sombra_volatiles(filas: List[Dict], ultima_corrida: Optional[str] = None, ve
         "veredicto": "Acá se sigue cada operación virtual con la regla actual del bot y costos ajustados a la "
                      "volatilidad. No hay promedios a propósito: con pocas operaciones no significan nada y "
                      "empujan a cambiar reglas. La evaluación de las reglas sigue siendo UNA sola vez (preregistro "
-                     f"Fase 9): al menos {SE.SENALES_MIN} señales, {SE.DIAS_MIN} días distintos y no antes del "
-                     f"{SE.FECHA_MIN:%d/%m/%Y}.",
-        "requisitos": {"senales": SE.SENALES_MIN, "dias": SE.DIAS_MIN, "fecha": f"{SE.FECHA_MIN:%Y-%m-%d}"},
+                     f"Fase 9 y su Enmienda 1): al menos {SE.EVENTOS_MIN} eventos llenados (máximo {SE.TOPE_POR_MONEDA} por moneda), "
+                     f"{SE.DIAS_MIN} días distintos y no antes del {SE.FECHA_MIN:%d/%m/%Y}.",
+        "requisitos": {"eventos": SE.EVENTOS_MIN, "tope_por_moneda": SE.TOPE_POR_MONEDA, "dias": SE.DIAS_MIN,
+                       "fecha": f"{SE.FECHA_MIN:%Y-%m-%d}"},
         "cuentan_desde": "2026-11-13",
     }
 
@@ -321,7 +337,7 @@ def calendario() -> List[Dict]:
 
     return sorted([
         {"fecha": f"{SE.FECHA_MIN:%Y-%m-%d}", "bot": "sombra_volatiles",
-         "que": f"Sombra de volátiles: evaluación ÚNICA de las reglas de salida (≥ {SE.SENALES_MIN} señales y {SE.DIAS_MIN} días distintos)"},
+         "que": f"Sombra de otras 10 monedas: evaluación ÚNICA de las reglas de salida (≥ {SE.EVENTOS_MIN} eventos llenados y {SE.DIAS_MIN} días distintos)"},
         {"fecha": str(TS.PRIMERA_FECHA + timedelta(days=1 + TS.DIAS_MIN_VEREDICTO)), "bot": "tendencia",
          "que": f"Sombra de tendencia: primera evaluación a {TS.DIAS_MIN_VEREDICTO} días (y otra a los 365)"},
         {"fecha": str(CS.PRIMERA_FECHA + timedelta(days=7 * CS.SEMANAS_MIN_VEREDICTO)), "bot": "carry_cruzado",

@@ -2,7 +2,7 @@ import AppShell from '../components/shell/AppShell.jsx';
 import OtrosBots from '../components/OtrosBots.jsx';
 
 /**
- * Investigación — todo lo que se mide SIN dinero: el paper A/B, las sombras de tendencia, de monedas volátiles
+ * Investigación — todo lo que se mide SIN dinero: el paper A/B, las sombras de tendencia, de otras 10 monedas del mapa
  * y de carry cruzado, con el calendario de sus veredictos.
  *
  * Vivía como una pestaña dentro de /bot/, pero no es el bot: son experimentos preregistrados con su propia
