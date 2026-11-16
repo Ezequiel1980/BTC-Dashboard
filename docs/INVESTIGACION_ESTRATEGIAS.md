@@ -2072,6 +2072,36 @@ régimen no es una prueba. (b) La sombra no replica el tope de 2 posiciones ni e
 
 **Qué se muestra en pantalla.** Sólo la fecha de evaluación en el calendario y conteos; ningún R ni promedio, a propósito. **Intentos:** +1 (familia `bot/horizonte-72h`, K = 3,2; el control no suma).
 
+### Scorecard v3 — el gating mide al bot LIVE (PREREGISTRO, 2026-11-16, ANTES de recalcular)
+
+**Por qué.** El scorecard que decide si un setup puede pasar a LIVE salía de `paper_trades.json`, el seguidor `signal_tracker.py`. Ese "paper A" es **otra estrategia** y no el Setup A del bot: otra selección de señales
+(imán y desbalance ≥ 0,35), entrada **a mercado** (no límite), stop de 1 ATR de 4h (mín. 0,8%), objetivo en el pool menos 0,3% y cierre por tiempo a las 48 h. Su n efectivo de 29 (A) y 20 (B) no dice nada sobre los
+trades demo del bot, que además no entran al scorecard. Desde hoy el gating se alimenta con un **simulador único de lo que hace el bot LIVE** (`bot_sim.py`; ver `docs/SIMULADORES.md`). El paper A/B queda como histórico, rotulado "otra estrategia".
+
+**El simulador (reglas del bot LIVE config v8, no de una estrategia hipotética).** Entrada límite válida 4 h; **se llena sólo si el precio ATRAVIESA el nivel** (corto: máximo mayor que la entrada; largo: mínimo menor), contando la vela en la que se colocó la orden;
+salida por el stop o el objetivo puestos en el exchange (tocar alcanza), **stop primero** dentro de una vela; **sin cierre por tiempo** (como el camino LIVE hoy); una posición abierta es **pendiente y no cuenta**; R neto con la definición única del bot (`signals/costos_r.py`).
+Velas de **1 minuto** de Bybit (con 5 min la vela de colocación era ambigua).
+**Validación previa (hecha antes de este preregistro, sobre las 24 órdenes demo reales de `bot_trades.json`):** los 6 cancelados se simulan como no llenados; los 18 cerrados coinciden en llenado y en qué salió (stop u objetivo); las 2 pendientes que el simulador llenaba
+se cerraron a los pocos minutos con R −1,199 y −1,242 (simulador −1,196 y −1,164); diferencia media de R real − simulado de 0,000 (máxima 0,19: una salida por objetivo con 1,8 USD de mejora de precio).
+Con velas de 5 min había discrepancias en el llenado (la vela de colocación); por eso se pasó a 1 min.
+
+**Universo y unidad.** BTC y ETH (lo que opera el bot), Setup A (el B está apagado: no genera señales, así que no tiene evidencia). Señales = extracción de la Fase 8 (V1 aprobada, R:R ≥ 3 con el stop de la señal, límite, primera fila de cada
+(símbolo, lado, nivel) con hueco de 12 h) más el filtro de liquidez de la Fase 9, sobre el log de decisiones del bot. **La unidad es el evento de la Enmienda 1** de la Fase 9 con **una diferencia obligada por el bot**: un evento llenado no ocupa 76 h sino
+**hasta que la simulación lo cierre** (el bot no tiene cierre por tiempo, y no apila). Sin llenado en 4 h el evento termina y la moneda/lado queda libre.
+
+**Prueba.** La del scorecard v2 (preregistrada el 2026-11-15): **¿el R neto esperado por evento es mayor que cero?**, bootstrap por clusters (día y dirección), 20.000 repeticiones, semilla 20261115; `edge_probable` con p < 0,05, media > 0 y n efectivo ≥ 100; el
+gating de `modos.puede_ir_live` (muestra mínima, `edge_probable` y límite inferior del IC95 > 0) **no cambia y sigue bloqueando LIVE en mainnet**. Sólo cambia de dónde salen los eventos.
+
+**Qué cuenta y qué no.** **El gating cuenta SÓLO los eventos con `t0` posterior al instante del commit de este preregistro** (`git log` de `docs/INVESTIGACION_ESTRATEGIAS.md`; el valor exacto queda en `scorecard_bot.CORTE`). Los eventos anteriores (desde el 2026-10-17) se muestran aparte como
+**"referencia, no decide"**. Pasar la referencia al gating, o cambiar el corte, requiere otro preregistro.
+
+**Lado a lado.** El panel y el resumen muestran el veredicto viejo (paper A/B, "otra estrategia, histórico") junto al nuevo. Al preregistrar, el viejo dice: A n = 36, n efectivo 29, R neto medio −0,06 (IC95 −0,58 a +0,45), `sin evidencia`; B n = 29, n efectivo 20, +0,25 (IC95 −0,69 a +1,18), `sin evidencia`.
+
+**Potencia, antes de medir.** Con R:R ≈ 3 y ~30% de aciertos la dispersión por evento ronda 1,9 R: 100 eventos detectan sólo ~0,6 R con p < 0,05 y potencia 80%. Con el ritmo del bot (BTC y ETH, ~0,5 eventos llenados por día) ese tamaño tarda meses. Un "sin evidencia" va a ser lo normal durante mucho tiempo, y no es una
+mala noticia sobre la estrategia sino una limitación del tamaño de muestra.
+
+**No cambia.** El bot (config v8 congelada), sus reglas de entrada, stop y objetivo, el gating (sigue bloqueando LIVE en mainnet), la sombra de la Fase 9 y la H72. `G.simular` (72 h, llena al tocar) sigue siendo el simulador de las Fases 8 y 9 porque sus preregistros lo fijan; `docs/SIMULADORES.md` dice cuál mide qué.
+
 ## 5. Lo que este plan NO promete
 
 - **No** promete que haya edge. Siete cosas medidas dieron nulo y una sola dio
