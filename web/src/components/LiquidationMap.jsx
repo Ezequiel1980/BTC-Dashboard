@@ -3,6 +3,7 @@ import LiquidationChart from './LiquidationChart.jsx';
 import { totalesVivos } from '../lib/denseHeatmap.js';
 import { paredMasFuerte, resumenTier, mayorPool } from '../lib/nivelesVivos.js';
 import StrategyPanel from './StrategyPanel.jsx';
+import MapaSimple from './MapaSimple.jsx';
 import { fmtPrecio } from '../lib/fmtPrecio.js';
 import { useLiveMarket } from '../hooks/useLiveMarket.js';
 
@@ -391,6 +392,13 @@ export function LiquidationMap() {
           liquidations={liquidacionesGrafico}
         />
       </div>
+
+      {(isPrimary || resumenEventos) && (
+        <div className="mt-3">
+          <MapaSimple resumenEventos={resumenEventos} pools={isPrimary ? data.pools : null}
+                      currentPrice={precioVivo} symbol={symbol} />
+        </div>
+      )}
 
       <div className="mt-4">
         {(isPrimary || resumenEventos) ? (
