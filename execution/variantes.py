@@ -187,9 +187,17 @@ def tabla() -> Dict:
                 por_variante[nombre].append(t)
                 por_variante_setup[nombre][t.get("setup") or "?"].append(t)
 
+    from . import seguimiento
+
     filas = {}
     for nombre in VARIANTES:
         m = _metricas(por_variante[nombre])
+        # Los virtuales/paper colocados antes del 2026-11-17 se resolvieron con cierre por tiempo a las 24 h; los demás (LIVE y lo posterior), como LIVE.
+        # Se muestran aparte para no mezclar dos reglas en un promedio.
+        m["por_regla"] = {
+            "24h": _metricas([t for t in por_variante[nombre] if seguimiento.regla_de_salida(t) == "24h"]),
+            "sin_tiempo": _metricas([t for t in por_variante[nombre] if seguimiento.regla_de_salida(t) == "sin_tiempo"]),
+        }
         m["por_setup"] = {
             setup: _metricas(ts)
             for setup, ts in sorted(por_variante_setup[nombre].items())
@@ -211,6 +219,8 @@ def tabla() -> Dict:
         "total_resueltos": len(resueltos),
         "sin_campo_variantes": sin_variantes,
         "variantes": filas,
+        "corte_regla_de_salida": datetime.fromtimestamp(
+            __import__("execution.seguimiento", fromlist=["CORTE_SIN_TIEMPO"]).CORTE_SIN_TIEMPO, timezone.utc).strftime("%Y-%m-%d"),
         "pendientes": pendientes,
         # Ninguna variante con evidencia es el estado esperado al principio.
         # Se dice explícito para que la tabla no se lea como un ranking.

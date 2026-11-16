@@ -80,6 +80,16 @@ HORAS_MAX_POSICION = float(os.environ.get("BOT_HORAS_MAX_POSICION", "24"))
 HORAS_TRABADO = float(os.environ.get("BOT_HORAS_TRABADO",
                                      str(HORAS_MAX_POSICION * 2)))
 
+# CORTE DE LA REGLA DE SALIDA de los trades VIRTUAL y PAPER (2026-11-17 00:00 UTC).
+#
+# Hasta el corte, un virtual/paper que seguía abierto se cerraba por tiempo a las HORAS_MAX_POSICION (24 h) al precio de la vela. El camino LIVE no tiene cierre
+# por tiempo (la posición vive hasta el stop o el objetivo que están en el exchange), así que esos resultados medían otra cosa. Desde el corte los virtuales y
+# el paper se resuelven como LIVE: SIN cierre por tiempo; una posición abierta es pendiente y no cuenta. Se aplica según CUÁNDO SE COLOCÓ la orden: lo ya
+# registrado no se reescribe y lo colocado antes del corte se resuelve con la regla de 24 h hasta el final. No cambia lo que el bot opera (los virtuales no
+# ocupan lugar) ni la config v8. Ver docs/SIMULADORES.md. Validado contra `bot_sim` con `validar_resolutor_virtual.py`.
+CORTE_SIN_TIEMPO = int(datetime(2026, 11, 17, tzinfo=timezone.utc).timestamp())
+PAGINAS_VELAS_SIN_TIEMPO = 40          # 40 páginas de 200 velas de 15 m = ~83 días: más que eso se avisa como "trabado"
+
 # Los modos que NO existen en el exchange y se reconstruyen con velas.
 # PAPER es la estrategia simulada; VIRTUAL son las señales que la variante
 # activa rechazó y se miden igual.
@@ -168,18 +178,39 @@ def _guardar(d: Dict) -> None:
     os.replace(tmp, TRADES)
 
 
-def _velas(symbol: str, desde: datetime) -> List[List]:
-    """Velas de 15m desde un momento dado."""
-    try:
-        r = _bget(f"{BINANCE_REST}/fapi/v1/klines", params={
-            "symbol": symbol, "interval": "15m",
-            "startTime": int(desde.timestamp() * 1000), "limit": 200,
-        }, timeout=25)
-        r.raise_for_status()
-        return r.json()
-    except Exception as e:  # noqa: BLE001
-        logger.warning(f"velas de {symbol}: {e}")
-        return []
+def regla_de_salida(trade: Dict) -> str:
+    """
+    "24h" (cierre por tiempo a las 24 h, regla anterior al corte) o "sin_tiempo" (como LIVE). LIVE siempre es "sin_tiempo". Un VIRTUAL/PAPER ya resuelto con la
+    regla de 24 h conserva `regla_salida`; si no la trae, manda cuándo se colocó la orden contra `CORTE_SIN_TIEMPO`.
+    """
+    if trade.get("modo") not in MODOS_SIMULADOS:
+        return "sin_tiempo"
+    if trade.get("regla_salida") in ("24h", "sin_tiempo"):
+        return trade["regla_salida"]
+    colocado = _parsear(trade.get("abierto_at"))
+    return "24h" if (colocado is None or colocado.timestamp() < CORTE_SIN_TIEMPO) else "sin_tiempo"
+
+
+def _velas(symbol: str, desde: datetime, paginas: int = 1) -> List[List]:
+    """Velas de 15m desde un momento dado. `paginas` > 1 sigue pidiendo hasta alcanzar el presente (200 velas por página)."""
+    out: List[List] = []
+    cursor = int(desde.timestamp() * 1000)
+    for _ in range(max(1, paginas)):
+        try:
+            r = _bget(f"{BINANCE_REST}/fapi/v1/klines", params={
+                "symbol": symbol, "interval": "15m",
+                "startTime": cursor, "limit": 200,
+            }, timeout=25)
+            r.raise_for_status()
+            lote = r.json()
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"velas de {symbol}: {e}")
+            return out
+        out.extend(lote)
+        if len(lote) < 200:
+            break
+        cursor = int(lote[-1][0]) + 1
+    return out
 
 
 def _r_de(trade: Dict, precio_salida: float) -> float:
@@ -223,7 +254,10 @@ def _a_r_neto(trade: Dict, res: Optional[Dict]) -> Optional[Dict]:
 
 
 def _resolver_paper(trade: Dict) -> Optional[Dict]:
-    return _a_r_neto(trade, _resolver_paper_bruto(trade))
+    res = _a_r_neto(trade, _resolver_paper_bruto(trade))
+    if res is not None and res.get("estado") == "cerrado":
+        res["regla_salida"] = regla_de_salida(trade)            # para separar en el panel lo anterior al corte
+    return res
 
 
 def _resolver_paper_bruto(trade: Dict) -> Optional[Dict]:
@@ -249,7 +283,9 @@ def _resolver_paper_bruto(trade: Dict) -> Optional[Dict]:
                 "motivo_cierre": "registro sin entrada o sin stop",
                 "r_multiple": None}
 
-    velas = _velas(trade["symbol"], colocado)
+    regla = regla_de_salida(trade)
+    velas = (_velas(trade["symbol"], colocado) if regla == "24h"
+              else _velas(trade["symbol"], colocado, PAGINAS_VELAS_SIN_TIEMPO))
     if not velas:
         return None
 
@@ -361,8 +397,9 @@ def _resolver_paper_bruto(trade: Dict) -> Optional[Dict]:
                     "r_multiple": round(r_final, 3),
                     "llenado_at": _ts(hora_llenado) if hora_llenado else None}
 
-        # Cierre por tiempo, al precio de cierre de la vela.
-        if hora_llenado:
+        # Cierre por tiempo, al precio de cierre de la vela. SÓLO con la regla de 24 h (lo colocado antes del corte): desde el corte se resuelve como LIVE,
+        # sin cierre por tiempo.
+        if hora_llenado and regla == "24h":
             horas = (cuando - hora_llenado).total_seconds() / 3600
             if horas > HORAS_MAX_POSICION:
                 cierre = float(v[4])

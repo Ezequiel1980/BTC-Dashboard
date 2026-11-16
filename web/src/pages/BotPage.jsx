@@ -702,7 +702,12 @@ function TablaVariantes({ v }) {
     );
   }
 
-  const filas = ['V1', 'V2', 'V3', 'V4'].map((k) => [k, v.variantes?.[k] || {}]);
+  // La tabla principal es la regla de LIVE (sin cierre por tiempo): LIVE y lo posterior al corte. Lo anterior, resuelto con cierre por tiempo a las 24 h, va aparte.
+  const filas = ['V1', 'V2', 'V3', 'V4'].map((k) => {
+    const m = v.variantes?.[k] || {};
+    return [k, m.por_regla?.sin_tiempo ? { ...m.por_regla.sin_tiempo, activa: m.activa } : m];
+  });
+  const filas24 = ['V1', 'V2', 'V3', 'V4'].map((k) => [k, v.variantes?.[k]?.por_regla?.['24h'] || {}]);
   const descripciones = {
     V1: 'sólo 4h a favor',
     V2: 'sólo 1h a favor',
@@ -770,6 +775,25 @@ function TablaVariantes({ v }) {
           </tbody>
         </table>
       </div>
+
+      {filas24.some(([, m]) => (m.n ?? 0) > 0) && (
+        <div className="mt-4 rounded border border-white/10 bg-white/[0.02] p-3 text-xs text-slate-400">
+          <p className="mb-1 uppercase tracking-wide text-slate-500">
+            Regla de 24 h (colocados antes del {v.corte_regla_de_salida})
+          </p>
+          <p className="mb-2">
+            Los virtuales y el paper anteriores al corte se resolvieron con cierre por tiempo a las 24 h; el bot LIVE no cierra por tiempo. Se muestran aparte para no mezclar dos reglas.
+          </p>
+          {filas24.map(([k, m]) =>
+            (m.n ?? 0) > 0 ? (
+              <p key={k} className="font-mono">
+                {k}: n={m.n} · expectativa {fmtR(m.expectativa_r, 3)}
+                {m.ic95 ? ` · IC95 [${m.ic95[0].toFixed(2)}, ${m.ic95[1].toFixed(2)}]` : ' · n<10'}
+              </p>
+            ) : null
+          )}
+        </div>
+      )}
 
       {/* Desglose por setup, sólo de las variantes que tienen algo. */}
       {filas.some(([, m]) => Object.keys(m.por_setup || {}).length > 0) && (

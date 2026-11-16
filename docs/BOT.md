@@ -507,6 +507,14 @@ Sólo agrega a `~/liq-sombra/h72_sombra.jsonl` (entra al backup diario); `h72_so
 2027-02-01) y una mirada de futilidad a los 60 eventos. Preregistro, límites y potencia en `docs/INVESTIGACION_ESTRATEGIAS.md`. **Los 29 eventos de desarrollo son casi todos cortos en un mercado bajista: el 79% de llegadas al pool
 no es una estimación de la tasa futura.** La pantalla muestra sólo su fecha de evaluación; ningún R.
 
+## Regla de salida de los virtuales y el paper del bot (corte 2026-11-17)
+
+Los trades VIRTUAL (señales que la variante activa rechazó) y PAPER se resolvían con un **cierre por tiempo a las 24 h**; el camino LIVE **no tiene cierre por tiempo**
+(la posición vive hasta el stop o el objetivo que están en el exchange). Desde el **corte del 2026-11-17 00:00 UTC** se resuelven como LIVE: **sin cierre por tiempo**; una posición
+abierta es pendiente y no cuenta (`seguimiento.CORTE_SIN_TIEMPO`). Rige según **cuándo se colocó la orden**: lo ya registrado no se reescribe y lo colocado antes del corte se resuelve con la regla de 24 h hasta el final;
+cada resultado nuevo anota `regla_salida`. **No cambia lo que el bot opera** (los virtuales no ocupan lugar) **ni la config v8**. En el panel, lo anterior al corte va aparte como "regla de 24 h".
+Validado contra `bot_sim` (`validar_resolutor_virtual.py`): 23 de 24 órdenes demo coinciden; la que no, es la vela de colocación (abajo y en `docs/SIMULADORES.md`). **Desde acá, no más cambios al bot, al motor ni a las sombras hasta el primer veredicto: sólo mantenimiento.**
+
 ## Latido externo
 
 Al terminar cada ciclo (`execution/latido.py`) el bot hace un GET a la URL de la variable de entorno
