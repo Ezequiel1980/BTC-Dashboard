@@ -1044,6 +1044,63 @@ fricción real de una orden.
 **Expectativa honesta, escrita antes de medir.** Probabilidad baja. Lo único que
 esto puede dar es una muestra más grande para decir con claridad que sí o que no.
 
+#### Enmienda 1 a la Fase 9 (2026-11-16, ANTES de cualquier evaluación)
+
+**Qué se miró antes de escribirla, y qué no.** Sólo conteos, instantes, moneda, lado, entrada, stop, objetivo y ATR de las filas archivadas.
+**Ningún resultado en R, de ninguna regla.** La evaluación sigue cerrada (no antes del 2027-01-15).
+
+**Por qué.** (1) El motor corre cada 15 minutos sin memoria: la misma oportunidad se emite una y otra vez, con entrada/stop/objetivo que derivan unos
+centavos. La extracción de la Fase 8 sólo junta filas con el MISMO nivel objetivo exacto, y ese nivel se mueve cada ciclo del modelo: XAUT pasó por
+37 niveles en 22 h (15/11 02:18 a 16/11 00:18) para una sola oportunidad (entrada ~3.830, stop ~3.845, objetivo ~3.754–3.761). Al 16/11 hay 70 señales de la
+sombra que son 8 eventos si cada una ocupa 76 h, o 19 si basta un hueco de 12 h. (2) El bot real no apila: `regla_simbolo_repetido` impide una segunda entrada en el mismo símbolo y
+lado mientras haya orden pendiente o posición, y hay tope de 2 posiciones y de correlación. La sombra corre el motor sin posiciones, así que ninguno se aplica. (3) El
+nombre "monedas más volátiles" no describe cómo se eligió la lista (ver más abajo).
+
+**1. La unidad de evaluación es el EVENTO, no la señal.** Por (moneda, lado), en orden de tiempo:
+
+- La primera señal (de las que pasan la extracción de la Fase 8 y el filtro de liquidez) abre un evento en `t0`. **Sólo esa señal se evalúa**, con su entrada, stop y
+  objetivo. Las que llegan después, mientras el evento está abierto, son re-emisiones: no cuentan (se registran y se cuentan aparte).
+- **Si la entrada límite de esa señal NO se llena en las 4 h de validez** (misma regla del simulador: la primera vela de 5 min desde `t0`, dentro de las 4 h, cuyo rango toca el nivel),
+  **el evento termina al vencer (t0 + 4 h)** y la moneda/lado queda libre: una señal posterior abre un evento nuevo. Es un evento **no llenado**.
+- **Si se llena, el evento ocupa 76 h desde `t0`** (4 h de validez + 72 h de horizonte) y termina ahí, haya salido antes o no. Es un evento **llenado**. Después de `t0 + 76 h`
+  una señal nueva abre otro evento.
+- Todo esto se decide con precios y tiempos, nunca con el resultado en R.
+
+**2. Umbral, contado en eventos LLENADOS.** Se evalúa una sola vez, con **≥ 100 eventos llenados** y **≥ 45 días UTC distintos con al menos un evento llenado**, y **no antes del
+2027-01-15** (la condición de 250 señales queda reemplazada por ésta). Los eventos no llenados **se reportan aparte, con su tasa de llenado** (total y por moneda); no entran a las
+medias ni al test.
+
+**3. Tope por moneda.** Ninguna moneda aporta más de **15 eventos llenados** a lo que decide (15% del umbral de 100; se fija en absoluto para no depender del total, que sería circular). Si
+una moneda tiene más, **se conservan los 15 más tempranos** por `t0` y el resto se excluye de las condiciones, pero se reporta. El umbral de 100 se cuenta **después** del tope, así que hacen
+falta al menos 7 monedas contribuyendo.
+
+**4. Las cinco condiciones no cambian**, ahora sobre eventos: (1) diferencia media (regla − B0) por evento ≥ +0,15R; (2) p unilateral < 0,01 por inversión de signo de las sumas **diarias**
+(el día de `t0` es la unidad); (3) R neto medio de la regla > 0; (4) diferencia positiva en las dos mitades del período (cortado por la fecha mediana de los eventos); (5) R neto medio > 0 con el costo al
+doble. B0 y las otras cinco reglas se simulan sobre la **misma** primera señal de cada evento.
+
+**5. Nota de potencia, escrita antes de medir y SIN usar un solo resultado de esta muestra.** El error típico de la diferencia entre una regla y B0 por unidad se estima con la Fase 8 (otra muestra: BTC
+y ETH, 173 señales, 23 días), despejando de cada (Δ, p) publicada: σ ≈ 0,63 a 1,28 R por unidad (mediana 0,95). Con p < 0,01 unilateral (z = 2,33) y potencia 80% (z = 0,84), la diferencia mínima detectable es
+(z₀,₉₉ + z₀,₈₀)·σ/√N:
+
+| σ por evento (R) | N = 100 | N = 150 | N = 200 |
+|---|---|---|---|
+| 0,8 | 0,25 R (potencia a +0,15R: 33%) | 0,21 R (49%) | 0,18 R (63%) |
+| 1,0 | 0,32 R (20%) | 0,26 R (31%) | 0,22 R (42%) |
+| 1,2 | 0,38 R (14%) | 0,31 R (21%) | 0,27 R (29%) |
+
+**Lectura: con 100 eventos llenados sólo se detectan diferencias de ~0,3 R (entre 0,2 y 0,4 según σ). El umbral de aprobación (+0,15 R) está POR DEBAJO de lo que esta muestra puede ver:** una mejora verdadera de +0,15 R pasaría
+el test de p < 0,01 sólo ~20% de las veces. Por eso un "no pasa" no descarta una mejora chica, y un "pasa" con diferencia cerca de +0,15 R sería suerte más probable que señal. Es una aproximación normal que
+trata a los eventos como independientes dentro de cada día; el agrupamiento diario real puede dejar menos información efectiva.
+
+**6. Lo que la sombra NO es.** **No replica el tope de 2 posiciones ni el de correlación** del bot real: mide señales (ahora eventos), **no una cartera**. Una sombra con diez monedas puede tener eventos simultáneos que el bot
+real no habría tomado juntos. Los resultados no se leen como el retorno de operar el bot con más monedas.
+
+**7. Sobre la lista de monedas.** Las diez de la sombra no son "las más volátiles": son las otras diez del mapa, cuya lista armó Ezequiel a mano el 2026-10-24 (commit 0b3ff08). XAUT (oro tokenizado) tiene un ATR 1h mediano de
+0,13%, el más bajo de todas (BTC 0,47%). **La lista no cambia.** Lo que cambia es el nombre ("sombra de otras 10 monedas del mapa") y que XAUT se mira por separado en el descriptivo.
+
+**8. Lo que no cambia.** Las seis reglas de salida, los costos, el filtro de liquidez, la extracción de la Fase 8 (incluido su hueco de 12 h), la ventana de 4 h y el horizonte de 72 h, las reglas de entrada y de stop del motor, la lista de
+monedas y la fecha mínima. El JSONL crudo no se modifica: los eventos se calculan al evaluar, con una función determinista de (moneda, lado, `ts`, precios). **Intentos:** sin cambios (no se agregan reglas).
+
 ### Fase 10 — Wyckoff y estructura (PREREGISTRO, 2026-11-12)
 
 **Pedido:** una capa de análisis de gráficos con Wyckoff y Smart Money, y poder
