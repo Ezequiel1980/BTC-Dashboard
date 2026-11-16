@@ -126,10 +126,11 @@ def paper_ab(estado: Dict, ahora: Optional[datetime] = None) -> Dict:
                          "t1_tomado": bool(t.get("t1_hit")), "abierto_at": t.get("entry_at")})
 
     return {
-        "id": "paper_ab", "nombre": "Paper A/B (seguidor original)", "estado": "activo",
+        "id": "paper_ab", "nombre": "Paper A/B (otra estrategia, histórico)", "estado": "activo",
         "dinero": "simulado",
-        "descripcion": "Simula los setups A (imán de liquidez) y B (reversión tras barrido) con velas de 15 min. "
-                       "No manda órdenes: mide qué habría pasado.",
+        "descripcion": "OTRA ESTRATEGIA, no el bot: el paper A entra a mercado en el precio de la señal (el bot, con orden límite que vence a las 4 h), con stop de 1 ATR de 4h "
+                       "y cierre por tiempo a las 48 h (el bot no tiene cierre por tiempo). Es el seguimiento histórico de los setups A (imán de liquidez) y B (reversión tras barrido) con velas de "
+                       "15 min; ya no decide el gating (lo decide el scorecard v3, con el simulador del bot). No manda órdenes.",
         "resumen": _metricas_r(rs, pesos),
         "ultimos_7_dias": _metricas_r([float(t["r_multiple"]) for t in semana],
                                       [float(t.get("size_weight", 1.0)) for t in semana]),

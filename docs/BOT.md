@@ -485,6 +485,13 @@ En **demo** el portón no aplica: el objetivo ahí es juntar muestra con
 ejecución real —slippage, rechazos, fills parciales—, que es exactamente lo
 que el paper no puede medir.
 
+**Desde el 2026-11-16 el portón se alimenta con el scorecard v3** (`scorecard_bot.py`, preregistro en `docs/INVESTIGACION_ESTRATEGIAS.md`): el simulador único del bot LIVE
+(`bot_sim.py`: límite de 4 h, llena si el precio atraviesa el nivel, stop y objetivo del bot, **sin cierre por tiempo**, validado contra las 24 órdenes demo reales), con el **evento** como unidad,
+sólo con los eventos posteriores al preregistro (los anteriores se muestran como "referencia, no decide"). Antes se alimentaba del paper A/B (`signal_tracker.py`), que es **otra estrategia** (entra a mercado, stop de 1 ATR de 4h,
+cierre a las 48 h): sigue como histórico y se muestra al lado. `docs/SIMULADORES.md` dice cuál simulador mide qué. El portón no cambió y sigue bloqueando LIVE en mainnet.
+
+La tabla de abajo es la del scorecard VIEJO (paper A/B), de esa fecha:
+
 Estado al 2026-10-15: ningún setup pasa el portón.
 
 | Setup | Veredicto | n efectivo | p | Expectativa |

@@ -88,7 +88,7 @@ def test_el_gating_sigue_bloqueando_con_el_scorecard_nuevo(tmp_path, monkeypatch
     import json
     from execution import modos
     ev = S.evaluar_expectativa(_eventos(60, 2.0))                          # gana, pero n efectivo 60 < 100
-    (tmp_path / "paper_trades.json").write_text(json.dumps({"veredictos": {"A": ev}}), encoding="utf-8")
+    (tmp_path / "scorecard_bot.json").write_text(json.dumps({"veredictos": {"A": ev}}), encoding="utf-8")
     monkeypatch.setattr(modos, "DATA_DIR", tmp_path)
     r = modos.puede_ir_live("A")
     assert r["ok"] is False

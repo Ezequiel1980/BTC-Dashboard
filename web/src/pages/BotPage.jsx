@@ -1411,6 +1411,31 @@ export default function BotPage() {
               })}
             </div>
           )}
+          {d.scorecard_bot?.decide && (
+            <div className="mt-4 space-y-2 border-t border-white/10 pt-3 text-xs text-slate-400">
+              <p>
+                <b className="text-slate-300">Scorecard v3</b> — mide lo que hace el bot (límite de 4 h, llena si el precio atraviesa el nivel, stop y objetivo del bot, sin cierre por
+                tiempo), con el <b>evento</b> como unidad. <b>Sólo cuenta desde {d.scorecard_bot.corte_gating?.slice(0, 16).replace('T', ' ')} UTC</b> (el preregistro).
+              </p>
+              <p>
+                Cuentan: {d.scorecard_bot.decide.eventos} eventos ({d.scorecard_bot.decide.llenados} llenados, {d.scorecard_bot.decide.no_llenados} no llenados,{' '}
+                {d.scorecard_bot.decide.pendientes} pendientes que todavía no cuentan) · n efectivo {d.scorecard_bot.decide.n_efectivo ?? 0} de 100.
+              </p>
+              <p>
+                <b className="text-slate-300">Referencia, no decide</b> (antes del preregistro, desde el 17/10): {d.scorecard_bot.referencia?.eventos} eventos,{' '}
+                {d.scorecard_bot.referencia?.cerrados} cerrados
+                {d.scorecard_bot.referencia?.expectativa_r?.media != null &&
+                  ` · ${d.scorecard_bot.referencia.expectativa_r.media >= 0 ? '+' : ''}${d.scorecard_bot.referencia.expectativa_r.media.toFixed(3)}R`}
+                {d.scorecard_bot.referencia?.veredicto && ` · ${d.scorecard_bot.referencia.veredicto}`}.
+              </p>
+              {d.scorecard_bot.viejo_paper?.A && (
+                <p>
+                  <b className="text-slate-300">Veredicto viejo (paper A/B)</b>: A {d.scorecard_bot.viejo_paper.A.veredicto} (n efectivo {d.scorecard_bot.viejo_paper.A.n_efectivo}) · B{' '}
+                  {d.scorecard_bot.viejo_paper.B?.veredicto} (n efectivo {d.scorecard_bot.viejo_paper.B?.n_efectivo}). <i>{d.scorecard_bot.viejo_paper.rotulo}</i>
+                </p>
+              )}
+            </div>
+          )}
         </Tarjeta>
 
         {d.sesgo_direccional && (

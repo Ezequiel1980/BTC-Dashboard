@@ -584,6 +584,7 @@ def publicar_estado(ultima: Optional[Dict] = None) -> Dict:
         "abiertos": abiertos,
         "rechazos_24h": [{"motivo": m, "n": n} for m, n in (d.get("rechazos") or [])],
         "scorecard": d.get("scorecard"),
+        "scorecard_bot": d.get("scorecard_bot"),
         "variantes": _tabla_variantes(),
         "sesgo": _resumen_sesgo(),
         "whitelist": _panel_whitelist(),

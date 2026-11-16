@@ -229,12 +229,11 @@ def puede_ir_live(setup: str) -> Dict:
     funciona" y "demostré que funciona": con n chico las dos se ven igual
     desde el veredicto.
     """
-    try:
-        d = json.loads((DATA_DIR / "paper_trades.json").read_text(encoding="utf-8"))
-    except Exception:  # noqa: BLE001
+    # A y B se miden con el scorecard v3 (simulador del bot LIVE, eventos, sólo desde el preregistro); C y S, con su paper. Ver signals/scorecard_fuente.py.
+    from signals import scorecard_fuente
+    v, fuente = scorecard_fuente.leer(setup, DATA_DIR)
+    if v is None and not (DATA_DIR / fuente).exists():
         return {"ok": False, "motivo": "no se pudo leer el scorecard"}
-
-    v = (d.get("veredictos") or {}).get(setup)
     if not v:
         return {"ok": False, "motivo": f"el setup {setup} no tiene scorecard todavía"}
 

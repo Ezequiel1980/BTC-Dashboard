@@ -854,7 +854,8 @@ def test_todas_las_reglas_se_evaluan():
 # ── 5. Gating de LIVE ──────────────────────────────────────────────────────
 
 def _escribir_scorecard(dir_datos: Path, veredicto: str, ic=(0.1, 0.9)):
-    (dir_datos / "paper_trades.json").write_text(json.dumps({"veredictos": {
+    # A y B se miden con el scorecard v3 (scorecard_bot.json); ver signals/scorecard_fuente.py
+    (dir_datos / "scorecard_bot.json").write_text(json.dumps({"veredictos": {
         "A": {"veredicto": veredicto, "n_efectivo": 120, "p_valor": 0.01,
               "expectativa_r": {"media": 0.5, "ic95": list(ic)}},
     }}), encoding="utf-8")

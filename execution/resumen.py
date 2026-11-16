@@ -203,8 +203,15 @@ from .modos import SETUPS as SETUPS_QUE_OPERAN  # noqa: E402
 
 
 def _scorecard() -> Dict:
-    v = _leer("paper_trades.json").get("veredictos") or {}
+    """El scorecard v3 (simulador del bot LIVE, eventos, sólo desde el preregistro): el que decide el gating."""
+    v = _leer("scorecard_bot.json").get("veredictos") or {}
     return {k: v[k] for k in SETUPS_QUE_OPERAN if k in v}
+
+
+def _scorecard_bot() -> Dict:
+    """El documento completo del scorecard v3: lo que decide, la referencia (no decide) y el paper viejo rotulado."""
+    d = _leer("scorecard_bot.json")
+    return {k: d.get(k) for k in ("generado_at", "corte_gating", "simulador", "decide", "referencia", "viejo_paper")} if d else {}
 
 
 def _scorecard_subcortes() -> Dict:
@@ -247,6 +254,7 @@ def construir() -> Dict:
         "model_version": señales.get("model_version"),
         "rechazos": _rechazos_del_dia(),
         "scorecard": _scorecard(),
+        "scorecard_bot": _scorecard_bot(),
         "sesgo": revisar_sesgo_direccional(),
     }
 

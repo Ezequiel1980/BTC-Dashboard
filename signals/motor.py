@@ -273,12 +273,8 @@ def _estado_scorecard(setup: str) -> Optional[Dict]:
     LIVE, y porque al revisar una operación meses después hay que poder saber
     con qué evidencia se tomó — no con la de hoy.
     """
-    try:
-        d = json.loads((DATA_DIR / "paper_trades.json").read_text(encoding="utf-8"))
-    except Exception:  # noqa: BLE001
-        return None
-
-    v = (d.get("veredictos") or {}).get(setup)
+    from . import scorecard_fuente
+    v, _ = scorecard_fuente.leer(setup, DATA_DIR)
     if not v:
         return None
     return {
