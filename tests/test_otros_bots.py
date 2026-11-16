@@ -201,7 +201,7 @@ def test_armar_publica_los_tres_bots_aunque_falte_lo_demas(tmp_path, monkeypatch
     (tmp_path / "paper_state.json").write_text(json.dumps({"closed_trades": [_t("A", 1.0)]}))
     doc = O.armar(con_red=False)
     assert [b["id"] for b in doc["bots"]] == ["paper_ab", "tendencia", "sombra_volatiles", "carry_cruzado"]
-    assert [c["bot"] for c in doc["calendario"]] == ["sombra_volatiles", "tendencia", "carry_cruzado"]
+    assert [c["bot"] for c in doc["calendario"]] == ["sombra_volatiles", "h72", "tendencia", "carry_cruzado"]
     assert "R neto" in doc["aclaracion"]
     assert all(b.get("dinero") in ("simulado", "ninguno") for b in doc["bots"])
 
@@ -237,7 +237,7 @@ def test_carry_con_una_semana_lista_largos_y_cortos_sin_resultados():
 
 def test_calendario_deriva_de_los_preregistros():
     cal = {c["bot"]: c["fecha"] for c in O.calendario()}
-    assert cal == {"sombra_volatiles": "2027-01-15", "tendencia": "2027-05-12", "carry_cruzado": "2027-05-16"}
+    assert cal == {"sombra_volatiles": "2027-01-15", "h72": "2027-02-01", "tendencia": "2027-05-12", "carry_cruzado": "2027-05-16"}
 
 
 def test_el_paper_ab_marca_el_activo_aunque_los_trades_viejos_no_lo_guardaran():
@@ -262,3 +262,10 @@ def test_la_sombra_se_llama_por_lo_que_es_y_muestra_eventos_ademas_de_senales():
     texto = json.dumps(s).lower()
     for prohibido in ("r_medio", "acierto", "retorno", "pnl", "r_multiple"):
         assert prohibido not in texto, prohibido
+
+
+def test_el_calendario_incluye_la_fase_16_con_sus_numeros_del_preregistro():
+    cal = O.calendario()
+    h = [c for c in cal if c["bot"] == "h72"]
+    assert len(h) == 1 and h[0]["fecha"] == "2027-02-01" and "150 eventos llenados" in h[0]["que"] and "40 por lado" in h[0]["que"]
+    assert [c["fecha"] for c in cal] == sorted(c["fecha"] for c in cal)

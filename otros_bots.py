@@ -332,12 +332,16 @@ def carry_cruzado(log: List[Dict], hoy: Optional[date] = None) -> Dict:
 def calendario() -> List[Dict]:
     """Cuándo se mira cada cosa, derivado de las constantes de cada preregistro (no de fechas sueltas)."""
     import carry_sombra as CS
+    import h72_sombra as H72
     import sombra_evaluar as SE
     import tendencia_sombra as TS
 
     return sorted([
         {"fecha": f"{SE.FECHA_MIN:%Y-%m-%d}", "bot": "sombra_volatiles",
          "que": f"Sombra de otras 10 monedas: evaluación ÚNICA de las reglas de salida (≥ {SE.EVENTOS_MIN} eventos llenados y {SE.DIAS_MIN} días distintos)"},
+        {"fecha": f"{H72.FECHA_MIN:%Y-%m-%d}", "bot": "h72",
+         "que": f"Fase 16, sombra H72 (stop por MAE, objetivo en el pool, salida a 72 h): evaluación ÚNICA con ≥ {H72.EVENTOS_MIN} eventos llenados, "
+                f"≥ {H72.DIAS_MIN} días y ≥ {H72.LADO_MIN} por lado para un veredicto general. Corre desde el 17/11, con control emparejado; la reserva no se abre"},
         {"fecha": str(TS.PRIMERA_FECHA + timedelta(days=1 + TS.DIAS_MIN_VEREDICTO)), "bot": "tendencia",
          "que": f"Sombra de tendencia: primera evaluación a {TS.DIAS_MIN_VEREDICTO} días (y otra a los 365)"},
         {"fecha": str(CS.PRIMERA_FECHA + timedelta(days=7 * CS.SEMANAS_MIN_VEREDICTO)), "bot": "carry_cruzado",

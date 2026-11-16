@@ -492,6 +492,14 @@ Estado al 2026-10-15: ningún setup pasa el portón.
 | A | SIN EVIDENCIA | 29 | 0,136 | +0,026R IC95 [−0,48, +0,54] |
 | B | SIN EVIDENCIA | 6 | 0,6875 | +0,944R IC95 [−1,44, +3,33] |
 
+## Fase 16: sombra H72 (desde el 2026-11-17)
+
+Una sombra hacia adelante, sin dinero, que **no toca el bot (config v8 congelada) ni la sombra de la Fase 9**: stop a 3,2 ATR 1h (percentil 80 del MAE de desarrollo), objetivo en el pool,
+salida por tiempo a las 72 h, los 12 símbolos del mapa con tope de 22 eventos llenados por moneda. Cada evento llenado se compara con 200 entradas al azar en la misma moneda, lado y semana (semilla 20261116).
+Sólo agrega a `~/liq-sombra/h72_sombra.jsonl` (entra al backup diario); `h72_sombra.py` por cron cada 30 min. Evaluación única (≥ 150 eventos llenados, ≥ 60 días, ≥ 40 por lado para un veredicto general, desde el
+2027-02-01) y una mirada de futilidad a los 60 eventos. Preregistro, límites y potencia en `docs/INVESTIGACION_ESTRATEGIAS.md`. **Los 29 eventos de desarrollo son casi todos cortos en un mercado bajista: el 79% de llegadas al pool
+no es una estimación de la tasa futura.** La pantalla muestra sólo su fecha de evaluación; ningún R.
+
 ## Latido externo
 
 Al terminar cada ciclo (`execution/latido.py`) el bot hace un GET a la URL de la variable de entorno

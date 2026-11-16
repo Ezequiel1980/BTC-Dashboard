@@ -481,12 +481,15 @@ scp -q "${REPO_DIR}/backtest_cs.py" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/"
 # tuvo que copiarse a mano.
 # El backup diario de las sombras (a un repo privado) y su escáner de secretos. El cron se instala aparte, DESPUÉS de verificar el primer push.
 # Las sombras y el panel de "otros bots" (cron) y la Fase 16 (registro de no llenadas y estudio de MAE): también corren en la VM y no se subían con el deploy.
-for f in otros_bots.py sombra_evaluar.py sombra_seguimiento.py gestion_salidas_test.py mae_estudio.py no_llenadas.py; do
+for f in otros_bots.py sombra_evaluar.py sombra_seguimiento.py gestion_salidas_test.py mae_estudio.py no_llenadas.py h72_sombra.py; do
     sed 's/$//' "${REPO_DIR}/${f}" | $SSH "cat > ${COLLECTOR_DIR}/${f}.new && mv ${COLLECTOR_DIR}/${f}.new ${COLLECTOR_DIR}/${f}"
 done
 NOLLENADAS_CRON="11,41 * * * * flock -n /tmp/liq-no_llenadas.lock -c \"cd ${COLLECTOR_DIR} && ./venv/bin/python3 no_llenadas.py registrar >> ${COLLECTOR_DIR}/no_llenadas.log 2>&1\""
 $SSH "crontab -l 2>/dev/null | grep -v 'no_llenadas.py' > /tmp/cn.txt || true; echo '${NOLLENADAS_CRON}' >> /tmp/cn.txt; crontab /tmp/cn.txt && rm -f /tmp/cn.txt"
 echo "      no_llenadas (Fase 16) en cron (cada 30 min)"
+H72_CRON="21,51 * * * * flock -n /tmp/liq-h72_sombra.lock -c \"cd ${COLLECTOR_DIR} && ./venv/bin/python3 h72_sombra.py registrar >> /home/${VM_USER}/liq-sombra/h72_sombra.log 2>&1\""
+$SSH "crontab -l 2>/dev/null | grep -v 'h72_sombra.py' > /tmp/ch72.txt || true; echo '${H72_CRON}' >> /tmp/ch72.txt; crontab /tmp/ch72.txt && rm -f /tmp/ch72.txt"
+echo "      sombra H72 (Fase 16) en cron (cada 30 min; sólo agrega a ~/liq-sombra/h72_sombra.jsonl)"
 for f in backup_sombras.sh escanear_secretos.py; do
     sed 's/$//' "${REPO_DIR}/deploy/${f}" | $SSH "cat > ${COLLECTOR_DIR}/${f}"
 done
