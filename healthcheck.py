@@ -45,6 +45,7 @@ LIQ_LEVELS_PATH = HOME / "liq-collector" / "liq_levels.json"
 CYCLE_DATA_PATH = HOME / "btc-cycle-collector" / "data.json"
 INFORME_DATA_PATH = HOME / "informe-collector" / "data.json"
 WHALE_STATE_PATH = HOME / "whale-collector" / "whale_state.json"
+LIQ_DIR = HOME / "liq-collector"
 
 # Margen de staleness: cron + tiempo que tarda en correr + colchón, no el
 # intervalo exacto — si fuera exacto, cualquier corrida un poco lenta
@@ -81,6 +82,13 @@ WHALE_STUCK_MIN = 20
 # margen. 2.5% es suficiente para no confundir volatilidad real con un
 # collector roto, y todavía hubiera detectado el incidente real (~3.1%).
 PRICE_DIVERGENCE_PCT = 2.5
+
+# Archivos de historia (lo que Binance borra y no se puede recuperar: ver oi_archivo.py y snapshot_pools.py).
+# El del interés abierto corre una vez al día (04:50 UTC) y su última muestra tiene hasta ~24 h: 30 h de margen.
+# Las fotos de pools se sacan cada 6 h: 8 h de margen. Un día perdido de archivo no vuelve, por eso se vigila.
+ARCHIVO_OI_MAX_AGE_H = 30
+ARCHIVO_POOLS_MAX_AGE_H = 8
+DISCO_MIN_LIBRE_GB = 3.0
 
 # Si algo sigue roto, no hay que mandar el mismo aviso cada hora para
 # siempre — pero tampoco quedarse callado días. Recordatorio cada 6h.
@@ -309,6 +317,86 @@ def check_whale_listener() -> tuple:
     return ok, "activo" if ok else "inactivo/caído"
 
 
+def _ultima_linea(path: Path) -> Optional[str]:
+    """Última línea no vacía de un archivo, leyendo sólo el final."""
+    try:
+        with path.open("rb") as fh:
+            fh.seek(0, 2)
+            tam = fh.tell()
+            fh.seek(max(0, tam - 4096))
+            lineas = [x for x in fh.read().decode("utf-8", "replace").splitlines() if x.strip()]
+        return lineas[-1] if lineas else None
+    except OSError:
+        return None
+
+
+def check_archivo_oi(base: Optional[Path] = None, ahora: Optional[datetime] = None) -> tuple:
+    """
+    El archivo del interés abierto (`oi_historico_<SYM>.jsonl`): ¿cada símbolo tiene una muestra reciente?
+    Binance sólo retiene 29 días de OI de 5 min; lo que el archivo no guarda hoy no se puede recuperar mañana.
+    """
+    base = base or LIQ_DIR
+    ahora = ahora or utc_now()
+    archivos = sorted(base.glob("oi_historico_*.jsonl"))
+    if not archivos:
+        return False, "no hay archivos oi_historico_*.jsonl"
+    viejos, edades, peso = [], [], 0
+    for f in archivos:
+        sym = f.stem.replace("oi_historico_", "")
+        peso += f.stat().st_size
+        try:
+            t = json.loads(_ultima_linea(f) or "")["t"] / 1000
+        except Exception:  # noqa: BLE001
+            viejos.append(f"{sym} (ilegible)")
+            continue
+        edad_h = (ahora.timestamp() - t) / 3600
+        edades.append(edad_h)
+        if edad_h > ARCHIVO_OI_MAX_AGE_H:
+            viejos.append(f"{sym} ({edad_h:.0f} h)")
+    if viejos:
+        return False, f"archivo de OI sin datos nuevos: {', '.join(viejos)}"
+    return True, f"OK, {len(archivos)} símbolos, última muestra hace {min(edades):.1f}-{max(edades):.1f} h, {peso / 1e6:.1f} MB"
+
+
+def check_archivo_pools(base: Optional[Path] = None, ahora: Optional[datetime] = None) -> tuple:
+    """Las fotos de pools (`snapshots_pools/<SYM>/AAAAMMDDTHHMMZ.json.gz`): ¿la última de cada símbolo es reciente?"""
+    base = (base or LIQ_DIR) / "snapshots_pools"
+    ahora = ahora or utc_now()
+    dirs = sorted(d for d in base.glob("*") if d.is_dir())
+    if not dirs:
+        return False, "no hay carpeta snapshots_pools con símbolos"
+    viejos, edades, n, peso = [], [], 0, 0
+    for d in dirs:
+        fotos = sorted(d.glob("*.json.gz"))
+        n += len(fotos)
+        peso += sum(f.stat().st_size for f in fotos)
+        if not fotos:
+            viejos.append(f"{d.name} (sin fotos)")
+            continue
+        try:
+            t = datetime.strptime(fotos[-1].name.split(".")[0], "%Y%m%dT%H%MZ").replace(tzinfo=timezone.utc)
+        except ValueError:
+            viejos.append(f"{d.name} (nombre ilegible)")
+            continue
+        edad_h = (ahora - t).total_seconds() / 3600
+        edades.append(edad_h)
+        if edad_h > ARCHIVO_POOLS_MAX_AGE_H:
+            viejos.append(f"{d.name} ({edad_h:.0f} h)")
+    if viejos:
+        return False, f"fotos de pools sin novedades: {', '.join(viejos)}"
+    return True, f"OK, {n} fotos, última hace {min(edades):.1f}-{max(edades):.1f} h, {peso / 1e6:.0f} MB"
+
+
+def check_disco(base: Optional[Path] = None) -> tuple:
+    """Espacio libre: los archivos de historia crecen para siempre (~0,8 GB por año)."""
+    import shutil
+    uso = shutil.disk_usage(base or HOME)
+    libre = uso.free / 2**30
+    if libre < DISCO_MIN_LIBRE_GB:
+        return False, f"quedan {libre:.1f} GB libres (mínimo {DISCO_MIN_LIBRE_GB:.0f} GB)"
+    return True, f"OK, {libre:.1f} GB libres ({uso.used / uso.total * 100:.0f}% usado)"
+
+
 CHECKS = {
     "liq_collector": check_liq,
     "cycle_collector": check_cycle,
@@ -318,6 +406,9 @@ CHECKS = {
     "price_divergence": check_price_divergence,
     "liq_listener": check_liq_listener,
     "whale_listener": check_whale_listener,
+    "archivo_oi": check_archivo_oi,
+    "archivo_pools": check_archivo_pools,
+    "disco": check_disco,
 }
 
 
