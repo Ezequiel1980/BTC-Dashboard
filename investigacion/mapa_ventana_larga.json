@@ -1,0 +1,172 @@
+[
+  {
+    "symbol": "BTCUSDT",
+    "precio": 64784.3,
+    "dias_base": 28,
+    "dias_larga": 44,
+    "pools_base": 94675,
+    "pools_larga": 110705,
+    "comunes": 22448,
+    "solo_larga": {
+      "n": 88257,
+      "notional_usd": 2250840359.85,
+      "distancia_mediana_pct": 25.569230810323052,
+      "por_nivel": {
+        "x10": 43694,
+        "x25": 28703,
+        "x50": 12047,
+        "x100": 3813
+      }
+    },
+    "solo_larga_nacidos_antes_de_la_ventana_base": {
+      "n": 19370,
+      "notional_usd": 151212164.79,
+      "distancia_mediana_pct": 37.066706114490344,
+      "por_nivel": {
+        "x10": 11166,
+        "x25": 6582,
+        "x50": 1350,
+        "x100": 272
+      }
+    },
+    "solo_base": {
+      "n": 72227,
+      "notional_usd": 2103603682.27,
+      "distancia_mediana_pct": 17.320010821659615,
+      "por_nivel": {
+        "x10": 34105,
+        "x25": 23221,
+        "x50": 11190,
+        "x100": 3711
+      }
+    },
+    "notional_comunes_ratio_larga_sobre_base": {
+      "mediana": 1.0,
+      "p10": 1.0,
+      "p90": 1.0
+    },
+    "ventanas": {
+      "pm5": {
+        "base": {
+          "arriba": 221722712.32,
+          "abajo": 236321596.36,
+          "desbalance": -0.03187220922375684
+        },
+        "larga": {
+          "arriba": 220202442.1,
+          "abajo": 235646697.91,
+          "desbalance": -0.033880190735165586
+        }
+      },
+      "pm10": {
+        "base": {
+          "arriba": 430544641.66,
+          "abajo": 455040408.43,
+          "desbalance": -0.027660546852626443
+        },
+        "larga": {
+          "arriba": 429147941.33,
+          "abajo": 454559168.27,
+          "desbalance": -0.028755259139537876
+        }
+      }
+    },
+    "metricas_base": {
+      "nacidos": 199422,
+      "muertos": 91133,
+      "vivos_ahora": 108288,
+      "vivos_agrupados": 104703
+    },
+    "metricas_larga": {
+      "nacidos": 266245,
+      "muertos": 134585,
+      "vivos_ahora": 131656,
+      "vivos_agrupados": 128164
+    }
+  },
+  {
+    "symbol": "ETHUSDT",
+    "precio": 1829.88,
+    "dias_base": 28,
+    "dias_larga": 44,
+    "pools_base": 100014,
+    "pools_larga": 118039,
+    "comunes": 25460,
+    "solo_larga": {
+      "n": 92579,
+      "notional_usd": 1399575932.3,
+      "distancia_mediana_pct": 31.814465482786147,
+      "por_nivel": {
+        "x10": 50950,
+        "x25": 27072,
+        "x50": 10829,
+        "x100": 3728
+      }
+    },
+    "solo_larga_nacidos_antes_de_la_ventana_base": {
+      "n": 26053,
+      "notional_usd": 145119552.54,
+      "distancia_mediana_pct": 47.84627574025953,
+      "por_nivel": {
+        "x10": 15569,
+        "x25": 7195,
+        "x50": 2459,
+        "x100": 830
+      }
+    },
+    "solo_base": {
+      "n": 74554,
+      "notional_usd": 1256050776.7,
+      "distancia_mediana_pct": 16.333054475413313,
+      "por_nivel": {
+        "x10": 39789,
+        "x25": 22195,
+        "x50": 9341,
+        "x100": 3229
+      }
+    },
+    "notional_comunes_ratio_larga_sobre_base": {
+      "mediana": 1.0,
+      "p10": 1.0,
+      "p90": 1.0
+    },
+    "ventanas": {
+      "pm5": {
+        "base": {
+          "arriba": 118155140.45,
+          "abajo": 119449803.86,
+          "desbalance": -0.005448806689438526
+        },
+        "larga": {
+          "arriba": 118482642.5,
+          "abajo": 119750054.98,
+          "desbalance": -0.00532006098829656
+        }
+      },
+      "pm10": {
+        "base": {
+          "arriba": 256257025.48,
+          "abajo": 257077068.32,
+          "desbalance": -0.0015974836853900852
+        },
+        "larga": {
+          "arriba": 256636937.92,
+          "abajo": 257039325.92,
+          "desbalance": -0.0007833494134845521
+        }
+      }
+    },
+    "metricas_base": {
+      "nacidos": 235946,
+      "muertos": 125120,
+      "vivos_ahora": 110826,
+      "vivos_agrupados": 107671
+    },
+    "metricas_larga": {
+      "nacidos": 299640,
+      "muertos": 167527,
+      "vivos_ahora": 132111,
+      "vivos_agrupados": 130079
+    }
+  }
+]
