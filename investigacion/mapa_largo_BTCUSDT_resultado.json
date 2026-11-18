@@ -1,0 +1,35 @@
+{
+  "symbol": "BTCUSDT",
+  "dias": 365,
+  "oi_muestras": 105400,
+  "dias_sin_archivo": [],
+  "validacion": null,
+  "segundos_modelo": 8.9,
+  "pico_gb": 0.45,
+  "metricas": {
+    "nacidos": 516782,
+    "slices": 2566474,
+    "muertos": 421515,
+    "cerrados_por_oi": 25835,
+    "notional_cerrado_usd": 3.6033478361122105e+21,
+    "cuadra": true,
+    "nacidos_por_dia": 1412.0,
+    "muertos_por_dia": 1151.7,
+    "vivos_ahora": 69432,
+    "vivos_agrupados": 67574,
+    "vida_media_h": 92.58,
+    "vida_promedio_h": 479.95,
+    "pct_tocados_antes_24h": 28.2,
+    "distancia_media_pct": 29.089,
+    "distancia_mediana_pct": 32.227
+  },
+  "dibujo": {
+    "columnas": 366,
+    "filas": 420,
+    "pools_dibujados": 489702,
+    "rango_precio": [
+      43319,
+      122415
+    ]
+  }
+}
