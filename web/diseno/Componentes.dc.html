@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Componentes base</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./lt.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0E13}
+a{color:#6EA8FE}a:hover{color:#8BB9FF}
+.spec{font-family:var(--ff-mono);font-size:11px;color:#8590A3}
+.demo-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+</style>
+</helmet>
+<div class="lt-app">
+<div class="lt-page">
+  <header class="lt-page__head">
+    <div>
+      <p class="lt-section-label">Sistema de diseño v1</p>
+      <h1 class="lt-page__title" style="font-size: 32px; margin-top: 8px">Componentes base</h1>
+      <p class="lt-page__sub">Cada bloque indica su clase. Los textos de ejemplo salen de las pantallas actuales.</p>
+    </div>
+  </header>
+
+  <!-- ARMAZÓN -->
+  <section style="display: flex; flex-direction: column; gap: 8px">
+    <p class="lt-section-label">Armazón · .lt-shell · .lt-sidebar · .lt-topbar--app · .lt-signals</p>
+    <div style="border: 1px solid #2A3140; border-radius: 10px; overflow: hidden">
+      <div class="lt-shell" style="min-height: 0">
+        <aside class="lt-sidebar">
+          <div class="lt-sidebar__brand">
+            <a class="lt-brand" href="#"><span class="lt-brand__mark">LT</span>LIQ-TERMINAL</a>
+          </div>
+          <nav class="lt-sidenav" aria-label="Secciones">
+            <div class="lt-sidenav__group"><span class="lt-sidenav__label">Liquidity &amp; orderbook</span>
+              <a class="lt-sidenav__link" href="#" aria-current="page"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9c2-2 4-2 6 0s4 2 6 0 4-2 6 0M3 15c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/></svg>Mapa de liquidaciones</a></div>
+            <div class="lt-sidenav__group"><span class="lt-sidenav__label">Contexto</span>
+              <a class="lt-sidenav__link" href="#"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>Informe y ciclo</a></div>
+            <div class="lt-sidenav__group"><span class="lt-sidenav__label">Smart money</span>
+              <a class="lt-sidenav__link" href="#"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="9" cy="7" rx="6" ry="3"/><path d="M3 7v5c0 1.7 2.7 3 6 3s6-1.3 6-3V7M15 10.5c3.4.2 6 1.4 6 3s-2.7 3-6 3"/></svg>Book y ballenas</a></div>
+            <div class="lt-sidenav__group"><span class="lt-sidenav__label">Operativa propia</span>
+              <a class="lt-sidenav__link" href="#"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/></svg>Trading Journal</a>
+              <a class="lt-sidenav__link" href="#"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 4v4M9 13h.01M15 13h.01"/></svg>LIQ-Bot</a></div>
+            <div class="lt-sidenav__group"><span class="lt-sidenav__label">Investigación</span>
+              <a class="lt-sidenav__link" href="#"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/></svg>Sombras y experimentos</a></div>
+          </nav>
+        </aside>
+        <div class="lt-main">
+          <header class="lt-topbar lt-topbar--app"><div class="lt-topbar__inner">
+            <button class="lt-btn lt-btn--ghost lt-btn--icon" type="button" aria-label="Abrir menú"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+            <h2 class="lt-topbar__title">Mapa de liquidaciones</h2>
+            <div class="lt-ticker">
+              <span class="lt-ticker__item"><span class="lt-ticker__label">BTC</span><span class="lt-ticker__price">$63,077</span></span>
+              <span class="lt-ticker__item lt-neg"><span class="lt-ticker__label">24H</span>▼ −2.10%</span>
+              <span class="lt-ticker__item lt-ticker__item--opt"><span class="lt-ticker__label">VOL 24H</span>$1.3B</span>
+              <span class="lt-ticker__item lt-ticker__item--opt"><span class="lt-ticker__label">DOM</span>58.3%</span>
+              <span class="lt-live lt-live--ok">en vivo</span>
+            </div>
+          </div></header>
+          <div class="lt-signals">
+            <span class="lt-section-label">Señales activas</span>
+            <span class="lt-chip lt-chip--pos">● Miedo extremo</span>
+            <span>Fear &amp; Greed <span class="lt-num">11</span> · zona que históricamente coincidió con suelos</span>
+          </div>
+          <div style="padding: 24px; display: flex; gap: 16px; flex-wrap: wrap">
+            <span class="spec">Barra lateral 232 px fija · agrupada como hoy · activa = fondo acento + filete izquierdo (no solo color: también peso y fondo)</span>
+            <span class="spec">Cinta: precio 16 px mono · 24H con flecha y signo · estado de conexión con punto + palabra (en vivo / conectando / sin conexión)</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="demo-row">
+      <span class="lt-live lt-live--ok">en vivo</span>
+      <span class="lt-live lt-live--stale">conectando</span>
+      <span class="lt-live lt-live--down">sin conexión</span>
+      <span class="spec">.lt-live--ok · --stale (rombo) · --down (guion): la forma del punto también cambia</span>
+    </div>
+  </section>
+
+  <!-- PESTAÑAS -->
+  <section class="lt-card">
+    <div class="lt-card__head"><h2 class="lt-card__title">Pestañas y selectores segmentados</h2><span class="lt-card__hint">.lt-tabs · .lt-tab--rich · .lt-seg · .lt-filter</span></div>
+    <div class="lt-card__body" style="gap: 24px">
+      <div class="lt-tabs" role="tablist">
+        <button class="lt-tab lt-tab--rich" role="tab" aria-selected="true" type="button">Libro de órdenes<span class="lt-tab__sub">paredes spot y futuros</span></button>
+        <button class="lt-tab lt-tab--rich" role="tab" aria-selected="false" type="button">Ballenas<span class="lt-tab__sub">consenso, ranking y posiciones</span></button>
+        <button class="lt-tab lt-tab--rich" role="tab" aria-selected="false" type="button">Flujos on-chain<span class="lt-tab__sub">cómo se mueve el dinero</span></button>
+        <button class="lt-tab lt-tab--rich" role="tab" aria-selected="false" type="button">Capitalización<span class="lt-tab__sub">stablecoins, BTC y ETH</span></button>
+        <button class="lt-tab lt-tab--rich" role="tab" aria-selected="false" type="button">Actividad<span class="lt-tab__sub">alertas, fills y estado</span></button>
+      </div>
+      <div class="lt-tabs" role="tablist">
+        <button class="lt-tab" role="tab" aria-selected="true" type="button">Operativa</button>
+        <button class="lt-tab" role="tab" aria-selected="false" type="button">Análisis</button>
+        <button class="lt-tab" role="tab" aria-selected="false" type="button">Historial <span class="lt-tab__count">41</span></button>
+      </div>
+      <div class="demo-row">
+        <div class="lt-field"><span class="lt-field__label">Timeframe</span>
+          <div class="lt-seg" role="group" aria-label="Timeframe"><button class="lt-seg__btn" type="button" aria-pressed="false">5m</button><button class="lt-seg__btn" type="button" aria-pressed="false">15m</button><button class="lt-seg__btn" type="button" aria-pressed="false">1H</button><button class="lt-seg__btn" type="button" aria-pressed="true">4H</button></div></div>
+        <div class="lt-field"><span class="lt-field__label">Rango</span>
+          <div class="lt-seg" role="group" aria-label="Rango"><button class="lt-seg__btn" type="button" aria-pressed="false">±3%</button><button class="lt-seg__btn" type="button" aria-pressed="false">±5%</button><button class="lt-seg__btn" type="button" aria-pressed="true">±10%</button><button class="lt-seg__btn" type="button" aria-pressed="false">±15%</button></div></div>
+        <div class="lt-field"><span class="lt-field__label">Tipos</span>
+          <div class="demo-row" style="gap: 6px"><button class="lt-filter" type="button" aria-pressed="true">entra a exchange <span class="lt-num">41</span></button><button class="lt-filter" type="button" aria-pressed="false">sale de exchange <span class="lt-num">43</span></button><button class="lt-filter" type="button" aria-pressed="false">mint <span class="lt-num">28</span></button></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TARJETAS -->
+  <section style="display: flex; flex-direction: column; gap: 8px">
+    <p class="lt-section-label">Tarjetas · .lt-card · --primary · --warn · .lt-kpi · .lt-kv · .lt-statusbar</p>
+    <div class="lt-statusbar">
+      <div class="lt-stat"><span class="lt-stat__label">Capital del bot</span><span class="lt-stat__value lt-stat__value--xl">50.169,18 <span style="font-size: 14px; color: #A9B2C1">USD</span></span><span class="lt-stat__meta">saldo en USDT · 100% al bot</span></div>
+      <div class="lt-stat"><span class="lt-stat__label">P&amp;L hoy</span><span class="lt-stat__value lt-pos">▲ +4.97R</span><span class="lt-stat__meta lt-num">273,08 USD · n1</span></div>
+      <div class="lt-stat"><span class="lt-stat__label">Últimas 23.8 h (capital total)</span><span class="lt-stat__value lt-neg">▼ −70,24</span><span class="lt-stat__meta">USD</span></div>
+      <div class="lt-stat"><span class="lt-stat__label">Estado</span><span class="lt-stat__value" style="font-size: 16px; display: flex; gap: 6px; flex-wrap: wrap"><span class="lt-chip lt-chip--pos">● OPERANDO</span><span class="lt-chip lt-chip--warn">DEMO</span></span><span class="lt-stat__meta">franja de estado = nivel 1</span></div>
+    </div>
+    <div class="lt-grid">
+      <article class="lt-card lt-span-3">
+        <div class="lt-card__head"><h3 class="lt-card__title">Paredes spot</h3><span class="lt-tip"><button class="lt-btn lt-btn--ghost lt-btn--sm lt-btn--icon" type="button" aria-label="Qué es"><svg class="lt-icon lt-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></button></span></div>
+        <div class="lt-card__body"><div class="lt-kpi"><span class="lt-kpi__value">46</span><span class="lt-kpi__delta lt-muted">$325.0M en total</span></div></div>
+      </article>
+      <article class="lt-card lt-span-3">
+        <div class="lt-card__head"><h3 class="lt-card__title">Funding</h3></div>
+        <div class="lt-card__body"><div class="lt-kpi"><span class="lt-kpi__value">0.0046%</span><span class="lt-kpi__delta lt-muted">costo bajo, sin exceso</span></div></div>
+      </article>
+      <article class="lt-card lt-card--warn lt-span-3">
+        <div class="lt-card__head"><h3 class="lt-card__title">Tesis ($40K–$50K piso)</h3><span class="lt-chip lt-chip--warn" style="margin-left: auto">⚠ EN DUDA</span></div>
+        <div class="lt-card__body"><p style="margin: 0; font-size: 13px; color: #A9B2C1">--warn: el borde y la etiqueta marcan que requiere atención.</p></div>
+      </article>
+      <article class="lt-card lt-span-3">
+        <div class="lt-card__head"><h3 class="lt-card__title">Costos</h3></div>
+        <div class="lt-card__body"><dl class="lt-kv"><dt>comisiones</dt><dd class="lt-neg">−21,44 USD</dd><dt>funding</dt><dd>0,00 USD</dd><dt>del P&amp;L bruto</dt><dd>6.1%</dd></dl></div>
+      </article>
+    </div>
+  </section>
+
+  <!-- TABLA -->
+  <section class="lt-card">
+    <div class="lt-card__head">
+      <h2 class="lt-card__title">Tabla · .lt-table</h2>
+      <span class="lt-card__hint">texto ← izquierda · números → derecha (mono tabular) · categorías centradas · .is-long reparte el texto en renglones con tope de 480 px</span>
+    </div>
+    <div class="lt-card__body lt-card__body--flush">
+      <div class="lt-table-wrap">
+        <table class="lt-table">
+          <thead><tr>
+            <th class="is-cat" style="width: 1%"><span class="lt-sr">Expandir</span></th>
+            <th class="is-txt"><span class="lt-sort" aria-sort="descending">Cerrado ▼</span></th>
+            <th class="is-txt">Símbolo</th><th class="is-cat">Setup</th><th class="is-cat">Lado</th><th class="is-cat">V</th>
+            <th class="is-num">Entrada</th><th class="is-num">Slip.</th><th class="is-num">Salida</th>
+            <th class="is-txt">Motivo</th>
+            <th class="is-num">R:R</th><th class="is-num">R</th><th class="is-num">USD</th><th class="is-num">Dur.</th>
+          </tr></thead>
+          <tbody>
+            <tr>
+              <td class="is-cat"><button class="lt-row-toggle" type="button" aria-expanded="false" aria-label="Ver detalle"><svg class="lt-icon lt-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></td>
+              <td class="is-num" style="text-align: left">2026-11-18 11:35</td><td class="is-id">BTCUSDT</td><td class="is-cat">A</td><td class="is-cat"><span class="lt-chip lt-chip--neg">▼ SHORT</span></td><td class="is-cat lt-mono">1···</td>
+              <td class="is-num">64800.1</td><td class="is-num lt-muted">—</td><td class="is-num">63540.5</td>
+              <td class="is-long">cerrado en el exchange</td>
+              <td class="is-num">5.13</td><td class="is-num lt-pos">+4.97R</td><td class="is-num lt-pos">+273,08</td><td class="is-num">9.07h</td>
+            </tr>
+            <tr class="is-hover">
+              <td class="is-cat"><button class="lt-row-toggle" type="button" aria-expanded="false" aria-label="Ver detalle"><svg class="lt-icon lt-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></td>
+              <td class="is-num" style="text-align: left">2026-11-18 01:03</td><td class="is-id">BTCUSDT</td><td class="is-cat">A</td><td class="is-cat"><span class="lt-chip lt-chip--neg">▼ SHORT</span></td><td class="is-cat lt-mono">1···</td>
+              <td class="is-num">65099.6</td><td class="is-num lt-muted">—</td><td class="is-num lt-muted">—</td>
+              <td class="is-long">la entrada no se llenó en 4 h (cancelada por la tarea de vencimiento, tenía 4.0 h)</td>
+              <td class="is-num">4.93</td><td class="is-num lt-muted">—</td><td class="is-num lt-muted">—</td><td class="is-num">4.03h</td>
+            </tr>
+            <tr class="is-expanded">
+              <td class="is-cat"><button class="lt-row-toggle" type="button" aria-expanded="true" aria-label="Ocultar detalle"><svg class="lt-icon lt-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></td>
+              <td class="is-num" style="text-align: left">2026-11-17 20:06</td><td class="is-id">ETHUSDT</td><td class="is-cat">A</td><td class="is-cat"><span class="lt-chip lt-chip--neg">▼ SHORT</span></td><td class="is-cat lt-mono">1234</td>
+              <td class="is-num">1804.73</td><td class="is-num lt-muted">—</td><td class="is-num">1821.09</td>
+              <td class="is-long">cerrado en el exchange</td>
+              <td class="is-num">3.62</td><td class="is-num lt-neg">−1.11R</td><td class="is-num lt-neg">−61,08</td><td class="is-num">4.58h</td>
+            </tr>
+            <tr class="lt-row-detail"><td colspan="14">
+              <div class="lt-detail">
+                <span class="spec">Fila expandida · .is-expanded + .lt-row-detail · acá va el detalle que hoy no entra en la fila (órdenes, SL/TP, notas). Se completa con los campos que ya devuelve el bot.</span>
+              </div>
+            </td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="lt-card__foot"><span>Normal · <strong style="color: #E7EAF0">con mouse encima</strong> (2.ª fila, --bg-hover) · <strong style="color: #E7EAF0">expandida</strong> (3.ª, --bg-selected)</span><span class="lt-meta-time">41 de 41</span></div>
+  </section>
+
+  <div class="lt-grid">
+    <!-- ETIQUETAS -->
+    <section class="lt-card lt-span-6">
+      <div class="lt-card__head"><h2 class="lt-card__title">Etiquetas y chips · .lt-chip</h2><span class="lt-card__hint">siempre con palabra, signo o símbolo</span></div>
+      <div class="lt-card__body" style="gap: 16px">
+        <div class="demo-row"><span class="spec" style="width: 90px">estado</span><span class="lt-chip lt-chip--pos">● OPERANDO</span><span class="lt-chip lt-chip--warn">DEMO (demo)</span><span class="lt-chip lt-chip--warn">Setup A: LIVE</span><span class="lt-chip">○ Setup C: OFF</span></div>
+        <div class="demo-row"><span class="spec" style="width: 90px">lado</span><span class="lt-chip lt-chip--pos">▲ LONG</span><span class="lt-chip lt-chip--neg">▼ SHORT</span><span class="lt-chip lt-chip--mono">2L / 9S</span></div>
+        <div class="demo-row"><span class="spec" style="width: 90px">régimen</span><span class="lt-chip lt-chip--pos">RISK-ON</span><span class="lt-chip lt-chip--neg">RISK-OFF</span><span class="lt-chip lt-chip--neg">HAWKISH</span><span class="lt-chip lt-chip--warn">NEUTRAL</span></div>
+        <div class="demo-row"><span class="spec" style="width: 90px">operación</span><span class="lt-chip lt-chip--accent">◐ en curso</span><span class="lt-chip">✓ cerrada</span><span class="lt-chip">∅ no se llenó</span><span class="lt-chip lt-chip--pos">activo</span><span class="lt-chip">simulado</span></div>
+        <div class="demo-row"><span class="spec" style="width: 90px">aviso</span><span class="lt-chip lt-chip--warn">⚠ 1 sola ballena</span><span class="lt-chip lt-chip--warn">⚠ no sostenido</span><span class="lt-chip lt-chip--warn">sólo lectura · material de research, no señales de compra</span></div>
+        <div class="demo-row"><span class="spec" style="width: 90px">flujo</span><span class="lt-chip lt-chip--accent">→ entra a exchange</span><span class="lt-chip lt-chip--accent">← sale de exchange</span><span class="lt-chip">transferencia</span><span class="lt-chip">burn</span></div>
+      </div>
+    </section>
+    <!-- BOTONES Y SELECTORES -->
+    <section class="lt-card lt-span-6">
+      <div class="lt-card__head"><h2 class="lt-card__title">Botones y selectores · .lt-btn · .lt-select · .lt-input</h2></div>
+      <div class="lt-card__body" style="gap: 20px">
+        <div class="demo-row">
+          <button class="lt-btn lt-btn--primary" type="button">Actualizar</button>
+          <button class="lt-btn" type="button">Informe Diario →</button>
+          <button class="lt-btn lt-btn--ghost" type="button">ver las últimas 25 operaciones</button>
+          <button class="lt-btn lt-btn--danger" type="button">Cerrar posición</button>
+          <button class="lt-btn" type="button" disabled>Deshabilitado</button>
+          <button class="lt-btn lt-btn--icon" type="button" aria-label="Recargar"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"/></svg></button>
+        </div>
+        <div class="lt-toolbar">
+          <label class="lt-field"><span class="lt-field__label">Símbolo</span><span class="lt-select"><select><option>todos los símbolos</option></select><svg class="lt-icon lt-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></label>
+          <label class="lt-field"><span class="lt-field__label">Setup</span><span class="lt-select"><select><option>todos los setups</option></select><svg class="lt-icon lt-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></label>
+          <label class="lt-field"><span class="lt-field__label">Lado</span><span class="lt-select"><select><option>los dos lados</option></select><svg class="lt-icon lt-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></label>
+          <label class="lt-field"><span class="lt-field__label">Fecha</span><input class="lt-input lt-mono" type="text" placeholder="dd/mm/aaaa"></label>
+          <label class="lt-field"><span class="lt-field__label">Par</span><span class="lt-select lt-select--mono"><select><option>BTCUSDT</option></select><svg class="lt-icon lt-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></label>
+        </div>
+        <span class="spec">Alto 32 px en escritorio, 44 px en pantallas táctiles. Los filtros siempre llevan rótulo visible arriba.</span>
+      </div>
+    </section>
+  </div>
+
+  <!-- TOOLTIPS Y GRÁFICOS -->
+  <div class="lt-grid">
+    <section class="lt-card lt-span-4">
+      <div class="lt-card__head"><h2 class="lt-card__title">Tooltip · .lt-tooltip</h2></div>
+      <div class="lt-card__body" style="gap: 20px">
+        <div class="lt-tooltip lt-tooltip--static" role="tooltip">
+          <div style="font-weight: 600; margin-bottom: 6px">Zona 61.504</div>
+          <div class="lt-tooltip__row"><span>10x</span><span>—</span></div>
+          <div class="lt-tooltip__row"><span>25x</span><span>—</span></div>
+          <div class="lt-tooltip__row"><span>Acumulado</span><span>—</span></div>
+        </div>
+        <div class="lt-tooltip lt-tooltip--static" role="tooltip" style="max-width: 280px">El tilde del SL significa que el EXCHANGE lo tiene: que el bot lo haya mandado no prueba que esté.</div>
+        <span class="spec">Datos: cifras en mono alineadas a la derecha. Explicación: hasta 280 px, abre con mouse y con foco de teclado.</span>
+      </div>
+    </section>
+    <section class="lt-card lt-span-8">
+      <div class="lt-card__head"><h2 class="lt-card__title">Estilo común de gráficos · .lt-chart</h2><span class="lt-card__hint">forma ilustrativa, sin datos reales</span>
+        <div class="lt-card__actions"><div class="lt-legend">
+          <span class="lt-legend__item" style="color: #6EA8FE"><span class="lt-legend__swatch"></span><span style="color: #A9B2C1">Serie principal</span></span>
+          <span class="lt-legend__item" style="color: #B39DFA"><span class="lt-legend__swatch lt-legend__swatch--dashed"></span><span style="color: #A9B2C1">Secundaria (punteada)</span></span>
+          <span class="lt-legend__item" style="color: #8590A3"><span class="lt-legend__swatch lt-legend__swatch--dashed"></span><span style="color: #A9B2C1">Mediana / referencia</span></span>
+        </div></div>
+      </div>
+      <div class="lt-card__body">
+        <div class="lt-chart"><div class="lt-chart__plot">
+          <svg viewBox="0 0 900 260" role="img" aria-label="Ejemplo de estilo de gráfico de líneas con grilla, ejes y etiqueta de precio actual">
+            <g class="grid"><line x1="0" y1="20" x2="820" y2="20"/><line x1="0" y1="80" x2="820" y2="80"/><line x1="0" y1="140" x2="820" y2="140"/><line x1="0" y1="200" x2="820" y2="200"/></g>
+            <line x1="0" y1="230" x2="820" y2="230" stroke="#2A3140"/>
+            <line x1="0" y1="120" x2="820" y2="120" stroke="#8590A3" stroke-dasharray="4 4"/>
+            <polyline fill="none" stroke="#6EA8FE" stroke-width="2" points="0,150 60,140 120,160 180,120 240,110 300,130 360,90 420,100 480,70 540,95 600,85 660,120 720,140 780,130 820,145"/>
+            <polyline fill="none" stroke="#B39DFA" stroke-width="2" stroke-dasharray="6 4" points="0,100 60,110 120,105 180,130 240,140 300,120 360,150 420,140 480,160 540,150 600,170 660,160 720,150 780,170 820,165"/>
+            <line x1="600" y1="10" x2="600" y2="230" stroke="#A9B2C1" stroke-dasharray="2 3"/>
+            <rect x="824" y="134" width="72" height="22" rx="3" fill="#6EA8FE"/><text x="860" y="149" text-anchor="middle" fill="#0B0E13" font-family="JetBrains Mono" font-size="11" font-weight="600">actual</text>
+            <g class="axis"><text x="830" y="24">alto</text><text x="830" y="204">bajo</text><text x="0" y="250">inicio</text><text x="770" y="250">fin</text></g>
+          </svg>
+        </div></div>
+        <span class="spec">Grilla 1 px --ch-grid · ejes mono 11 px --ch-axis · etiqueta del valor actual sobre el eje derecho · cruz punteada --ch-crosshair · barras: positivas arriba en --pos, negativas abajo en --neg, el eje 0 siempre visible · sin sombras ni degradés de relleno.</span>
+      </div>
+    </section>
+  </div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":2700}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

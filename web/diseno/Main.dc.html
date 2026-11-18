@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Tokens del sistema</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./lt.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0E13}
+a{color:#6EA8FE}a:hover{color:#8BB9FF}
+.sw{display:flex;flex-direction:column;gap:6px;min-width:0}
+.sw__chip{height:56px;border-radius:6px;border:1px solid #2A3140}
+.sw__name{font-family:var(--ff-mono);font-size:12px;color:#E7EAF0}
+.sw__val{font-family:var(--ff-mono);font-size:11px;color:#8590A3}
+.swrow{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px}
+.typerow{display:grid;grid-template-columns:120px 160px minmax(0,1fr);gap:16px;align-items:baseline;padding:10px 0;border-bottom:1px solid #1F2531}
+.sprow{display:flex;align-items:center;gap:16px;font-family:var(--ff-mono);font-size:12px;color:#A9B2C1}
+.spbar{height:12px;background:#6EA8FE;border-radius:2px}
+@media (max-width:900px){.swrow{grid-template-columns:repeat(3,minmax(0,1fr))}.typerow{grid-template-columns:90px minmax(0,1fr)}.typerow > :nth-child(2){display:none}}
+</style>
+</helmet>
+<div class="lt-app" style="min-height: 100%">
+<div class="lt-page">
+  <header class="lt-page__head">
+    <div>
+      <p class="lt-section-label">Liquidation Terminal · Sistema de diseño v1</p>
+      <h1 class="lt-page__title" style="font-size: 32px; margin-top: 8px">Tokens</h1>
+      <p class="lt-page__sub">Todo vive en <span class="lt-mono">lt.css</span> como variables en <span class="lt-mono">:root</span>. Texto en Inter, cifras en JetBrains Mono con números tabulares. Ancho máximo 1.600 px.</p>
+    </div>
+    <div style="display: flex; gap: 8px; flex-wrap: wrap">
+      <span class="lt-chip lt-chip--pos">▲ Ganancia</span>
+      <span class="lt-chip lt-chip--neg">▼ Pérdida</span>
+      <span class="lt-chip lt-chip--warn">⚠ Advertencia</span>
+      <span class="lt-chip lt-chip--accent">● Interacción</span>
+    </div>
+  </header>
+
+  <section class="lt-card">
+    <div class="lt-card__head"><h2 class="lt-card__title">Fondos y bordes</h2><span class="lt-card__hint">de más profundo a más elevado · las capas se separan por luminosidad, no por sombra</span></div>
+    <div class="lt-card__body" style="gap: 24px">
+      <div class="swrow">
+        <div class="sw"><div class="sw__chip" style="background: #0B0E13"></div><span class="sw__name">--bg-app</span><span class="sw__val">#0B0E13 · fondo general</span></div>
+        <div class="sw"><div class="sw__chip" style="background: #11151C"></div><span class="sw__name">--bg-surface</span><span class="sw__val">#11151C · tarjetas, barras</span></div>
+        <div class="sw"><div class="sw__chip" style="background: #181D27"></div><span class="sw__name">--bg-raised</span><span class="sw__val">#181D27 · cabecera de tabla</span></div>
+        <div class="sw"><div class="sw__chip" style="background: #1C2230"></div><span class="sw__name">--bg-hover</span><span class="sw__val">#1C2230 · fila con mouse</span></div>
+        <div class="sw"><div class="sw__chip" style="background: #16243A"></div><span class="sw__name">--bg-selected</span><span class="sw__val">#16243A · fila expandida</span></div>
+        <div class="sw"><div class="sw__chip" style="background: #0E1218"></div><span class="sw__name">--bg-input</span><span class="sw__val">#0E1218 · campos</span></div>
+      </div>
+      <div class="swrow">
+        <div class="sw"><div class="sw__chip" style="background: #11151C; border: 2px solid #1F2531"></div><span class="sw__name">--bd-subtle</span><span class="sw__val">#1F2531 · divisores</span></div>
+        <div class="sw"><div class="sw__chip" style="background: #11151C; border: 2px solid #2A3140"></div><span class="sw__name">--bd-default</span><span class="sw__val">#2A3140 · controles</span></div>
+        <div class="sw"><div class="sw__chip" style="background: #11151C; border: 2px solid #3A4357"></div><span class="sw__name">--bd-strong</span><span class="sw__val">#3A4357 · hover</span></div>
+        <div class="sw"><div class="sw__chip" style="background: #11151C; border: 2px solid #6EA8FE"></div><span class="sw__name">--bd-focus</span><span class="sw__val">#6EA8FE · foco teclado</span></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="lt-grid">
+    <section class="lt-card lt-span-6">
+      <div class="lt-card__head"><h2 class="lt-card__title">Texto</h2><span class="lt-card__hint">contraste medido sobre --bg-surface</span></div>
+      <div class="lt-card__body lt-card__body--flush">
+        <div class="lt-table-wrap"><table class="lt-table">
+          <thead><tr><th class="is-txt">Token</th><th class="is-txt">Uso</th><th class="is-num">Muestra</th><th class="is-num">Contraste</th></tr></thead>
+          <tbody>
+            <tr><td class="is-id lt-mono">--tx-primary</td><td>Cifras, títulos, valores</td><td class="is-num" style="color: #E7EAF0">63.076,70</td><td class="is-num">15,2 : 1</td></tr>
+            <tr><td class="is-id lt-mono">--tx-secondary</td><td>Etiquetas, prosa</td><td class="is-num" style="color: #A9B2C1">63.076,70</td><td class="is-num">8,6 : 1</td></tr>
+            <tr><td class="is-id lt-mono">--tx-muted</td><td>Metadatos, ejes (mín. para 11 px)</td><td class="is-num" style="color: #8590A3">63.076,70</td><td class="is-num">5,7 : 1</td></tr>
+            <tr><td class="is-id lt-mono">--tx-disabled</td><td>Solo deshabilitado</td><td class="is-num" style="color: #5B6475">63.076,70</td><td class="is-num">3,1 : 1</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </section>
+    <section class="lt-card lt-span-6">
+      <div class="lt-card__head"><h2 class="lt-card__title">Semánticos</h2><span class="lt-card__hint">siempre con signo, flecha o palabra</span></div>
+      <div class="lt-card__body lt-card__body--flush">
+        <div class="lt-table-wrap"><table class="lt-table">
+          <thead><tr><th class="is-txt">Token</th><th class="is-txt">Significa</th><th class="is-num">Muestra</th><th class="is-num">Contraste</th></tr></thead>
+          <tbody>
+            <tr><td class="is-id lt-mono">--pos #2EBD85</td><td>Ganancia · long · entra</td><td class="is-num lt-pos">▲ +4,97R</td><td class="is-num">7,6 : 1</td></tr>
+            <tr><td class="is-id lt-mono">--neg #F26B76</td><td>Pérdida · short · sale</td><td class="is-num lt-neg">▼ −1,11R</td><td class="is-num">6,2 : 1</td></tr>
+            <tr><td class="is-id lt-mono">--warn #F5B84D</td><td>Advertencia · desactualizado</td><td class="is-num lt-warn">⚠ 1 sola ballena</td><td class="is-num">10,3 : 1</td></tr>
+            <tr><td class="is-id lt-mono">--accent #6EA8FE</td><td>Interacción · info · selección</td><td class="is-num" style="color: #6EA8FE">ver detalle →</td><td class="is-num">7,6 : 1</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </section>
+  </div>
+
+  <section class="lt-card">
+    <div class="lt-card__head"><h2 class="lt-card__title">Gráficos</h2><span class="lt-card__hint">series categóricas separadas también por trazo (lleno / punteado) · escala de liquidación secuencial que sube en luminosidad</span></div>
+    <div class="lt-card__body" style="gap: 24px">
+      <div class="swrow">
+        <div class="sw"><div class="sw__chip" style="background: #6EA8FE"></div><span class="sw__name">--ch-1</span><span class="sw__val">#6EA8FE · serie principal</span></div>
+        <div class="sw"><div class="sw__chip" style="background: #B39DFA"></div><span class="sw__name">--ch-2</span><span class="sw__val">#B39DFA · secundaria</span></div>
+        <div class="sw"><div class="sw__chip" style="background: #5EC8D8"></div><span class="sw__name">--ch-3</span><span class="sw__val">#5EC8D8 · tercera</span></div>
+        <div class="sw"><div class="sw__chip" style="background: #D6C29A"></div><span class="sw__name">--ch-4</span><span class="sw__val">#D6C29A · cuarta</span></div>
+        <div class="sw"><div class="sw__chip" style="background: #1C2230"></div><span class="sw__name">--ch-grid</span><span class="sw__val">#1C2230 · grilla</span></div>
+        <div class="sw"><div class="sw__chip" style="background: #8590A3"></div><span class="sw__name">--ch-axis</span><span class="sw__val">#8590A3 · ejes</span></div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <span class="sw__name">--heat-0 … --heat-4 · intensidad de liquidación</span>
+        <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); height: 40px; border-radius: 6px; overflow: hidden; border: 1px solid #2A3140">
+          <span style="background: #141A24"></span><span style="background: #1E3A5F"></span><span style="background: #2F6FB3"></span><span style="background: #C9A24A"></span><span style="background: #FFE7A8"></span>
+        </div>
+        <div style="display: flex; justify-content: space-between" class="sw__val"><span>sin liquidez</span><span>baja</span><span>media</span><span>alta</span><span>pool máximo</span></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="lt-grid">
+    <section class="lt-card lt-span-8">
+      <div class="lt-card__head"><h2 class="lt-card__title">Escala tipográfica</h2><span class="lt-card__hint">Inter para texto · JetBrains Mono tabular para cifras</span></div>
+      <div class="lt-card__body" style="gap: 0">
+        <div class="typerow"><span class="sw__name">--fs-3xl</span><span class="sw__val">32 / 600 · mono</span><span class="lt-num" style="font-size: 32px; font-weight: 600">$63.076,70</span></div>
+        <div class="typerow"><span class="sw__name">--fs-2xl</span><span class="sw__val">24 / 600 · mono</span><span class="lt-num" style="font-size: 24px; font-weight: 600">50.169,18 USD</span></div>
+        <div class="typerow"><span class="sw__name">--fs-xl</span><span class="sw__val">20 / 600 · sans</span><span style="font-size: 20px; font-weight: 600">Mapa de liquidaciones</span></div>
+        <div class="typerow"><span class="sw__name">--fs-lg</span><span class="sw__val">16 / 600 · sans</span><span style="font-size: 16px; font-weight: 600">Capital del bot</span></div>
+        <div class="typerow"><span class="sw__name">--fs-md</span><span class="sw__val">14 / 400 · sans</span><span style="font-size: 14px; color: #A9B2C1">Ninguna capa dura evaluada es bajista, pero tampoco se confirma el combo completo de RISK-ON.</span></div>
+        <div class="typerow"><span class="sw__name">--fs-sm</span><span class="sw__val">13 / 400 · celdas</span><span style="font-size: 13px">cerrado en el exchange · <span class="lt-num">64800.1</span></span></div>
+        <div class="typerow"><span class="sw__name">--fs-xs</span><span class="sw__val">12 / 500 · cabeceras</span><span style="font-size: 12px; font-weight: 500; color: #A9B2C1">Shorts arriba · Longs abajo · Presión</span></div>
+        <div class="typerow" style="border-bottom: 0"><span class="sw__name">--fs-2xs</span><span class="sw__val">11 / 500 · ejes, meta</span><span class="lt-num" style="font-size: 11px; color: #8590A3">pools de 12:58:02</span></div>
+      </div>
+    </section>
+    <div class="lt-span-4" style="display: flex; flex-direction: column; gap: 16px">
+      <section class="lt-card">
+        <div class="lt-card__head"><h2 class="lt-card__title">Espaciado · base 4</h2></div>
+        <div class="lt-card__body" style="gap: 8px">
+          <div class="sprow"><span style="width: 64px">--sp-1</span><span class="spbar" style="width: 4px"></span>4</div>
+          <div class="sprow"><span style="width: 64px">--sp-2</span><span class="spbar" style="width: 8px"></span>8</div>
+          <div class="sprow"><span style="width: 64px">--sp-3</span><span class="spbar" style="width: 12px"></span>12</div>
+          <div class="sprow"><span style="width: 64px">--sp-4</span><span class="spbar" style="width: 16px"></span>16 · gap de grilla</div>
+          <div class="sprow"><span style="width: 64px">--sp-6</span><span class="spbar" style="width: 24px"></span>24 · margen de página</div>
+          <div class="sprow"><span style="width: 64px">--sp-8</span><span class="spbar" style="width: 32px"></span>32</div>
+          <div class="sprow"><span style="width: 64px">--sp-12</span><span class="spbar" style="width: 48px"></span>48</div>
+        </div>
+      </section>
+      <section class="lt-card">
+        <div class="lt-card__head"><h2 class="lt-card__title">Radios y sombras</h2></div>
+        <div class="lt-card__body" style="flex-direction: row; flex-wrap: wrap; gap: 12px">
+          <div class="sw" style="width: 64px"><div class="sw__chip" style="background: #181D27; border-radius: 4px"></div><span class="sw__val">r-sm 4</span></div>
+          <div class="sw" style="width: 64px"><div class="sw__chip" style="background: #181D27; border-radius: 6px"></div><span class="sw__val">r-md 6</span></div>
+          <div class="sw" style="width: 64px"><div class="sw__chip" style="background: #181D27; border-radius: 10px"></div><span class="sw__val">r-lg 10</span></div>
+          <div class="sw" style="width: 64px"><div class="sw__chip" style="background: #181D27; box-shadow: 0 8px 24px rgba(0,0,0,.45), 0 0 0 1px #2A3140; border: 0"></div><span class="sw__val">sh-2 flotante</span></div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <section class="lt-card">
+    <div class="lt-card__head"><h2 class="lt-card__title">Jerarquía en tres niveles</h2><span class="lt-card__hint">el mismo orden en las seis pantallas</span></div>
+    <div class="lt-card__body">
+      <div class="lt-grid">
+        <div class="lt-span-4" style="display: flex; flex-direction: column; gap: 6px">
+          <span class="lt-chip lt-chip--accent" style="align-self: flex-start">Nivel 1 · lo que decide</span>
+          <p style="margin: 0; font-size: 13px; color: #A9B2C1">Estado, PnL, precio, alertas. Va en la <strong style="color: #E7EAF0">franja de estado</strong> arriba de cada pantalla, cifras 24–32 px, siempre visible sin scroll.</p>
+        </div>
+        <div class="lt-span-4" style="display: flex; flex-direction: column; gap: 6px">
+          <span class="lt-chip" style="align-self: flex-start">Nivel 2 · lo que se analiza</span>
+          <p style="margin: 0; font-size: 13px; color: #A9B2C1">Gráficos y tablas en tarjetas con título de 13–16 px. Ocupan el ancho que necesitan (6, 8 o 12 columnas), no cajas iguales.</p>
+        </div>
+        <div class="lt-span-4" style="display: flex; flex-direction: column; gap: 6px">
+          <span class="lt-chip" style="align-self: flex-start; color: #8590A3">Nivel 3 · lo que explica</span>
+          <p style="margin: 0; font-size: 13px; color: #A9B2C1">Metodología, notas, horas de lectura. 11–12 px en --tx-muted, al pie de cada tarjeta o en un desplegable.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":1700}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

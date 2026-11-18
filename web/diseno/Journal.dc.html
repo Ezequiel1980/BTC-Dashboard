@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Trading Journal</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./lt.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>body{margin:0;background:#0B0E13}</style>
+</helmet>
+<div class="lt-app lt-shell">
+  <aside class="lt-sidebar">
+    <div class="lt-sidebar__brand"><a class="lt-brand" href="#"><span class="lt-brand__mark">LT</span>LIQ-TERMINAL</a></div>
+    <nav class="lt-sidenav" aria-label="Secciones">
+      <div class="lt-sidenav__group"><span class="lt-sidenav__label">Liquidity &amp; orderbook</span><a class="lt-sidenav__link" href="Mapa.dc.html"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9c2-2 4-2 6 0s4 2 6 0 4-2 6 0M3 15c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/></svg>Mapa de liquidaciones</a></div>
+      <div class="lt-sidenav__group"><span class="lt-sidenav__label">Contexto</span><a class="lt-sidenav__link" href="Contexto.dc.html"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>Informe y ciclo</a></div>
+      <div class="lt-sidenav__group"><span class="lt-sidenav__label">Smart money</span><a class="lt-sidenav__link" href="SmartMoney.dc.html"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="9" cy="7" rx="6" ry="3"/><path d="M3 7v5c0 1.7 2.7 3 6 3s6-1.3 6-3V7M15 10.5c3.4.2 6 1.4 6 3s-2.7 3-6 3"/></svg>Book y ballenas</a></div>
+      <div class="lt-sidenav__group"><span class="lt-sidenav__label">Operativa propia</span><a class="lt-sidenav__link" href="Journal.dc.html" aria-current="page"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/></svg>Trading Journal</a><a class="lt-sidenav__link" href="Bot.dc.html"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 4v4M9 13h.01M15 13h.01"/></svg>LIQ-Bot</a></div>
+      <div class="lt-sidenav__group"><span class="lt-sidenav__label">Investigación</span><a class="lt-sidenav__link" href="Investigacion.dc.html"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/></svg>Sombras y experimentos</a></div>
+    </nav>
+  </aside>
+  <div class="lt-main">
+    <header class="lt-topbar lt-topbar--app"><div class="lt-topbar__inner">
+      <button class="lt-btn lt-btn--ghost lt-btn--icon" type="button" aria-label="Abrir menú"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <h1 class="lt-topbar__title">Trading Journal</h1>
+      <div class="lt-ticker">
+        <span class="lt-ticker__item"><span class="lt-ticker__label">BTC</span><span class="lt-ticker__price">$63,029</span></span>
+        <span class="lt-ticker__item lt-neg"><span class="lt-ticker__label">24H</span>▼ −2.81%</span>
+        <span class="lt-ticker__item lt-ticker__item--opt"><span class="lt-ticker__label">VOL 24H</span>$1.2B</span>
+        <span class="lt-ticker__item lt-ticker__item--opt"><span class="lt-ticker__label">DOM</span>58.2%</span>
+        <span class="lt-live lt-live--ok">en vivo</span>
+      </div>
+    </div></header>
+    <div class="lt-signals"><span class="lt-section-label">Señales activas</span><span class="lt-chip lt-chip--pos">● Miedo extremo</span><span>Fear &amp; Greed <span class="lt-num">11</span> · zona que históricamente coincidió con suelos</span></div>
+
+    <div class="lt-page">
+      <div class="lt-tabs" role="tablist">
+        <button class="lt-tab" role="tab" aria-selected="true" type="button">Resumen</button>
+        <button class="lt-tab" role="tab" aria-selected="false" type="button">Operaciones</button>
+        <button class="lt-tab" role="tab" aria-selected="false" type="button">Cuentas</button>
+      </div>
+      <div class="lt-toolbar">
+        <label class="lt-field"><span class="lt-field__label">Cuenta</span><span class="lt-select"><select style="min-width: 200px"><option>Todos los exchanges</option></select><svg class="lt-icon lt-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></label>
+        <label class="lt-field"><span class="lt-field__label">Período</span><span class="lt-select"><select style="min-width: 160px"><option>Mes actual</option></select><svg class="lt-icon lt-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></label>
+        <span class="lt-meta-time" style="margin-left: auto; align-self: center">Zona horaria activa: <span style="color: #E7EAF0">America/Argentina/Buenos_Aires</span></span>
+      </div>
+
+      <!-- Nivel 1 -->
+      <section style="display: flex; flex-direction: column; gap: 8px">
+        <p class="lt-section-label">Rendimiento principal</p>
+        <div class="lt-statusbar">
+          <div class="lt-stat"><span class="lt-stat__label">P&amp;L neto total</span><span class="lt-stat__value lt-stat__value--xl lt-neg">▼ −1260,79 <span style="font-size: 14px">USDT</span></span><span class="lt-stat__meta">102 operaciones cerradas</span></div>
+          <div class="lt-stat"><span class="lt-stat__label">P&amp;L neto medio</span><span class="lt-stat__value lt-neg">−12,36 <span style="font-size: 13px">USDT</span></span><span class="lt-stat__meta">por operación</span></div>
+          <div class="lt-stat"><span class="lt-stat__label">Win rate</span><span class="lt-stat__value">36.3%</span><span class="lt-stat__meta lt-num">37 ganadas · 65 perdidas · 0 en cero</span></div>
+          <div class="lt-stat"><span class="lt-stat__label">Profit factor</span><span class="lt-stat__value lt-neg">0.45×</span><span class="lt-stat__meta">beneficio bruto / pérdida bruta</span></div>
+        </div>
+      </section>
+
+      <div class="lt-grid">
+        <section class="lt-card lt-span-8">
+          <div class="lt-card__head"><h2 class="lt-card__title">Curva de equity en R</h2>
+            <div class="lt-card__actions" style="font-family: var(--ff-mono); font-size: 12px; gap: 16px">
+              <span><span class="lt-muted">final</span> <span class="lt-neg">−6.30R</span></span><span><span class="lt-muted">pico</span> <span class="lt-pos">+0.54R</span></span><span><span class="lt-muted">caída máxima desde el pico</span> <span class="lt-neg">−6.84R</span></span>
+            </div>
+          </div>
+          <div class="lt-card__body">
+            <div class="lt-chart__plot" style="height: 260px; border-bottom: 1px solid #2A3140">
+              <svg viewBox="0 0 600 260" preserveAspectRatio="none" style="width: 100%; height: 100%" role="img" aria-label="Curva de equity en R, de 0 a −6.30R con pico de +0.54R (trazado esquemático)">
+                <line x1="0" y1="20" x2="600" y2="20" stroke="#8590A3" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>
+                <polyline points="0,22 20,28 40,35 60,32 80,45 100,40 120,48 140,55 160,58 180,8 200,10 220,25 250,30 280,40 320,60 340,90 360,85 380,90 400,100 420,102 440,110 460,118 480,135 500,150 520,155 540,160 560,158 580,165 600,170" fill="none" stroke="#F26B76" stroke-width="2" vector-effect="non-scaling-stroke"/>
+              </svg>
+            </div>
+          </div>
+          <div class="lt-card__foot"><span>línea punteada = 0R · trazado esquemático</span><span class="lt-meta-time">102 operaciones</span></div>
+        </section>
+        <section class="lt-card lt-span-4">
+          <div class="lt-card__head"><h2 class="lt-card__title">Actividad</h2></div>
+          <div class="lt-card__body">
+            <dl class="lt-kv">
+              <dt>Contrato más operado</dt><dd>ZECUSDT</dd>
+              <dt></dt><dd class="lt-muted">75 op · <span class="lt-neg">−495,68 USDT</span></dd>
+              <dt>Tiempo medio en mercado</dt><dd>29 min</dd>
+              <dt></dt><dd class="lt-muted">cierre menos apertura</dd>
+              <dt>Ganadora media</dt><dd class="lt-pos">+27,66 USDT</dd>
+              <dt>Perdedora media</dt><dd class="lt-neg">−35,14 USDT</dd>
+              <dt>Payoff</dt><dd>0.79×</dd>
+            </dl>
+          </div>
+        </section>
+      </div>
+
+      <section class="lt-card lt-card--warn">
+        <div class="lt-card__head"><h2 class="lt-card__title">Comisiones</h2><span class="lt-chip lt-chip--warn" style="margin-left: auto">⚠ 71% del resultado</span></div>
+        <div class="lt-card__body">
+          <p style="margin: 0; font-size: 14px; color: #A9B2C1">Las comisiones explican <strong style="color: #E7EAF0">71%</strong> del resultado, en valor absoluto. <strong style="color: #E7EAF0">4</strong> operaciones ganaban antes de comisiones y terminaron en pérdida (41 ganadoras en bruto contra 37 netas).</p>
+          <span class="lt-card__hint">La captura muestra sólo el final del bloque anterior («…operaciones no se pudieron desglosar.)»): se completa con su texto actual.</span>
+        </div>
+      </section>
+
+      <div class="lt-grid">
+        <section class="lt-card lt-span-4">
+          <div class="lt-card__head"><h2 class="lt-card__title">Rachas</h2></div>
+          <div class="lt-card__body">
+            <dl class="lt-kv">
+              <dt>Racha actual</dt><dd><span class="lt-chip lt-chip--neg">▼ Perdedora · 1</span></dd>
+              <dt>Mayor racha ganadora</dt><dd>4</dd>
+              <dt>Mayor racha perdedora</dt><dd>10</dd>
+            </dl>
+          </div>
+          <div class="lt-card__foot"><span>Una operación cerrada en cero corta la racha: no la continúa ni la invierte.</span></div>
+        </section>
+        <section class="lt-card lt-span-4">
+          <div class="lt-card__head"><h2 class="lt-card__title">Rendimiento por duración</h2></div>
+          <div class="lt-card__body lt-card__body--flush">
+            <table class="lt-table lt-table--compact">
+              <thead><tr><th class="is-txt">Duración</th><th class="is-num">P&amp;L USDT</th><th class="is-num">Ops</th><th class="is-txt" style="width: 30%"><span class="lt-sr">Barra</span></th></tr></thead>
+              <tbody><sc-for list="{{dur}}" as="d" hint-placeholder-count="7"><tr><td class="lt-mono">{{d.l}}</td><td class="is-num {{d.c}}">{{d.v}}</td><td class="is-num">{{d.n}}</td><td><span style="display: block; height: 6px; border-radius: 3px; width: {{d.w}}; background: {{d.bg}}"></span></td></tr></sc-for></tbody>
+            </table>
+          </div>
+        </section>
+        <section class="lt-card lt-span-4">
+          <div class="lt-card__head"><h2 class="lt-card__title">Rendimiento por día de apertura</h2></div>
+          <div class="lt-card__body lt-card__body--flush">
+            <table class="lt-table lt-table--compact">
+              <thead><tr><th class="is-txt">Día</th><th class="is-num">P&amp;L USDT</th><th class="is-num">Ops</th><th class="is-txt" style="width: 30%"><span class="lt-sr">Barra</span></th></tr></thead>
+              <tbody><sc-for list="{{days}}" as="d" hint-placeholder-count="7"><tr><td>{{d.l}}</td><td class="is-num {{d.c}}">{{d.v}}</td><td class="is-num">{{d.n}}</td><td><span style="display: block; height: 6px; border-radius: 3px; width: {{d.w}}; background: {{d.bg}}"></span></td></tr></sc-for></tbody>
+            </table>
+          </div>
+          <div class="lt-card__foot"><span>Dom: valor no legible en la captura</span></div>
+        </section>
+        <section class="lt-card lt-span-12">
+          <div class="lt-card__head"><h2 class="lt-card__title">Rendimiento por hora de apertura</h2><span class="lt-card__hint">horas visibles en las capturas; faltan 14:00–20:00 y dos horas con −18,58 y −134,00 USDT</span></div>
+          <div class="lt-card__body lt-card__body--flush">
+            <div class="lt-table-wrap">
+              <table class="lt-table lt-table--compact">
+                <thead><tr><th class="is-txt">Hora</th><th class="is-num">P&amp;L USDT</th><th class="is-num">Ops</th><th class="is-txt" style="width: 50%"><span class="lt-sr">Barra</span></th></tr></thead>
+                <tbody><sc-for list="{{hours}}" as="d" hint-placeholder-count="11"><tr><td class="lt-mono">{{d.l}}</td><td class="is-num {{d.c}}">{{d.v}}</td><td class="is-num">{{d.n}}</td><td><span style="display: block; height: 6px; border-radius: 3px; width: {{d.w}}; background: {{d.bg}}"></span></td></tr></sc-for></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Calendario -->
+      <section class="lt-card">
+        <div class="lt-card__head">
+          <h2 class="lt-card__title">Calendario de rendimiento</h2>
+          <div class="lt-card__actions"><button class="lt-btn lt-btn--sm lt-btn--icon" type="button" aria-label="Mes anterior">←</button><span class="lt-num" style="min-width: 150px; text-align: center">noviembre de 2026</span><button class="lt-btn lt-btn--sm lt-btn--icon" type="button" aria-label="Mes siguiente">→</button></div>
+        </div>
+        <div class="lt-card__body">
+          <div class="lt-scroll-x"><div style="min-width: 760px; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)) minmax(0, 1.1fr); gap: 6px">
+            <span class="lt-section-label">Lun</span><span class="lt-section-label">Mar</span><span class="lt-section-label">Mié</span><span class="lt-section-label">Jue</span><span class="lt-section-label">Vie</span><span class="lt-section-label">Sáb</span><span class="lt-section-label">Dom</span><span class="lt-section-label">Semana</span>
+            <sc-for list="{{cal}}" as="c" hint-placeholder-count="48">
+              <div style="min-height: 72px; padding: 8px; border-radius: 6px; border: 1px solid {{c.bd}}; background: {{c.bg}}; display: flex; flex-direction: column; gap: 2px; font-family: var(--ff-mono); font-size: 12px">
+                <span style="color: #8590A3; font-size: 11px">{{c.d}}</span>
+                <span class="{{c.cls}}" style="font-weight: 600">{{c.v}}</span>
+                <span style="color: #8590A3; font-size: 11px">{{c.m}}</span>
+              </div>
+            </sc-for>
+          </div></div>
+        </div>
+        <div class="lt-card__foot"><span>▲ / ▼ y signo en cada día; el color de fondo sólo refuerza</span></div>
+      </section>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":2800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const num = (s) => parseFloat(s.replace('−', '-').replace('+', '').replace(',', '.'));
+    const mk = (rows) => {
+      const max = Math.max.apply(null, rows.filter((r) => r[1] !== '—').map((r) => Math.abs(num(r[1]))));
+      return rows.map((r) => {
+        if (r[1] === '—') return { l: r[0], v: '—', n: r[2], c: 'lt-muted', w: '0%', bg: 'transparent' };
+        const v = num(r[1]);
+        return { l: r[0], v: (v > 0 ? '▲ ' : '▼ ') + r[1], n: r[2], c: v > 0 ? 'lt-pos' : 'lt-neg', w: Math.max(2, Math.abs(v) / max * 100).toFixed(0) + '%', bg: v > 0 ? '#2EBD85' : '#F26B76' };
+      });
+    };
+    const dur = mk([['< 2 min','−297,88','11'],['2–5 min','−571,76','19'],['5–15 min','−639,58','42'],['15–30 min','+26,29','12'],['30–60 min','−4,11','8'],['1–2 h','−40,13','4'],['> 2 h','+266,38','6']]);
+    const days = mk([['Lun','−237,37','22'],['Mar','−433,45','21'],['Mié','+177,60','18'],['Jue','−526,28','15'],['Vie','+3,19','8'],['Sáb','−41,44','2'],['Dom','—','16']]);
+    const hours = mk([['00:00','−5,90','1'],['01:00','+447,44','3'],['02:00','−33,09','2'],['09:00','−29,45','2'],['10:00','−190,20','8'],['11:00','−119,31','11'],['12:00','—','14'],['13:00','—','12'],['21:00','−68,98','4'],['22:00','−134,94','6'],['23:00','+3,58','9']]);
+    const D = { 1:['−68,70','5 op · 20.0%'], 2:['−200,04','15 op · 33.3%'], 3:['−102,72','4 op · 25.0%'], 4:['+236,92','9 op · 44.4%'], 5:['−487,21','12 op · 41.7%'], 6:['−7,91','7 op · 57.1%'], 7:['−30,33','3 op · 66.7%'], 8:['−134,34','11 op · 36.4%'], 9:['−37,33','7 op · 42.9%'], 10:['−319,02','16 op · 18.8%'], 11:['−63,64','9 op · 44.4%'], 12:['−46,47','4 op · 25.0%'] };
+    const W = [['−68,70','5 op'],['−725,63','61 op'],['−466,46','36 op'],null,null,null];
+    const cal = [];
+    let day = 1 - 6;
+    for (let w = 0; w < 6; w++) {
+      for (let i = 0; i < 7; i++) {
+        const valid = day >= 1 && day <= 30;
+        const e = valid ? D[day] : null;
+        if (e) {
+          const pos = e[0].charAt(0) === '+';
+          cal.push({ d: String(day), v: (pos ? '▲ ' : '▼ ') + e[0] + ' USDT', m: e[1], cls: pos ? 'lt-pos' : 'lt-neg', bd: pos ? 'rgba(46,189,133,.40)' : 'rgba(242,107,118,.40)', bg: pos ? 'rgba(46,189,133,.08)' : 'rgba(242,107,118,.08)' });
+        } else {
+          cal.push({ d: valid ? String(day) : '', v: '', m: '', cls: '', bd: valid ? '#1F2531' : 'transparent', bg: valid ? '#0E1218' : 'transparent' });
+        }
+        day++;
+      }
+      const t = W[w];
+      cal.push(t ? { d: 'Total', v: '▼ ' + t[0] + ' USDT', m: t[1], cls: 'lt-neg', bd: '#2A3140', bg: '#181D27' } : { d: 'Total', v: '', m: '', cls: '', bd: '#2A3140', bg: '#181D27' });
+    }
+    return { dur, days, hours, cal };
+  }
+}
+</script>
+</body>
+</html>

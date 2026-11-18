@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Mapa de liquidaciones</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./lt.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>body{margin:0;background:#0B0E13}</style>
+</helmet>
+<div class="lt-app lt-shell">
+  <aside class="lt-sidebar">
+    <div class="lt-sidebar__brand"><a class="lt-brand" href="#"><span class="lt-brand__mark">LT</span>LIQ-TERMINAL</a></div>
+    <nav class="lt-sidenav" aria-label="Secciones">
+      <div class="lt-sidenav__group"><span class="lt-sidenav__label">Liquidity &amp; orderbook</span><a class="lt-sidenav__link" href="Mapa.dc.html" aria-current="page"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9c2-2 4-2 6 0s4 2 6 0 4-2 6 0M3 15c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/></svg>Mapa de liquidaciones</a></div>
+      <div class="lt-sidenav__group"><span class="lt-sidenav__label">Contexto</span><a class="lt-sidenav__link" href="Contexto.dc.html"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>Informe y ciclo</a></div>
+      <div class="lt-sidenav__group"><span class="lt-sidenav__label">Smart money</span><a class="lt-sidenav__link" href="SmartMoney.dc.html"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="9" cy="7" rx="6" ry="3"/><path d="M3 7v5c0 1.7 2.7 3 6 3s6-1.3 6-3V7M15 10.5c3.4.2 6 1.4 6 3s-2.7 3-6 3"/></svg>Book y ballenas</a></div>
+      <div class="lt-sidenav__group"><span class="lt-sidenav__label">Operativa propia</span><a class="lt-sidenav__link" href="Journal.dc.html"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/></svg>Trading Journal</a><a class="lt-sidenav__link" href="Bot.dc.html"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 4v4M9 13h.01M15 13h.01"/></svg>LIQ-Bot</a></div>
+      <div class="lt-sidenav__group"><span class="lt-sidenav__label">Investigación</span><a class="lt-sidenav__link" href="Investigacion.dc.html"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/></svg>Sombras y experimentos</a></div>
+    </nav>
+  </aside>
+  <div class="lt-main">
+    <header class="lt-topbar lt-topbar--app"><div class="lt-topbar__inner">
+      <button class="lt-btn lt-btn--ghost lt-btn--icon" type="button" aria-label="Abrir menú"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <h1 class="lt-topbar__title">Mapa de liquidaciones</h1>
+      <div class="lt-ticker">
+        <span class="lt-ticker__item"><span class="lt-ticker__label">BTC</span><span class="lt-ticker__price">$63,077</span></span>
+        <span class="lt-ticker__item lt-neg"><span class="lt-ticker__label">24H</span>▼ −2.10%</span>
+        <span class="lt-ticker__item lt-ticker__item--opt"><span class="lt-ticker__label">VOL 24H</span>$1.3B</span>
+        <span class="lt-ticker__item lt-ticker__item--opt"><span class="lt-ticker__label">DOM</span>58.3%</span>
+        <span class="lt-live lt-live--ok">en vivo</span>
+      </div>
+    </div></header>
+    <div class="lt-signals"><span class="lt-section-label">Señales activas</span><span class="lt-chip lt-chip--pos">● Miedo extremo</span><span>Fear &amp; Greed <span class="lt-num">11</span> · zona que históricamente coincidió con suelos</span></div>
+
+    <div class="lt-page">
+      <!-- Encabezado -->
+      <div class="lt-page__head">
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+            <h2 class="lt-page__title">BTC/USDT · Liquidation Pools</h2>
+            <span class="lt-select lt-select--mono"><select aria-label="Par"><option>BTCUSDT</option></select><svg class="lt-icon lt-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span>
+          </div>
+          <span class="lt-meta-time">pools de 12:58:02</span>
+        </div>
+        <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 8px">
+          <div style="display: flex; align-items: baseline; gap: 12px"><span class="lt-num lt-neg" style="font-size: 32px; font-weight: 600">▼ $63,076.70</span><span class="lt-live lt-live--ok">en vivo</span></div>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end">
+            <a class="lt-btn lt-btn--sm" href="#">BTC Cycle Terminal →</a><a class="lt-btn lt-btn--sm" href="Contexto.dc.html">Informe Diario →</a><a class="lt-btn lt-btn--sm" href="SmartMoney.dc.html">Ballenas →</a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Nivel 1 -->
+      <div class="lt-statusbar">
+        <div class="lt-stat"><span class="lt-stat__label">Shorts arriba</span><span class="lt-stat__value">▲ 14,903.8</span><span class="lt-stat__meta">BTC</span></div>
+        <div class="lt-stat"><span class="lt-stat__label">Longs abajo</span><span class="lt-stat__value">▼ 11,431.9</span><span class="lt-stat__meta">BTC</span></div>
+        <div class="lt-stat"><span class="lt-stat__label">Presión</span><span class="lt-stat__value lt-pos">+13%</span><span class="lt-stat__meta">hacia arriba</span></div>
+        <div class="lt-stat"><span class="lt-stat__label">Imán</span><span class="lt-stat__value lt-neg">−39%</span><span class="lt-stat__meta">liquidez cercana tira abajo</span></div>
+        <div class="lt-stat"><span class="lt-stat__label">Pared cercana</span><span class="lt-stat__value">$63,010.89</span><span class="lt-stat__meta lt-num">x25/x50 · 0.1%</span></div>
+        <div class="lt-stat"><span class="lt-stat__label">Mayor pool ±5%</span><span class="lt-stat__value">$61,729.59</span><span class="lt-stat__meta lt-num">longs · 2.1% · $34.7M</span></div>
+        <div class="lt-stat"><span class="lt-stat__label">Longs</span><span class="lt-stat__value">65%</span><span class="lt-stat__meta">posicionamiento real</span></div>
+      </div>
+
+      <!-- Gráfico principal + controles -->
+      <section class="lt-card lt-card--primary">
+        <div class="lt-card__head" style="flex-direction: column; align-items: stretch; gap: 12px">
+          <div class="lt-toolbar">
+            <div class="lt-field"><span class="lt-field__label">Timeframe</span><div class="lt-seg" role="group" aria-label="Timeframe"><button class="lt-seg__btn" type="button" aria-pressed="false">5m</button><button class="lt-seg__btn" type="button" aria-pressed="false">15m</button><button class="lt-seg__btn" type="button" aria-pressed="false">1H</button><button class="lt-seg__btn" type="button" aria-pressed="true">4H</button></div></div>
+            <div class="lt-field"><span class="lt-field__label">Modelo</span><div class="lt-seg" role="group" aria-label="Modelo"><button class="lt-seg__btn" type="button" aria-pressed="true">Eventos</button><button class="lt-seg__btn" type="button" aria-pressed="false">Cohortes</button></div></div>
+            <div class="lt-field"><span class="lt-field__label">Lado</span><div class="lt-seg" role="group" aria-label="Lado"><button class="lt-seg__btn" type="button" aria-pressed="true">Ambos</button><button class="lt-seg__btn" type="button" aria-pressed="false">Longs</button><button class="lt-seg__btn" type="button" aria-pressed="false">Shorts</button></div></div>
+            <div class="lt-field"><span class="lt-field__label">Apalancamiento</span><div class="lt-seg" role="group" aria-label="Apalancamiento"><button class="lt-seg__btn" type="button" aria-pressed="true">Todos</button><button class="lt-seg__btn" type="button" aria-pressed="false">Scalping</button></div></div>
+            <div class="lt-field"><span class="lt-field__label">Alcance</span><div class="lt-seg" role="group" aria-label="Alcance"><button class="lt-seg__btn" type="button" aria-pressed="true">Auto</button><button class="lt-seg__btn" type="button" aria-pressed="false">Amplio</button><button class="lt-seg__btn" type="button" aria-pressed="false">Máximo</button></div></div>
+            <div class="lt-field"><span class="lt-field__label">Escala</span><div class="lt-seg" role="group" aria-label="Escala"><button class="lt-seg__btn" type="button" aria-pressed="false">Absoluta</button><button class="lt-seg__btn" type="button" aria-pressed="false">Por apal.</button><button class="lt-seg__btn" type="button" aria-pressed="true">Global</button></div></div>
+            <span class="lt-card__hint" style="align-self: center; margin-left: auto">últimos 20 días · ±5% · sólo OI medido</span>
+          </div>
+          <div class="lt-toolbar" style="align-items: center">
+            <div class="lt-field"><span class="lt-field__label">Capas por apalancamiento</span>
+              <div style="display: flex; gap: 6px; flex-wrap: wrap">
+                <button class="lt-filter lt-num" type="button" aria-pressed="true">10x <span class="lt-muted">1743M</span></button>
+                <button class="lt-filter lt-num" type="button" aria-pressed="true">25x <span class="lt-muted">1782M</span></button>
+                <button class="lt-filter lt-num" type="button" aria-pressed="true">50x <span class="lt-muted">1283M</span></button>
+                <button class="lt-filter lt-num" type="button" aria-pressed="true">100x <span class="lt-muted">538M</span></button>
+              </div></div>
+            <label class="lt-field"><span class="lt-field__label">Umbral · <span class="lt-num">p50</span></span><input type="range" min="0" max="100" value="50" style="width: 120px; accent-color: #6EA8FE"></label>
+            <label class="lt-field"><span class="lt-field__label">Opacidad · <span class="lt-num">100%</span></span><input type="range" min="0" max="100" value="100" style="width: 120px; accent-color: #6EA8FE"></label>
+            <div class="lt-field"><span class="lt-field__label">Superposiciones</span><div style="display: flex; gap: 6px"><button class="lt-filter" type="button" aria-pressed="true">Perfil</button><button class="lt-filter" type="button" aria-pressed="false">Estructura</button><button class="lt-filter" type="button" aria-pressed="false">Wyckoff</button></div></div>
+            <div style="margin-left: auto; display: flex; gap: 8px; align-items: center"><span class="lt-meta-time">hace 1 min</span><button class="lt-btn lt-btn--sm" type="button"><svg class="lt-icon lt-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"/></svg>Actualizar</button></div>
+          </div>
+        </div>
+        <div class="lt-scroll-x"><div class="lt-narrow-minw" style="display: flex; min-width: 0">
+          <!-- Barra de dibujo vertical: deja el ancho para el gráfico -->
+          <div class="lt-hide-narrow" role="toolbar" aria-label="Dibujo" style="display: flex; flex-direction: column; gap: 2px; padding: 8px; border-right: 1px solid #1F2531">
+            <button class="lt-btn lt-btn--ghost lt-btn--sm" type="button" aria-pressed="true" style="justify-content: flex-start; background: #1C2230; color: #E7EAF0">Cursor</button>
+            <button class="lt-btn lt-btn--ghost lt-btn--sm" type="button" style="justify-content: flex-start">Regla</button>
+            <button class="lt-btn lt-btn--ghost lt-btn--sm" type="button" style="justify-content: flex-start">Pos. Long</button>
+            <button class="lt-btn lt-btn--ghost lt-btn--sm" type="button" style="justify-content: flex-start">Pos. Short</button>
+            <button class="lt-btn lt-btn--ghost lt-btn--sm" type="button" style="justify-content: flex-start">Tendencia</button>
+            <button class="lt-btn lt-btn--ghost lt-btn--sm" type="button" style="justify-content: flex-start">Rayo H.</button>
+            <button class="lt-btn lt-btn--ghost lt-btn--sm" type="button" style="justify-content: flex-start">Canal</button>
+            <button class="lt-btn lt-btn--ghost lt-btn--sm" type="button" style="justify-content: flex-start">Gann</button>
+            <button class="lt-btn lt-btn--ghost lt-btn--sm" type="button" style="justify-content: flex-start">Rectángulo</button>
+          </div>
+          <div style="flex: 1; min-width: 0; padding: 12px 0 12px 12px; display: flex; gap: 0">
+            <!-- Mapa de calor (trazado esquemático) -->
+            <div style="flex: 1; min-width: 0; position: relative; height: 560px; display: grid; grid-template-columns: repeat(48, minmax(0, 1fr)); grid-template-rows: repeat(28, minmax(0, 1fr)); background: #141A24; border-radius: 4px; overflow: hidden" role="img" aria-label="Mapa de calor de pools de liquidación con precio superpuesto (trazado esquemático)">
+              <sc-for list="{{cells}}" as="c" hint-placeholder-count="200"><span style="background: {{c.bg}}"></span></sc-for>
+              <svg viewBox="0 0 480 280" preserveAspectRatio="none" style="position: absolute; inset: 0; width: 100%; height: 100%" aria-hidden="true">
+                <polyline points="{{pricePts}}" fill="none" stroke="#E7EAF0" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+                <line x1="0" y1="183" x2="480" y2="183" stroke="#F26B76" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>
+              </svg>
+            </div>
+            <!-- Perfil -->
+            <div style="width: 150px; height: 560px; display: flex; flex-direction: column; justify-content: space-between; padding: 0 4px; border-left: 1px solid #1F2531" aria-hidden="true">
+              <sc-for list="{{profile}}" as="p" hint-placeholder-count="28"><span style="display: block; height: 14px; width: {{p.w}}; background: #B39DFA; opacity: .75; border-radius: 0 2px 2px 0"></span></sc-for>
+            </div>
+            <!-- Eje de precio -->
+            <div style="width: 84px; height: 560px; position: relative; font-family: var(--ff-mono); font-size: 11px; color: #8590A3">
+              <span style="position: absolute; top: 0; left: 8px">76000.00</span><span style="position: absolute; top: 80px; left: 8px">74000.00</span><span style="position: absolute; top: 160px; left: 8px">72000.00</span><span style="position: absolute; top: 240px; left: 8px">70000.00</span><span style="position: absolute; top: 320px; left: 8px">68000.00</span><span style="position: absolute; top: 400px; left: 8px">66000.00</span><span style="position: absolute; top: 480px; left: 8px">60000.00</span><span style="position: absolute; top: 544px; left: 8px">58000.00</span>
+              <span style="position: absolute; top: 352px; left: 0; padding: 2px 6px; background: #F26B76; color: #0B0E13; font-weight: 600; border-radius: 2px">63103.20</span>
+              <span style="position: absolute; top: 372px; left: 0; padding: 2px 6px; background: #6EA8FE; color: #0B0E13; font-weight: 600; border-radius: 2px">spot 63076.70</span>
+            </div>
+          </div>
+        </div></div>
+        <div class="lt-card__foot">
+          <div class="lt-heat-scale"><span>menos</span><span class="lt-heat-scale__bar"><span style="background: #141A24"></span><span style="background: #1E3A5F"></span><span style="background: #2F6FB3"></span><span style="background: #C9A24A"></span><span style="background: #FFE7A8"></span></span><span>más liquidación</span></div>
+          <div class="lt-legend"><span class="lt-legend__item" style="color: #E7EAF0"><span class="lt-legend__swatch"></span><span style="color: #A9B2C1">precio</span></span><span class="lt-legend__item" style="color: #F26B76"><span class="lt-legend__swatch lt-legend__swatch--dashed"></span><span style="color: #A9B2C1">último</span></span><span class="lt-legend__item" style="color: #B39DFA"><span class="lt-legend__swatch lt-legend__swatch--box"></span><span style="color: #A9B2C1">perfil</span></span></div>
+          <span class="lt-meta-time">trazado esquemático · el gráfico real sigue en Plotly con estos tokens</span>
+        </div>
+      </section>
+
+      <div class="lt-grid">
+        <!-- Mapa simple -->
+        <section class="lt-card lt-span-8">
+          <div class="lt-card__head">
+            <div><h2 class="lt-card__title">Mapa de liquidaciones simple · <span class="lt-mono">BTCUSDT</span></h2><span class="lt-card__hint">Los mismos niveles del mapa de arriba, sin el tiempo: cuánta liquidación se acumula en cada zona de precio.</span></div>
+            <div class="lt-card__actions"><span class="lt-field__label">Rango</span><div class="lt-seg" role="group" aria-label="Rango"><button class="lt-seg__btn" type="button" aria-pressed="false">±3%</button><button class="lt-seg__btn" type="button" aria-pressed="false">±5%</button><button class="lt-seg__btn" type="button" aria-pressed="true">±10%</button><button class="lt-seg__btn" type="button" aria-pressed="false">±15%</button></div></div>
+          </div>
+          <div class="lt-card__body">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px">
+              <div class="lt-alert lt-alert--neg" style="align-items: center"><span class="lt-num lt-neg" style="font-size: 20px; font-weight: 600">▼ 608M</span><span>Si cae: de longs por liquidarse</span></div>
+              <div class="lt-alert lt-alert--pos" style="align-items: center"><span class="lt-num lt-pos" style="font-size: 20px; font-weight: 600">▲ 487M</span><span>Si sube: de shorts por liquidarse <span class="lt-muted">(hasta ±10%)</span></span></div>
+            </div>
+            <div class="lt-legend">
+              <span class="lt-legend__item" style="color: #1E3A5F"><span class="lt-legend__swatch lt-legend__swatch--box" style="outline: 1px solid #3A4357"></span><span style="color: #A9B2C1">10x</span></span>
+              <span class="lt-legend__item" style="color: #2F6FB3"><span class="lt-legend__swatch lt-legend__swatch--box"></span><span style="color: #A9B2C1">25x</span></span>
+              <span class="lt-legend__item" style="color: #6EA8FE"><span class="lt-legend__swatch lt-legend__swatch--box"></span><span style="color: #A9B2C1">50x</span></span>
+              <span class="lt-legend__item" style="color: #C9DCFF"><span class="lt-legend__swatch lt-legend__swatch--box"></span><span style="color: #A9B2C1">100x</span></span>
+              <span class="lt-legend__item" style="color: #F26B76"><span class="lt-legend__swatch"></span><span style="color: #A9B2C1">acumulado longs</span></span>
+              <span class="lt-legend__item" style="color: #2EBD85"><span class="lt-legend__swatch lt-legend__swatch--dashed"></span><span style="color: #A9B2C1">acumulado shorts</span></span>
+            </div>
+            <div class="lt-scroll-x"><div class="lt-narrow-minw">
+            <div style="display: flex; gap: 8px; min-width: 0">
+              <div style="display: flex; flex-direction: column; justify-content: space-between; font-family: var(--ff-mono); font-size: 11px; color: #8590A3; height: 300px; text-align: right"><span>50M</span><span>38M</span><span>25M</span><span>13M</span><span>0</span></div>
+              <div style="flex: 1; min-width: 0; position: relative; height: 300px; border-bottom: 1px solid #2A3140; display: flex; align-items: flex-end; gap: 1px" role="img" aria-label="Barras apiladas de liquidación por zona de precio, por apalancamiento (trazado esquemático)">
+                <sc-for list="{{bars}}" as="b" hint-placeholder-count="80">
+                  <span style="flex: 1; display: flex; flex-direction: column-reverse; height: {{b.h}}">
+                    <span style="height: {{b.a}}; background: #1E3A5F"></span><span style="height: {{b.b}}; background: #2F6FB3"></span><span style="height: {{b.c}}; background: #6EA8FE"></span><span style="height: {{b.d}}; background: #C9DCFF"></span>
+                  </span>
+                </sc-for>
+                <span style="position: absolute; left: 49.5%; top: 0; bottom: 0; border-left: 1px dashed #F5B84D"></span>
+                <span class="lt-num" style="position: absolute; left: 49.5%; top: 0; transform: translateX(-50%); padding: 2px 8px; background: #181D27; border: 1px solid #F5B84D; color: #F5B84D; border-radius: 4px; font-size: 12px">Precio 63.081</span>
+              </div>
+              <div style="display: flex; flex-direction: column; justify-content: space-between; font-family: var(--ff-mono); font-size: 11px; color: #8590A3; height: 300px"><span>1.0B</span><span>750M</span><span>500M</span><span>250M</span><span>0</span></div>
+            </div>
+            <div style="display: flex; justify-content: space-between; font-family: var(--ff-mono); font-size: 11px; color: #8590A3; padding: 0 36px"><span>56.773</span><span>58.350</span><span>59.927</span><span>61.504</span><span>63.081</span><span>64.658</span><span>66.235</span><span>67.812</span><span>69.389</span></div>
+            </div></div>
+            <details><summary class="lt-card__hint" style="cursor: pointer">¿Cómo se lee?</summary></details>
+          </div>
+          <div class="lt-card__foot"><span>eje izq.: liquidaciones por zona (USD) · eje der.: acumulado</span><span class="lt-meta-time">12:58:02</span></div>
+        </section>
+
+        <!-- Liquidez por lado -->
+        <section class="lt-card lt-span-4">
+          <div class="lt-card__head"><h2 class="lt-card__title">Liquidez por lado</h2><span class="lt-card__hint">eventos · última foto</span></div>
+          <div class="lt-card__body lt-card__body--flush">
+            <table class="lt-table">
+              <thead><tr><th class="is-cat">Apal.</th><th class="is-txt">Longs abajo ◀ · ▶ Shorts arriba</th><th class="is-num">Total</th></tr></thead>
+              <tbody>
+                <tr><td class="is-cat lt-mono">x10</td><td><div class="lt-meter"><span class="lt-meter__neg" style="width: 53%"></span><span class="lt-meter__gap"></span><span class="lt-meter__pos" style="width: 47%"></span></div></td><td class="is-num">10,814.7</td></tr>
+                <tr><td class="is-cat lt-mono">x25</td><td><div class="lt-meter"><span class="lt-meter__neg" style="width: 43%"></span><span class="lt-meter__gap"></span><span class="lt-meter__pos" style="width: 57%"></span></div></td><td class="is-num">9,591.3</td></tr>
+                <tr><td class="is-cat lt-mono">x50</td><td><div class="lt-meter"><span class="lt-meter__neg" style="width: 19%"></span><span class="lt-meter__gap"></span><span class="lt-meter__pos" style="width: 81%"></span></div></td><td class="is-num">4,580.4</td></tr>
+                <tr><td class="is-cat lt-mono">x100</td><td><div class="lt-meter"><span class="lt-meter__neg" style="width: 10%"></span><span class="lt-meter__gap"></span><span class="lt-meter__pos" style="width: 90%"></span></div></td><td class="is-num">1,348.9</td></tr>
+              </tbody>
+            </table>
+            <dl class="lt-kv" style="padding: 16px">
+              <dt>▲ Shorts arriba</dt><dd>14,904.1 BTC</dd>
+              <dt>▼ Longs abajo</dt><dd>11,431.0 BTC</dd>
+              <dt>Desbalance</dt><dd>13%</dd>
+            </dl>
+          </div>
+          <div class="lt-card__foot"><span>proporción de cada barra según la captura actual</span></div>
+        </section>
+
+        <!-- Libro y estrategia: sin captura -->
+        <section class="lt-card lt-span-6">
+          <div class="lt-card__head"><h2 class="lt-card__title">Libro de órdenes</h2></div>
+          <div class="lt-state" style="min-height: 160px"><p class="lt-state__title">Sin captura de esta sección</p><p class="lt-state__text">Se arma con el mismo patrón de la pestaña «Libro de órdenes» de Smart Money: precio, tamaño, distancia y barra de profundidad.</p></div>
+        </section>
+        <section class="lt-card lt-span-6">
+          <div class="lt-card__head"><h2 class="lt-card__title">Panel de estrategia</h2></div>
+          <div class="lt-state" style="min-height: 160px"><p class="lt-state__title">Sin captura de esta sección</p><p class="lt-state__text">Pasame una captura y lo armo con tarjetas KPI y lista clave–valor, sin cambiar sus textos.</p></div>
+        </section>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":2200}}'>
+class Component extends DCLogic {
+  renderVals() {
+    let s = 7;
+    const r = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+    const heat = ['#141A24', '#1E3A5F', '#2F6FB3', '#C9A24A', '#FFE7A8'];
+    const cells = [];
+    for (let y = 0; y < 28; y++) {
+      for (let x = 0; x < 48; x++) {
+        let v = 0;
+        if (x > 11 && x < 40) {
+          const band = Math.abs(Math.sin((y + x * 0.12) * 0.55));
+          v = Math.min(4, Math.floor(band * 3.2 + r() * 1.6));
+          if (y > 20 && x < 30) v = 0;
+        }
+        cells.push({ bg: heat[v] });
+      }
+    }
+    const pts = [];
+    let p = 40;
+    for (let i = 0; i <= 48; i++) {
+      if (i < 12) { pts.push((i * 10) + ',' + (40 + r() * 10).toFixed(1)); continue; }
+      p += (r() - 0.35) * 9;
+      p = Math.max(10, Math.min(230, p));
+      pts.push((i * 10) + ',' + p.toFixed(1));
+    }
+    const profile = [];
+    for (let i = 0; i < 28; i++) profile.push({ w: Math.round(20 + Math.abs(Math.sin(i * 0.4)) * 70 + r() * 10) + '%' });
+    const bars = [];
+    for (let i = 0; i < 80; i++) {
+      const near = i > 38 && i < 42;
+      const t = near ? 4 : Math.round(15 + r() * 50 + (i % 13 === 0 ? 30 : 0));
+      const a = 0.35 + r() * 0.2, b = 0.25 + r() * 0.15, c = 0.15 + r() * 0.1;
+      bars.push({ h: t + '%', a: (a * 100).toFixed(0) + '%', b: (b * 100).toFixed(0) + '%', c: (c * 100).toFixed(0) + '%', d: Math.max(0, (1 - a - b - c) * 100).toFixed(0) + '%' });
+    }
+    return { cells, pricePts: pts.join(' '), profile, bars };
+  }
+}
+</script>
+</body>
+</html>

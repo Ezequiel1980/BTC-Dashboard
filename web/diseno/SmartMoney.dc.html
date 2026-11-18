@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Smart Money · Book y ballenas</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./lt.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>body{margin:0;background:#0B0E13}</style>
+</helmet>
+<div class="lt-app lt-shell">
+  <aside class="lt-sidebar">
+    <div class="lt-sidebar__brand"><a class="lt-brand" href="#"><span class="lt-brand__mark">LT</span>LIQ-TERMINAL</a></div>
+    <nav class="lt-sidenav" aria-label="Secciones">
+      <div class="lt-sidenav__group"><span class="lt-sidenav__label">Liquidity &amp; orderbook</span><a class="lt-sidenav__link" href="Mapa.dc.html"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9c2-2 4-2 6 0s4 2 6 0 4-2 6 0M3 15c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/></svg>Mapa de liquidaciones</a></div>
+      <div class="lt-sidenav__group"><span class="lt-sidenav__label">Contexto</span><a class="lt-sidenav__link" href="Contexto.dc.html"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>Informe y ciclo</a></div>
+      <div class="lt-sidenav__group"><span class="lt-sidenav__label">Smart money</span><a class="lt-sidenav__link" href="SmartMoney.dc.html" aria-current="page"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="9" cy="7" rx="6" ry="3"/><path d="M3 7v5c0 1.7 2.7 3 6 3s6-1.3 6-3V7M15 10.5c3.4.2 6 1.4 6 3s-2.7 3-6 3"/></svg>Book y ballenas</a></div>
+      <div class="lt-sidenav__group"><span class="lt-sidenav__label">Operativa propia</span><a class="lt-sidenav__link" href="Journal.dc.html"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/></svg>Trading Journal</a><a class="lt-sidenav__link" href="Bot.dc.html"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 4v4M9 13h.01M15 13h.01"/></svg>LIQ-Bot</a></div>
+      <div class="lt-sidenav__group"><span class="lt-sidenav__label">Investigación</span><a class="lt-sidenav__link" href="Investigacion.dc.html"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/></svg>Sombras y experimentos</a></div>
+    </nav>
+  </aside>
+  <div class="lt-main">
+    <header class="lt-topbar lt-topbar--app"><div class="lt-topbar__inner">
+      <button class="lt-btn lt-btn--ghost lt-btn--icon" type="button" aria-label="Abrir menú"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <h1 class="lt-topbar__title">Smart Money</h1>
+      <div class="lt-ticker">
+        <span class="lt-ticker__item"><span class="lt-ticker__label">BTC</span><span class="lt-ticker__price">$63,076</span></span>
+        <span class="lt-ticker__item lt-neg"><span class="lt-ticker__label">24H</span>▼ −2.81%</span>
+        <span class="lt-ticker__item lt-ticker__item--opt"><span class="lt-ticker__label">VOL 24H</span>$1.2B</span>
+        <span class="lt-ticker__item lt-ticker__item--opt"><span class="lt-ticker__label">DOM</span>58.2%</span>
+        <span class="lt-live lt-live--ok">en vivo</span>
+      </div>
+    </div></header>
+    <div class="lt-signals"><span class="lt-section-label">Señales activas</span><span class="lt-chip lt-chip--pos">● Miedo extremo</span><span>Fear &amp; Greed <span class="lt-num">11</span> · zona que históricamente coincidió con suelos</span></div>
+
+    <div class="lt-page">
+      <div class="lt-tabs" role="tablist">
+        <button class="lt-tab lt-tab--rich" role="tab" aria-selected="true" type="button">Libro de órdenes<span class="lt-tab__sub">paredes spot y futuros</span></button>
+        <button class="lt-tab lt-tab--rich" role="tab" aria-selected="false" type="button">Ballenas<span class="lt-tab__sub">consenso, ranking y posiciones</span></button>
+        <button class="lt-tab lt-tab--rich" role="tab" aria-selected="false" type="button">Flujos on-chain<span class="lt-tab__sub">cómo se mueve el dinero</span></button>
+        <button class="lt-tab lt-tab--rich" role="tab" aria-selected="false" type="button">Capitalización<span class="lt-tab__sub">stablecoins, BTC y ETH</span></button>
+        <button class="lt-tab lt-tab--rich" role="tab" aria-selected="false" type="button">Actividad<span class="lt-tab__sub">alertas, fills y estado</span></button>
+      </div>
+
+      <!-- ========== PESTAÑA LIBRO ========== -->
+      <p class="lt-section-label" style="color: #6EA8FE">Pestaña · Libro de órdenes</p>
+      <div class="lt-statusbar">
+        <div class="lt-stat"><span class="lt-stat__label">Paredes spot</span><span class="lt-stat__value">46</span><span class="lt-stat__meta lt-num">$325.0M en total</span></div>
+        <div class="lt-stat"><span class="lt-stat__label">Paredes futuros</span><span class="lt-stat__value">34</span><span class="lt-stat__meta lt-num">$299.0M en total</span></div>
+        <div class="lt-stat"><span class="lt-stat__label">Umbral</span><span class="lt-stat__value">$2M / $4M</span><span class="lt-stat__meta">spot / futuros</span></div>
+        <div class="lt-stat"><span class="lt-stat__label">Confirmación</span><span class="lt-stat__value">90 <span style="font-size: 13px; color: #A9B2C1">s</span></span><span class="lt-stat__meta"><span class="lt-meta-time">actualizado 01:00:28 p. m.</span></span></div>
+      </div>
+      <details><summary class="lt-card__hint" style="cursor: pointer">▸ Metodología</summary></details>
+
+      <div class="lt-grid">
+        <sc-for list="{{books}}" as="bk" hint-placeholder-count="2">
+          <section class="lt-card lt-span-6">
+            <div class="lt-card__head">
+              <h3 class="lt-card__title">{{bk.name}}</h3><span class="lt-live lt-live--ok">en vivo</span>
+              <span class="lt-num lt-secondary" style="margin-left: auto">{{bk.px}}</span>
+            </div>
+            <div class="lt-card__body" style="padding-bottom: 8px">
+              <div class="lt-toolbar">
+                <input class="lt-input" type="text" placeholder="buscar precio…" aria-label="Buscar precio" style="min-width: 120px; flex: 1 1 120px">
+                <span class="lt-select"><select aria-label="Umbral"><option>umbral: todo</option></select><svg class="lt-icon lt-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span>
+                <span class="lt-select"><select aria-label="Agrupar"><option>sin agrupar</option></select><svg class="lt-icon lt-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span>
+              </div>
+            </div>
+            <div class="lt-card__body lt-card__body--flush">
+              <p class="lt-section-label" style="padding: 0 16px 6px">▲ Resistencia (asks) — {{bk.n}}</p>
+              <div class="lt-table-wrap">
+                <table class="lt-table lt-table--compact">
+                  <thead><tr><th class="is-num" style="text-align: left">Precio</th><th class="is-num">Tamaño</th><th class="is-num">Distancia</th><th class="is-num">Σ acumulado</th><th class="is-num">Edad</th></tr></thead>
+                  <tbody>
+                    <sc-for list="{{bk.rows}}" as="r" hint-placeholder-count="12">
+                      <tr>
+                        <td class="is-num" style="text-align: left; font-weight: 600; box-shadow: inset 2px 0 0 #F26B76">{{r.p}}</td>
+                        <td class="is-num lt-neg">{{r.s}}</td>
+                        <td class="is-num">{{r.d}}</td>
+                        <td class="is-num lt-depth" style="width: 30%; min-width: 160px"><span class="lt-depth__bar lt-depth__bar--ask" style="width: {{r.w}}"></span><span class="lt-secondary">Σ {{r.c}}</span></td>
+                        <td class="is-num lt-muted">{{r.a}}</td>
+                      </tr>
+                    </sc-for>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div class="lt-card__foot"><span>la captura muestra sólo los asks; los bids van debajo con la misma tabla en verde ▼</span></div>
+          </section>
+        </sc-for>
+      </div>
+
+      <!-- ========== PESTAÑA BALLENAS ========== -->
+      <p class="lt-section-label" style="color: #6EA8FE; margin-top: 16px">Pestaña · Ballenas</p>
+      <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap">
+        <span class="lt-meta-time">Último ciclo: 2026-11-18 16:00:00 UTC</span>
+        <span class="lt-chip lt-chip--warn">⚠ sólo lectura · material de research, no señales de compra</span>
+      </div>
+      <section class="lt-card">
+        <div class="lt-card__head"><h3 class="lt-card__title">Consenso por activo</h3><span class="lt-chip lt-chip--mono" style="margin-left: auto">2026-11-18 16:00:00 UTC</span></div>
+        <div class="lt-card__body">
+          <div class="lt-grid">
+            <div class="lt-span-6" style="display: flex; flex-direction: column; gap: 8px; padding: 16px; border: 1px solid #2A3140; border-radius: 6px">
+              <span class="lt-kpi__label">Direccional — la señal que importa <span class="lt-muted">(?)</span></span>
+              <div style="display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap"><span class="lt-kpi__value lt-neg">▼ 88% corto</span><span class="lt-num lt-muted" style="font-size: 12px">18 ballenas · $296.5M</span></div>
+              <div class="lt-meter" style="height: 8px"><span class="lt-meter__pos" style="width: 12%"></span><span class="lt-meter__gap"></span><span class="lt-meter__neg" style="width: 88%"></span></div>
+              <span style="font-size: 12px; color: #A9B2C1">PnL de precio: <span class="lt-num lt-pos">+$47.0M</span></span>
+            </div>
+            <div class="lt-span-6" style="display: flex; flex-direction: column; gap: 8px; padding: 16px; border: 1px solid #1F2531; border-radius: 6px">
+              <span class="lt-kpi__label">Carry de funding — no es señal direccional <span class="lt-muted">(?)</span></span>
+              <div style="display: flex; align-items: baseline; gap: 12px"><span class="lt-kpi__value lt-secondary">$484.1M</span><span class="lt-num lt-muted" style="font-size: 12px">13 mesas</span></div>
+              <span style="font-size: 12px; color: #A9B2C1; line-height: 1.55">Cobraron <span class="lt-num lt-pos">+$37.4M</span> de funding mientras perdían <span class="lt-num lt-neg">+$117.0M</span> en precio. Están cortas para cobrar la tasa, no porque esperen una caída.</span>
+            </div>
+          </div>
+        </div>
+        <div class="lt-card__body lt-card__body--flush">
+          <div class="lt-table-wrap">
+            <table class="lt-table lt-table--stack">
+              <thead><tr><th class="is-txt">Activo</th><th class="is-txt" style="width: 34%">Posicionamiento direccional</th><th class="is-num">Dinero</th><th class="is-cat">Ballenas</th><th class="is-cat">Concentración <span class="lt-muted">(?)</span></th><th class="is-num">Carry (aparte) <span class="lt-muted">(?)</span></th></tr></thead>
+              <tbody>
+                <sc-for list="{{whales}}" as="w" hint-placeholder-count="12">
+                  <tr>
+                    <td data-label="Activo" class="is-id">{{w.a}}</td>
+                    <td data-label="Posicionamiento"><div class="lt-meter-cell"><div class="lt-meter"><span class="lt-meter__pos" style="width: {{w.l}}"></span><span class="lt-meter__gap"></span><span class="lt-meter__neg" style="width: {{w.s}}"></span></div><span class="lt-meter-cell__label {{w.cls}}">{{w.lab}}</span></div></td>
+                    <td data-label="Dinero" class="is-num">{{w.m}}</td>
+                    <td data-label="Ballenas" class="is-cat lt-mono"><span class="lt-pos">{{w.nl}}</span> / <span class="lt-neg">{{w.ns}}</span></td>
+                    <td data-label="Concentración" class="is-cat"><span class="{{w.cc}}">{{w.c}}</span></td>
+                    <td data-label="Carry" class="is-num lt-secondary">{{w.k}}</td>
+                  </tr>
+                </sc-for>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="lt-card__foot"><span>barra: ▲ largo (verde, izquierda) · ▼ corto (rojo, derecha) · el % va siempre escrito</span></div>
+      </section>
+
+      <!-- ========== PESTAÑA FLUJOS ========== -->
+      <p class="lt-section-label" style="color: #6EA8FE; margin-top: 16px">Pestaña · Flujos on-chain</p>
+      <section class="lt-card">
+        <div class="lt-card__head"><h3 class="lt-card__title">Flujos de dinero on-chain</h3><span class="lt-chip lt-chip--mono" style="margin-left: auto">821 de 1596 movimientos · últimas 48 h</span></div>
+        <div class="lt-card__body" style="gap: 12px; border-bottom: 1px solid #1F2531">
+          <div class="lt-toolbar" style="align-items: center">
+            <span class="lt-field__label">Vistas</span>
+            <div class="lt-seg" role="group" aria-label="Vistas"><button class="lt-seg__btn" type="button" aria-pressed="true">Todo</button><button class="lt-seg__btn" type="button" aria-pressed="false">Sólo lo que importa</button><button class="lt-seg__btn" type="button" aria-pressed="false">BTC y ETH</button></div>
+          </div>
+          <div class="lt-toolbar">
+            <label class="lt-field"><span class="lt-field__label">Ventana</span><span class="lt-select"><select style="min-width: 90px"><option>24 h</option></select><svg class="lt-icon lt-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></label>
+            <label class="lt-field"><span class="lt-field__label">Activo</span><span class="lt-select"><select style="min-width: 160px"><option>Todos</option></select><svg class="lt-icon lt-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></label>
+            <label class="lt-field"><span class="lt-field__label">Monto</span><span class="lt-select"><select><option>sin mínimo</option></select><svg class="lt-icon lt-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></label>
+            <label class="lt-field"><span class="lt-field__label">Cantidad mín.</span><input class="lt-input" type="text" placeholder="elegí un activo" disabled style="min-width: 120px"></label>
+            <label class="lt-field"><span class="lt-field__label">Exchange</span><span class="lt-select"><select style="min-width: 160px"><option>todos</option></select><svg class="lt-icon lt-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></label>
+            <label style="display: flex; gap: 8px; align-items: center; font-size: 13px; color: #A9B2C1; align-self: center"><input type="checkbox" style="accent-color: #6EA8FE">ocultar transferencias entre direcciones sin etiqueta</label>
+          </div>
+          <div class="lt-field"><span class="lt-field__label">Tipos</span>
+            <div style="display: flex; gap: 6px; flex-wrap: wrap">
+              <button class="lt-filter" type="button" aria-pressed="false">→ entra a exchange <span class="lt-num lt-muted">41</span></button><button class="lt-filter" type="button" aria-pressed="false">← sale de exchange <span class="lt-num lt-muted">43</span></button><button class="lt-filter" type="button" aria-pressed="false">⇄ entre exchanges</button><button class="lt-filter" type="button" aria-pressed="false">mint <span class="lt-num lt-muted">28</span></button><button class="lt-filter" type="button" aria-pressed="false">burn <span class="lt-num lt-muted">25</span></button><button class="lt-filter" type="button" aria-pressed="false">tesorería <span class="lt-num lt-muted">65</span></button><button class="lt-filter" type="button" aria-pressed="false">depósito a Hyperliquid <span class="lt-num lt-muted">6</span></button><button class="lt-filter" type="button" aria-pressed="false">retiro de Hyperliquid <span class="lt-num lt-muted">3</span></button><button class="lt-filter" type="button" aria-pressed="false">monedas dormidas <span class="lt-num lt-muted">1</span></button><button class="lt-filter" type="button" aria-pressed="false">consolidación <span class="lt-num lt-muted">9</span></button><button class="lt-filter" type="button" aria-pressed="false">reparto <span class="lt-num lt-muted">24</span></button><button class="lt-filter" type="button" aria-pressed="false">transferencia <span class="lt-num lt-muted">576</span></button>
+            </div>
+          </div>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; min-width: 0">
+          <div style="flex: 999 1 640px; min-width: 0">
+            <div class="lt-table-wrap">
+              <table class="lt-table lt-table--stack">
+                <thead><tr><th class="is-txt">Hora</th><th class="is-txt">Activo</th><th class="is-num">Monto</th><th class="is-txt">Movimiento</th><th class="is-cat">Tipo</th></tr></thead>
+                <tbody>
+                  <sc-for list="{{flows}}" as="f" hint-placeholder-count="15">
+                    <tr><td data-label="Hora" class="lt-num" style="white-space: nowrap; color: #A9B2C1">{{f.t}}</td><td data-label="Activo" class="is-id">{{f.a}}</td><td data-label="Monto" class="is-num" style="font-weight: 600">{{f.m}}</td><td data-label="Movimiento" class="is-long lt-mono" style="font-size: 12px">{{f.mv}}</td><td data-label="Tipo" class="is-cat"><span class="{{f.cc}}">{{f.ty}}</span></td></tr>
+                  </sc-for>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <aside style="flex: 1 1 320px; min-width: 0; border-left: 1px solid #1F2531; padding: 16px; display: flex; flex-direction: column; gap: 16px">
+            <div style="display: flex; flex-direction: column; gap: 10px">
+              <h4 class="lt-card__title" style="margin: 0">Neto con exchanges · 24 h</h4>
+              <dl class="lt-kv">
+                <dt style="color: #E7EAF0; font-weight: 600">BTC (nativo y WBTC)</dt><dd>+$0K</dd>
+                <dt class="lt-muted" style="font-size: 12px">entran $0K (0) · salen $0K (0)</dt><dd></dd>
+                <dt style="color: #E7EAF0; font-weight: 600">ETH</dt><dd>▲ +$48.6M</dd>
+                <dt class="lt-muted" style="font-size: 12px">entran $48.6M (3) · salen $0K (0)</dt><dd></dd>
+                <dt style="color: #E7EAF0; font-weight: 600">Stablecoins</dt><dd>▲ +$170.1M</dd>
+                <dt class="lt-muted" style="font-size: 12px">entran $1.56B (38) · salen $1.39B (43)</dt><dd></dd>
+              </dl>
+              <p style="margin: 0; font-size: 11px; line-height: 1.6; color: #8590A3">Positivo = llegó más a exchanges de lo que salió. Se suele leer como más oferta potencial (o, en stablecoins, munición para comprar); acá no está verificado que anticipe el precio. En BTC nativo todavía no hay etiquetas de exchanges: sólo cuentan WBTC y las direcciones que se etiqueten.</p>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 6px; border-top: 1px solid #1F2531; padding-top: 16px">
+              <h4 class="lt-card__title" style="margin: 0">→ Entradas a exchanges</h4>
+              <table class="lt-table lt-table--compact">
+                <tbody>
+                  <tr><td class="lt-num lt-muted" style="padding-left: 0; font-size: 11px">11-18 12:45 UTC</td><td class="is-id" style="font-size: 12px">USDT</td><td class="is-num" style="color: #6EA8FE">$140.1M</td></tr>
+                  <tr><td colspan="3" class="lt-mono lt-secondary" style="padding-left: 0; font-size: 11px; height: auto; padding-top: 0">0x1897…754a → Bitfinex: Hot Wallet</td></tr>
+                  <tr><td class="lt-num lt-muted" style="padding-left: 0; font-size: 11px">11-17 19:01 UTC</td><td class="is-id" style="font-size: 12px">USDT</td><td class="is-num" style="color: #6EA8FE">$126.3M</td></tr>
+                  <tr><td colspan="3" class="lt-mono lt-secondary" style="padding-left: 0; font-size: 11px; height: auto; padding-top: 0">0x1897…754a → Bitfinex: Hot Wallet</td></tr>
+                  <tr><td class="lt-num lt-muted" style="padding-left: 0; font-size: 11px">11-17 17:15 UTC</td><td class="is-id" style="font-size: 12px">USDC</td><td class="is-num" style="color: #6EA8FE">$51.3M</td></tr>
+                  <tr><td colspan="3" class="lt-mono lt-secondary" style="padding-left: 0; font-size: 11px; height: auto; padding-top: 0">0x5435…c58f → Coinbase 10</td></tr>
+                  <tr><td class="lt-num lt-muted" style="padding-left: 0; font-size: 11px">11-18 15:56 UTC</td><td class="is-id" style="font-size: 12px">USDC</td><td class="is-num" style="color: #6EA8FE">$50.4M</td></tr>
+                  <tr><td colspan="3" class="lt-mono lt-secondary" style="padding-left: 0; font-size: 11px; height: auto; padding-top: 0">0x5435…c58f → Coinbase 10</td></tr>
+                  <tr><td class="lt-num lt-muted" style="padding-left: 0; font-size: 11px">11-17 19:34 UTC</td><td class="is-id" style="font-size: 12px">USDC</td><td class="is-num" style="color: #6EA8FE">$50.3M</td></tr>
+                  <tr><td colspan="3" class="lt-mono lt-secondary" style="padding-left: 0; font-size: 11px; height: auto; padding-top: 0">0x5435…c58f → Coinbase 10</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div style="border-top: 1px solid #1F2531; padding-top: 16px"><h4 class="lt-card__title" style="margin: 0">← Salidas a exchanges</h4><p class="lt-card__hint" style="margin: 6px 0 0">sin captura: mismo formato que «Entradas»</p></div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ========== PESTAÑA CAPITALIZACIÓN ========== -->
+      <p class="lt-section-label" style="color: #6EA8FE; margin-top: 16px">Pestaña · Capitalización</p>
+      <section class="lt-card">
+        <div class="lt-card__head"><h3 class="lt-card__title">Capitalización y rotación</h3><span class="lt-meta-time" style="margin-left: auto">actualizado 2026-11-18 15:22 UTC</span></div>
+        <div class="lt-card__body" style="gap: 20px">
+          <div class="lt-grid">
+            <div class="lt-span-3" style="display: flex; flex-direction: column; gap: 6px">
+              <span class="lt-kpi__label">Stablecoins · circulante</span><span class="lt-kpi__value">$286,3 B</span>
+              <dl class="lt-kv" style="font-size: 12px"><dt>30 d</dt><dd class="lt-neg">−$16,2 B (−5,3%)</dd><dt>7 d</dt><dd class="lt-neg">−1,1%</dd><dt>1 año</dt><dd class="lt-neg">−4,0%</dd><dt>vs. máximo del año</dt><dd class="lt-neg">−8,5%</dd></dl>
+              <p style="margin: 0; font-size: 11px; color: #8590A3; line-height: 1.55">Es lo único de acá que mide dinero entrando (emisión) o saliendo (quema) del mundo cripto.</p>
+            </div>
+            <div class="lt-span-3" style="display: flex; flex-direction: column; gap: 6px">
+              <span class="lt-kpi__label">BTC · capitalización</span><span class="lt-kpi__value">$1,28 T</span>
+              <dl class="lt-kv" style="font-size: 12px"><dt>30 d</dt><dd><span class="lt-neg">−22,4%</span>: precio −22,4%, oferta +0,07%</dd><dt>1 año</dt><dd><span class="lt-neg">−30,9%</span>: precio −31,5%, oferta +0,85%</dd></dl>
+              <p style="margin: 0; font-size: 11px; color: #8590A3; line-height: 1.55">La oferta casi no se mueve: el cambio de capitalización es precio, no dinero entrando o saliendo.</p>
+            </div>
+            <div class="lt-span-3" style="display: flex; flex-direction: column; gap: 6px">
+              <span class="lt-kpi__label">ETH · capitalización</span><span class="lt-kpi__value">$217,0 B</span>
+              <dl class="lt-kv" style="font-size: 12px"><dt>30 d</dt><dd><span class="lt-neg">−26,2%</span>: precio −26,3%, oferta +0,07%</dd><dt>1 año</dt><dd><span class="lt-neg">−42,7%</span>: precio −43,1%, oferta +0,82%</dd></dl>
+            </div>
+            <div class="lt-span-3" style="display: flex; flex-direction: column; gap: 6px">
+              <span class="lt-kpi__label">SSR · BTC / stablecoins</span><span class="lt-kpi__value">4,47</span>
+              <dl class="lt-kv" style="font-size: 12px"><dt>percentil del último año</dt><dd>29</dd><dt>mín · mediana · máx</dt><dd>3,90 · 4,99 · 6,35</dd></dl>
+              <p style="margin: 0; font-size: 11px; color: #8590A3; line-height: 1.55">Bajo = las stablecoins pesan mucho frente a BTC (más poder de compra potencial). No está probado que anticipe el precio.</p>
+            </div>
+          </div>
+          <div class="lt-toolbar" style="align-items: center"><span class="lt-field__label">Ventana</span><div class="lt-seg" role="group" aria-label="Ventana"><button class="lt-seg__btn" type="button" aria-pressed="false">30 d</button><button class="lt-seg__btn" type="button" aria-pressed="true">90 d</button><button class="lt-seg__btn" type="button" aria-pressed="false">365 d</button></div></div>
+          <div class="lt-grid">
+            <div class="lt-chart lt-span-6">
+              <span class="lt-card__title">Rotación: puntos de participación ganados o perdidos en 90 d</span>
+              <div class="lt-chart__plot" style="height: 180px">
+                <svg viewBox="0 0 600 180" preserveAspectRatio="none" style="width: 100%; height: 100%" role="img" aria-label="Rotación de participación entre stablecoins, BTC y ETH (trazado esquemático)">
+                  <line x1="0" y1="90" x2="600" y2="90" stroke="#8590A3" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>
+                  <polyline points="{{rotA}}" fill="none" stroke="#F5B84D" stroke-width="2" vector-effect="non-scaling-stroke"/>
+                  <polyline points="{{rotB}}" fill="none" stroke="#5EC8D8" stroke-width="2" stroke-dasharray="6 3" vector-effect="non-scaling-stroke"/>
+                  <polyline points="{{rotC}}" fill="none" stroke="#B39DFA" stroke-width="2" stroke-dasharray="2 3" vector-effect="non-scaling-stroke"/>
+                </svg>
+              </div>
+              <div style="display: flex; justify-content: space-between" class="lt-meta-time"><span>2026-08-21</span><span>+2,1 pp / −1,9 pp</span><span>2026-11-18</span></div>
+              <div class="lt-legend">
+                <span class="lt-legend__item" style="color: #F5B84D"><span class="lt-legend__swatch"></span><span style="color: #A9B2C1">Stablecoins <span class="lt-num">16,1% (+1,5 pp)</span></span></span>
+                <span class="lt-legend__item" style="color: #5EC8D8"><span class="lt-legend__swatch lt-legend__swatch--dashed"></span><span style="color: #A9B2C1">BTC <span class="lt-num">71,8% (+0,2 pp)</span></span></span>
+                <span class="lt-legend__item" style="color: #B39DFA"><span class="lt-legend__swatch lt-legend__swatch--dashed"></span><span style="color: #A9B2C1">ETH <span class="lt-num">12,2% (−1,7 pp)</span></span></span>
+              </div>
+              <p style="margin: 0; font-size: 11px; color: #8590A3; line-height: 1.55">pp = puntos porcentuales sobre el total de estas tres. Es el reparto entre ellas, no la dominancia global (que incluye el resto del mercado: hoy BTC 58,3%, ETH 9,9%, stablecoins 13,1%, según CoinGecko y DefiLlama). Si BTC baja y las stablecoins suben, el dinero que ya estaba se está refugiando.</p>
+            </div>
+            <div class="lt-chart lt-span-6">
+              <div style="display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap"><span class="lt-card__title">Emisión neta diaria de stablecoins</span><span class="lt-num lt-neg" style="font-size: 12px">suma 90 d: −$11,1 B</span></div>
+              <div style="height: 180px; display: flex; gap: 2px" role="img" aria-label="Barras de emisión neta diaria, emisión arriba y quema abajo (trazado esquemático)">
+                <sc-for list="{{mint}}" as="b" hint-placeholder-count="90">
+                  <span style="flex: 1; display: flex; flex-direction: column">
+                    <span style="flex: 1; display: flex; align-items: flex-end"><span style="width: 100%; height: {{b.up}}; background: #6EA8FE"></span></span>
+                    <span style="height: 1px; background: #3A4357"></span>
+                    <span style="flex: 1"><span style="display: block; width: 100%; height: {{b.dn}}; background: #E8925A"></span></span>
+                  </span>
+                </sc-for>
+              </div>
+              <div style="display: flex; justify-content: space-between" class="lt-meta-time"><span>2026-08-21</span><span>$1,5 B / −$1,5 B</span><span>2026-11-18</span></div>
+              <p style="margin: 0; font-size: 11px; color: #8590A3">Azul ▲: se emitió más de lo que se quemó (entró dinero). Naranja ▼: se quemó más (salió dinero).</p>
+            </div>
+            <div class="lt-chart lt-span-6">
+              <span class="lt-card__title">Circulante total de stablecoins</span>
+              <div class="lt-chart__plot" style="height: 150px"><svg viewBox="0 0 600 150" preserveAspectRatio="none" style="width: 100%; height: 100%" role="img" aria-label="Circulante total de stablecoins de $305,7 B a $286,3 B (trazado esquemático)"><polyline points="0,50 60,45 120,40 180,38 240,30 300,20 330,10 360,15 420,30 480,60 540,110 600,135" fill="none" stroke="#F5B84D" stroke-width="2" vector-effect="non-scaling-stroke"/></svg></div>
+              <div style="display: flex; justify-content: space-between" class="lt-meta-time"><span>2026-08-21</span><span>máx $305,7 B · últ. $286,3 B</span><span>2026-11-18</span></div>
+            </div>
+            <div class="lt-chart lt-span-6">
+              <span class="lt-card__title">SSR (línea punteada: mediana del año)</span>
+              <div class="lt-chart__plot" style="height: 150px"><svg viewBox="0 0 600 150" preserveAspectRatio="none" style="width: 100%; height: 100%" role="img" aria-label="SSR de 5,76 a 4,47 con mediana anual punteada (trazado esquemático)"><line x1="0" y1="95" x2="600" y2="95" stroke="#8590A3" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/><polyline points="0,100 20,70 60,75 100,65 140,80 180,72 220,78 260,70 280,20 300,30 340,35 380,30 420,40 460,45 500,50 540,60 560,90 580,140 600,130" fill="none" stroke="#E8925A" stroke-width="2" vector-effect="non-scaling-stroke"/></svg></div>
+              <div style="display: flex; justify-content: space-between" class="lt-meta-time"><span>2026-08-21</span><span>5,76 / 4,47</span><span>2026-11-18</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="lt-card__foot"><span>gráficos en trazado esquemático: los valores reales vienen de la fuente actual</span></div>
+      </section>
+
+      <!-- ========== PESTAÑA ACTIVIDAD ========== -->
+      <p class="lt-section-label" style="color: #6EA8FE; margin-top: 16px">Pestaña · Actividad</p>
+      <section class="lt-card"><div class="lt-state" style="min-height: 140px"><p class="lt-state__title">Sin captura de esta pestaña</p><p class="lt-state__text">Alertas, fills y estado: se arma con la tabla de «Flujos» (hora, activo, evento, etiqueta).</p></div></section>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":5200}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const mkBook = (rows) => {
+      const max = Math.max.apply(null, rows.map((r) => parseFloat(r[3])));
+      return rows.map((r) => ({ p: r[0], s: r[1], d: r[2], c: '$' + r[3] + 'M', w: (parseFloat(r[3]) / max * 100).toFixed(0) + '%', a: r[4] }));
+    };
+    const spot = mkBook([['$128,000','$3.56M','+102.77%','91.85','55m'],['$126,000','$5.64M','+99.60%','88.29','55m'],['$120,000','$14.64M','+90.10%','82.65','44m'],['$110,000','$4.91M','+74.26%','68.01','17m'],['$100,000','$6.38M','+58.42%','63.10','53m'],['$90,000','$9.68M','+42.57%','56.72','49m'],['$87,000','$6.72M','+37.82%','47.05','43m'],['$86,000','$4.06M','+36.24%','40.32','53m'],['$85,000','$5.12M','+34.65%','36.26','53m'],['$82,000','$6.34M','+29.90%','31.14','44m'],['$80,000','$5.67M','+26.73%','24.80','23m'],['$67,800','$2.11M','+7.41%','19.12','29m']]);
+    const fut = mkBook([['$84,000','$4.93M','+33.12%','88.00','50m'],['$67,888','$8.47M','+7.58%','83.07','37m'],['$67,500','$7.54M','+6.97%','74.60','56m'],['$67,200','$6.67M','+6.49%','67.06','55m'],['$67,100','$6.43M','+6.33%','60.39','54m'],['$66,800','$6.83M','+5.86%','53.96','56m'],['$66,666','$4.96M','+5.65%','47.13','54m'],['$66,500','$4.86M','+5.38%','42.17','56m'],['$66,300','$14.00M','+5.07%','37.31','54m'],['$65,500','$4.99M','+3.80%','23.31','58m'],['$65,188','$5.97M','+3.30%','18.32','37m'],['$65,000','$7.55M','+3.01%','12.36','58m']]);
+    const books = [{ name: 'Spot', px: '$63,125', n: '17', rows: spot }, { name: 'Futuros', px: '$63,103', n: '13', rows: fut }];
+    const W = [['ETH',13,'87% corto','$131.3M','2L','9S','top 40%','$119.1M'],['BTC',13,'87% corto','$112.4M','2L','9S','top 49%','$190.2M'],['HYPE',0,'100% corto','$43.0M','0L','10S','top 40%','$51.2M'],['ZEC',100,'100% largo','$1.6M','2L','0S','1 sola ballena','$9.2M'],['AAVE',0,'100% corto','$985K','0L','1S','1 sola ballena','$6.6M'],['UNI',0,'100% corto','$785K','0L','3S','top 60%','$1.9M'],['PAXG',0,'100% corto','$780K','1L','1S','1 sola ballena','$202K'],['XRP',0,'100% corto','$777K','0L','3S','top 87%','$6.5M'],['LINK',0,'100% corto','$624K','0L','1S','1 sola ballena','$1.9M'],['ASTER',92,'92% largo','$418K','1L','1S','1 sola ballena','$1.0M'],['JUP',100,'100% largo','$371K','1L','0S','1 sola ballena','$384K'],['kPEPE',0,'100% corto','$357K','0L','1S','1 sola ballena','$622K']];
+    const whales = W.map((w) => {
+      const long = w[2].indexOf('largo') > 0;
+      return { a: w[0], l: w[1] + '%', s: (100 - w[1]) + '%', lab: (long ? '▲ ' : '▼ ') + w[2], cls: long ? 'lt-pos' : 'lt-neg', m: w[3], nl: w[4], ns: w[5], c: w[6].indexOf('sola') > 0 ? '⚠ ' + w[6] : w[6], cc: w[6].indexOf('sola') > 0 ? 'lt-chip lt-chip--warn' : 'lt-mono lt-secondary', k: w[7] };
+    });
+    const tc = { 'transferencia': 'lt-chip', 'entra a exchange': 'lt-chip lt-chip--accent', 'sale de exchange': 'lt-chip lt-chip--accent', 'tesorería': 'lt-chip', 'burn': 'lt-chip' };
+    const ti = { 'entra a exchange': '→ ', 'sale de exchange': '← ' };
+    const F = [['11-18 15:56 UTC','USDC','$50.0M','0x8e34…4170 → 0xcd53…5747','transferencia'],['11-18 15:56 UTC','USDC','$50.4M','0x5435…c58f → Coinbase 10','entra a exchange'],['11-18 15:55 UTC','USDT','$50.0M','0xea6d…ae1c → 0xaa8b…3efb','transferencia'],['11-18 15:55 UTC','USDT','$50.0M','Bitfinex: Hot Wallet → 0xea6d…ae1c','sale de exchange'],['11-18 15:53 UTC','USDC','$45.0M','0x2d4d…7bb4 → 0xb873…313c','transferencia'],['11-18 15:51 UTC','USDC','$50.0M','0xc0a2…265a → Circle','tesorería'],['11-18 15:51 UTC','USDC','$50.0M','0x2744…a22b → 0x8e34…4170','transferencia'],['11-18 15:50 UTC','USDT','$10.0M','0x1cb8…4580 → 0x19e1…7859','transferencia'],['11-18 15:49 UTC','USDC','$50.0M','Coinbase 10 → 0xc0a2…265a','sale de exchange'],['11-18 15:46 UTC','USDC','$10.0M','0x1a59…0a90 → 0x3a37…f842','transferencia'],['11-18 15:45 UTC','USDC','$113.2M','0xbbbb…ffcb → 0x06cf…f5ef','transferencia'],['11-18 15:45 UTC','USDC','$113.2M','0x06cf…f5ef → 0xbbbb…ffcb','transferencia'],['11-18 15:38 UTC','USDC','$26.8M','Coinbase 10 → 0x5435…c58f','sale de exchange'],['11-18 15:38 UTC','USDC','$24.3M','Coinbase 10 → 0x5435…c58f','sale de exchange'],['11-18 15:34 UTC','USDC','$10.0M','Circle → 0x0000…0000','burn']];
+    const flows = F.map((f) => ({ t: f[0], a: f[1], m: f[2], mv: f[3], ty: (ti[f[4]] || '') + f[4], cc: tc[f[4]] }));
+    let s = 5;
+    const r = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+    const line = (base, drift) => { const p = []; let y = base; for (let i = 0; i <= 60; i++) { y += (r() - 0.5) * 10 + drift(i); y = Math.max(8, Math.min(172, y)); p.push((i * 10) + ',' + y.toFixed(1)); } return p.join(' '); };
+    const rotA = line(100, (i) => (i > 52 ? -6 : (i < 20 ? -1.2 : 0)));
+    const rotB = line(95, (i) => (i > 52 ? 5 : (i < 20 ? 0.8 : 0)));
+    const rotC = line(90, (i) => 0.5);
+    const mint = [];
+    for (let i = 0; i < 90; i++) {
+      const v = (i < 45 ? 0.25 : -0.35) + (r() - 0.5) * 0.9;
+      mint.push(v >= 0 ? { up: Math.min(100, v * 120).toFixed(0) + '%', dn: '0%' } : { up: '0%', dn: Math.min(100, -v * 120).toFixed(0) + '%' });
+    }
+    return { books, whales, flows, rotA, rotB, rotC, mint };
+  }
+}
+</script>
+</body>
+</html>

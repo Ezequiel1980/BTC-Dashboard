@@ -1,0 +1,140 @@
+import { useState } from 'react';
+import { useMarketStore } from '../../store/marketStore.js';
+import { useDashboardFeed } from '../../hooks/useDashboardFeed.js';
+import { MODULES } from '../shell/Sidebar.jsx';
+import LtIcon from './LtIcon.jsx';
+
+/**
+ * Marco del diseño nuevo (barra lateral + barra superior con cinta de precio + señales activas).
+ *
+ * Convive con `AppShell`, que sigue siendo el marco de las páginas que todavía no migraron (entre ellas el mapa de
+ * liquidaciones). Hace lo mismo que AppShell —misma navegación, mismo feed, mismas alertas—, sólo cambia cómo se ve.
+ * Estilos en `src/lt/lt.css`, que cada página migrada importa en su entrada: así las demás no lo cargan ni lo notan.
+ */
+const ICONOS = {
+  '/': 'waves',
+  '/contexto/': 'link',
+  '/smart-money/': 'coins',
+  '/journal/': 'target',
+  '/bot/': 'bot',
+  '/investigacion/': 'flask',
+};
+
+const fmtUsd = (n, d = 0) =>
+  n == null ? '—' : n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+
+export default function LtShell({ title, activeHref, children }) {
+  useDashboardFeed();
+  const [abierto, setAbierto] = useState(false);
+
+  return (
+    <div className="lt-app lt-shell">
+      <aside className={`lt-sidebar${abierto ? ' is-open' : ''}`}>
+        <div className="lt-sidebar__brand">
+          <a className="lt-brand" href="/">
+            <span className="lt-brand__mark">LT</span>LIQ-TERMINAL
+          </a>
+        </div>
+        <nav className="lt-sidenav" aria-label="Secciones">
+          {MODULES.map((m) => (
+            <div key={m.id} className="lt-sidenav__group">
+              <span className="lt-sidenav__label">{m.label}</span>
+              {m.items.map((it) => (
+                <a
+                  key={it.href}
+                  className="lt-sidenav__link"
+                  href={it.href}
+                  aria-current={it.href === activeHref ? 'page' : undefined}
+                >
+                  <LtIcon name={ICONOS[it.href]} />
+                  {it.label}
+                </a>
+              ))}
+            </div>
+          ))}
+        </nav>
+      </aside>
+      {abierto && <div className="lt-scrim" onClick={() => setAbierto(false)} aria-hidden="true" />}
+
+      <div className="lt-main">
+        <header className="lt-topbar lt-topbar--app">
+          <div className="lt-topbar__inner">
+            <button
+              className="lt-btn lt-btn--ghost lt-btn--icon lt-menu-btn"
+              type="button"
+              aria-label={abierto ? 'Cerrar menú' : 'Abrir menú'}
+              aria-expanded={abierto}
+              onClick={() => setAbierto((v) => !v)}
+            >
+              <LtIcon name="menu" />
+            </button>
+            <h1 className="lt-topbar__title">{title}</h1>
+            <Cinta />
+          </div>
+        </header>
+        <Senales />
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** Cinta de mercado. Cada campo se suscribe a UN valor del store (el precio cambia varias veces por segundo). */
+function Cinta() {
+  const price = useMarketStore((s) => s.price);
+  const tick = useMarketStore((s) => s.tick);
+  const chg = useMarketStore((s) => s.chg24h);
+  const vol = useMarketStore((s) => s.volume24h);
+  const dom = useMarketStore((s) => s.dominance);
+  const conexion = useMarketStore((s) => s.connection);
+
+  const colorPrecio = tick > 0 ? 'lt-pos' : tick < 0 ? 'lt-neg' : '';
+  const colorChg = chg > 0 ? 'lt-pos' : chg < 0 ? 'lt-neg' : 'lt-muted';
+  const flecha = chg > 0 ? '▲ ' : chg < 0 ? '▼ ' : '';
+  const live =
+    conexion === 'live'
+      ? ['lt-live--ok', 'en vivo']
+      : conexion === 'error' || conexion === 'closed' || conexion == null
+        ? ['lt-live--down', conexion === 'error' ? 'error' : 'sin conexión']
+        : ['lt-live--stale', conexion === 'reconnecting' ? 'reconectando' : 'conectando'];
+
+  return (
+    <div className="lt-ticker">
+      <span className="lt-ticker__item">
+        <span className="lt-ticker__label">BTC</span>
+        <span className={`lt-ticker__price ${colorPrecio}`}>${fmtUsd(price)}</span>
+      </span>
+      <span className={`lt-ticker__item ${colorChg}`}>
+        <span className="lt-ticker__label">24H</span>
+        {chg == null ? '—' : `${flecha}${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%`}
+      </span>
+      <span className="lt-ticker__item lt-ticker__item--opt">
+        <span className="lt-ticker__label">VOL 24H</span>${vol != null ? fmtUsd(vol / 1e9, 1) : '—'}B
+      </span>
+      <span className="lt-ticker__item lt-ticker__item--opt">
+        <span className="lt-ticker__label">DOM</span>
+        {dom != null ? `${dom.toFixed(1)}%` : '—'}
+      </span>
+      <span className={`lt-live ${live[0]}`}>{live[1]}</span>
+    </div>
+  );
+}
+
+const TONO_CHIP = { bull: 'lt-chip--pos', bear: 'lt-chip--neg', warn: 'lt-chip--warn', info: 'lt-chip--accent' };
+
+/** Señales activas del algoritmo. Si no hay, no ocupa lugar. */
+function Senales() {
+  const alertas = useMarketStore((s) => s.alerts);
+  if (!alertas?.length) return null;
+  return (
+    <div className="lt-signals">
+      <span className="lt-section-label">Señales activas</span>
+      {alertas.map((a) => (
+        <span key={a.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+          <span className={`lt-chip ${TONO_CHIP[a.severity] || ''}`}>● {a.title}</span>
+          {a.detail && <span>{a.detail}</span>}
+        </span>
+      ))}
+    </div>
+  );
+}

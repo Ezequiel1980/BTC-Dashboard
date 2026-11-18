@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Componentes en pantalla angosta</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./lt.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0E13}
+.spec{font-family:var(--ff-mono);font-size:11px;color:#8590A3}
+</style>
+</helmet>
+<div class="lt-app" style="max-width: 420px">
+  <header class="lt-topbar lt-topbar--app"><div class="lt-topbar__inner">
+    <button class="lt-btn lt-btn--ghost lt-btn--icon" type="button" aria-label="Abrir menú"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <h1 class="lt-topbar__title">LIQ-Bot</h1>
+    <div class="lt-ticker">
+      <span class="lt-ticker__item"><span class="lt-ticker__price">$63,069</span></span>
+      <span class="lt-ticker__item lt-neg">▼ −2.81%</span>
+      <span class="lt-live lt-live--stale"><span class="lt-sr">estado:</span>conectando</span>
+    </div>
+  </div></header>
+  <div class="lt-signals"><span class="lt-chip lt-chip--pos">● Miedo extremo</span><span>F&amp;G <span class="lt-num">11</span> · zona que históricamente coincidió con suelos</span></div>
+
+  <div class="lt-page">
+    <p class="spec" style="margin: 0">≤ 960 px: la barra lateral pasa a menú (☰). VOL y DOM se ocultan de la cinta; precio, 24H y estado quedan siempre.</p>
+
+    <!-- Menú abierto -->
+    <div style="border: 1px solid #2A3140; border-radius: 10px; overflow: hidden">
+      <nav class="lt-sidenav" aria-label="Secciones" style="background: #11151C">
+        <div class="lt-sidenav__group"><span class="lt-sidenav__label">Liquidity &amp; orderbook</span><a class="lt-sidenav__link" href="#" style="min-height: 44px">Mapa de liquidaciones</a></div>
+        <div class="lt-sidenav__group"><span class="lt-sidenav__label">Operativa propia</span><a class="lt-sidenav__link" href="#" style="min-height: 44px">Trading Journal</a><a class="lt-sidenav__link" href="#" aria-current="page" style="min-height: 44px">LIQ-Bot</a></div>
+        <span class="spec" style="padding: 0 12px">… resto de los grupos igual que en escritorio</span>
+      </nav>
+    </div>
+
+    <div class="lt-statusbar">
+      <div class="lt-stat"><span class="lt-stat__label">Capital del bot</span><span class="lt-stat__value lt-stat__value--xl">50.169,18</span><span class="lt-stat__meta">USD</span></div>
+      <div class="lt-stat"><span class="lt-stat__label">P&amp;L hoy</span><span class="lt-stat__value lt-pos">▲ +4.97R</span><span class="lt-stat__meta lt-num">273,08 USD</span></div>
+      <div class="lt-stat"><span class="lt-stat__label">Últimas 23.8 h</span><span class="lt-stat__value lt-neg">▼ −70,24</span><span class="lt-stat__meta">USD (capital total)</span></div>
+      <div class="lt-stat"><span class="lt-stat__label">Estado</span><span style="display: flex; gap: 6px; flex-wrap: wrap"><span class="lt-chip lt-chip--pos">● OPERANDO</span><span class="lt-chip lt-chip--warn">DEMO</span></span></div>
+    </div>
+
+    <div class="lt-tabs" role="tablist">
+      <button class="lt-tab lt-tab--rich" role="tab" aria-selected="true" type="button">Operativa<span class="lt-tab__sub">capital, posiciones e historial</span></button>
+      <button class="lt-tab lt-tab--rich" role="tab" aria-selected="false" type="button">Análisis<span class="lt-tab__sub">curvas, rechazos y variantes</span></button>
+    </div>
+    <span class="spec">Las pestañas se desplazan en horizontal; nunca se parten en dos renglones.</span>
+
+    <div class="lt-toolbar">
+      <label class="lt-field" style="flex: 1 1 140px"><span class="lt-field__label">Símbolo</span><span class="lt-select"><select style="width: 100%"><option>todos los símbolos</option></select><svg class="lt-icon lt-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></label>
+      <label class="lt-field" style="flex: 1 1 140px"><span class="lt-field__label">Lado</span><span class="lt-select"><select style="width: 100%"><option>los dos lados</option></select><svg class="lt-icon lt-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></label>
+    </div>
+
+    <section class="lt-card">
+      <div class="lt-card__head"><h2 class="lt-card__title">Historial</h2><span class="lt-meta-time" style="margin-left: auto">41 de 41</span></div>
+      <div class="lt-card__body lt-card__body--flush">
+        <table class="lt-table lt-table--stack">
+          <thead><tr><th>Operación</th><th>Cerrado</th><th>Entrada</th><th>Salida</th><th>Motivo</th><th>R</th><th>USD</th><th>Dur.</th></tr></thead>
+          <tbody>
+            <tr>
+              <td class="is-head"><span class="is-id">BTCUSDT</span><span style="display: flex; gap: 6px"><span class="lt-chip">A</span><span class="lt-chip lt-chip--neg">▼ SHORT</span></span></td>
+              <td data-label="Cerrado" class="lt-num">2026-11-18 11:35</td>
+              <td data-label="Entrada → Salida" class="lt-num">64800.1 → 63540.5</td>
+              <td data-label="R · USD" class="lt-num lt-pos">+4.97R · +273,08</td>
+              <td data-label="Motivo" class="is-long">cerrado en el exchange</td>
+            </tr>
+            <tr>
+              <td class="is-head"><span class="is-id">BTCUSDT</span><span style="display: flex; gap: 6px"><span class="lt-chip">A</span><span class="lt-chip lt-chip--neg">▼ SHORT</span></span></td>
+              <td data-label="Cerrado" class="lt-num">2026-11-18 01:03</td>
+              <td data-label="Entrada → Salida" class="lt-num">65099.6 → —</td>
+              <td data-label="R · USD" class="lt-num lt-muted">— · —</td>
+              <td data-label="Motivo" class="is-long">la entrada no se llenó en 4 h (cancelada por la tarea de vencimiento, tenía 4.0 h)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="lt-card__foot"><span>.lt-table--stack: cada fila es una ficha</span><span class="lt-meta-time">15:46:10Z</span></div>
+    </section>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 8px">
+      <button class="lt-btn lt-btn--primary lt-btn--lg" type="button" style="flex: 1 1 100%">Botón principal a ancho completo</button>
+      <button class="lt-btn lt-btn--lg" type="button" style="flex: 1">Secundario</button>
+      <button class="lt-btn lt-btn--ghost lt-btn--lg" type="button" style="flex: 1">Terciario</button>
+    </div>
+    <span class="spec">Objetivos táctiles de 44 px mínimo · cifras de la franja de estado bajan a 20–24 px · margen lateral 16 px.</span>
+
+    <article class="lt-card is-stale">
+      <div class="lt-card__head"><h3 class="lt-card__title">Capital del bot</h3><span class="lt-stale" style="margin-left: auto">◷ Desactualizado</span></div>
+      <div class="lt-card__body"><span class="lt-kpi__value">50.169,18</span></div>
+      <div class="lt-card__foot"><span class="lt-warn">última lectura</span><span class="lt-meta-time lt-warn">12:41:05 ART · hace 17 min</span></div>
+    </article>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":2100}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>LIQ-Bot</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./lt.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>body{margin:0;background:#0B0E13}</style>
+</helmet>
+<div class="lt-app lt-shell">
+  <aside class="lt-sidebar">
+    <div class="lt-sidebar__brand"><a class="lt-brand" href="#"><span class="lt-brand__mark">LT</span>LIQ-TERMINAL</a></div>
+    <nav class="lt-sidenav" aria-label="Secciones">
+      <div class="lt-sidenav__group"><span class="lt-sidenav__label">Liquidity &amp; orderbook</span><a class="lt-sidenav__link" href="Mapa.dc.html"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9c2-2 4-2 6 0s4 2 6 0 4-2 6 0M3 15c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/></svg>Mapa de liquidaciones</a></div>
+      <div class="lt-sidenav__group"><span class="lt-sidenav__label">Contexto</span><a class="lt-sidenav__link" href="Contexto.dc.html"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>Informe y ciclo</a></div>
+      <div class="lt-sidenav__group"><span class="lt-sidenav__label">Smart money</span><a class="lt-sidenav__link" href="SmartMoney.dc.html"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="9" cy="7" rx="6" ry="3"/><path d="M3 7v5c0 1.7 2.7 3 6 3s6-1.3 6-3V7M15 10.5c3.4.2 6 1.4 6 3s-2.7 3-6 3"/></svg>Book y ballenas</a></div>
+      <div class="lt-sidenav__group"><span class="lt-sidenav__label">Operativa propia</span><a class="lt-sidenav__link" href="Journal.dc.html"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/></svg>Trading Journal</a><a class="lt-sidenav__link" href="Bot.dc.html" aria-current="page"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 4v4M9 13h.01M15 13h.01"/></svg>LIQ-Bot</a></div>
+      <div class="lt-sidenav__group"><span class="lt-sidenav__label">Investigación</span><a class="lt-sidenav__link" href="Investigacion.dc.html"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/></svg>Sombras y experimentos</a></div>
+    </nav>
+  </aside>
+  <div class="lt-main">
+    <header class="lt-topbar lt-topbar--app"><div class="lt-topbar__inner">
+      <button class="lt-btn lt-btn--ghost lt-btn--icon" type="button" aria-label="Abrir menú"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <h1 class="lt-topbar__title">LIQ-Bot</h1>
+      <div class="lt-ticker">
+        <span class="lt-ticker__item"><span class="lt-ticker__label">BTC</span><span class="lt-ticker__price">$63,069</span></span>
+        <span class="lt-ticker__item lt-neg"><span class="lt-ticker__label">24H</span>▼ −2.81%</span>
+        <span class="lt-ticker__item lt-ticker__item--opt"><span class="lt-ticker__label">VOL 24H</span>$1.2B</span>
+        <span class="lt-ticker__item lt-ticker__item--opt"><span class="lt-ticker__label">DOM</span>58.2%</span>
+        <span class="lt-live lt-live--stale">conectando</span>
+      </div>
+    </div></header>
+    <div class="lt-signals"><span class="lt-section-label">Señales activas</span><span class="lt-chip lt-chip--pos">● Miedo extremo</span><span>Fear &amp; Greed <span class="lt-num">11</span> · zona que históricamente coincidió con suelos</span></div>
+
+    <div class="lt-page">
+      <div class="lt-page__head">
+        <div>
+          <h2 class="lt-page__title">LIQ-Bot</h2>
+          <p class="lt-page__sub lt-mono" style="font-size: 12px">actualizado 2026-11-18T15:46:10Z · refresca cada 30 s · config eadcfac770 (v8)</p>
+        </div>
+        <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center">
+          <span class="lt-chip lt-chip--pos">● OPERANDO</span>
+          <span class="lt-chip lt-chip--warn">DEMO (demo)</span>
+          <span class="lt-chip lt-chip--warn">● Setup A: LIVE</span>
+          <span class="lt-chip lt-chip--warn">● Setup B: LIVE</span>
+          <span class="lt-chip">○ Setup C: OFF</span>
+          <span class="lt-chip">○ Setup S: OFF</span>
+          <a class="lt-btn lt-btn--ghost lt-btn--sm" href="Investigacion.dc.html">sombras y experimentos →</a>
+        </div>
+      </div>
+
+      <div class="lt-tabs" role="tablist">
+        <button class="lt-tab lt-tab--rich" role="tab" aria-selected="true" type="button">Operativa<span class="lt-tab__sub">capital, posiciones e historial</span></button>
+        <button class="lt-tab lt-tab--rich" role="tab" aria-selected="false" type="button">Análisis<span class="lt-tab__sub">curvas, rechazos y variantes</span></button>
+      </div>
+
+      <!-- Nivel 1 -->
+      <div class="lt-statusbar">
+        <div class="lt-stat"><span class="lt-stat__label">Capital del bot</span><span class="lt-stat__value lt-stat__value--xl">50.169,18 <span style="font-size: 14px; color: #A9B2C1">USD</span></span><span class="lt-stat__meta">saldo en USDT · 100% al bot</span></div>
+        <div class="lt-stat"><span class="lt-stat__label">P&amp;L hoy</span><span class="lt-stat__value lt-pos">▲ +4.97R</span><span class="lt-stat__meta lt-num">273,08 USD · n1</span></div>
+        <div class="lt-stat"><span class="lt-stat__label">P&amp;L total</span><span class="lt-stat__value lt-pos">▲ +7.48R</span><span class="lt-stat__meta lt-num">353,71 USD · n22</span></div>
+        <div class="lt-stat"><span class="lt-stat__label">Últimas 23.8 h (capital total)</span><span class="lt-stat__value lt-neg">▼ −70,24</span><span class="lt-stat__meta">USD</span></div>
+        <div class="lt-stat"><span class="lt-stat__label">Posiciones · órdenes</span><span class="lt-stat__value">0 · 0</span><span class="lt-stat__meta">abiertas · pendientes</span></div>
+      </div>
+
+      <div class="lt-grid">
+        <!-- Capital -->
+        <section class="lt-card lt-span-5">
+          <div class="lt-card__head"><h3 class="lt-card__title">Capital del bot</h3></div>
+          <div class="lt-card__body">
+            <dl class="lt-kv">
+              <dt>saldo en USDT</dt><dd>50.169,18 USD · 100% al bot</dd>
+              <dt>margen</dt><dd>5.016,92 USD (10%)</dd>
+              <dt>nocional</dt><dd>15.050,75 USD a 3x</dd>
+            </dl>
+          </div>
+          <div class="lt-card__body lt-card__body--flush" style="border-top: 1px solid #1F2531">
+            <p class="lt-section-label" style="padding: 12px 16px 4px">Qué hay en la billetera</p>
+            <table class="lt-table lt-table--compact">
+              <thead><tr><th class="is-txt">Moneda</th><th class="is-num">Cantidad</th><th class="is-num">Valor</th><th class="is-num">%</th><th class="is-cat"><span class="lt-sr">Aviso</span></th></tr></thead>
+              <tbody>
+                <tr><td class="is-id lt-warn">BTC</td><td class="is-num">1</td><td class="is-num">63.512 USD</td><td class="is-num">38.4%</td><td class="is-cat"><span class="lt-chip lt-chip--warn">✕ no cuenta</span></td></tr>
+                <tr><td class="is-id">USDT</td><td class="is-num">50.169</td><td class="is-num">50.113 USD</td><td class="is-num">30.3%</td><td class="is-cat"></td></tr>
+                <tr><td class="is-id">USDC</td><td class="is-num">50.000</td><td class="is-num">49.990 USD</td><td class="is-num">30.2%</td><td class="is-cat"></td></tr>
+                <tr><td class="is-id lt-warn">ETH</td><td class="is-num">1</td><td class="is-num">1.778 USD</td><td class="is-num">1.1%</td><td class="is-cat"><span class="lt-chip lt-chip--warn">✕ no cuenta</span></td></tr>
+              </tbody>
+            </table>
+            <p style="margin: 0; padding: 12px 16px; font-size: 13px; line-height: 1.55; color: #A9B2C1">Las monedas en amarillo (el 39.5% de la billetera) <strong style="color: #E7EAF0">no cuentan</strong> para el capital del bot ni para el tamaño de las posiciones: sólo mueven el equity total de la cuenta cuando cambia su precio. El capital del bot es el saldo en USDT.</p>
+          </div>
+          <div class="lt-card__body" style="border-top: 1px solid #1F2531">
+            <dl class="lt-kv">
+              <dt>Últimas 23.8 h (capital total)</dt><dd class="lt-neg">−70,24 USD</dd>
+              <dt>· por el bot (saldo en USDT)</dt><dd class="lt-pos">+212,01 USD</dd>
+              <dt>· por precio de BTC/ETH y otros</dt><dd class="lt-neg">−282,25 USD</dd>
+            </dl>
+          </div>
+        </section>
+
+        <div class="lt-span-7" style="display: flex; flex-direction: column; gap: 16px">
+          <section class="lt-card">
+            <div class="lt-card__head"><h3 class="lt-card__title">P&amp;L de operaciones reales</h3></div>
+            <div class="lt-card__body lt-card__body--flush">
+              <table class="lt-table">
+                <thead><tr><th class="is-txt">Período</th><th class="is-num">R</th><th class="is-num">USD</th><th class="is-num">Trades</th></tr></thead>
+                <tbody>
+                  <tr><td>hoy</td><td class="is-num lt-pos">+4.97R</td><td class="is-num">273,08</td><td class="is-num">n1</td></tr>
+                  <tr><td>7 días</td><td class="is-num lt-pos">+10.63R</td><td class="is-num">583,89</td><td class="is-num">n12</td></tr>
+                  <tr><td>30 días</td><td class="is-num lt-pos">+7.48R</td><td class="is-num">353,71</td><td class="is-num">n22</td></tr>
+                  <tr><td>total</td><td class="is-num lt-pos">+7.48R</td><td class="is-num">353,71</td><td class="is-num">n22</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="lt-card__foot"><span>Sólo lo que movió plata de la cuenta. No incluye el efecto del precio del BTC y el ETH de la billetera.</span></div>
+          </section>
+          <div class="lt-grid">
+            <section class="lt-card lt-span-7">
+              <div class="lt-card__head"><h3 class="lt-card__title">Estadísticas (reales)</h3></div>
+              <div class="lt-card__body">
+                <dl class="lt-kv">
+                  <dt>trades</dt><dd>22 (7G/15P)</dd>
+                  <dt>acierto</dt><dd>31.8%</dd>
+                  <dt>expectativa</dt><dd class="lt-pos">+0.340R</dd>
+                  <dt>profit factor</dt><dd>1.415</dd>
+                  <dt>drawdown</dt><dd>max 6.896R · actual 0R</dd>
+                  <dt>virtuales (no tomados, no movieron plata)</dt><dd>4 · <span class="lt-pos">+3.67R</span></dd>
+                </dl>
+              </div>
+            </section>
+            <section class="lt-card lt-span-5">
+              <div class="lt-card__head"><h3 class="lt-card__title">Costos</h3></div>
+              <div class="lt-card__body">
+                <dl class="lt-kv">
+                  <dt>comisiones</dt><dd class="lt-neg">−21,44 USD</dd>
+                  <dt>funding</dt><dd>0,00 USD</dd>
+                  <dt>del P&amp;L bruto</dt><dd>6.1%</dd>
+                </dl>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <section class="lt-card lt-span-6">
+          <div class="lt-card__head"><h3 class="lt-card__title">Posiciones abiertas <span class="lt-num lt-muted">(0)</span></h3></div>
+          <div class="lt-state" style="min-height: 120px; padding: 20px"><p class="lt-state__title">Nada abierto.</p></div>
+          <div class="lt-card__foot"><span>Leídas de Bybit, no del estado del bot. El tilde del SL significa que el EXCHANGE lo tiene: que el bot lo haya mandado en la orden no prueba que esté, y una orden puede haberse llenado con el stop rechazado.</span></div>
+        </section>
+        <section class="lt-card lt-span-6">
+          <div class="lt-card__head"><h3 class="lt-card__title">Órdenes pendientes <span class="lt-num lt-muted">(0)</span></h3></div>
+          <div class="lt-state" style="min-height: 120px; padding: 20px"><p class="lt-state__title">Sin órdenes pendientes.</p></div>
+        </section>
+
+        <section class="lt-card lt-span-12">
+          <div class="lt-card__head"><h3 class="lt-card__title">Calidad de ejecución</h3></div>
+          <div class="lt-card__body">
+            <p style="margin: 0; font-size: 13px; color: #A9B2C1">Separado del scorecard a propósito: una estrategia buena con ejecución mala pierde plata igual, y el scorecard no sabe distinguir una cosa de la otra.</p>
+            <div class="lt-alert"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><span>Sin captura del contenido de esta tarjeta: va con el patrón de KPIs + tabla de esta pantalla.</span></div>
+          </div>
+        </section>
+
+        <!-- Historial -->
+        <section class="lt-card lt-span-12">
+          <div class="lt-card__head">
+            <h3 class="lt-card__title">Historial</h3>
+            <div class="lt-card__actions">
+              <span class="lt-select"><select aria-label="Símbolo"><option>todos los símbolos</option></select><svg class="lt-icon lt-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span>
+              <span class="lt-select"><select aria-label="Setup"><option>todos los setups</option></select><svg class="lt-icon lt-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span>
+              <span class="lt-select"><select aria-label="Lado"><option>los dos lados</option></select><svg class="lt-icon lt-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span>
+              <input class="lt-input lt-mono" type="text" placeholder="dd/mm/aaaa" aria-label="Fecha">
+              <span class="lt-meta-time">41 de 41</span>
+            </div>
+          </div>
+          <div class="lt-card__body lt-card__body--flush">
+            <div class="lt-table-wrap">
+              <table class="lt-table lt-table--stack">
+                <thead><tr>
+                  <th class="is-txt"><span class="lt-sort" aria-sort="descending">Cerrado ▼</span></th><th class="is-txt">Símbolo</th><th class="is-cat">Setup</th><th class="is-cat">Lado</th><th class="is-cat">V</th>
+                  <th class="is-num">Entrada</th><th class="is-num">Slip.</th><th class="is-num">Salida</th><th class="is-txt">Motivo</th>
+                  <th class="is-num">R:R</th><th class="is-num">R</th><th class="is-num">USD</th><th class="is-num">Dur.</th>
+                </tr></thead>
+                <tbody>
+                  <sc-for list="{{trades}}" as="t" hint-placeholder-count="18">
+                    <tr>
+                      <td data-label="Cerrado" class="lt-num" style="white-space: nowrap">{{t.d}}</td>
+                      <td data-label="Símbolo" class="is-id">{{t.s}}</td>
+                      <td data-label="Setup" class="is-cat">A</td>
+                      <td data-label="Lado" class="is-cat"><span class="lt-chip lt-chip--neg">▼ SHORT</span></td>
+                      <td data-label="V" class="is-cat lt-mono">{{t.v}}</td>
+                      <td data-label="Entrada" class="is-num">{{t.e}}</td>
+                      <td data-label="Slip." class="is-num lt-muted">—</td>
+                      <td data-label="Salida" class="is-num">{{t.x}}</td>
+                      <td data-label="Motivo" class="is-long">{{t.m}}</td>
+                      <td data-label="R:R" class="is-num">{{t.rr}}</td>
+                      <td data-label="R" class="is-num {{t.cls}}">{{t.r}}</td>
+                      <td data-label="USD" class="is-num {{t.cls}}">{{t.u}}</td>
+                      <td data-label="Dur." class="is-num">{{t.du}}</td>
+                    </tr>
+                  </sc-for>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="lt-card__foot"><span>R y USD con signo; «—» = sin salida (no se llenó)</span><span class="lt-meta-time">actualizado 15:46:10Z</span></div>
+        </section>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":2600}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const C = 'cerrado en el exchange';
+    const V = 'la entrada no se llenó en 4 h (cancelada por la tarea de vencimiento, tenía 4.0 h)';
+    const N = 'la entrada no se llenó en 4 h';
+    const raw = [
+      ['2026-11-18 11:35','BTCUSDT','1···','64800.1','63540.5',C,'5.13','+4.97R','+273,08 USD','9.07h'],
+      ['2026-11-18 01:03','BTCUSDT','1···','65099.6','—',V,'4.93','—','—','4.03h'],
+      ['2026-11-17 20:06','ETHUSDT','1234','1804.73','1821.09',C,'3.62','−1.11R','−61,08 USD','4.58h'],
+      ['2026-11-17 12:49','BTCUSDT','1···','65313.4','63852.1',C,'3.01','+2.95R','+161,29 USD','21.05h'],
+      ['2026-11-17 07:08','ETHUSDT','1···','1836.83','1796.9',C,'4.64','+4.50R','+247,44 USD','6.62h'],
+      ['2026-11-16 11:32','BTCUSDT','1234','64659.5','64961.7',C,'3.31','−1.20R','−65,61 USD','0.27h'],
+      ['2026-11-16 11:32','ETHUSDT','1···','1824.14','1835.45',C,'3.41','−1.24R','−68,24 USD','0.02h'],
+      ['2026-11-16 11:14','ETHUSDT','1234','1809.85','1819.8',C,'3.03','−1.31R','−71,84 USD','0.97h'],
+      ['2026-11-16 09:29','BTCUSDT','1234','64857.2','63871',C,'3.44','+3.30R','+181,11 USD','4.97h'],
+      ['2026-11-16 08:48','ETHUSDT','1234','1823.19','—',V,'3.29','—','—','4.03h'],
+      ['2026-11-16 04:18','BTCUSDT','1234','65357.4','—',V,'3.57','—','—','4.03h'],
+      ['2026-11-15 09:41','ETHUSDT','1234','1980.57','—',N,'10.33','—','—','46.91h'],
+      ['2026-11-13 10:38','BTCUSDT','1234','69532.7','69992.1',C,'4.98','−1.13R','−61,93 USD','2.11h'],
+      ['2026-11-13 10:32','ETHUSDT','1234','1961.96','1979.03',C,'4.4','−1.23R','−67,53 USD','2.78h'],
+      ['2026-11-13 08:24','BTCUSDT','1234','69048.9','69533',C,'3.58','−1.11R','−60,84 USD','4.88h'],
+      ['2026-11-12 23:44','ETHUSDT','1234','2024.81','1985.27',C,'3.38','+3.24R','+178,03 USD','8.73h'],
+      ['2026-11-12 09:16','ETHUSDT','1234','2054.26','—',N,'3.39','—','—','4.25h'],
+      ['2026-11-12 04:01','ETHUSDT','1234','2065.48','—',N,'3.35','—','—','4.25h']
+    ];
+    const trades = raw.map((a) => ({ d: a[0], s: a[1], v: a[2], e: a[3], x: a[4], m: a[5], rr: a[6], r: a[7], u: a[8], du: a[9],
+      cls: a[7].charAt(0) === '+' ? 'lt-pos' : (a[7] === '—' ? 'lt-muted' : 'lt-neg') }));
+    return { trades };
+  }
+}
+</script>
+</body>
+</html>

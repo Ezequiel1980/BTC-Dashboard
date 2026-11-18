@@ -556,19 +556,19 @@ function Historial({ hs, publico, whitelist }) {
         <table className="w-full text-sm">
           <thead>
             <tr className="text-left text-xs uppercase text-slate-500">
-              <th className="pb-2">Cerrado</th>
-              <th className="pb-2">Simbolo</th>
-              <th className="pb-2">Setup</th>
-              <th className="pb-2">Lado</th>
-              <th className="pb-2">V</th>
-              <th className="pb-2 text-right">Entrada</th>
-              <th className="pb-2 text-right">Slip.</th>
-              <th className="pb-2 text-right">Salida</th>
-              <th className="pb-2">Motivo</th>
-              <th className="pb-2 text-right">R:R</th>
-              <th className="pb-2 text-right">R</th>
-              <th className="pb-2 text-right">USD</th>
-              <th className="pb-2 text-right">Dur.</th>
+              <th className="px-3 pb-2 whitespace-nowrap">Cerrado</th>
+              <th className="px-3 pb-2 whitespace-nowrap">Simbolo</th>
+              <th className="px-3 pb-2 whitespace-nowrap text-center">Setup</th>
+              <th className="px-3 pb-2 whitespace-nowrap text-center">Lado</th>
+              <th className="px-3 pb-2 whitespace-nowrap text-center">V</th>
+              <th className="px-3 pb-2 whitespace-nowrap text-right">Entrada</th>
+              <th className="px-3 pb-2 whitespace-nowrap text-right">Slip.</th>
+              <th className="px-3 pb-2 whitespace-nowrap text-right">Salida</th>
+              <th className="px-3 pb-2 whitespace-nowrap">Motivo</th>
+              <th className="px-3 pb-2 whitespace-nowrap text-right">R:R</th>
+              <th className="px-3 pb-2 whitespace-nowrap text-right">R</th>
+              <th className="px-3 pb-2 whitespace-nowrap text-right">USD</th>
+              <th className="px-3 pb-2 whitespace-nowrap text-right">Dur.</th>
             </tr>
           </thead>
           <tbody className="text-slate-300">
@@ -578,8 +578,8 @@ function Historial({ hs, publico, whitelist }) {
                   onClick={() => setAbierta(abierta === t.id ? null : t.id)}
                   className="cursor-pointer border-t border-white/5 hover:bg-white/5"
                 >
-                  <td className="py-1.5 text-xs text-slate-500">{t.cerrado || '\u2014'}</td>
-                  <td className="py-1.5 font-medium">
+                  <td className="px-3 py-1.5 whitespace-nowrap text-xs text-slate-500">{t.cerrado || '\u2014'}</td>
+                  <td className="px-3 py-1.5 whitespace-nowrap font-medium">
                     <span className={fueraDeWhitelist(t.symbol) ? 'text-slate-500' : ''}>
                       {t.symbol}
                     </span>
@@ -600,33 +600,33 @@ function Historial({ hs, publico, whitelist }) {
                       </span>
                     )}
                   </td>
-                  <td className="py-1.5">{t.setup}</td>
-                  <td className="py-1.5"><Lado v={t.side} /></td>
-                  <td className="py-1.5"><Variantes v={t.variantes} /></td>
-                  <td className="py-1.5 text-right font-mono text-xs">
+                  <td className="px-3 py-1.5 whitespace-nowrap text-center">{t.setup}</td>
+                  <td className="px-3 py-1.5 whitespace-nowrap text-center"><Lado v={t.side} /></td>
+                  <td className="px-3 py-1.5 whitespace-nowrap text-center"><Variantes v={t.variantes} /></td>
+                  <td className="px-3 py-1.5 whitespace-nowrap text-right font-mono text-xs">
                     <Valor v={t.entrada_real ?? t.entrada_planeada} fmt={(x) => String(x)} publico={publico} />
                   </td>
-                  <td className="py-1.5 text-right font-mono text-xs">
+                  <td className="px-3 py-1.5 whitespace-nowrap text-right font-mono text-xs">
                     {t.slippage_pct != null ? fmtPct(t.slippage_pct, 3) : '\u2014'}
                   </td>
-                  <td className="py-1.5 text-right font-mono text-xs">
+                  <td className="px-3 py-1.5 whitespace-nowrap text-right font-mono text-xs">
                     <Valor v={t.salida} fmt={(x) => String(x)} publico={publico} />
                   </td>
-                  <td className="py-1.5 text-xs text-slate-500">{t.motivo_cierre || '\u2014'}</td>
-                  <td className="py-1.5 text-right text-xs">{t.rr_planeado ?? '\u2014'}</td>
-                  <td className={`py-1.5 text-right font-mono ${(t.r_multiple ?? 0) >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
+                  <td className="min-w-[16rem] max-w-[30rem] whitespace-normal break-words px-3 py-1.5 text-xs leading-snug text-slate-500">{t.motivo_cierre || '\u2014'}</td>
+                  <td className="px-3 py-1.5 whitespace-nowrap text-right text-xs">{t.rr_planeado ?? '\u2014'}</td>
+                  <td className={`px-3 py-1.5 whitespace-nowrap text-right font-mono ${(t.r_multiple ?? 0) >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
                     {t.r_multiple != null ? fmtR(t.r_multiple) : '\u2014'}
                   </td>
-                  <td className="py-1.5 text-right font-mono text-xs">
+                  <td className="px-3 py-1.5 whitespace-nowrap text-right font-mono text-xs">
                     {t.pnl_usd != null ? fmtUsd(t.pnl_usd) : '\u2014'}
                   </td>
-                  <td className="py-1.5 text-right text-xs text-slate-500">
+                  <td className="px-3 py-1.5 whitespace-nowrap text-right text-xs text-slate-500">
                     {t.duracion_horas != null ? `${t.duracion_horas}h` : '\u2014'}
                   </td>
                 </tr>
                 {abierta === t.id && (
                   <tr className="bg-black/30">
-                    <td colSpan={13} className="p-3">
+                    <td colSpan={13} className="whitespace-normal p-3">
                       <DetalleTrade t={t} publico={publico} />
                     </td>
                   </tr>
@@ -990,7 +990,7 @@ export default function BotPage() {
 
   return (
     <AppShell activeHref="/bot/">
-      <div className="mx-auto max-w-5xl space-y-4 p-4 sm:p-6">
+      <div className="mx-auto max-w-[100rem] space-y-4 p-4 sm:p-6">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-xl font-semibold text-slate-100">LIQ-Bot</h1>

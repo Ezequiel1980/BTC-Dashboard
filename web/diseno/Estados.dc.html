@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Estados de datos</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./lt.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0E13}
+.spec{font-family:var(--ff-mono);font-size:11px;color:#8590A3}
+.st-col{display:flex;flex-direction:column;gap:6px;min-width:0}
+</style>
+</helmet>
+<div class="lt-app">
+<div class="lt-page">
+  <header class="lt-page__head">
+    <div>
+      <p class="lt-section-label">Sistema de diseño v1</p>
+      <h1 class="lt-page__title" style="font-size: 32px; margin-top: 8px">Estados de datos</h1>
+      <p class="lt-page__sub">Toda tarjeta que lee un dato vivo muestra la hora de su última lectura en el pie. Las horas de esta lámina son de ejemplo.</p>
+    </div>
+  </header>
+
+  <div class="lt-grid">
+    <div class="lt-span-3 st-col"><p class="lt-section-label">Cargando</p><span class="spec">.lt-skel · pulso lento 2,4 s, se apaga con «reducir movimiento»</span></div>
+    <div class="lt-span-3 st-col"><p class="lt-section-label">Sin datos</p><span class="spec">.lt-state · ícono neutro + texto que explica por qué está vacío</span></div>
+    <div class="lt-span-3 st-col"><p class="lt-section-label">Error</p><span class="spec">.lt-state--error · borde rojo, código, «Reintentar»</span></div>
+    <div class="lt-span-3 st-col"><p class="lt-section-label">Desactualizado</p><span class="spec">.lt-card.is-stale · borde ámbar, insignia con hora, cifras atenuadas pero legibles</span></div>
+
+    <!-- KPI -->
+    <article class="lt-card lt-span-3">
+      <div class="lt-card__head"><h3 class="lt-card__title">Capital del bot</h3></div>
+      <div class="lt-card__body" aria-busy="true"><span class="lt-skel" style="width: 40%"></span><span class="lt-skel lt-skel--lg" style="width: 75%"></span><span class="lt-skel" style="width: 60%"></span></div>
+      <div class="lt-card__foot"><span class="lt-meta-time">cargando…</span></div>
+    </article>
+    <article class="lt-card lt-span-3">
+      <div class="lt-card__head"><h3 class="lt-card__title">Posiciones abiertas <span class="lt-num lt-muted">(0)</span></h3></div>
+      <div class="lt-state" style="min-height: 140px; padding: 24px">
+        <span class="lt-state__icon"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M8 12h8"/></svg></span>
+        <p class="lt-state__title">Nada abierto.</p>
+        <p class="lt-state__text">Leídas de Bybit, no del estado del bot.</p>
+      </div>
+      <div class="lt-card__foot"><span>actualizado</span><span class="lt-meta-time">12:58:02 ART</span></div>
+    </article>
+    <article class="lt-card lt-card--neg lt-span-3">
+      <div class="lt-card__head"><h3 class="lt-card__title">Capital del bot</h3><span class="lt-chip lt-chip--neg" style="margin-left: auto">✕ Error</span></div>
+      <div class="lt-state lt-state--error" style="min-height: 140px; padding: 24px">
+        <span class="lt-state__icon"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg></span>
+        <p class="lt-state__title">No se pudo leer el saldo</p>
+        <span class="lt-state__code">fuente: Bybit · HTTP 503</span>
+        <button class="lt-btn lt-btn--sm" type="button">Reintentar</button>
+      </div>
+      <div class="lt-card__foot"><span>último dato válido</span><span class="lt-meta-time">12:41:05 ART</span></div>
+    </article>
+    <article class="lt-card is-stale lt-span-3">
+      <div class="lt-card__head"><h3 class="lt-card__title">Capital del bot</h3><span class="lt-stale" style="margin-left: auto"><svg class="lt-icon lt-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Desactualizado</span></div>
+      <div class="lt-card__body"><div class="lt-kpi"><span class="lt-kpi__label">saldo en USDT</span><span class="lt-kpi__value">50.169,18 <span style="font-size: 14px">USD</span></span></div></div>
+      <div class="lt-card__foot"><span class="lt-warn">última lectura</span><span class="lt-meta-time lt-warn">12:41:05 ART · hace 17 min</span></div>
+    </article>
+
+    <!-- TABLA -->
+    <article class="lt-card lt-span-3">
+      <div class="lt-card__head"><h3 class="lt-card__title">Historial</h3></div>
+      <div class="lt-card__body" aria-busy="true" style="gap: 14px">
+        <span class="lt-skel" style="width: 100%"></span><span class="lt-skel" style="width: 92%"></span><span class="lt-skel" style="width: 96%"></span><span class="lt-skel" style="width: 88%"></span><span class="lt-skel" style="width: 94%"></span>
+      </div>
+      <div class="lt-card__foot"><span class="lt-meta-time">cargando…</span></div>
+    </article>
+    <article class="lt-card lt-span-3">
+      <div class="lt-card__head"><h3 class="lt-card__title">Órdenes pendientes <span class="lt-num lt-muted">(0)</span></h3></div>
+      <div class="lt-state" style="min-height: 180px; padding: 24px">
+        <span class="lt-state__icon"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 9h6M9 13h4"/></svg></span>
+        <p class="lt-state__title">Sin órdenes pendientes.</p>
+        <p class="lt-state__text">Con filtros activos: «Ningún resultado con estos filtros» + botón «Limpiar filtros».</p>
+      </div>
+      <div class="lt-card__foot"><span>actualizado</span><span class="lt-meta-time">12:58:02 ART</span></div>
+    </article>
+    <article class="lt-card lt-card--neg lt-span-3">
+      <div class="lt-card__head"><h3 class="lt-card__title">Historial</h3><span class="lt-chip lt-chip--neg" style="margin-left: auto">✕ Error</span></div>
+      <div class="lt-state lt-state--error" style="min-height: 180px; padding: 24px">
+        <span class="lt-state__icon"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg></span>
+        <p class="lt-state__title">No se pudo cargar el historial</p>
+        <p class="lt-state__text">Se muestran las filas de la última lectura válida si existen.</p>
+        <button class="lt-btn lt-btn--sm" type="button">Reintentar</button>
+      </div>
+      <div class="lt-card__foot"><span>último dato válido</span><span class="lt-meta-time">12:41:05 ART</span></div>
+    </article>
+    <article class="lt-card is-stale lt-span-3">
+      <div class="lt-card__head"><h3 class="lt-card__title">Historial</h3><span class="lt-stale" style="margin-left: auto">◷ Desactualizado</span></div>
+      <div class="lt-card__body lt-card__body--flush">
+        <table class="lt-table lt-table--compact">
+          <thead><tr><th class="is-txt">Símbolo</th><th class="is-cat">Lado</th><th class="is-num">R</th></tr></thead>
+          <tbody>
+            <tr><td class="is-id">BTCUSDT</td><td class="is-cat"><span class="lt-chip lt-chip--neg">▼ SHORT</span></td><td class="is-num">+4.97R</td></tr>
+            <tr><td class="is-id">ETHUSDT</td><td class="is-cat"><span class="lt-chip lt-chip--neg">▼ SHORT</span></td><td class="is-num">−1.11R</td></tr>
+            <tr><td class="is-id">BTCUSDT</td><td class="is-cat"><span class="lt-chip lt-chip--neg">▼ SHORT</span></td><td class="is-num">+2.95R</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="lt-card__foot"><span class="lt-warn">última lectura</span><span class="lt-meta-time lt-warn">12:41:05 ART · hace 17 min</span></div>
+    </article>
+
+    <!-- GRÁFICO -->
+    <article class="lt-card lt-span-3">
+      <div class="lt-card__head"><h3 class="lt-card__title">Mapa de liquidaciones simple</h3></div>
+      <div class="lt-card__body" aria-busy="true"><span class="lt-skel lt-skel--block"></span></div>
+      <div class="lt-card__foot"><span class="lt-meta-time">cargando…</span></div>
+    </article>
+    <article class="lt-card lt-span-3">
+      <div class="lt-card__head"><h3 class="lt-card__title">Flujo diario ETF spot BTC</h3></div>
+      <div class="lt-state" style="min-height: 192px; padding: 24px">
+        <span class="lt-state__icon"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M7 16V9M12 16V5M17 16v-4"/></svg></span>
+        <p class="lt-state__title">Sin datos para esta ventana</p>
+        <p class="lt-state__text">El eje y la grilla se mantienen para no mover el diseño.</p>
+      </div>
+      <div class="lt-card__foot"><span>actualizado</span><span class="lt-meta-time">12:58:02 ART</span></div>
+    </article>
+    <article class="lt-card lt-card--neg lt-span-3">
+      <div class="lt-card__head"><h3 class="lt-card__title">Mapa de liquidaciones simple</h3><span class="lt-chip lt-chip--neg" style="margin-left: auto">✕ Error</span></div>
+      <div class="lt-state lt-state--error" style="min-height: 192px; padding: 24px">
+        <span class="lt-state__icon"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg></span>
+        <p class="lt-state__title">Se cortó la conexión con el backend</p>
+        <span class="lt-state__code">VM · tiempo de espera agotado</span>
+        <button class="lt-btn lt-btn--sm" type="button">Reintentar</button>
+      </div>
+      <div class="lt-card__foot"><span>último dato válido</span><span class="lt-meta-time">12:41:05 ART</span></div>
+    </article>
+    <article class="lt-card is-stale lt-span-3">
+      <div class="lt-card__head"><h3 class="lt-card__title">Mapa de liquidaciones simple</h3><span class="lt-stale" style="margin-left: auto">◷ Desactualizado</span></div>
+      <div class="lt-card__body">
+        <svg viewBox="0 0 300 150" role="img" aria-label="Gráfico atenuado por dato desactualizado" style="width: 100%; height: auto; opacity: .6">
+          <line x1="0" y1="140" x2="300" y2="140" stroke="#2A3140"/>
+          <g fill="#2F6FB3"><rect x="10" y="100" width="12" height="40"/><rect x="30" y="80" width="12" height="60"/><rect x="50" y="60" width="12" height="80"/><rect x="70" y="40" width="12" height="100"/><rect x="90" y="90" width="12" height="50"/><rect x="180" y="110" width="12" height="30"/><rect x="200" y="70" width="12" height="70"/><rect x="220" y="50" width="12" height="90"/><rect x="240" y="85" width="12" height="55"/><rect x="260" y="95" width="12" height="45"/></g>
+          <line x1="140" y1="10" x2="140" y2="140" stroke="#F5B84D" stroke-dasharray="4 3"/>
+        </svg>
+      </div>
+      <div class="lt-card__foot"><span class="lt-warn">última lectura</span><span class="lt-meta-time lt-warn">12:41:05 ART · hace 17 min</span></div>
+    </article>
+  </div>
+
+  <section class="lt-card">
+    <div class="lt-card__head"><h2 class="lt-card__title">Reglas</h2></div>
+    <div class="lt-card__body">
+      <dl class="lt-kv" style="grid-template-columns: 200px minmax(0, 1fr)">
+        <dt>Umbral de desactualizado</dt><dd style="text-align: left; font-family: var(--ff-sans)">2 × el intervalo de refresco de esa fuente (p. ej. el bot refresca cada 30 s → ámbar a los 60 s). Lo define cada tarjeta.</dd>
+        <dt>Hora</dt><dd style="text-align: left; font-family: var(--ff-sans)">Siempre hora local ART con segundos + «hace N min». Las fuentes en UTC (ballenas, flujos) muestran UTC con la sigla.</dd>
+        <dt>Cinta superior</dt><dd style="text-align: left; font-family: var(--ff-sans)">Si cualquier fuente de la pantalla está desactualizada, el indicador pasa de «en vivo» a «conectando» / «sin conexión».</dd>
+        <dt>Error con dato previo</dt><dd style="text-align: left; font-family: var(--ff-sans)">Nunca vaciar la tarjeta si hay una lectura anterior: mostrarla como desactualizada + aviso de error.</dd>
+      </dl>
+    </div>
+  </section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":1320}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

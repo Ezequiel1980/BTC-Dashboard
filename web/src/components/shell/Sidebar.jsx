@@ -13,7 +13,7 @@ import Icon from '../ui/Icon.jsx';
  * páginas servidas por nginx, la navegación tiene que cruzar documentos.
  * Cuando migren a rutas del SPA, cambia sólo este arreglo.
  */
-const MODULES = [
+export const MODULES = [
   {
     id: 'liquidity',
     label: 'Liquidity & Orderbook',

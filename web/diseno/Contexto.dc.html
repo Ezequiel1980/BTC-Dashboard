@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Contexto · Informe y ciclo</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./lt.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>body{margin:0;background:#0B0E13}</style>
+</helmet>
+<div class="lt-app lt-shell">
+  <aside class="lt-sidebar">
+    <div class="lt-sidebar__brand"><a class="lt-brand" href="#"><span class="lt-brand__mark">LT</span>LIQ-TERMINAL</a></div>
+    <nav class="lt-sidenav" aria-label="Secciones">
+      <div class="lt-sidenav__group"><span class="lt-sidenav__label">Liquidity &amp; orderbook</span><a class="lt-sidenav__link" href="Mapa.dc.html"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9c2-2 4-2 6 0s4 2 6 0 4-2 6 0M3 15c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/></svg>Mapa de liquidaciones</a></div>
+      <div class="lt-sidenav__group"><span class="lt-sidenav__label">Contexto</span><a class="lt-sidenav__link" href="Contexto.dc.html" aria-current="page"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>Informe y ciclo</a></div>
+      <div class="lt-sidenav__group"><span class="lt-sidenav__label">Smart money</span><a class="lt-sidenav__link" href="SmartMoney.dc.html"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="9" cy="7" rx="6" ry="3"/><path d="M3 7v5c0 1.7 2.7 3 6 3s6-1.3 6-3V7M15 10.5c3.4.2 6 1.4 6 3s-2.7 3-6 3"/></svg>Book y ballenas</a></div>
+      <div class="lt-sidenav__group"><span class="lt-sidenav__label">Operativa propia</span><a class="lt-sidenav__link" href="Journal.dc.html"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/></svg>Trading Journal</a><a class="lt-sidenav__link" href="Bot.dc.html"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 4v4M9 13h.01M15 13h.01"/></svg>LIQ-Bot</a></div>
+      <div class="lt-sidenav__group"><span class="lt-sidenav__label">Investigación</span><a class="lt-sidenav__link" href="Investigacion.dc.html"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/></svg>Sombras y experimentos</a></div>
+    </nav>
+  </aside>
+  <div class="lt-main">
+    <header class="lt-topbar lt-topbar--app"><div class="lt-topbar__inner">
+      <button class="lt-btn lt-btn--ghost lt-btn--icon" type="button" aria-label="Abrir menú"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <h1 class="lt-topbar__title">Contexto</h1>
+      <div class="lt-ticker">
+        <span class="lt-ticker__item"><span class="lt-ticker__label">BTC</span><span class="lt-ticker__price">$63,077</span></span>
+        <span class="lt-ticker__item lt-neg"><span class="lt-ticker__label">24H</span>▼ −2.10%</span>
+        <span class="lt-ticker__item lt-ticker__item--opt"><span class="lt-ticker__label">VOL 24H</span>$1.3B</span>
+        <span class="lt-ticker__item lt-ticker__item--opt"><span class="lt-ticker__label">DOM</span>58.3%</span>
+        <span class="lt-live lt-live--ok">en vivo</span>
+      </div>
+    </div></header>
+    <div class="lt-signals"><span class="lt-section-label">Señales activas</span><span class="lt-chip lt-chip--pos">● Miedo extremo</span><span>Fear &amp; Greed <span class="lt-num">11</span> · zona que históricamente coincidió con suelos</span></div>
+
+    <div class="lt-page">
+      <div class="lt-tabs" role="tablist">
+        <button class="lt-tab lt-tab--rich" role="tab" aria-selected="true" type="button">Informe diario<span class="lt-tab__sub">régimen, derivados, flujos</span></button>
+        <button class="lt-tab lt-tab--rich" role="tab" aria-selected="false" type="button">Ciclo de BTC<span class="lt-tab__sub">on-chain y valuación</span></button>
+        <span class="lt-meta-time" style="margin-left: auto; align-self: center">Informe del 2026-11-18 · generado 12:38 p. m.</span>
+      </div>
+
+      <!-- Nivel 1: veredictos -->
+      <div class="lt-grid">
+        <section class="lt-card lt-card--primary lt-span-6">
+          <div class="lt-card__head"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true" style="color: #A9B2C1"><path d="M12 3v18M5 7h14M5 7l-3 7h6zM19 7l-3 7h6z"/></svg><h2 class="lt-card__title">Régimen</h2><span class="lt-chip lt-chip--warn" style="margin-left: auto; height: 26px; font-size: 13px">◆ NEUTRAL</span></div>
+          <div class="lt-card__body"><p style="margin: 0; font-size: 14px; line-height: 1.6; color: #A9B2C1">Ninguna capa dura evaluada es bajista, pero tampoco se confirma el combo completo de RISK-ON. (newsflow: HAWKISH, no alteró el régimen — sólo confirma/duda con capas duras ya inclinadas)</p></div>
+        </section>
+        <section class="lt-card lt-card--primary lt-card--warn lt-span-6">
+          <div class="lt-card__head"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true" style="color: #A9B2C1"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/></svg><h2 class="lt-card__title">Tesis ($40K–$50K piso)</h2><span class="lt-chip lt-chip--warn" style="margin-left: auto; height: 26px; font-size: 13px">⚠ EN DUDA</span></div>
+          <div class="lt-card__body">
+            <p style="margin: 0; font-size: 14px; line-height: 1.6; color: #A9B2C1">precio (<span class="lt-num">$63,584</span>) está lejos de la banda $40-50k; sin RISK-OFF claro que lo sostenga.</p>
+            <div class="lt-alert lt-alert--warn"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg><span>Warsh con señal HAWKISH hoy — consistente con la tesis, sin cambiarla por esto solo.</span></div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Precio y derivados -->
+      <section class="lt-card">
+        <div class="lt-card__head"><h2 class="lt-card__title">Precio y derivados</h2></div>
+        <div class="lt-card__body">
+          <div class="lt-grid">
+            <div class="lt-kpi lt-span-3"><span class="lt-kpi__label">BTC / USD</span><span class="lt-kpi__value">$63,584</span><span style="display: flex; gap: 8px; align-items: center"><span class="lt-kpi__delta lt-neg">▼ −2.10%</span><span class="lt-chip">movimiento moderado</span></span></div>
+            <div class="lt-kpi lt-span-2"><span class="lt-kpi__label">Open interest</span><span class="lt-kpi__value">93,899 <span style="font-size: 13px; color: #A9B2C1">BTC</span></span></div>
+            <div class="lt-kpi lt-span-2"><span class="lt-kpi__label">Funding</span><span class="lt-kpi__value">0.0046%</span><span class="lt-kpi__delta lt-muted">costo bajo, sin exceso</span></div>
+            <div class="lt-kpi lt-span-2"><span class="lt-kpi__label">L/S ratio</span><span class="lt-kpi__value">2.77</span></div>
+            <div class="lt-kpi lt-span-3"><span class="lt-kpi__label">DVOL</span><span class="lt-kpi__value">44.9</span><span class="lt-kpi__delta lt-muted">zona media</span></div>
+            <div class="lt-kpi lt-span-3"><span class="lt-kpi__label">Put/Call</span><span class="lt-kpi__value">0.77</span><span class="lt-kpi__delta lt-muted">zona neutral</span></div>
+            <div class="lt-kpi lt-span-3"><span class="lt-kpi__label">Vol. spot 24h</span><span class="lt-kpi__value">9,520 <span style="font-size: 13px; color: #A9B2C1">BTC</span></span><span class="lt-kpi__delta lt-muted">▲ sobre el promedio 30d</span></div>
+          </div>
+        </div>
+      </section>
+
+      <div class="lt-grid">
+        <section class="lt-card lt-span-6">
+          <div class="lt-card__head"><h2 class="lt-card__title">Macro</h2></div>
+          <div class="lt-card__body">
+            <div class="lt-grid">
+              <div class="lt-kpi lt-span-4"><span class="lt-kpi__label">Liquidez neta Fed</span><span class="lt-kpi__value">$5.84 <span style="font-size: 13px; color: #A9B2C1">T</span></span><span class="lt-kpi__delta lt-pos">↑ expandiendo</span></div>
+              <div class="lt-kpi lt-span-4"><span class="lt-kpi__label">UST 10Y</span><span class="lt-kpi__value">5.12 <span style="font-size: 13px; color: #A9B2C1">%</span></span><span class="lt-kpi__delta lt-neg">↓ drena liquidez</span></div>
+              <div class="lt-kpi lt-span-4"><span class="lt-kpi__label">DXY (proxy Fed)</span><span class="lt-kpi__value">122.7</span></div>
+            </div>
+          </div>
+          <div class="lt-card__foot"><span>Dato al 2026-11-11 — WALCL/TGA es semanal y RRP diario: manda el más viejo.</span><span class="lt-stale">◷ semanal</span></div>
+        </section>
+        <section class="lt-card lt-span-6">
+          <div class="lt-card__head"><h2 class="lt-card__title">Ciclo on-chain</h2></div>
+          <div class="lt-state" style="min-height: 140px"><p class="lt-state__title">Sin captura de esta sección</p><p class="lt-state__text">Va con el mismo formato de KPIs de «Macro».</p></div>
+        </section>
+      </div>
+
+      <!-- Flujos y sentimiento -->
+      <section class="lt-card">
+        <div class="lt-card__head"><h2 class="lt-card__title">Flujos y sentimiento</h2></div>
+        <div class="lt-card__body" style="gap: 24px">
+          <div class="lt-grid">
+            <div class="lt-kpi lt-span-3"><span class="lt-kpi__label">ETF spot, hoy</span><span class="lt-kpi__value lt-neg">▼ $−239.9 <span style="font-size: 13px">M</span></span></div>
+            <div class="lt-kpi lt-span-3"><span class="lt-kpi__label">ETF spot, semana</span><span class="lt-kpi__value lt-neg">▼ $−1,005.1 <span style="font-size: 13px">M</span></span><span style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap"><span class="lt-kpi__delta lt-muted">1/7 ruedas positivas</span><span class="lt-chip lt-chip--warn">⚠ no sostenido</span></span></div>
+            <div class="lt-kpi lt-span-3"><span class="lt-kpi__label">AUM total ETF</span><span class="lt-kpi__value">$79.95 <span style="font-size: 13px; color: #A9B2C1">B</span></span><span class="lt-kpi__delta lt-muted">dato al 2026-11-17</span></div>
+            <div class="lt-kpi lt-span-3"><span class="lt-kpi__label">Fear &amp; Greed</span><span class="lt-kpi__value">11</span><span style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap"><span class="lt-kpi__delta lt-muted">miedo extremo · zona de suelos</span><span class="lt-chip">Extreme Fear</span></span></div>
+          </div>
+
+          <div class="lt-chart">
+            <div style="display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap"><span class="lt-card__title">Flujo diario ETF spot BTC</span><span class="lt-meta-time">2026-05-22 → 2026-11-17</span></div>
+            <div style="height: 160px; display: flex; gap: 2px; align-items: stretch; border-radius: 4px" role="img" aria-label="Barras de flujo diario de ETF spot, entradas arriba y salidas abajo (trazado esquemático)">
+              <sc-for list="{{etf}}" as="b" hint-placeholder-count="120">
+                <span style="flex: 1; display: flex; flex-direction: column">
+                  <span style="flex: 1; display: flex; align-items: flex-end"><span style="width: 100%; height: {{b.up}}; background: #2EBD85"></span></span>
+                  <span style="height: 1px; background: #3A4357"></span>
+                  <span style="flex: 1"><span style="display: block; width: 100%; height: {{b.dn}}; background: #F26B76"></span></span>
+                </span>
+              </sc-for>
+            </div>
+            <div class="lt-legend"><span class="lt-legend__item" style="color: #2EBD85"><span class="lt-legend__swatch lt-legend__swatch--box"></span><span style="color: #A9B2C1">▲ entrada (sobre 0)</span></span><span class="lt-legend__item" style="color: #F26B76"><span class="lt-legend__swatch lt-legend__swatch--box"></span><span style="color: #A9B2C1">▼ salida (bajo 0)</span></span></div>
+          </div>
+
+          <div class="lt-chart">
+            <div style="display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap"><span class="lt-card__title">Índice miedo &amp; codicia</span><span class="lt-meta-time">2026-05-23 → 2026-11-18</span></div>
+            <div style="position: relative; height: 150px; display: flex; flex-direction: column; border-radius: 4px; overflow: hidden" role="img" aria-label="Línea del índice miedo y codicia sobre bandas de zona (trazado esquemático)">
+              <span style="flex: 1; background: rgba(46,189,133,.10); border-bottom: 1px dashed #2A3140"></span>
+              <span style="flex: 1; background: rgba(169,178,193,.05); border-bottom: 1px dashed #2A3140"></span>
+              <span style="flex: 1; background: rgba(245,184,77,.08); border-bottom: 1px dashed #2A3140"></span>
+              <span style="flex: 1; background: rgba(242,107,118,.10)"></span>
+              <svg viewBox="0 0 600 150" preserveAspectRatio="none" style="position: absolute; inset: 0; width: 100%; height: 100%" aria-hidden="true"><polyline points="{{fg}}" fill="none" stroke="#F5B84D" stroke-width="1.75" vector-effect="non-scaling-stroke"/></svg>
+            </div>
+            <div class="lt-legend"><span class="lt-legend__item">▇ <span style="color: #A9B2C1">banda inferior · Miedo extremo</span></span><span class="lt-legend__item">▆ <span style="color: #A9B2C1">Miedo</span></span><span class="lt-legend__item">▅ <span style="color: #A9B2C1">Neutral</span></span><span class="lt-legend__item">▄ <span style="color: #A9B2C1">banda superior · Codicia</span></span></div>
+          </div>
+        </div>
+        <div class="lt-card__foot"><span>gráficos en trazado esquemático: los valores reales vienen de la fuente actual</span><span class="lt-meta-time">12:38 p. m.</span></div>
+      </section>
+
+      <!-- Newsflow -->
+      <section class="lt-card">
+        <div class="lt-card__head"><h2 class="lt-card__title">Newsflow (24h)</h2><span class="lt-chip lt-chip--neg" style="margin-left: auto">▼ HAWKISH</span></div>
+        <div class="lt-card__body" style="padding-top: 4px; padding-bottom: 4px">
+          <div class="lt-news">
+            <div class="lt-news__item"><span><span class="lt-chip lt-chip--pos">▲ RISK-ON</span></span><span><strong>Trump:</strong> Trump cierra un acuerdo comercial con Tailandia, ya que Bangkok acepta eliminar los aranceles a los productos estadounidenses y comprar 2600 millones de dólares en productos agrícolas estadounidenses <span class="lt-news__src">(Benzinga)</span></span></div>
+            <div class="lt-news__item"><span><span class="lt-chip lt-chip--neg">▼ RISK-OFF</span></span><span><strong>Trump:</strong> «Matón»: Estalla una disputa entre Trump y Doug Ford, de Ontario, por la guerra comercial entre EE. UU. y Canadá - ABC News <span class="lt-news__src">(Breaking News, Latest News and Videos)</span></span></div>
+            <div class="lt-news__item"><span><span class="lt-chip lt-chip--neg">▼ HAWKISH</span></span><span><strong>Warsh:</strong> El presidente de la Fed, Warsh, se enfrenta al posible impacto económico de la IA y evita su riesgo inflacionario <span class="lt-news__src">(Industrial Distribution)</span></span></div>
+            <div class="lt-news__item"><span><span class="lt-chip lt-chip--neg">▼ HAWKISH</span></span><span><strong>FOMC/Fed:</strong> Waller, de la Reserva Federal, afirma que el banco central podría tener que «sorprender a la gente» con una subida de los tipos de interés de medio punto <span class="lt-news__src">(CNBC)</span></span></div>
+            <div class="lt-news__item"><span><span class="lt-chip lt-chip--neg">▼ HAWKISH</span></span><span><strong>FOMC/Fed:</strong> El oro cae por debajo de los 3800 $ debido a la presión que ejercen sobre los metales preciosos las expectativas de subida de los tipos de interés por parte de la Reserva Federal <span class="lt-news__src">(Yahoo Finance)</span></span></div>
+          </div>
+        </div>
+        <div class="lt-card__foot"><span>titulares a ancho de lectura; la etiqueta queda en columna fija para escanear</span></div>
+      </section>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":2400}}'>
+class Component extends DCLogic {
+  renderVals() {
+    let s = 11;
+    const r = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+    const etf = [];
+    for (let i = 0; i < 120; i++) {
+      const bias = Math.sin(i / 14) * 0.5 + (i > 60 && i < 85 ? 0.4 : 0) - (i > 100 ? 0.4 : 0);
+      const v = bias + (r() - 0.5);
+      etf.push(v >= 0 ? { up: Math.min(100, v * 90).toFixed(0) + '%', dn: '0%' } : { up: '0%', dn: Math.min(100, -v * 90).toFixed(0) + '%' });
+    }
+    const pts = [];
+    for (let i = 0; i <= 120; i++) {
+      let y = 125 - (i > 58 && i < 100 ? 70 : 20) - r() * 14;
+      if (i > 112) y = 140 - r() * 6;
+      pts.push((i * 5) + ',' + y.toFixed(1));
+    }
+    return { etf, fg: pts.join(' ') };
+  }
+}
+</script>
+</body>
+</html>
