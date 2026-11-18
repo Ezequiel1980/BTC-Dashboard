@@ -2248,6 +2248,42 @@ Corrido una sola vez con `smc_modelo2022_estudio.py` (12 tests), sobre 756.347 v
 
 **Qué se hace.** No se ajustan umbrales ni se relaja el filtro del pool para "hacer dispararse" la regla: eso sería buscar sobre los mismos datos. Si Ezequiel quiere probar una versión con más disparos (por ejemplo, el imbalance tocando el pool a ≤ 1 ATR en vez de cruzándolo, o sin el mínimo de 3R), va como **estudio nuevo con su propio preregistro** y con el N de intentos sumado. Los IFBG/BPR y CISD siguen disponibles como estudios aparte. Nada de esto toca el bot, el motor ni las sombras.
 
+### Fase 19 — Sombra "Turtle 4h" hacia adelante (PREREGISTRO, 2026-11-18, ANTES de bajar un dato ni correr el replay)
+
+**Pedido:** implementar la estrategia "Turtle 4h" de Ezequiel como **sombra en papel** (sin órdenes reales, sin credenciales) sobre BTCUSDT y ETHUSDT perpetuos. **Proyecto aparte: no toca el bot en vivo, el motor congelado (v8) ni las sombras de las Fases 9 y 16.** Las reglas vienen de Ezequiel, están congeladas y no se optimizan: no es una búsqueda, es una hipótesis externa con resultados de referencia propios (≈ +0,70 R neto medio, ≈ 31% de aciertos, desde 2017).
+
+#### Reglas (congeladas)
+
+Velas de 4h, sólo cerradas. ATR20; Max55/Min55 = máximo de los *high* / mínimo de los *low* de las 55 velas ANTERIORES (la actual no entra); Max20/Min20 igual con 20.
+
+1. **Entrada** LONG si el cierre > Max55; SHORT si el cierre < Min55. A mercado, en la **apertura de la vela siguiente**.
+2. **Stop fijo** calculado en la señal y que no se mueve: LONG = cierre − 2·ATR20; SHORT = cierre + 2·ATR20. Si al abrir el precio ya está más allá del stop, no se opera.
+3. **Salida por señal:** LONG sale si una vela cierra < Min20; SHORT si cierra > Max20; se ejecuta en la apertura de la vela siguiente.
+4. Sin objetivo, sin límite de tiempo, sin trailing, **sin reentrada con posición abierta** en ese activo. Si el stop y otra condición coinciden en la misma vela gana el stop; si la apertura gapea más allá del stop, la salida es en la apertura.
+5. **Riesgo:** 1% del capital por operación (tamaño = 1% / distancia al stop en %, medida desde la entrada real). Capital simulado de 10.000 USD por activo.
+6. **Costos:** comisión 0,07% por lado a mercado + funding real acumulado mientras la posición está abierta (liquidaciones de las 00/08/16 UTC que caen entre la entrada y la salida). **R neto = (retorno bruto − comisiones − funding) / distancia al stop %.** Se registra también el resultado a **costos x2** (comisión y funding duplicados).
+
+#### Decisiones de detalle tomadas ANTES de medir (el enunciado no las fija)
+
+- **ATR20 = suavizado de Wilder** (ATR_t = (19·ATR_{t−1} + TR_t) / 20, sembrado con el promedio simple de los primeros 20 TR), el N original de las Tortugas. El TR usa el cierre anterior. La señal usa el ATR de la vela de la señal (incluida).
+- Una vela que cierra con la señal de salida de una posición y, en el mismo cierre, la señal de entrada contraria: se sale y se entra en la misma apertura (no hay solapamiento: una sola posición por activo).
+- Una posición que se abre en la apertura de una vela puede tocar el stop en esa misma vela (gana el stop).
+- El estado vivo se actualiza vela a vela con **la misma función** que el replay; así lo que corre en vivo es, por construcción, lo que se probó.
+
+#### Prueba de aceptación ANTES de activar (no es una prueba de la hipótesis)
+
+**Replay** sobre BTC, 4h, 2017-08 → hoy (spot de Binance, el único con historia desde 2017; funding real de los perpetuos desde 2019-09, cero antes) con las reglas de arriba. **Se activa sólo si el R neto medio a costos x1 queda a ±0,05 R de +0,70 y los aciertos son coherentes con ≈ 31%.** Si difiere más, **no se activa** y se avisa a Ezequiel con la diferencia; no se retoca ninguna regla para acercarse a la referencia. Se informa además el replay sobre los perpetuos de 4h desde 2019-09 (BTC y ETH) como lectura secundaria. Tests unitarios obligatorios: sin lookahead (el Max55 excluye la vela actual), un gap atraviesa el stop, salida por Min20/Max20, una sola posición por activo.
+
+#### Criterio de lectura (preregistrado)
+
+- **Veredicto** recién con **30 operaciones cerradas por activo o 6 meses desde el arranque, lo que ocurra ÚLTIMO.** No se mira antes (el estado se puede ver, el veredicto no).
+- **Falla** si el R neto medio < 0 con ≥ 30 operaciones, a costos x1. Si no falla, no es "aprobada": se informa el R medio con su intervalo, los aciertos y el resultado a costos x2.
+- **Esperado, no es falla:** muchas pérdidas seguidas (hasta 9). Con ~31% de aciertos es lo normal de la estrategia.
+- **Potencia, dicho antes:** una estrategia de seguimiento de tendencia con 31% de aciertos y +0,7 R tiene un desvío por operación de ~2-3 R; con 30 operaciones el error estándar del R medio es ~0,4-0,5 R. El criterio puede detectar un fracaso grande, **no** distinguir +0,7 de +0,2. Y con la frecuencia de esta estrategia, 30 operaciones por activo pueden llevar años: el "último" casi seguro es el de las 30 operaciones.
+- Nunca pasa a dinero automáticamente; pasar a dinero sería un estudio de bot aparte, después del primer veredicto de los otros bots.
+
+**Intentos:** familia `tendencia/turtle4h`, N = 1 (una hipótesis, sin parámetros que ajustar).
+
 ## 5. Lo que este plan NO promete
 
 - **No** promete que haya edge. Siete cosas medidas dieron nulo y una sola dio
