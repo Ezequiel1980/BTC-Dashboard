@@ -2295,6 +2295,21 @@ Corrido con `turtle4h_replay.py` (la misma `simular` que usará la sombra; 20 te
 
 **Lectura.** Los aciertos (31,3%) y la racha perdedora máxima (9) coinciden con lo que dijo Ezequiel; el R neto medio queda 0,004 R fuera del borde de la tolerancia. Con un error estándar de ±0,25 R, una diferencia de 0,054 R no es distinguible de ruido: sale de definiciones que el enunciado no fija (ATR de Wilder vs. promedio simple, cómo se tratan el funding y las 16 velas faltantes, si la referencia es bruta o neta de comisiones: el bruto da +0,741). **Por regla preregistrada no se activa y no se prueba otra definición para "acercarse"**: se le pregunta a Ezequiel cómo calculó su referencia (ATR y costos) o si acepta la diferencia. Por año el R neto es muy desparejo (2020 +2,52, 2023 +1,53, 2021 −0,15, 2025 −0,32): la estrategia vive de pocos años buenos, y en ETH, con la misma regla, el R es la mitad.
 
+### Fase 19b — ¿Breakeven mejora el Turtle 4h? (PREREGISTRO, 2026-11-18, ANTES de correr una sola variante)
+
+**Pedido:** Ezequiel pregunta si mover el stop a breakeven tras una ganancia ajusta mejor las ganancias. En el bot, la Fase 8 (BE a 1,5R y 2R, parcial a 2R) no mejoró. Acá se mide en el Turtle 4h, **sólo como estudio sobre el histórico: no cambia la sombra ni sus reglas congeladas.**
+
+**Variante (una sola decide): BE a 2R.** Cuando una vela toca `entrada ± 2·(distancia inicial al stop)` a favor, el stop pasa a la entrada **desde la vela siguiente** (no se sabe el orden dentro de la vela: conservador). Todo lo demás idéntico (misma entrada, salida por Min20/Max20, costos). El R se mide siempre contra el riesgo inicial. **Descriptivas, no deciden:** BE a 1R y a 3R. **Intentos:** familia `tendencia/turtle4h-be`, N = 3.
+
+**Datos:** BTC y ETH spot 4h desde 2017-08 (los mismos del replay de aceptación), costos x1.
+
+**La hipótesis se cumple si pasan las tres:**
+1. R neto medio ≥ el del Turtle base **+ 0,05 R** en BTC **y** en ETH por separado;
+2. R total acumulado (suma de R netos) no menor que el base en BTC y en ETH;
+3. R total anual mayor que el base en **al menos 6 de los 8 años completos** (2018-2025).
+
+**Qué se hace con el resultado:** si se cumple, se anota como candidata y se pide un estudio de sombra aparte (no se cambia la sombra viva). Si no, se anota y no se prueban otros niveles de BE, ni parciales, ni trailing "para rescatarlo".
+
 ## 5. Lo que este plan NO promete
 
 - **No** promete que haya edge. Siete cosas medidas dieron nulo y una sola dio
