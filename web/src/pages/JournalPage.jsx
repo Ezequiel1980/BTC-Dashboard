@@ -752,43 +752,43 @@ function TradesTab({ data, filters, onFilters, values, onReview }) {
         {!trades.length ? (
           <p className="p-5 text-sm text-faint">Ninguna operación coincide con estos filtros.</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
+          <div className="lt-table-wrap">
+            <table className="lt-table">
               <thead>
-                <tr className="border-b border-line-soft text-left text-[10px] uppercase tracking-wider text-faint">
-                  <th className="px-4 py-2 font-medium">Exchange</th>
-                  <th className="px-4 py-2 font-medium">Operación</th>
-                  <th className="px-4 py-2 font-medium">Apertura / cierre</th>
-                  <th className="px-4 py-2 font-medium">Duración</th>
-                  <th className="px-4 py-2 font-medium">Entrada / salida</th>
-                  <th className="px-4 py-2 text-right font-medium">P&L neto / bruto</th>
-                  <th className="px-4 py-2 text-right font-medium">R</th>
-                  <th className="px-4 py-2 font-medium">Disciplina</th>
-                  <th className="px-4 py-2 font-medium">Estado</th>
-                  <th className="px-4 py-2" />
+                <tr>
+                  <th>Exchange</th>
+                  <th>Operación</th>
+                  <th>Apertura / cierre</th>
+                  <th>Duración</th>
+                  <th>Entrada / salida</th>
+                  <th className="is-num">P&L neto / bruto</th>
+                  <th className="is-num">R</th>
+                  <th>Disciplina</th>
+                  <th>Estado</th>
+                  <th />
                 </tr>
               </thead>
               <tbody>
                 {trades.map((t) => (
-                  <tr key={t.id} className="border-b border-line-soft/50 last:border-0 hover:bg-surface-2/50">
-                    <td className="px-4 py-2.5 text-dim">{t.exchange}</td>
-                    <td className="px-4 py-2.5">
-                      <div className="font-medium text-gray-200">{t.symbol}</div>
-                      <span className={t.side === 'LONG' ? 'text-bull' : 'text-bear'}>
-                        {t.side}
+                  <tr key={t.id}>
+                    <td className="lt-secondary">{t.exchange}</td>
+                    <td>
+                      <div className="is-id">{t.symbol}</div>
+                      <span className={t.side === 'LONG' ? 'lt-pos' : 'lt-neg'}>
+                        {t.side === 'LONG' ? '▲ ' : '▼ '}{t.side}
                         {t.leverage ? ` ${t.leverage}×` : ''}
                       </span>
                     </td>
-                    <td className="px-4 py-2.5 text-dim">
+                    <td className="lt-secondary" style={{ whiteSpace: 'nowrap' }}>
                       <div>{fmtDate(t.opened_at)}</div>
                       <div className="text-faint">{fmtDate(t.closed_at)}</div>
                     </td>
-                    <td className="px-4 py-2.5 text-dim">{fmtDuration(t.duration_sec)}</td>
-                    <td className="px-4 py-2.5 font-mono tabular-nums text-dim">
+                    <td className="lt-secondary" style={{ whiteSpace: 'nowrap' }}>{fmtDuration(t.duration_sec)}</td>
+                    <td className="lt-num lt-secondary" style={{ whiteSpace: 'nowrap' }}>
                       <div>{fmtPrice(t.entry_price)}</div>
                       <div className="text-faint">{fmtPrice(t.close_price)}</div>
                     </td>
-                    <td className="px-4 py-2.5 text-right font-mono tabular-nums">
+                    <td className="is-num" style={{ width: 'auto' }}>
                       <div className={pnlTone(t.net_pnl)}>{fmtUsd(t.net_pnl)}</div>
                       {/* Arriba el neto (idéntico al del exchange), abajo el
                           mismo resultado antes de comisiones: la distancia
@@ -797,15 +797,15 @@ function TradesTab({ data, filters, onFilters, values, onReview }) {
                         {fmtUsd(t.gross_pnl)}
                       </div>
                     </td>
-                    <td className={`px-4 py-2.5 text-right font-mono tabular-nums ${pnlTone(t.r_real)}`}>
-                      {fmtR(t.r_real)}
+                    <td className="is-num" style={{ width: 'auto' }}>
+                      <span className={pnlTone(t.r_real)}>{fmtR(t.r_real)}</span>
                       {t.rr_planeado != null && (
                         <div className="text-faint" title="R:R planeado">
                           plan {t.rr_planeado}:1
                         </div>
                       )}
                     </td>
-                    <td className="px-4 py-2.5">
+                    <td>
                       {t.alertas?.length > 0 ? (
                         <div className="flex flex-wrap gap-1">
                           {t.alertas.map((a) => (
@@ -818,12 +818,12 @@ function TradesTab({ data, filters, onFilters, values, onReview }) {
                         <span className="text-faint">—</span>
                       )}
                     </td>
-                    <td className="px-4 py-2.5">
+                    <td>
                       <Badge tone={t.reviewed ? 'bull' : 'warn'}>
                         {t.reviewed ? 'Revisada' : 'Pendiente'}
                       </Badge>
                     </td>
-                    <td className="px-4 py-2.5 text-right">
+                    <td style={{ textAlign: 'right' }}>
                       <button
                         onClick={() => onReview(t)}
                         className="rounded border border-line px-2 py-1 text-[11px] text-gray-300 transition-colors hover:bg-surface-3"

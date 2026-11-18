@@ -468,3 +468,4 @@
 .lt-app table:not(.lt-table) td { padding: 6px 10px; border-bottom: 1px solid var(--bd-subtle); vertical-align: top; }
 .lt-app table:not(.lt-table) tbody tr:hover td { background: var(--bg-hover); }
 .lt-app table:not(.lt-table) tbody tr:last-child td { border-bottom: 0; }
+.lt-table .lt-secondary { color: var(--tx-secondary); }

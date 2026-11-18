@@ -45,7 +45,7 @@ export function Card({ icon, title, actions, children, className = '', bodyClass
           {actions && <div className="lt-card__actions">{actions}</div>}
         </div>
       )}
-      <div className={bodyClassName} style={{ padding: 'var(--sp-4)', minWidth: 0 }}>{children}</div>
+      <div className={bodyClassName} style={bodyClassName.includes('p-0') ? { minWidth: 0 } : { padding: 'var(--sp-4)', minWidth: 0 }}>{children}</div>
     </section>
   );
 }

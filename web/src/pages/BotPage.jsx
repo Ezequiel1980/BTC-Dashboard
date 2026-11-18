@@ -1049,6 +1049,33 @@ export default function BotPage() {
         <LtTabs tabs={PESTANAS} active={tab} onChange={cambiarTab} />
 
         {tab === 'operativa' && (<>
+        {/* Franja de estado: lo que decide, a la vista sin bajar */}
+        <div className="lt-statusbar">
+          <div className="lt-stat">
+            <span className="lt-stat__label">Capital del bot</span>
+            <span className="lt-stat__value lt-stat__value--xl">
+              {fmtUsd(res.capital?.capital_bot)}
+            </span>
+            <span className="lt-stat__meta">saldo en USDT</span>
+          </div>
+          <div className="lt-stat">
+            <span className="lt-stat__label">P&amp;L de hoy</span>
+            <span className={`lt-stat__value ${(pnl.hoy?.r ?? 0) > 0 ? 'lt-pos' : (pnl.hoy?.r ?? 0) < 0 ? 'lt-neg' : ''}`}>
+              {(pnl.hoy?.r ?? 0) > 0 ? '▲ ' : (pnl.hoy?.r ?? 0) < 0 ? '▼ ' : ''}{fmtR(pnl.hoy?.r)}
+            </span>
+            <span className="lt-stat__meta">{fmtUsd(pnl.hoy?.usd)} &middot; {pnl.hoy?.n ?? 0} operaciones</span>
+          </div>
+          <div className="lt-stat">
+            <span className="lt-stat__label">Acierto (reales)</span>
+            <span className="lt-stat__value">{est.acierto_pct != null ? `${est.acierto_pct}%` : '—'}</span>
+            <span className="lt-stat__meta">{est.trades ?? 0} trades &middot; {est.ganadores ?? 0}G / {est.perdedores ?? 0}P</span>
+          </div>
+          <div className="lt-stat">
+            <span className="lt-stat__label">Posiciones abiertas</span>
+            <span className="lt-stat__value">{Array.isArray(d.posiciones) ? d.posiciones.length : 0}</span>
+            <span className="lt-stat__meta">leídas de Bybit</span>
+          </div>
+        </div>
         {/* 2 \u2014 Resumen */}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Tarjeta titulo="Capital del bot">
