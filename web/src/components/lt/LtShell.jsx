@@ -23,7 +23,7 @@ const ICONOS = {
 const fmtUsd = (n, d = 0) =>
   n == null ? '—' : n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 
-export default function LtShell({ title, activeHref, children }) {
+export default function LtShell({ title, activeHref, children, wide = false }) {
   useDashboardFeed();
   const [abierto, setAbierto] = useState(false);
 
@@ -73,7 +73,7 @@ export default function LtShell({ title, activeHref, children }) {
           </div>
         </header>
         <Senales />
-        <main className="lt-content">{children}</main>
+        <main className={`lt-content${wide ? ' lt-content--wide' : ''}`}>{children}</main>
       </div>
     </div>
   );

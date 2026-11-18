@@ -604,7 +604,9 @@ function Historial({ hs, publico, whitelist }) {
                   <td className={`is-num ${t.r_multiple == null ? 'lt-muted' : t.r_multiple >= 0 ? 'lt-pos' : 'lt-neg'}`} style={{ fontWeight: 600 }}>
                     {t.r_multiple != null ? fmtR(t.r_multiple) : '—'}
                   </td>
-                  <td className="is-num">{t.pnl_usd != null ? fmtUsd(t.pnl_usd) : '—'}</td>
+                  <td className={`is-num ${t.pnl_usd == null ? 'lt-muted' : t.pnl_usd >= 0 ? 'lt-pos' : 'lt-neg'}`} style={{ fontWeight: 600 }}>
+                    {t.pnl_usd != null ? `${t.pnl_usd > 0 ? '+' : ''}${fmtUsd(t.pnl_usd)}` : '—'}
+                  </td>
                   <td className="is-num lt-muted">{t.duracion_horas != null ? `${t.duracion_horas}h` : '—'}</td>
                 </tr>
                 {abierta === t.id && (

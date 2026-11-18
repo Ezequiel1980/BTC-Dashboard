@@ -1,4 +1,4 @@
-import AppShell from './components/shell/AppShell.jsx';
+import LtShell from './components/lt/LtShell.jsx';
 import LiquidationMap from './components/LiquidationMap.jsx';
 import { useMarketSync } from './hooks/useMarketSync.js';
 
@@ -7,8 +7,8 @@ export default function App() {
   useMarketSync();
 
   return (
-    <AppShell title="Mapa de liquidaciones" activeHref="/">
+    <LtShell title="Mapa de liquidaciones" activeHref="/" wide>
       <LiquidationMap />
-    </AppShell>
+    </LtShell>
   );
 }

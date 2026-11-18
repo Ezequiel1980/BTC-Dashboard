@@ -451,3 +451,12 @@
 /* Contenedor del contenido de una página migrada (reemplaza al <main p-4> del marco anterior). Bloque normal, sin gap propio. */
 .lt-content { width: 100%; max-width: var(--w-max); margin: 0 auto; padding: var(--sp-6); min-width: 0; }
 @media (max-width: 760px) { .lt-content { padding: var(--sp-4); } }
+
+/* Colores semánticos dentro de tablas: sin esto `.lt-table td { color }` (más específico) pisa el verde/rojo. */
+.lt-table .lt-pos { color: var(--pos); }
+.lt-table .lt-neg { color: var(--neg); }
+.lt-table .lt-warn { color: var(--warn); }
+.lt-table .lt-muted { color: var(--tx-muted); }
+
+/* Páginas de gráficos anchos (el mapa): ocupan todo el ancho disponible, como antes. */
+.lt-content--wide { max-width: none; padding: var(--sp-4); }
