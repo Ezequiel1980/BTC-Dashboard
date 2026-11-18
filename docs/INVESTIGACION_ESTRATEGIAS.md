@@ -2284,6 +2284,17 @@ Velas de 4h, sólo cerradas. ATR20; Max55/Min55 = máximo de los *high* / mínim
 
 **Intentos:** familia `tendencia/turtle4h`, N = 1 (una hipótesis, sin parámetros que ajustar).
 
+#### Resultado del replay de aceptación (2026-11-18): queda a 0,054 R de la referencia, fuera de la tolerancia; NO se activa
+
+Corrido con `turtle4h_replay.py` (la misma `simular` que usará la sombra; 20 tests propios), una vez, sin retocar ninguna regla.
+
+    BTC spot 4h, 2017-08-17 → 2026-11-18 (16 velas faltantes del exchange)   278 operaciones · 30 por año
+        R neto medio +0,646 (EE ±0,25) · bruto +0,741 · costos x2 +0,540 · aciertos 31,3% · racha perdedora máxima 9
+        referencia +0,70 / ≈31%  → diferencia −0,054 (tolerancia ±0,05)  → NO ACTIVAR, avisar
+    Secundarias: ETH spot 2017: +0,374 (295 op., 29,5%) · BTC perpetuo 2019-09: +0,543 (216 op., 30,6%) · ETH perpetuo 2019-11: +0,245 (222 op., 28,8%)
+
+**Lectura.** Los aciertos (31,3%) y la racha perdedora máxima (9) coinciden con lo que dijo Ezequiel; el R neto medio queda 0,004 R fuera del borde de la tolerancia. Con un error estándar de ±0,25 R, una diferencia de 0,054 R no es distinguible de ruido: sale de definiciones que el enunciado no fija (ATR de Wilder vs. promedio simple, cómo se tratan el funding y las 16 velas faltantes, si la referencia es bruta o neta de comisiones: el bruto da +0,741). **Por regla preregistrada no se activa y no se prueba otra definición para "acercarse"**: se le pregunta a Ezequiel cómo calculó su referencia (ATR y costos) o si acepta la diferencia. Por año el R neto es muy desparejo (2020 +2,52, 2023 +1,53, 2021 −0,15, 2025 −0,32): la estrategia vive de pocos años buenos, y en ETH, con la misma regla, el R es la mitad.
+
 ## 5. Lo que este plan NO promete
 
 - **No** promete que haya edge. Siete cosas medidas dieron nulo y una sola dio
