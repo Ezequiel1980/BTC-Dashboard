@@ -95,7 +95,7 @@ def _vacio() -> Dict:
 
 
 def simular(t: np.ndarray, o: np.ndarray, h: np.ndarray, l: np.ndarray, c: np.ndarray, i0: int,
-            funding: Optional[List[tuple]] = None, simbolo: str = "") -> Dict:
+            funding: Optional[List[tuple]] = None, simbolo: str = "", be_en_r: Optional[float] = None) -> Dict:
     """
     Recorre las velas desde `i0` (la sombra arranca sin posición). Sólo velas CERRADAS.
     Orden dentro de cada vela j: (1) apertura: gap más allá del stop o salida pendiente; (2) entrada pendiente;
@@ -112,7 +112,7 @@ def simular(t: np.ndarray, o: np.ndarray, h: np.ndarray, l: np.ndarray, c: np.nd
     def cerrar(j: int, precio: float, motivo: str) -> None:
         p = est["pos"]
         fnd = funding_neto(fund, p["t_entrada"], float(t[j]))
-        m = _r(p["lado"], p["entrada"], precio, p["stop"], fnd)
+        m = _r(p["lado"], p["entrada"], precio, p["stop_inicial"], fnd)
         usd = est["capital"] * RIESGO * m["r_neto"]
         usd2 = est["capital_x2"] * RIESGO * m["r_x2"]
         est["capital"] += usd
@@ -120,7 +120,7 @@ def simular(t: np.ndarray, o: np.ndarray, h: np.ndarray, l: np.ndarray, c: np.nd
         trades.append({
             "activo": simbolo, "lado": "LONG" if p["lado"] == 1 else "SHORT",
             "t_senal": p["t_senal"], "t_entrada": p["t_entrada"], "t_salida": float(t[j]),
-            "entrada": p["entrada"], "stop": p["stop"], "salida": float(precio), "motivo": motivo,
+            "entrada": p["entrada"], "stop": p["stop_inicial"], "salida": float(precio), "motivo": motivo,
             "r_neto": m["r_neto"], "r_x2": m["r_x2"], "r_bruto": m["r_bruto"], "funding_pct": m["funding"] * 100,
             "atr": p["atr"], "dist_stop_pct": m["dist_stop"] * 100, "duracion_velas": j - p["i_entrada"],
             "pnl_usd": usd, "pnl_usd_x2": usd2, "capital": est["capital"], "capital_x2": est["capital_x2"],
@@ -145,7 +145,7 @@ def simular(t: np.ndarray, o: np.ndarray, h: np.ndarray, l: np.ndarray, c: np.nd
             if ya:
                 omitidas.append({"activo": simbolo, "t_senal": pe["t_senal"], "lado": pe["lado"], "motivo": "abre más allá del stop"})
             else:
-                est["pos"] = {**pe, "entrada": float(o[j]), "t_entrada": float(t[j]), "i_entrada": j}
+                est["pos"] = {**pe, "stop_inicial": pe["stop"], "entrada": float(o[j]), "t_entrada": float(t[j]), "i_entrada": j}
         est["pend_entrada"] = None
         # (3) stop dentro de la vela (también la de la entrada); si coincide con otra condición, gana el stop
         p = est["pos"]
@@ -156,6 +156,12 @@ def simular(t: np.ndarray, o: np.ndarray, h: np.ndarray, l: np.ndarray, c: np.nd
             elif p["lado"] == -1 and h[j] >= p["stop"]:
                 cerrar(j, p["stop"], "stop")
                 est["pend_salida"] = False
+        # (3b) estudio Fase 19b (apagado por defecto): breakeven desde la vela siguiente
+        p = est["pos"]
+        if p is not None and be_en_r is not None:
+            objetivo = p["entrada"] + p["lado"] * be_en_r * abs(p["entrada"] - p["stop_inicial"])
+            if (p["lado"] == 1 and h[j] >= objetivo) or (p["lado"] == -1 and l[j] <= objetivo):
+                p["stop"] = p["entrada"]
         # (4) cierre de la vela j
         p = est["pos"]
         if p is not None and not est["pend_salida"]:

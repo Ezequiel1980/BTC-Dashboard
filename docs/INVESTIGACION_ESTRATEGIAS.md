@@ -2310,6 +2310,17 @@ Corrido con `turtle4h_replay.py` (la misma `simular` que usará la sombra; 20 te
 
 **Qué se hace con el resultado:** si se cumple, se anota como candidata y se pide un estudio de sombra aparte (no se cambia la sombra viva). Si no, se anota y no se prueban otros niveles de BE, ni parciales, ni trailing "para rescatarlo".
 
+#### Resultado de la Fase 19b: el breakeven no mejora el Turtle 4h de forma medible (2026-11-18)
+
+Corrido una vez con `turtle4h_be_estudio.py` (BTC y ETH spot 4h desde 2017-08, costos x1).
+
+    BTC   base +0,646 R (n 278, 31,3%)   BE 2R +0,665 (30,1%)   BE 1R +0,642 (26,8%)   BE 3R +0,658
+    ETH   base +0,374 R (n 295, 29,5%)   BE 2R +0,393 (27,3%)   BE 1R +0,314 (22,4%)   BE 3R +0,364
+    Años (2018-2025) en que BE 2R supera al base: 6 de 8  → condición 3 sí; condición 2 (R total) sí
+    Condición 1 (≥ +0,05 R de mejora del R medio) NO: +0,019 en BTC y +0,019 en ETH   → no se cumple
+
+**Lectura.** El breakeven a 2R suma ~0,02 R por operación, muy por debajo del margen preregistrado y dentro del error (±0,25 R). Baja los aciertos (31% → 30%, 29,5% → 27%) porque corta como "empate" operaciones que después seguían. BE a 1R empeora ETH (−0,06) y alarga la racha perdedora (9 → 12 en BTC, 13 → 15 en ETH). Coherente con la Fase 8 del bot: mover a breakeven no crea ventaja. No se prueban otros niveles ni parciales ni trailing.
+
 ## 5. Lo que este plan NO promete
 
 - **No** promete que haya edge. Siete cosas medidas dieron nulo y una sola dio

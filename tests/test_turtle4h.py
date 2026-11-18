@@ -267,3 +267,30 @@ def test_la_corrida_ignora_la_vela_que_todavia_no_cerro(tmp_path):
     (tmp_path / "turtle4h_inicio.json").write_text(json.dumps({"inicio_t": float(t[0])}))
     e = T.correr(tmp_path, float(t[-1]) + 10, datos)              # la última vela abre antes pero aún no cerró
     assert e["activos"]["BTCUSDT"]["velas_procesadas"] == len(c) - 1
+
+
+# --- Fase 19b: breakeven (estudio, apagado por defecto) --------------------------------------
+
+def test_be_apagado_no_cambia_nada_y_encendido_mueve_el_stop_desde_la_vela_siguiente():
+    rng = np.random.default_rng(4)
+    c = 100 + np.cumsum(rng.normal(0, 1.2, 2500))
+    t, o, h, l, cc = serie(c, ancho=1.0)
+    base = T.simular(t, o, h, l, cc, 0, [], "X")
+    assert T.simular(t, o, h, l, cc, 0, [], "X", be_en_r=None)["trades"] == base["trades"]
+    # trade a mano: entra en 103 (stop ~99), sube 2R en una vela y luego vuelve a la entrada
+    cierres = [100.0] * 60 + [103.0]
+    t, o, h, l, c2 = serie(cierres, ancho=2.0)
+    stop = 103.0 - 2 * T.atr_wilder(h, l, c2)[60]
+    riesgo = 103.0 - stop
+    def vela(tt, ap, mx, mn, cl):
+        return (np.append(t, tt), None)
+    ext = [(103.0, 103.0 + 2.1 * riesgo, 103.5, 103.5), (103.5, 104.0, 102.5, 103.0)]   # 2R tocado; luego cae bajo la entrada
+    tt, oo, hh, ll, cc2 = t, o, h, l, c2
+    for ap, mx, mn, cl in ext:
+        tt = np.append(tt, tt[-1] + H4); oo = np.append(oo, ap); hh = np.append(hh, mx); ll = np.append(ll, mn); cc2 = np.append(cc2, cl)
+    sin = T.simular(tt, oo, hh, ll, cc2, 0, [], "X")
+    con = T.simular(tt, oo, hh, ll, cc2, 0, [], "X", be_en_r=2.0)
+    assert sin["trades"] == [] and sin["estado"]["pos"] is not None          # sin BE sigue abierta
+    assert len(con["trades"]) == 1 and np.isclose(con["trades"][0]["salida"], 103.0)
+    assert np.isclose(con["trades"][0]["stop"], stop)                        # el R se mide contra el stop inicial
+    assert con["trades"][0]["r_neto"] < 0 and con["trades"][0]["r_neto"] > -0.3   # sólo cuesta comisiones
