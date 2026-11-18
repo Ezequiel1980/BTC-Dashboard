@@ -1,0 +1,60 @@
+{
+  "symbol": "BTCUSDT",
+  "dias": 365,
+  "oi_muestras": 105400,
+  "dias_sin_archivo": [],
+  "validacion": null,
+  "segundos_modelo": 9.9,
+  "pico_gb": 0.62,
+  "metricas_sin_decaimiento": {
+    "nacidos": 595246,
+    "slices": 2568000,
+    "muertos": 270586,
+    "cerrados_por_oi": 0,
+    "notional_cerrado_usd": 0.0,
+    "cuadra": true,
+    "nacidos_por_dia": 1630.8,
+    "muertos_por_dia": 741.3,
+    "vivos_ahora": 324660,
+    "vivos_agrupados": 314955,
+    "vida_media_h": 711.08,
+    "vida_promedio_h": 1049.31,
+    "pct_tocados_antes_24h": 3.4,
+    "distancia_media_pct": 41.909,
+    "distancia_mediana_pct": 40.969
+  },
+  "log_E_final": -27.97671816368144,
+  "lectura_actual": {
+    "0.85": {
+      "total_musd": 5659,
+      "+-10%": {
+        "arriba_musd": 67,
+        "abajo_musd": 1015,
+        "presion": -0.877
+      },
+      "+-20%": {
+        "arriba_musd": 473,
+        "abajo_musd": 1788,
+        "presion": -0.582
+      },
+      "por_nivel": {
+        "x3": {
+          "musd": 1480,
+          "pct": 25.8
+        },
+        "x5": {
+          "musd": 2346,
+          "pct": 40.9
+        },
+        "x10": {
+          "musd": 1785,
+          "pct": 31.1
+        },
+        "x25": {
+          "musd": 131,
+          "pct": 2.3
+        }
+      }
+    }
+  }
+}

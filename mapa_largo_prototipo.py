@@ -39,6 +39,12 @@ SALIDA = REPO / "investigacion"
 VISION = "https://data.binance.vision/data/futures/um/daily/metrics/{s}/{s}-metrics-{d}.zip"
 COHORTES_LARGAS = [(12, 5), (36, 15), (120, 60), (720, 240), (None, 1440)]   # horas de antigüedad, minutos de resolución
 
+# Reparto por apalancamiento de TradingDifferent para BTC/Binance, leído de la leyenda de su mapa (2026-11-18):
+# 3X 15.373K · 5X 31.563K · 10X 32.648K · 25X 3.433K (total 83.017K). Cada nivel se abre en un rango angosto alrededor de su etiqueta.
+_TD_K = {3: 15373, 5: 31563, 10: 32648, 25: 3433}
+REPARTO_TD = {3: (_TD_K[3] / 83017, (2.4, 3.6)), 5: (_TD_K[5] / 83017, (4.0, 6.0)),
+              10: (_TD_K[10] / 83017, (8.0, 12.0)), 25: (_TD_K[25] / 83017, (20.0, 30.0))}
+
 
 # --- Datos --------------------------------------------------------------------------------------
 
@@ -216,7 +222,7 @@ class Medidor:
         return self.pico / 2**30
 
 
-def correr_modelo(symbol: str, dias: int, velas: List[List], oi: Dict[int, float], ls: Dict[int, float]) -> Dict:
+def correr_modelo(symbol: str, dias: int, velas: List[List], oi: Dict[int, float], ls: Dict[int, float], reparto: Optional[Dict] = None) -> Dict:
     os.environ["LIQ_DATA_DIR"] = tempfile.mkdtemp(prefix="mapa_largo_")
     sys.path.insert(0, str(REPO))
     import liq_pools_eventos as L
@@ -225,6 +231,11 @@ def correr_modelo(symbol: str, dias: int, velas: List[List], oi: Dict[int, float
     L.RESOLUCION_COHORTE = COHORTES_LARGAS
     L.SUBPRECIOS_1M = False                      # sin velas de 1 min: cae al VWAP de 5 min (el modo de respaldo del propio modelo)
     L.MAX_POOLS = 5_000_000
+    if reparto:                                  # otro reparto por apalancamiento, sólo en este proceso
+        L.LEVERAGES = {k: w for k, (w, _) in reparto.items()}
+        L.TIERS = {k: r for k, (_, r) in reparto.items()}
+        L.SUB_LEVERAGES = [(tier, lev, L.LEVERAGES[tier] / L.PASOS_TIER)
+                           for tier, (lo, hi) in L.TIERS.items() for lev in L._escalones(lo, hi, L.PASOS_TIER)]
     L.klines_5m = lambda s, d, usar_cache=False: velas
     L.oi_hist = lambda s, d, usar_cache=False: oi
     L.ls_ratio = lambda s, d, usar_cache=False: ls
@@ -295,6 +306,20 @@ def lectura_actual(heat: np.ndarray, g: Dict, precio: float) -> Dict:
     return out
 
 
+def totales_por_nivel(grupos: List[Tuple[Dict, bool]], ts_e: np.ndarray, log_e: np.ndarray, f: float) -> Dict:
+    """Liquidez viva HOY por nivel de apalancamiento (como la leyenda de TD), en millones de USD."""
+    fin = log_e[-1]
+    out: Dict[str, float] = {}
+    for p, vivo in grupos:
+        if not vivo:
+            continue
+        i_b = min(max(np.searchsorted(ts_e, int(p["nacido_en"]), side="right") - 1, 0), len(ts_e) - 1)
+        v = float(p.get("notional_usd") or 0) * (np.exp(f * (fin - log_e[i_b])) if f else 1.0)
+        out[p["nivel"]] = out.get(p["nivel"], 0.0) + v
+    tot = sum(out.values()) or 1.0
+    return {k: {"musd": round(v / 1e6), "pct": round(100 * v / tot, 1)} for k, v in sorted(out.items(), key=lambda kv: float(kv[0][1:]))}
+
+
 def dibujar(symbol: str, velas: List[List], heat: np.ndarray, g: Dict, destino: Path, titulo: str) -> None:
     import matplotlib
     matplotlib.use("Agg")
@@ -349,6 +374,8 @@ def main() -> int:
     ap.add_argument("--dias", type=int, default=365)
     ap.add_argument("--exponentes", default="1,0.25,0",
                     help="cuanto del decaimiento por cierres se aplica a cada nivel: 1 = produccion, 0 = ninguno, intermedios = mas lento")
+    ap.add_argument("--reparto", choices=("produccion", "td"), default="produccion",
+                    help="reparto por apalancamiento: el del modelo o el de la leyenda de TradingDifferent")
     ap.add_argument("--solo-lectura", action="store_true", help="no dibuja: sólo calcula la lectura de hoy por exponente")
     ap.add_argument("--archivo-oi", default=None, help="oi_historico_<SIMBOLO>.jsonl copiado de la VM, para validar Vision")
     a = ap.parse_args()
@@ -367,7 +394,7 @@ def main() -> int:
     print(f"      {len(velas)} velas ({time.time() - t:.0f} s)", flush=True)
 
     print("[3/4] modelo de produccion sobre la historia larga (una corrida, sin decaimiento: da lo que abrio cada grupo)...", flush=True)
-    r = correr_modelo(a.symbol, a.dias, velas, solo_aperturas(oi), ls)
+    r = correr_modelo(a.symbol, a.dias, velas, solo_aperturas(oi), ls, REPARTO_TD if a.reparto == "td" else None)
     res = r["res"]
     if not res:
         print("      el modelo no devolvio resultado")
@@ -385,11 +412,11 @@ def main() -> int:
     lecturas = {}
     for f in [float(x) for x in a.exponentes.split(",")]:
         heat, g = mapa_de_calor(velas, grupos, ts_e, log_e, f)
-        lecturas[f"{f:g}"] = lectura_actual(heat, g, precio)
+        lecturas[f"{f:g}"] = {**lectura_actual(heat, g, precio), "por_nivel": totales_por_nivel(grupos, ts_e, log_e, f)}
         if a.solo_lectura:
             print(f"      f={f:g}: {lecturas[f'{f:g}']}", flush=True)
             continue
-        destino = SALIDA / f"mapa_largo_{a.symbol}_f{f:g}.png"
+        destino = SALIDA / f"mapa_largo_{a.symbol}{'_td' if a.reparto == 'td' else ''}_f{f:g}.png"
         etiqueta = "como produccion" if f == 1 else ("sin decaimiento" if f == 0 else f"decaimiento ^{f:g}")
         dibujar(a.symbol, velas, heat, g, destino,
                 f"{a.symbol} - mapa de liquidaciones largo (PROTOTIPO) - {etiqueta} - {a.dias} dias de Binance Vision - {datetime.now(timezone.utc):%Y-%m-%d}")
@@ -397,7 +424,7 @@ def main() -> int:
     informe = {"symbol": a.symbol, "dias": a.dias, "oi_muestras": len(oi), "dias_sin_archivo": faltan, "validacion": validacion,
                "segundos_modelo": round(r["segundos"], 1), "pico_gb": round(r["pico_gb"], 2), "metricas_sin_decaimiento": met,
                "log_E_final": float(log_e[-1]), "lectura_actual": lecturas}
-    (SALIDA / f"mapa_largo_{a.symbol}_resultado.json").write_text(json.dumps(informe, indent=2, default=float, ensure_ascii=False))
+    (SALIDA / f"mapa_largo_{a.symbol}{'_td' if a.reparto == 'td' else ''}_resultado.json").write_text(json.dumps(informe, indent=2, default=float, ensure_ascii=False))
     return 0
 
 
