@@ -406,3 +406,48 @@
 @media (max-width: 960px) { .lt-menu-btn { display: inline-flex; } }
 /* Añadido al portar: dentro de .lt-main (columna flex) la página debe ocupar todo el ancho disponible. */
 .lt-main > .lt-page { width: 100%; }
+
+/* ---------- PUENTE DE PALETA (añadido al portar) ----------
+   Las páginas migradas todavía usan utilidades de Tailwind (bg-surface, text-dim, text-slate-500, text-emerald-300…).
+   Acá se re-mapean SOLO dentro de .lt-app a los tokens del diseño nuevo, así toda la página toma la paleta y la
+   legibilidad nuevas sin reescribir cada componente. Fuera de .lt-app (el mapa de liquidaciones) no cambia nada.
+   Los grises "apagados" (faint, slate-500/600) suben a --tx-muted: el diseño exige 5,7:1 como mínimo para cifras chicas. */
+.lt-app {
+  --color-base: var(--bg-app);
+  --color-surface: var(--bg-surface);
+  --color-surface-2: var(--bg-input);
+  --color-surface-3: var(--bg-hover);
+  --color-line: var(--bd-subtle);
+  --color-line-soft: #171C26;
+  --color-txt: var(--tx-primary);
+  --color-dim: var(--tx-secondary);
+  --color-faint: var(--tx-muted);
+  --color-bull: var(--pos);   --color-bull-soft: var(--pos-bg);
+  --color-bear: var(--neg);   --color-bear-soft: var(--neg-bg);
+  --color-warn: var(--warn);  --color-warn-soft: var(--warn-bg);
+  --color-info: var(--accent); --color-info-soft: var(--accent-bg);
+  --font-mono: var(--ff-mono);
+  --font-display: var(--ff-sans);
+
+  --color-slate-100: var(--tx-primary); --color-slate-200: var(--tx-primary);
+  --color-slate-300: var(--tx-secondary); --color-slate-400: var(--tx-secondary);
+  --color-slate-500: var(--tx-muted); --color-slate-600: #7A8497;
+  --color-slate-700: var(--bd-strong); --color-slate-800: var(--bg-raised);
+  --color-slate-900: var(--bg-input); --color-slate-950: var(--bg-app);
+  --color-gray-100: var(--tx-primary); --color-gray-200: var(--tx-primary);
+  --color-gray-300: var(--tx-secondary); --color-gray-400: var(--tx-secondary);
+  --color-gray-500: var(--tx-muted); --color-gray-600: #7A8497;
+
+  --color-emerald-100: #BFEBD8; --color-emerald-200: #96E0C0; --color-emerald-300: #5ED0A2;
+  --color-emerald-400: var(--pos); --color-emerald-500: var(--pos);
+  --color-rose-100: #FADADD; --color-rose-200: #F8C0C5; --color-rose-300: #F59AA2;
+  --color-rose-400: var(--neg); --color-rose-500: var(--neg);
+  --color-amber-100: #FCEBC6; --color-amber-200: #FAE0A8; --color-amber-300: #F8CD85;
+  --color-amber-400: var(--warn); --color-amber-500: var(--warn);
+  --color-sky-100: #D6E6FF; --color-sky-200: #B7D3FE; --color-sky-300: #9CC1FE;
+  --color-sky-400: var(--accent); --color-sky-500: var(--accent);
+}
+
+/* Contenedor del contenido de una página migrada (reemplaza al <main p-4> del marco anterior). Bloque normal, sin gap propio. */
+.lt-content { width: 100%; max-width: var(--w-max); margin: 0 auto; padding: var(--sp-6); min-width: 0; }
+@media (max-width: 760px) { .lt-content { padding: var(--sp-4); } }

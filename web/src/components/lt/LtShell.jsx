@@ -73,7 +73,7 @@ export default function LtShell({ title, activeHref, children }) {
           </div>
         </header>
         <Senales />
-        {children}
+        <main className="lt-content">{children}</main>
       </div>
     </div>
   );

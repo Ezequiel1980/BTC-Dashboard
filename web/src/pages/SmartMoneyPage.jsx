@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import AppShell from '../components/shell/AppShell.jsx';
+import LtShell from '../components/lt/LtShell.jsx';
+import LtTabs from '../components/lt/LtTabs.jsx';
 import WhalesPage, { WhalesContent } from './WhalesPage.jsx';
 import WhaleTrackerPage, { WhaleTrackerContent } from './WhaleTrackerPage.jsx';
 import CapitalizacionRotacion from '../components/CapitalizacionRotacion.jsx';
@@ -48,27 +49,14 @@ export default function SmartMoneyPage() {
   };
 
   return (
-    <AppShell title="Smart Money" activeHref="/smart-money/">
-      <nav className="mb-4 flex flex-wrap items-center gap-1.5">
-        {PESTANAS.map((p) => (
-          <button
-            key={p.id}
-            onClick={() => cambiar(p.id)}
-            className={`rounded-lg px-3 py-1.5 text-left transition-colors ${
-              activa === p.id ? 'bg-surface-3 text-gray-100' : 'text-gray-500 hover:text-gray-300'
-            }`}
-          >
-            <span className="block text-xs font-medium">{p.label}</span>
-            <span className="block text-[10px] text-faint">{p.desc}</span>
-          </button>
-        ))}
-      </nav>
+    <LtShell title="Smart Money" activeHref="/smart-money/">
+      <LtTabs tabs={PESTANAS} active={activa} onChange={cambiar} />
 
       {/* Cada pestaña monta su contenido sin el AppShell propio: el shell lo
           pone esta página, para que no haya dos sidebars anidados. */}
       {activa === 'book' ? <WhalesContent />
         : activa === 'capitalizacion' ? <CapitalizacionRotacion />
           : <WhaleTrackerContent vista={activa} />}
-    </AppShell>
+    </LtShell>
   );
 }

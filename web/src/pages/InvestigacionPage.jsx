@@ -14,7 +14,7 @@ import OtrosBots from '../components/OtrosBots.jsx';
 export default function InvestigacionPage() {
   return (
     <LtShell title="Investigación" activeHref="/investigacion/">
-      <div className="lt-page">
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-6)' }}>
         <header className="lt-page__head">
           <div style={{ maxWidth: '82ch' }}>
             <h2 className="lt-page__title">Investigación</h2>

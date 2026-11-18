@@ -149,7 +149,7 @@ function Curva({ puntos, campo, color }) {
 function Tarjeta({ bot, children }) {
   const esperando = bot.estado === 'esperando_primer_dato';
   return (
-    <section className="rounded-lg border border-white/10 bg-slate-900/40 p-4">
+    <section className="lt-card p-4">
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <h3 className="text-sm font-semibold text-slate-200">{bot.nombre}</h3>
         <Insignia tipo={esperando ? 'espera' : 'ok'}>
@@ -441,15 +441,15 @@ function Calendario({ items }) {
   if (!items?.length) return null;
   const hoy = new Date().toISOString().slice(0, 10);
   return (
-    <section className="mb-4 rounded-lg border border-white/10 bg-slate-900/40 p-4">
+    <section className="mb-4 lt-card p-4">
       <h3 className="mb-2 text-sm font-semibold text-slate-200">Calendario de veredictos</h3>
       <ul className="space-y-1.5 text-xs">
         {items.map((c) => {
           const dias = Math.ceil((new Date(`${c.fecha}T00:00:00Z`) - new Date(`${hoy}T00:00:00Z`)) / 86400000);
           return (
             <li key={c.bot} className="flex flex-wrap items-baseline justify-between gap-2">
-              <span className="text-slate-300">{c.que}</span>
-              <span className="font-mono text-slate-400">
+              <span className="min-w-[14rem] flex-1 text-slate-300">{c.que}</span>
+              <span className="whitespace-nowrap font-mono text-slate-400">
                 {c.fecha} <span className="text-slate-600">· {dias > 0 ? `en ${dias} días` : 'ya se puede evaluar'}</span>
               </span>
             </li>

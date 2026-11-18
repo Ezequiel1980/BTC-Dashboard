@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import AppShell, { Card } from '../components/shell/AppShell.jsx';
+import LtShell from '../components/lt/LtShell.jsx';
+import LtTabs from '../components/lt/LtTabs.jsx';
+import { Card } from '../components/shell/AppShell.jsx';
 import KpiCard, { KpiGrid } from '../components/ui/KpiCard.jsx';
 import Badge from '../components/ui/Badge.jsx';
 import { useMarketSync } from '../hooks/useMarketSync.js';
@@ -138,23 +140,9 @@ export default function JournalPage() {
   const hasTrades = (health?.trades ?? 0) > 0;
 
   return (
-    <AppShell title="Trading Journal" activeHref="/journal/">
-      <div className="mx-auto flex max-w-[1180px] flex-col gap-4">
-        <nav className="flex items-center gap-1.5">
-          {TABS.map((t) => (
-            <button
-              key={t.id}
-              onClick={() => setTab(t.id)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
-                tab === t.id
-                  ? 'bg-surface-3 text-gray-100'
-                  : 'text-gray-500 hover:text-gray-300'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </nav>
+    <LtShell title="Trading Journal" activeHref="/journal/">
+      <div className="flex flex-col gap-4">
+        <LtTabs tabs={TABS} active={tab} onChange={setTab} />
 
         {err && (
           <Card>
@@ -201,7 +189,7 @@ export default function JournalPage() {
           }}
         />
       )}
-    </AppShell>
+    </LtShell>
   );
 }
 
@@ -522,7 +510,8 @@ function HistogramaR({ datos }) {
   const max = Math.max(...datos.cubetas.map((c) => c.n), 1);
 
   return (
-    <div className="flex items-end gap-0.5" style={{ height: 150 }}>
+    <div className="overflow-x-auto">
+    <div className="flex items-end gap-0.5" style={{ height: 150, minWidth: 420 }}>
       {datos.cubetas.map((c) => {
         const alto = (c.n / max) * 120;
         const perdida = c.desde < 0;
@@ -537,6 +526,7 @@ function HistogramaR({ datos }) {
           </div>
         );
       })}
+    </div>
     </div>
   );
 }

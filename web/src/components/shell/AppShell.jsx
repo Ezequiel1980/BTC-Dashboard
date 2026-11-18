@@ -27,22 +27,25 @@ export default function AppShell({ title, activeHref, children }) {
   );
 }
 
-/** Card de sección: contenedor estándar de todo el producto. */
+/**
+ * Card de sección: contenedor estándar de todo el producto.
+ * Usa las clases del diseño nuevo (`lt-card`, de src/lt/lt.css). Sólo la usan páginas ya migradas; el mapa no la usa.
+ */
 export function Card({ icon, title, actions, children, className = '', bodyClassName = '' }) {
   return (
-    <section className={`rounded-xl border border-line bg-surface ${className}`}>
+    <section className={`lt-card ${className}`}>
       {(title || actions) && (
-        <div className="flex flex-wrap items-center gap-3 border-b border-line-soft px-5 py-3">
+        <div className="lt-card__head">
           {title && (
-            <h2 className="flex items-center gap-1.5 font-display text-[12.5px] font-bold uppercase tracking-wider text-dim">
+            <h2 className="lt-card__title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               {icon && <Icon name={icon} className="h-3.5 w-3.5 shrink-0 text-warn" />}
               {title}
             </h2>
           )}
-          {actions && <div className="ml-auto flex items-center gap-2">{actions}</div>}
+          {actions && <div className="lt-card__actions">{actions}</div>}
         </div>
       )}
-      <div className={`p-5 ${bodyClassName}`}>{children}</div>
+      <div className={bodyClassName} style={{ padding: 'var(--sp-4)', minWidth: 0 }}>{children}</div>
     </section>
   );
 }

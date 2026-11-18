@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import AppShell from '../components/shell/AppShell.jsx';
+import LtShell from '../components/lt/LtShell.jsx';
+import LtTabs from '../components/lt/LtTabs.jsx';
 import BotonReanudar from '../components/BotonReanudar.jsx';
 
 /**
@@ -34,17 +35,9 @@ function fmtUsd(v) {
 }
 
 function Etiqueta({ children, tono = 'neutro', titulo }) {
-  const tonos = {
-    ok: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
-    alerta: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
-    malo: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
-    neutro: 'bg-white/5 text-slate-300 border-white/10',
-  };
+  const tonos = { ok: 'lt-chip--pos', alerta: 'lt-chip--warn', malo: 'lt-chip--neg', neutro: '' };
   return (
-    <span
-      title={titulo}
-      className={`inline-flex items-center rounded border px-2 py-0.5 text-xs font-medium ${tonos[tono]}`}
-    >
+    <span title={titulo} className={`lt-chip ${tonos[tono]}`}>
       {children}
     </span>
   );
@@ -52,7 +45,7 @@ function Etiqueta({ children, tono = 'neutro', titulo }) {
 
 function Tarjeta({ titulo, children, nota }) {
   return (
-    <section className="rounded-lg border border-white/10 bg-slate-900/40 p-4">
+    <section className="lt-card p-4">
       <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-400">
         {titulo}
       </h2>
@@ -112,7 +105,7 @@ function Fila({ k, v }) {
 function Lado({ v }) {
   return (
     <Etiqueta tono={v === 'long' ? 'ok' : 'malo'}>
-      {v === 'long' ? 'LONG' : 'SHORT'}
+      {v === 'long' ? '▲ LONG' : '▼ SHORT'}
     </Etiqueta>
   );
 }
@@ -552,81 +545,71 @@ function Historial({ hs, publico, whitelist }) {
         </span>
       </div>
 
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+      <div className="lt-table-wrap">
+        <table className="lt-table">
           <thead>
-            <tr className="text-left text-xs uppercase text-slate-500">
-              <th className="px-3 pb-2 whitespace-nowrap">Cerrado</th>
-              <th className="px-3 pb-2 whitespace-nowrap">Simbolo</th>
-              <th className="px-3 pb-2 whitespace-nowrap text-center">Setup</th>
-              <th className="px-3 pb-2 whitespace-nowrap text-center">Lado</th>
-              <th className="px-3 pb-2 whitespace-nowrap text-center">V</th>
-              <th className="px-3 pb-2 whitespace-nowrap text-right">Entrada</th>
-              <th className="px-3 pb-2 whitespace-nowrap text-right">Slip.</th>
-              <th className="px-3 pb-2 whitespace-nowrap text-right">Salida</th>
-              <th className="px-3 pb-2 whitespace-nowrap">Motivo</th>
-              <th className="px-3 pb-2 whitespace-nowrap text-right">R:R</th>
-              <th className="px-3 pb-2 whitespace-nowrap text-right">R</th>
-              <th className="px-3 pb-2 whitespace-nowrap text-right">USD</th>
-              <th className="px-3 pb-2 whitespace-nowrap text-right">Dur.</th>
+            <tr>
+              <th className="is-txt">Cerrado</th>
+              <th className="is-txt">Símbolo</th>
+              <th className="is-cat">Setup</th>
+              <th className="is-cat">Lado</th>
+              <th className="is-cat">V</th>
+              <th className="is-num">Entrada</th>
+              <th className="is-num">Slip.</th>
+              <th className="is-num">Salida</th>
+              <th className="is-txt">Motivo</th>
+              <th className="is-num">R:R</th>
+              <th className="is-num">R</th>
+              <th className="is-num">USD</th>
+              <th className="is-num">Dur.</th>
             </tr>
           </thead>
-          <tbody className="text-slate-300">
+          <tbody>
             {filtrados.map((t) => (
               <Fragment key={t.id}>
                 <tr
                   onClick={() => setAbierta(abierta === t.id ? null : t.id)}
-                  className="cursor-pointer border-t border-white/5 hover:bg-white/5"
+                  className={`cursor-pointer${abierta === t.id ? ' is-expanded' : ''}`}
                 >
-                  <td className="px-3 py-1.5 whitespace-nowrap text-xs text-slate-500">{t.cerrado || '\u2014'}</td>
-                  <td className="px-3 py-1.5 whitespace-nowrap font-medium">
-                    <span className={fueraDeWhitelist(t.symbol) ? 'text-slate-500' : ''}>
-                      {t.symbol}
-                    </span>
+                  <td className="lt-muted" style={{ whiteSpace: 'nowrap', fontSize: 12 }}>{t.cerrado || '—'}</td>
+                  <td className="is-id">
+                    <span className={fueraDeWhitelist(t.symbol) ? 'lt-muted' : ''}>{t.symbol}</span>
                     {fueraDeWhitelist(t.symbol) && (
-                      // "fuera" y no "ya no se opera": la columna es angosta
-                      // y el texto largo se partia en dos lineas pisando la
-                      // de Setup. La explicacion entera va en el title.
                       <span
-                        className="ml-1 whitespace-nowrap rounded bg-amber-500/10 px-1 text-[10px] text-amber-300/80"
+                        className="lt-chip lt-chip--warn"
+                        style={{ marginLeft: 6, height: 18, padding: '0 6px' }}
                         title="fuera de la whitelist: el bot ya no opera este simbolo, la operacion es anterior al cambio"
                       >
                         fuera
                       </span>
                     )}
                     {t.virtual && (
-                      <span className="ml-1 text-[10px] text-slate-500" title="virtual: no se ejecuto, se mide igual">
+                      <span className="lt-muted" style={{ marginLeft: 6, fontSize: 11 }} title="virtual: no se ejecuto, se mide igual">
                         virt
                       </span>
                     )}
                   </td>
-                  <td className="px-3 py-1.5 whitespace-nowrap text-center">{t.setup}</td>
-                  <td className="px-3 py-1.5 whitespace-nowrap text-center"><Lado v={t.side} /></td>
-                  <td className="px-3 py-1.5 whitespace-nowrap text-center"><Variantes v={t.variantes} /></td>
-                  <td className="px-3 py-1.5 whitespace-nowrap text-right font-mono text-xs">
+                  <td className="is-cat">{t.setup}</td>
+                  <td className="is-cat"><Lado v={t.side} /></td>
+                  <td className="is-cat"><Variantes v={t.variantes} /></td>
+                  <td className="is-num">
                     <Valor v={t.entrada_real ?? t.entrada_planeada} fmt={(x) => String(x)} publico={publico} />
                   </td>
-                  <td className="px-3 py-1.5 whitespace-nowrap text-right font-mono text-xs">
-                    {t.slippage_pct != null ? fmtPct(t.slippage_pct, 3) : '\u2014'}
-                  </td>
-                  <td className="px-3 py-1.5 whitespace-nowrap text-right font-mono text-xs">
+                  <td className="is-num">{t.slippage_pct != null ? fmtPct(t.slippage_pct, 3) : '—'}</td>
+                  <td className="is-num">
                     <Valor v={t.salida} fmt={(x) => String(x)} publico={publico} />
                   </td>
-                  <td className="min-w-[16rem] max-w-[30rem] whitespace-normal break-words px-3 py-1.5 text-xs leading-snug text-slate-500">{t.motivo_cierre || '\u2014'}</td>
-                  <td className="px-3 py-1.5 whitespace-nowrap text-right text-xs">{t.rr_planeado ?? '\u2014'}</td>
-                  <td className={`px-3 py-1.5 whitespace-nowrap text-right font-mono ${(t.r_multiple ?? 0) >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
-                    {t.r_multiple != null ? fmtR(t.r_multiple) : '\u2014'}
+                  <td className="is-long" style={{ fontSize: 12 }}>{t.motivo_cierre || '—'}</td>
+                  <td className="is-num">{t.rr_planeado ?? '—'}</td>
+                  <td className={`is-num ${t.r_multiple == null ? 'lt-muted' : t.r_multiple >= 0 ? 'lt-pos' : 'lt-neg'}`} style={{ fontWeight: 600 }}>
+                    {t.r_multiple != null ? fmtR(t.r_multiple) : '—'}
                   </td>
-                  <td className="px-3 py-1.5 whitespace-nowrap text-right font-mono text-xs">
-                    {t.pnl_usd != null ? fmtUsd(t.pnl_usd) : '\u2014'}
-                  </td>
-                  <td className="px-3 py-1.5 whitespace-nowrap text-right text-xs text-slate-500">
-                    {t.duracion_horas != null ? `${t.duracion_horas}h` : '\u2014'}
-                  </td>
+                  <td className="is-num">{t.pnl_usd != null ? fmtUsd(t.pnl_usd) : '—'}</td>
+                  <td className="is-num lt-muted">{t.duracion_horas != null ? `${t.duracion_horas}h` : '—'}</td>
                 </tr>
                 {abierta === t.id && (
-                  <tr className="bg-black/30">
-                    <td colSpan={13} className="whitespace-normal p-3">
+                  <tr className="lt-row-detail">
+                    <td colSpan={13} style={{ whiteSpace: 'normal' }}>
                       <DetalleTrade t={t} publico={publico} />
                     </td>
                   </tr>
@@ -963,20 +946,20 @@ export default function BotPage() {
 
   if (error && !d) {
     return (
-      <AppShell activeHref="/bot/">
+      <LtShell title="LIQ-Bot" activeHref="/bot/">
         <div className="p-6 text-sm text-slate-400">
           No se pudo leer el estado del bot ({error}). Si nunca corrió, el
           archivo todavía no existe.
         </div>
-      </AppShell>
+      </LtShell>
     );
   }
 
   if (!d) {
     return (
-      <AppShell activeHref="/bot/">
+      <LtShell title="LIQ-Bot" activeHref="/bot/">
         <div className="p-6 text-sm text-slate-500">Cargando…</div>
-      </AppShell>
+      </LtShell>
     );
   }
 
@@ -989,8 +972,8 @@ export default function BotPage() {
   const cv = d.config_version || {};
 
   return (
-    <AppShell activeHref="/bot/">
-      <div className="mx-auto max-w-[100rem] space-y-4 p-4 sm:p-6">
+    <LtShell title="LIQ-Bot" activeHref="/bot/">
+      <div className="space-y-4">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-xl font-semibold text-slate-100">LIQ-Bot</h1>
@@ -1060,21 +1043,7 @@ export default function BotPage() {
           </div>
         )}
 
-        <nav className="flex flex-wrap items-center gap-1.5 border-b border-white/10 pb-2">
-          {PESTANAS.map((x) => (
-            <button
-              key={x.id}
-              type="button"
-              onClick={() => cambiarTab(x.id)}
-              className={`rounded-lg px-3 py-1.5 text-left transition-colors ${
-                tab === x.id ? 'bg-white/10 text-slate-100' : 'text-slate-500 hover:text-slate-300'
-              }`}
-            >
-              <span className="block text-xs font-medium">{x.label}</span>
-              <span className="block text-[10px] text-slate-600">{x.desc}</span>
-            </button>
-          ))}
-        </nav>
+        <LtTabs tabs={PESTANAS} active={tab} onChange={cambiarTab} />
 
         {tab === 'operativa' && (<>
         {/* 2 \u2014 Resumen */}
@@ -1514,6 +1483,6 @@ export default function BotPage() {
           </Tarjeta>
         )}
       </div>
-    </AppShell>
+    </LtShell>
   );
 }

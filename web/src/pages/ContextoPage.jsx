@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import AppShell from '../components/shell/AppShell.jsx';
+import LtShell from '../components/lt/LtShell.jsx';
+import LtTabs from '../components/lt/LtTabs.jsx';
 import { CycleContent } from './CyclePage.jsx';
 import { InformeContent } from './InformePage.jsx';
 
@@ -35,23 +36,10 @@ export default function ContextoPage() {
   };
 
   return (
-    <AppShell title="Contexto" activeHref="/contexto/">
-      <nav className="mb-4 flex flex-wrap items-center gap-1.5">
-        {PESTANAS.map((p) => (
-          <button
-            key={p.id}
-            onClick={() => cambiar(p.id)}
-            className={`rounded-lg px-3 py-1.5 text-left transition-colors ${
-              activa === p.id ? 'bg-surface-3 text-gray-100' : 'text-gray-500 hover:text-gray-300'
-            }`}
-          >
-            <span className="block text-xs font-medium">{p.label}</span>
-            <span className="block text-[10px] text-faint">{p.desc}</span>
-          </button>
-        ))}
-      </nav>
+    <LtShell title="Contexto" activeHref="/contexto/">
+      <LtTabs tabs={PESTANAS} active={activa} onChange={cambiar} />
 
       {activa === 'informe' ? <InformeContent /> : <CycleContent />}
-    </AppShell>
+    </LtShell>
   );
 }
