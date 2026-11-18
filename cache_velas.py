@@ -46,8 +46,8 @@ BINANCE_REST = "https://fapi.binance.com"
 DATA_DIR = Path(os.path.expanduser(
     os.environ.get("LIQ_DATA_DIR", "~/liq-collector")))
 
-# Los mismos cuatro del selector del front. 1d y 1w salieron hace tiempo.
-INTERVALOS = ["5m", "15m", "1h", "4h"]
+# Los del selector del front. 1w salió hace tiempo; 1d volvió el 2026-11-18.
+INTERVALOS = ["5m", "15m", "1h", "4h", "1d"]
 
 # Códigos con los que Binance dice "pará": 429 avisa, 418 es la IP ya
 # baneada, 451 es bloqueo por región.

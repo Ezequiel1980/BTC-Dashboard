@@ -442,14 +442,14 @@ if [ "${SKIP_NGINX}" -eq 0 ]; then
     # minutos de atraso son dos velas que faltan, y una de 4h con media hora
     # de atraso no se nota.
     VELAS_CRON_FINO="4-59/5 * * * * cd ${COLLECTOR_DIR} && ${COLLECTOR_DIR}/venv/bin/python3 cache_velas.py --intervalos 5m,15m >> ${COLLECTOR_DIR}/cache_velas.log 2>&1"
-    VELAS_CRON_GRUESO="8,38 * * * * cd ${COLLECTOR_DIR} && ${COLLECTOR_DIR}/venv/bin/python3 cache_velas.py --intervalos 1h,4h >> ${COLLECTOR_DIR}/cache_velas.log 2>&1"
+    VELAS_CRON_GRUESO="8,38 * * * * cd ${COLLECTOR_DIR} && ${COLLECTOR_DIR}/venv/bin/python3 cache_velas.py --intervalos 1h,4h,1d >> ${COLLECTOR_DIR}/cache_velas.log 2>&1"
     $SSH "
         crontab -l 2>/dev/null | grep -v 'cache_velas' > /tmp/cv.txt || true
         echo '${VELAS_CRON_FINO}' >> /tmp/cv.txt
         echo '${VELAS_CRON_GRUESO}' >> /tmp/cv.txt
         crontab /tmp/cv.txt && rm -f /tmp/cv.txt
     "
-    echo "      caché de velas en cron (5m/15m cada 5 min · 1h/4h cada 30)"
+    echo "      caché de velas en cron (5m/15m cada 5 min · 1h/4h/1d cada 30)"
 
     HEATMAP_CRON="*/5 * * * * cd ${COLLECTOR_DIR} && ${COLLECTOR_DIR}/venv/bin/python3 liq_heatmap.py >> ${COLLECTOR_DIR}/liq_heatmap.log 2>&1"
     $SSH "

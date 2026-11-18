@@ -71,10 +71,15 @@ MODEL_VERSION = "eventos-render-1"
 
 # Ventana por timeframe, en horas. Son las que pidió Ezequiel: cada una
 # muestra el tramo donde los pools de ese timeframe todavía dicen algo.
-VENTANAS_H = {"5m": 12, "15m": 36, "1h": 120, "4h": 480}
+VENTANAS_H = {"5m": 12, "15m": 36, "1h": 120, "4h": 480,
+              # 1D (2026-11-18): 28 días, el máximo que da el OI de Binance (el modelo guarda 28). Una columna por día.
+              "1d": 672}
+
+# Los timeframes que ya existían: la bitácora del imán (serie que se está midiendo) sigue anotando sólo estos.
+TF_BITACORA = ("5m", "15m", "1h", "4h")
 
 # Minutos por columna de cada timeframe.
-PASO_MIN = {"5m": 5, "15m": 15, "1h": 60, "4h": 240}
+PASO_MIN = {"5m": 5, "15m": 15, "1h": 60, "4h": 240, "1d": 1440}
 
 # Alto de una celda de precio, como FRACCIÓN del precio y no un monto fijo:
 # así una celda significa lo mismo en BTC que en DOGE.
@@ -106,6 +111,7 @@ CELDA_PCT_POR_TF = {
     "15m": float(os.environ.get("LIQ_EVENTOS_CELDA_15M", "0.0005")),
     "1h": float(os.environ.get("LIQ_EVENTOS_CELDA_1H", "0.0008")),
     "4h": float(os.environ.get("LIQ_EVENTOS_CELDA_4H", "0.0015")),
+    "1d": float(os.environ.get("LIQ_EVENTOS_CELDA_1D", "0.0025")),
 }
 
 # El de 5m, para lo que todavía no distingue por timeframe.
@@ -290,6 +296,7 @@ RANGO_VISTA_POR_TF = {
     "15m": float(os.environ.get("LIQ_EVENTOS_VISTA_15M", "0.03")),
     "1h": float(os.environ.get("LIQ_EVENTOS_VISTA_1H", "0.05")),
     "4h": float(os.environ.get("LIQ_EVENTOS_VISTA_4H", "0.05")),
+    "1d": float(os.environ.get("LIQ_EVENTOS_VISTA_1D", "0.10")),
 }
 
 # Rango vertical de la GRILLA de calibración, como fracción del precio de
@@ -1300,6 +1307,8 @@ def _anotar_iman(symbol: str, precio: float, tfs: Dict) -> None:
             "model_version": MODEL_VERSION,
         }
         for tf, m in tfs.items():
+            if tf not in TF_BITACORA:
+                continue
             fila[tf] = iman(m.get("acumulados") or {}, precio)
         with BITACORA_IMAN.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(fila, ensure_ascii=False) + "\n")

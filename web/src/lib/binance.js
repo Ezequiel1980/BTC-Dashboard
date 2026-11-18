@@ -31,14 +31,14 @@ const INTERVAL_MS = {
   '1w': 7 * 24 * 60 * 60_000,
 };
 
-// 1D y 1W salieron del selector: a esa escala el rango de precios es tan
-// amplio que las 120 filas del mapa no distinguen niveles útiles, y el
-// interés abierto real (30 días) ocupaba una franja mínima del ancho.
+// 1W sigue fuera del selector. 1D volvió el 2026-11-18 a pedido de Ezequiel, pero con su propia grilla: 28 columnas diarias y
+// celdas de 0,25% (el mapa por eventos las arma en liq_pools_eventos_render.py), no las 120 filas de entonces.
 export const INTERVALS = [
   { id: '5m', label: '5m' },
   { id: '15m', label: '15m' },
   { id: '1h', label: '1H' },
   { id: '4h', label: '4H' },
+  { id: '1d', label: '1D' },
 ];
 
 function toCandle(k) {

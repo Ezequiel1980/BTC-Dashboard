@@ -25,7 +25,7 @@ import { HERRAMIENTAS, puntosDe, tipoDe } from '../lib/drawingTools/herramientas
 const LEVERAGES = ['x10', 'x25', 'x50', 'x100'];
 
 /** Segundos que dura una vela de cada timeframe. */
-const TF_SECONDS = { '5m': 300, '15m': 900, '1h': 3600, '4h': 14400 };
+const TF_SECONDS = { '5m': 300, '15m': 900, '1h': 3600, '4h': 14400, '1d': 86400 };
 
 /**
  * Cuántos días de velas pedir por timeframe.
@@ -44,7 +44,7 @@ const TF_SECONDS = { '5m': 300, '15m': 900, '1h': 3600, '4h': 14400 };
  *   1h          1500             62.5 días
  *   4h          1500            250.0 días
  */
-const TF_DAYS = { '5m': 5.2, '15m': 15.6, '1h': 62.5, '4h': 250 };
+const TF_DAYS = { '5m': 5.2, '15m': 15.6, '1h': 62.5, '4h': 250, '1d': 365 };
 
 /**
  * Lo mismo, para el modelo por EVENTOS, cuyas ventanas son mucho mas cortas.
@@ -65,7 +65,7 @@ const TF_DAYS = { '5m': 5.2, '15m': 15.6, '1h': 62.5, '4h': 250 };
  * cambian del lado del modelo, esto se puede derivar de ahi en vez de
  * repetirlo.
  */
-const TF_DAYS_EVENTOS = { '5m': 0.65, '15m': 2, '1h': 6.5, '4h': 26 };
+const TF_DAYS_EVENTOS = { '5m': 0.65, '15m': 2, '1h': 6.5, '4h': 26, '1d': 36 };
 
 /** Cuántas liquidaciones se marcan en el chart. Más satura el gráfico. */
 const MAX_MARKERS = 40;
@@ -94,7 +94,7 @@ const MAX_MARKERS = 40;
  * cinco minutos: si los datos vinieran recortados al encuadre, un movimiento
  * del 1% dejaría el borde del mapa sin nada que dibujar.
  */
-const RANGO_VISTA = { '5m': 0.015, '15m': 0.03, '1h': 0.05, '4h': 0.05 };
+const RANGO_VISTA = { '5m': 0.015, '15m': 0.03, '1h': 0.05, '4h': 0.05, '1d': 0.10 };
 const RANGO_VISTA_DEFECTO = 0.05;
 
 /**
@@ -123,7 +123,7 @@ function rangoVertical(timeframe, modelo, alcance) {
 }
 
 /** Segundos por vela, para que la Regla pueda decir "N velas" y no sólo tiempo. */
-const TF_SEGUNDOS = { '5m': 300, '15m': 900, '1h': 3600, '4h': 14400 };
+const TF_SEGUNDOS = { '5m': 300, '15m': 900, '1h': 3600, '4h': 14400, '1d': 86400 };
 
 const THEME = {
   bg: '#12141c',
@@ -210,6 +210,7 @@ const VENTANA_TEXTO = {
   '15m': 'últimas 36 h',
   '1h': 'últimos 5 días',
   '4h': 'últimos 20 días',
+  '1d': 'últimos 28 días',
 };
 
 /**
