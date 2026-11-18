@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import LtShell from '../components/lt/LtShell.jsx';
 import LtTabs from '../components/lt/LtTabs.jsx';
+import Frescura from '../components/lt/Frescura.jsx';
 import BotonReanudar from '../components/BotonReanudar.jsx';
 
 /**
@@ -980,7 +981,7 @@ export default function BotPage() {
           <div>
             <h1 className="text-xl font-semibold text-slate-100">LIQ-Bot</h1>
             <p className="text-xs text-slate-500">
-              actualizado {d.generado_at || '\u2014'} &middot; refresca cada 30 s
+              <Frescura iso={d.generado_at} cadaMin={15} /> &middot; el bot lo renueva cada 15 min, esta página lo revisa cada 30 s
               {cv.hash && (
                 <>
                   {' \u00b7 config '}

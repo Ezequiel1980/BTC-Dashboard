@@ -460,3 +460,11 @@
 
 /* Páginas de gráficos anchos (el mapa): ocupan todo el ancho disponible, como antes. */
 .lt-content--wide { max-width: none; padding: var(--sp-4); }
+
+/* ---------- PULIDO: tablas de las páginas migradas que todavía no usan .lt-table ----------
+   Letra mínima de 12,5 px, aire en las celdas y una línea fina entre filas. Sólo dentro de .lt-app. */
+.lt-app table:not(.lt-table) { font-size: 12.5px; border-collapse: separate; border-spacing: 0; }
+.lt-app table:not(.lt-table) th { padding: 6px 10px; font-weight: var(--fw-medium); color: var(--tx-secondary); white-space: nowrap; border-bottom: 1px solid var(--bd-default); }
+.lt-app table:not(.lt-table) td { padding: 6px 10px; border-bottom: 1px solid var(--bd-subtle); vertical-align: top; }
+.lt-app table:not(.lt-table) tbody tr:hover td { background: var(--bg-hover); }
+.lt-app table:not(.lt-table) tbody tr:last-child td { border-bottom: 0; }
