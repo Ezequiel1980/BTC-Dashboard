@@ -162,18 +162,37 @@ def velas_5m(symbol: str, dias: int) -> List[List]:
 
 
 def solo_aperturas(oi: Dict[int, float]) -> Dict[int, float]:
-    """Variante SIN decaimiento por cierres: un OI que sólo acumula las subas. El modelo nunca ve una baja, así que no achica los pools viejos."""
+    """Un OI que sólo acumula las subas: el modelo nunca ve una baja, así que cada grupo conserva su notional de nacimiento."""
     out: Dict[int, float] = {}
     acum = None
     previo = None
     for t in sorted(oi):
-        if previo is None:
-            acum = oi[t]
-        else:
-            acum += max(0.0, oi[t] - previo)
+        acum = oi[t] if previo is None else acum + max(0.0, oi[t] - previo)
         previo = oi[t]
         out[t] = acum
     return out
+
+
+def curva_cierres(velas: List[List], oi: Dict[int, float]) -> Tuple[np.ndarray, np.ndarray]:
+    """
+    log E(t): el factor acumulado de cierres, con la MISMA regla que el modelo (cada baja de OI cierra esa fracción del libro).
+    Con exponente 1 reproduce el decaimiento de producción; con 0 no hay decaimiento.
+    """
+    ts, logs = [], []
+    previo = None
+    log_e = 0.0
+    for v in velas:
+        t = int(v[0])
+        actual = oi.get(t)
+        if actual is None:
+            continue
+        if previo is not None and actual < previo and previo > 0:
+            fr = min(1.0, (previo - actual) / previo)
+            log_e += np.log(max(1.0 - fr, 1e-12))
+        previo = actual
+        ts.append(t)
+        logs.append(log_e)
+    return np.array(ts), np.array(logs)
 
 
 # --- Modelo (el de producción, sin tocar) -----------------------------------------------------------
@@ -229,12 +248,11 @@ def correr_modelo(symbol: str, dias: int, velas: List[List], oi: Dict[int, float
 
 # --- Dibujo ----------------------------------------------------------------------------------------
 
-def dibujar(symbol: str, velas: List[List], vivos: List[Dict], muertos: List[Dict], destino: Path, titulo: str) -> Dict:
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    from matplotlib.colors import LinearSegmentedColormap
-
+def mapa_de_calor(velas: List[List], grupos: List[Tuple[Dict, bool]], ts_e: np.ndarray, log_e: np.ndarray, f: float) -> Tuple[np.ndarray, Dict]:
+    """
+    Liquidez viva por (precio, día). Cada grupo vale, el día c: tam x (E(c)/E(nacimiento))^f, donde `tam` es lo que abrió
+    (sale de la corrida sin decaimiento) y E la curva de cierres. f = 1: producción · f = 0: sin decaimiento.
+    """
     t0 = int(velas[0][0]) // 86_400_000 * 86_400_000
     n_cols = (int(velas[-1][0]) - t0) // 86_400_000 + 1
     lo = min(float(v[3]) for v in velas)
@@ -242,26 +260,48 @@ def dibujar(symbol: str, velas: List[List], vivos: List[Dict], muertos: List[Dic
     pmin, pmax = lo * 0.75, hi * 1.25
     n_rows = 420
     h = (pmax - pmin) / n_rows
-    diff = np.zeros((n_rows, n_cols + 1))
+    fin_dia = t0 + (np.arange(n_cols) + 1) * 86_400_000 - 1
+    idx = np.clip(np.searchsorted(ts_e, fin_dia, side="right") - 1, 0, len(ts_e) - 1)
+    le_col = log_e[idx]
+    heat = np.zeros((n_rows, n_cols))
+    for p, vivo in grupos:
+        n = float(p.get("notional_usd") or 0)
+        r = int((float(p["precio"]) - pmin) / h)
+        if n <= 0 or not 0 <= r < n_rows:
+            continue
+        c0 = int(min(max((int(p["nacido_en"]) - t0) // 86_400_000, 0), n_cols - 1))
+        c1 = n_cols - 1 if vivo else int(min(max((int(p["muerto_en"]) - t0) // 86_400_000, 0), n_cols - 1))
+        if c1 < c0:
+            continue
+        if f == 0:
+            heat[r, c0:c1 + 1] += n
+        else:
+            i_b = min(max(np.searchsorted(ts_e, int(p["nacido_en"]), side="right") - 1, 0), len(ts_e) - 1)
+            heat[r, c0:c1 + 1] += n * np.exp(f * (le_col[c0:c1 + 1] - log_e[i_b]))
+    return heat, {"t0": t0, "n_cols": n_cols, "pmin": pmin, "pmax": pmax, "n_rows": n_rows, "h": h}
 
-    def col(t):
-        return int(min(max((int(t) - t0) // 86_400_000, 0), n_cols - 1))
 
-    usados = 0
-    for lista, vivo in ((vivos, True), (muertos, False)):
-        for p in lista:
-            n = float(p.get("notional_usd") or 0)
-            r = int((float(p["precio"]) - pmin) / h)
-            if n <= 0 or not 0 <= r < n_rows:
-                continue
-            c0 = col(p["nacido_en"])
-            c1 = n_cols - 1 if vivo else col(p["muerto_en"])
-            diff[r, c0] += n
-            diff[r, c1 + 1] -= n
-            usados += 1
-    heat = np.cumsum(diff[:, :n_cols], axis=1)
+def lectura_actual(heat: np.ndarray, g: Dict, precio: float) -> Dict:
+    """Lo que dice la ultima columna: liquidez arriba y abajo del precio, a +-10% y +-20%."""
+    col = heat[:, -1]
+    filas = g["pmin"] + (np.arange(g["n_rows"]) + 0.5) * g["h"]
+    out = {"total_musd": round(float(col.sum()) / 1e6)}
+    for pct in (10, 20):
+        arriba = float(col[(filas > precio) & (filas <= precio * (1 + pct / 100))].sum())
+        abajo = float(col[(filas < precio) & (filas >= precio * (1 - pct / 100))].sum())
+        tot = arriba + abajo
+        out[f"+-{pct}%"] = {"arriba_musd": round(arriba / 1e6), "abajo_musd": round(abajo / 1e6),
+                            "presion": round((arriba - abajo) / tot, 3) if tot else None}
+    return out
 
-    # Escala: percentiles sobre las celdas con liquidez, en log, para que lo viejo (que el modelo va achicando con los cierres) no desaparezca
+
+def dibujar(symbol: str, velas: List[List], heat: np.ndarray, g: Dict, destino: Path, titulo: str) -> None:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import LinearSegmentedColormap
+
+    t0, n_cols, pmin, pmax = g["t0"], g["n_cols"], g["pmin"], g["pmax"]
     pos = heat[heat > 0]
     vmax = np.percentile(pos, 99.5) if pos.size else 1.0
     img = np.where(heat > 0, np.sqrt(np.clip(heat / vmax, 0, 1)), np.nan)
@@ -273,8 +313,6 @@ def dibujar(symbol: str, velas: List[List], vivos: List[Dict], muertos: List[Dic
     ax.set_facecolor("#0b0e13")
     ax.imshow(img, origin="lower", aspect="auto", cmap=cmap, vmin=0, vmax=1, interpolation="nearest",
               extent=(0, n_cols, pmin, pmax), alpha=0.95)
-
-    # Velas diarias
     por_dia: Dict[int, List[float]] = {}
     for v in velas:
         d = (int(v[0]) - t0) // 86_400_000
@@ -289,13 +327,12 @@ def dibujar(symbol: str, velas: List[List], vivos: List[Dict], muertos: List[Dic
         color = "#26a69a" if c >= o else "#ef5350"
         ax.vlines(d + 0.5, ll, hh, color=color, lw=0.8)
         ax.vlines(d + 0.5, min(o, c), max(o, c), color=color, lw=2.6)
-
     ax.set_xlim(0, n_cols)
     ax.set_ylim(pmin, pmax)
     marcas = list(range(0, n_cols, 30))
     ax.set_xticks([m + 0.5 for m in marcas])
     ax.set_xticklabels([datetime.fromtimestamp((t0 + m * 86_400_000) / 1000, timezone.utc).strftime("%d %b %y") for m in marcas],
-                       color="#8590a3", fontsize=8, rotation=0)
+                       color="#8590a3", fontsize=8)
     ax.tick_params(axis="y", colors="#8590a3", labelsize=8)
     ax.yaxis.tick_right()
     for s in ax.spines.values():
@@ -304,53 +341,63 @@ def dibujar(symbol: str, velas: List[List], vivos: List[Dict], muertos: List[Dic
     fig.tight_layout()
     fig.savefig(destino, facecolor=fig.get_facecolor())
     plt.close(fig)
-    return {"columnas": n_cols, "filas": n_rows, "pools_dibujados": usados, "rango_precio": [round(pmin), round(pmax)]}
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("symbol", nargs="?", default="BTCUSDT")
     ap.add_argument("--dias", type=int, default=365)
-    ap.add_argument("--sin-cierres", action="store_true", help="variante: los cierres (bajas de OI) no achican los pools viejos")
+    ap.add_argument("--exponentes", default="1,0.25,0",
+                    help="cuanto del decaimiento por cierres se aplica a cada nivel: 1 = produccion, 0 = ninguno, intermedios = mas lento")
+    ap.add_argument("--solo-lectura", action="store_true", help="no dibuja: sólo calcula la lectura de hoy por exponente")
     ap.add_argument("--archivo-oi", default=None, help="oi_historico_<SIMBOLO>.jsonl copiado de la VM, para validar Vision")
     a = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
     CACHE.mkdir(parents=True, exist_ok=True)
 
     t = time.time()
-    print(f"[1/4] interés abierto de Binance Vision, {a.dias} días…", flush=True)
+    print(f"[1/4] interes abierto de Binance Vision, {a.dias} dias...", flush=True)
     oi, ls, faltan = interes_abierto(a.symbol, a.dias)
-    print(f"      {len(oi)} muestras de OI, {len(ls)} de ratio, días sin archivo: {len(faltan)} {faltan[:3]} ({time.time() - t:.0f} s)", flush=True)
-
-    validacion = None
-    if a.archivo_oi:
-        validacion = validar_contra_archivo(a.symbol, oi, ls, Path(a.archivo_oi))
-        print("      validación contra el archivo propio:", json.dumps(validacion, ensure_ascii=False), flush=True)
+    print(f"      {len(oi)} muestras de OI, {len(ls)} de ratio, dias sin archivo: {len(faltan)} ({time.time() - t:.0f} s)", flush=True)
+    validacion = validar_contra_archivo(a.symbol, oi, ls, Path(a.archivo_oi)) if a.archivo_oi else None
 
     t = time.time()
-    print("[2/4] velas de 5 min (API de Binance)…", flush=True)
+    print("[2/4] velas de 5 min (API de Binance)...", flush=True)
     velas = velas_5m(a.symbol, a.dias)
     print(f"      {len(velas)} velas ({time.time() - t:.0f} s)", flush=True)
 
-    print("[3/4] modelo de producción sobre la historia larga…" + (" (variante sin cierres)" if a.sin_cierres else ""), flush=True)
-    r = correr_modelo(a.symbol, a.dias, velas, solo_aperturas(oi) if a.sin_cierres else oi, ls)
+    print("[3/4] modelo de produccion sobre la historia larga (una corrida, sin decaimiento: da lo que abrio cada grupo)...", flush=True)
+    r = correr_modelo(a.symbol, a.dias, velas, solo_aperturas(oi), ls)
     res = r["res"]
     if not res:
-        print("      el modelo no devolvió resultado")
+        print("      el modelo no devolvio resultado")
         return 1
     met = res["metricas"]
-    print(f"      {r['segundos']:.0f} s · pico de memoria {r['pico_gb']:.2f} GB · vivos {met['vivos_ahora']} · muertos {met['muertos']} · nacidos {met['nacidos']}", flush=True)
-    print(f"      ventana real: desde {res['desde']} · velas {res['velas']}", flush=True)
+    print(f"      {r['segundos']:.0f} s - pico de memoria {r['pico_gb']:.2f} GB - vivos {met['vivos_ahora']} - muertos {met['muertos']} - nacidos {met['nacidos']}", flush=True)
+    grupos = [(p, True) for p in r["vivos"]] + [(p, False) for p in r["muertos"]]
+    ts_e, log_e = curva_cierres(velas, oi)
+    precio = float(velas[-1][4])
+    oi_hoy_musd = oi[max(oi)] * float(velas[-1][4]) / 1e6
+    print(f"      OI de hoy: {oi_hoy_musd:,.0f} M USD (lo que hay abierto en total, ambos lados)", flush=True)
+    print(f"      curva de cierres: E final = {np.exp(log_e[-1]):.3e} ({log_e[-1]:.1f} en log)", flush=True)
 
-    print("[4/4] dibujo…", flush=True)
-    sufijo = "_sin_cierres" if a.sin_cierres else ""
-    destino = SALIDA / f"mapa_largo_{a.symbol}{sufijo}.png"
-    d = dibujar(a.symbol, velas, r["vivos"], r["muertos"], destino,
-                f"{a.symbol} · mapa de liquidaciones largo (PROTOTIPO{', sin decaimiento por cierres' if a.sin_cierres else ', con cierres como en producción'}) · {a.dias} días de Binance Vision · {datetime.now(timezone.utc):%Y-%m-%d}")
-    print(f"      {destino}  {d}", flush=True)
+    print("[4/4] mapas...", flush=True)
+    lecturas = {}
+    for f in [float(x) for x in a.exponentes.split(",")]:
+        heat, g = mapa_de_calor(velas, grupos, ts_e, log_e, f)
+        lecturas[f"{f:g}"] = lectura_actual(heat, g, precio)
+        if a.solo_lectura:
+            print(f"      f={f:g}: {lecturas[f'{f:g}']}", flush=True)
+            continue
+        destino = SALIDA / f"mapa_largo_{a.symbol}_f{f:g}.png"
+        etiqueta = "como produccion" if f == 1 else ("sin decaimiento" if f == 0 else f"decaimiento ^{f:g}")
+        dibujar(a.symbol, velas, heat, g, destino,
+                f"{a.symbol} - mapa de liquidaciones largo (PROTOTIPO) - {etiqueta} - {a.dias} dias de Binance Vision - {datetime.now(timezone.utc):%Y-%m-%d}")
+        print(f"      f={f:g}: {destino.name} - lectura de hoy {lecturas[f'{f:g}']}", flush=True)
     informe = {"symbol": a.symbol, "dias": a.dias, "oi_muestras": len(oi), "dias_sin_archivo": faltan, "validacion": validacion,
-               "segundos_modelo": round(r["segundos"], 1), "pico_gb": round(r["pico_gb"], 2), "metricas": met, "dibujo": d}
-    (SALIDA / f"mapa_largo_{a.symbol}{sufijo}_resultado.json").write_text(json.dumps(informe, indent=2, default=float, ensure_ascii=False))
+               "segundos_modelo": round(r["segundos"], 1), "pico_gb": round(r["pico_gb"], 2), "metricas_sin_decaimiento": met,
+               "log_E_final": float(log_e[-1]), "lectura_actual": lecturas}
+    (SALIDA / f"mapa_largo_{a.symbol}_resultado.json").write_text(json.dumps(informe, indent=2, default=float, ensure_ascii=False))
     return 0
 
 

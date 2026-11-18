@@ -1,0 +1,94 @@
+{
+  "symbol": "ETHUSDT",
+  "dias": 365,
+  "oi_muestras": 105401,
+  "dias_sin_archivo": [],
+  "validacion": null,
+  "segundos_modelo": 9.3,
+  "pico_gb": 0.48,
+  "metricas_sin_decaimiento": {
+    "nacidos": 578452,
+    "slices": 2719417,
+    "muertos": 501950,
+    "cerrados_por_oi": 4,
+    "notional_cerrado_usd": 0.0,
+    "cuadra": true,
+    "nacidos_por_dia": 1580.5,
+    "muertos_por_dia": 1371.4,
+    "vivos_ahora": 76498,
+    "vivos_agrupados": 75145,
+    "vida_media_h": 58.83,
+    "vida_promedio_h": 411.57,
+    "pct_tocados_antes_24h": 34.9,
+    "distancia_media_pct": 48.963,
+    "distancia_mediana_pct": 47.869
+  },
+  "log_E_final": -31.276714916263234,
+  "lectura_actual": {
+    "1": {
+      "total_musd": 1674,
+      "+-10%": {
+        "arriba_musd": 253,
+        "abajo_musd": 306,
+        "presion": -0.096
+      },
+      "+-20%": {
+        "arriba_musd": 542,
+        "abajo_musd": 372,
+        "presion": 0.187
+      }
+    },
+    "0.5": {
+      "total_musd": 2738,
+      "+-10%": {
+        "arriba_musd": 272,
+        "abajo_musd": 347,
+        "presion": -0.122
+      },
+      "+-20%": {
+        "arriba_musd": 616,
+        "abajo_musd": 426,
+        "presion": 0.183
+      }
+    },
+    "0.35": {
+      "total_musd": 3500,
+      "+-10%": {
+        "arriba_musd": 278,
+        "abajo_musd": 395,
+        "presion": -0.175
+      },
+      "+-20%": {
+        "arriba_musd": 641,
+        "abajo_musd": 504,
+        "presion": 0.119
+      }
+    },
+    "0.25": {
+      "total_musd": 4345,
+      "+-10%": {
+        "arriba_musd": 282,
+        "abajo_musd": 481,
+        "presion": -0.261
+      },
+      "+-20%": {
+        "arriba_musd": 658,
+        "abajo_musd": 659,
+        "presion": -0.0
+      }
+    },
+    "0": {
+      "total_musd": 14481,
+      "+-10%": {
+        "arriba_musd": 293,
+        "abajo_musd": 1741,
+        "presion": -0.712
+      },
+      "+-20%": {
+        "arriba_musd": 705,
+        "abajo_musd": 3323,
+        "presion": -0.65
+      }
+    }
+  }
+}
