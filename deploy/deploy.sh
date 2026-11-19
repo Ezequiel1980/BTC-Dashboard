@@ -508,7 +508,7 @@ echo "      scorecard v3 (simulador del bot, eventos) en cron (cada 30 min)"
 # APARTE por símbolo (liq_eventos_mapa_<SIM>LARGO.json): no toca lo que reescribe el ciclo de 5 minutos. Si falla un símbolo se conserva el
 # archivo anterior y el front cae solo al 1D de 28 días. El caché de Vision va fuera del directorio del colector.
 for f in mapa_largo_prototipo.py mapa_largo_generar.py mapa_largo_cron.py; do
-    sed 's/$//' "${REPO_DIR}/${f}" | $SSH "cat > ${COLLECTOR_DIR}/${f}.new && mv ${COLLECTOR_DIR}/${f}.new ${COLLECTOR_DIR}/${f}"
+    sed 's/\r$//' "${REPO_DIR}/${f}" | $SSH "cat > ${COLLECTOR_DIR}/${f}.new && mv ${COLLECTOR_DIR}/${f}.new ${COLLECTOR_DIR}/${f}"
 done
 $SSH "mkdir -p /home/${VM_USER}/mapa-largo-cache"
 MAPALARGO_CRON="40 3 * * * flock -n /tmp/liq-mapa_largo.lock -c \"cd ${COLLECTOR_DIR} && MAPA_LARGO_CACHE=/home/${VM_USER}/mapa-largo-cache nice -n 19 ./venv/bin/python3 mapa_largo_cron.py >> ${COLLECTOR_DIR}/mapa_largo.log 2>&1\""
