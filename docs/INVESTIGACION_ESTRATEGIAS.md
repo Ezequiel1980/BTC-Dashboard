@@ -2401,6 +2401,46 @@ Sin parciales, sin trailing, sin otra variante, **sin explorar 3 ó 5 velas ni o
 **Límites conocidos de antemano.** Un solo régimen (mercado mayormente bajista, con cortos a favor). Regla post-hoc. El reproductor asume que tocar el límite es llenarse. La
 muestra de BTC y ETH crece ~5 trades por semana, y los trades reales (decenas) no alcanzan para distinguir esta regla del azar por sí solos.
 
+#### Resultado de la Fase 20: no pasa (2026-11-19)
+
+Corrido **una sola vez** con `gestion_salidas_v4.py` (15 tests, 6 mutaciones atrapadas; B0 reproduce exactamente al de la Fase 8), tal como quedó preregistrado.
+
+    BTC+ETH: 199 señales en 28 días (17/10 a 16/11)     R neto medio por señal (0 si no operó)
+    B0  (actual)                  +0,086
+    V4  (4 cierres de 15m)        +0,102    diferencia +0,016R    p = 0,43
+    V4 con costo al doble         −0,006
+    mitad 1: +0,086   mitad 2: −0,046
+
+| Condición | Resultado |
+|---|---|
+| 1. diferencia ≥ +0,15R | **no** (+0,016R) |
+| 2. p < 0,01 | **no** (0,43) |
+| 3. R medio de V4 > 0 | sí (+0,102R) |
+| 4. positiva en las dos mitades | **no** (−0,046R en la segunda) |
+| 5. R medio > 0 con costo al doble | **no** (−0,006R) |
+
+Falla 4 de 5. **El bot sigue como está** y, según lo fijado, no se prueban otros números (3 ó 5 velas, otro nivel) sobre estos datos.
+
+**Lo que explica el resultado (descriptivo, publicado entero):**
+
+| | B0 (actual) | V4 |
+|---|---|---|
+| Stops | 90 (−1,17R c/u) | 53 (−1,16R c/u) |
+| Break-even | — | 50 (≈ 0,00R) |
+| Objetivos | 36 (+3,36R c/u) | 24 (+3,41R c/u) |
+
+- V4 **salva 37 stops** (+1,18R cada uno: de −1,17R a ≈ 0): esos son los "stops sin sentido" que se perciben, y existen (37 de 90, el 41 %).
+- Pero **corta 12 ganadores** que habrían llegado al objetivo (−3,26R cada uno), y 1 caso más (−1,26R). Neto: 37 × 1,18 − 12 × 3,26 − 1,26 ≈ +3,3R sobre 199 señales = +0,016R por señal.
+- La cuenta de equilibrio es simple: la regla conviene si por cada ganador que corta salva **más de 2,8 stops** (3,26 ÷ 1,18). Observado: 37 a 12 = **3,1 a 1**. Está en el borde, y con estas muestras no se distingue de 2,8 ni de 3,5.
+- **El efecto cuelga de un solo día:** la diferencia total es +3,2R; sin el mejor día (30/10, +6,8R) es **−3,6R**. Por semana el signo cambia (−0,81, −0,04, +0,31, −0,32, +0,10, +0,00 R por señal). Días a favor/en contra/sin cambio: 9 / 6 / 13.
+- Por símbolo: BTC B0 +0,29 → V4 +0,33; ETH B0 −0,08 → V4 −0,09 (n = 89 y 110).
+- **Operaciones reales** (23 reproducibles): R real +0,276 contra B0 reproducido +0,292, y el signo coincide en 23 de 23 → el reproductor se parece a lo que pasó. En esas mismas operaciones V4 da **+0,208**, es decir −0,07R contra lo real. Armó break-even en 16 de 23.
+- Robustez (no decide, 94 señales de otros símbolos en 7 días, un solo mercado): V4 −0,19R contra B0.
+
+**Lo que dice, y lo que no.** Dice que la regla **no mejora al bot con estos datos**, y que el trade-off es casi exacto: lo que se gana protegiendo stops se pierde cortando ganadores, igual que con M15 en la Fase 8. **No dice** que la regla no sirva: con ~200 señales este test sólo detecta mejoras de +0,15R o más. Tampoco dice que los stops sean "sin sentido": con R:R 3 el bot **pierde por diseño 7 de cada 10 trades** (equilibrio ≈ 30 % de aciertos); 90 stops en 127 operadas es 71 %, lo esperable.
+
+**Camino abierto, sin tocar el bot:** repetir este mismo reproductor sobre las señales **posteriores a hoy**, una sola vez y con el mismo criterio, cuando haya ≥ 250 señales y ≥ 45 días nuevos. No requiere ningún cambio al bot ni a las sombras. Hay que preregistrarlo antes (suma 1 intento más a la familia).
+
 ## 5. Lo que este plan NO promete
 
 - **No** promete que haya edge. Siete cosas medidas dieron nulo y una sola dio

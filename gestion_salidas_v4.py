@@ -248,7 +248,7 @@ def main(argv: List[str]) -> int:
         print("Por símbolo:", {k: f"n={v['n']} B0 {v['R_B0']:+.3f} V4 {v['R_V4']:+.3f}" for k, v in por_sym.items()})
 
     destino = Path(__file__).parent / "investigacion" / "gestion_salidas_v4_resultado.json"
-    destino.write_text(json.dumps(reporte, indent=2, default=float, ensure_ascii=False))
+    destino.write_text(json.dumps(reporte, indent=2, default=float, ensure_ascii=False), encoding="utf-8")
     print(f"\nGuardado en {destino}")
     return 0
 

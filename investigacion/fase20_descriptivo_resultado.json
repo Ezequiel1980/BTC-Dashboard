@@ -1,0 +1,355 @@
+{
+  "reales": {
+    "n_cerradas": 24,
+    "reproducidas_llenadas": 23,
+    "R_real_medio": 0.2151666666666667,
+    "R_B0_reproducido_medio_(solo_llenadas)": 0.2920395520800862,
+    "R_real_medio_(mismas_llenadas)": 0.27573913043478265,
+    "R_V4_medio_(mismas_llenadas)": 0.20779541098803286,
+    "armaron_break_even": 16,
+    "coinciden_signo_real_y_B0": 23,
+    "detalle": [
+      {
+        "symbol": "ETHUSDT",
+        "side": "short",
+        "abierto_at": "2026-10-24T02:16:10Z",
+        "real_R": 3.07,
+        "B0_llenado": true,
+        "B0_R": 2.878193556443615,
+        "B0_motivo": "objetivo",
+        "V4_R": 2.878193556443615,
+        "V4_motivo": "objetivo",
+        "V4_armado": true
+      },
+      {
+        "symbol": "BTCUSDT",
+        "side": "short",
+        "abierto_at": "2026-10-24T18:16:13Z",
+        "real_R": -1.199,
+        "B0_llenado": true,
+        "B0_R": -1.1999999999999953,
+        "B0_motivo": "stop",
+        "V4_R": -1.1999999999999953,
+        "V4_motivo": "stop",
+        "V4_armado": false
+      },
+      {
+        "symbol": "BTCUSDT",
+        "side": "short",
+        "abierto_at": "2026-10-26T06:01:10Z",
+        "real_R": -1.182,
+        "B0_llenado": true,
+        "B0_R": -1.1839911531421583,
+        "B0_motivo": "stop",
+        "V4_R": 1.5432100042289676e-14,
+        "V4_motivo": "break-even",
+        "V4_armado": true
+      },
+      {
+        "symbol": "ETHUSDT",
+        "side": "short",
+        "abierto_at": "2026-10-29T10:46:10Z",
+        "real_R": -1.26,
+        "B0_llenado": true,
+        "B0_R": -1.1999999999999749,
+        "B0_motivo": "stop",
+        "V4_R": -1.5487611193520934e-14,
+        "V4_motivo": "break-even",
+        "V4_armado": true
+      },
+      {
+        "symbol": "ETHUSDT",
+        "side": "short",
+        "abierto_at": "2026-10-30T03:46:10Z",
+        "real_R": -1.134,
+        "B0_llenado": true,
+        "B0_R": -1.1024160550458721,
+        "B0_motivo": "stop",
+        "V4_R": -1.1024160550458721,
+        "V4_motivo": "stop",
+        "V4_armado": false
+      },
+      {
+        "symbol": "ETHUSDT",
+        "side": "short",
+        "abierto_at": "2026-10-30T08:16:13Z",
+        "real_R": -1.169,
+        "B0_llenado": true,
+        "B0_R": -1.092457350521119,
+        "B0_motivo": "stop",
+        "V4_R": 6.050715484207103e-15,
+        "V4_motivo": "break-even",
+        "V4_armado": true
+      },
+      {
+        "symbol": "BTCUSDT",
+        "side": "short",
+        "abierto_at": "2026-10-30T15:16:12Z",
+        "real_R": 3.487,
+        "B0_llenado": true,
+        "B0_R": 3.4328650652493993,
+        "B0_motivo": "objetivo",
+        "V4_R": 3.4328650652493993,
+        "V4_motivo": "objetivo",
+        "V4_armado": true
+      },
+      {
+        "symbol": "ETHUSDT",
+        "side": "short",
+        "abierto_at": "2026-11-03T00:31:10Z",
+        "real_R": -1.178,
+        "B0_llenado": false,
+        "B0_R": 0.0,
+        "B0_motivo": "R:R < 3 tras el piso",
+        "V4_R": 0.0,
+        "V4_motivo": "R:R < 3 tras el piso",
+        "V4_armado": false
+      },
+      {
+        "symbol": "BTCUSDT",
+        "side": "short",
+        "abierto_at": "2026-11-03T13:31:11Z",
+        "real_R": -1.239,
+        "B0_llenado": true,
+        "B0_R": -1.1999999999999964,
+        "B0_motivo": "stop",
+        "V4_R": -6.38378239159465e-15,
+        "V4_motivo": "break-even",
+        "V4_armado": true
+      },
+      {
+        "symbol": "ETHUSDT",
+        "side": "short",
+        "abierto_at": "2026-11-12T18:01:12Z",
+        "real_R": 3.237,
+        "B0_llenado": true,
+        "B0_R": 3.250965466101697,
+        "B0_motivo": "objetivo",
+        "V4_R": 3.250965466101697,
+        "V4_motivo": "objetivo",
+        "V4_armado": true
+      },
+      {
+        "symbol": "BTCUSDT",
+        "side": "short",
+        "abierto_at": "2026-11-13T06:31:13Z",
+        "real_R": -1.114,
+        "B0_llenado": true,
+        "B0_R": -1.107156985766854,
+        "B0_motivo": "stop",
+        "V4_R": -8.798517470154366e-15,
+        "V4_motivo": "break-even",
+        "V4_armado": true
+      },
+      {
+        "symbol": "ETHUSDT",
+        "side": "short",
+        "abierto_at": "2026-11-13T10:46:15Z",
+        "real_R": -1.231,
+        "B0_llenado": true,
+        "B0_R": -1.0976423357664238,
+        "B0_motivo": "stop",
+        "V4_R": -3.0531133177191805e-15,
+        "V4_motivo": "break-even",
+        "V4_armado": true
+      },
+      {
+        "symbol": "BTCUSDT",
+        "side": "short",
+        "abierto_at": "2026-11-13T11:31:18Z",
+        "real_R": -1.13,
+        "B0_llenado": true,
+        "B0_R": -1.115145782733493,
+        "B0_motivo": "stop",
+        "V4_R": -1.115145782733493,
+        "V4_motivo": "stop",
+        "V4_armado": false
+      },
+      {
+        "symbol": "BTCUSDT",
+        "side": "short",
+        "abierto_at": "2026-11-16T07:31:12Z",
+        "real_R": 3.303,
+        "B0_llenado": true,
+        "B0_R": 3.269120380147748,
+        "B0_motivo": "objetivo",
+        "V4_R": 3.269120380147748,
+        "V4_motivo": "objetivo",
+        "V4_armado": true
+      },
+      {
+        "symbol": "BTCUSDT",
+        "side": "short",
+        "abierto_at": "2026-11-16T18:46:09Z",
+        "real_R": 2.948,
+        "B0_llenado": true,
+        "B0_R": 2.905864479166717,
+        "B0_motivo": "objetivo",
+        "V4_R": 6.147859998861804e-15,
+        "V4_motivo": "break-even",
+        "V4_armado": true
+      },
+      {
+        "symbol": "ETHUSDT",
+        "side": "short",
+        "abierto_at": "2026-11-17T03:31:11Z",
+        "real_R": 4.501,
+        "B0_llenado": true,
+        "B0_R": 4.4798102339180135,
+        "B0_motivo": "objetivo",
+        "V4_R": 1.6736612096224235e-14,
+        "V4_motivo": "break-even",
+        "V4_armado": true
+      },
+      {
+        "symbol": "ETHUSDT",
+        "side": "short",
+        "abierto_at": "2026-11-17T18:31:13Z",
+        "real_R": -1.113,
+        "B0_llenado": true,
+        "B0_R": -1.0843557024573407,
+        "B0_motivo": "stop",
+        "V4_R": -1.0843557024573407,
+        "V4_motivo": "stop",
+        "V4_armado": false
+      },
+      {
+        "symbol": "BTCUSDT",
+        "side": "short",
+        "abierto_at": "2026-11-18T05:31:08Z",
+        "real_R": 4.972,
+        "B0_llenado": true,
+        "B0_R": 4.93250236753742,
+        "B0_motivo": "objetivo",
+        "V4_R": 8.659739592076221e-15,
+        "V4_motivo": "break-even",
+        "V4_armado": true
+      },
+      {
+        "symbol": "ETHUSDT",
+        "side": "short",
+        "abierto_at": "2026-11-19T00:01:13Z",
+        "real_R": -1.203,
+        "B0_llenado": true,
+        "B0_R": -1.1790617076460554,
+        "B0_motivo": "stop",
+        "V4_R": -1.1790617076460554,
+        "V4_motivo": "stop",
+        "V4_armado": false
+      },
+      {
+        "symbol": "BTCUSDT",
+        "side": "short",
+        "abierto_at": "2026-11-19T00:46:16Z",
+        "real_R": -1.197,
+        "B0_llenado": true,
+        "B0_R": -1.1761673782751418,
+        "B0_motivo": "stop",
+        "V4_R": -4.191091917959966e-15,
+        "V4_motivo": "break-even",
+        "V4_armado": true
+      },
+      {
+        "symbol": "ETHUSDT",
+        "side": "short",
+        "abierto_at": "2026-11-19T00:46:17Z",
+        "real_R": -1.253,
+        "B0_llenado": true,
+        "B0_R": -1.1687351698732797,
+        "B0_motivo": "stop",
+        "V4_R": 2.0067281170099704e-14,
+        "V4_motivo": "break-even",
+        "V4_armado": true
+      },
+      {
+        "symbol": "BTCUSDT",
+        "side": "short",
+        "abierto_at": "2026-11-19T04:16:14Z",
+        "real_R": -1.303,
+        "B0_llenado": true,
+        "B0_R": -1.1708707673350023,
+        "B0_motivo": "stop",
+        "V4_R": -1.1708707673350023,
+        "V4_motivo": "stop",
+        "V4_armado": false
+      },
+      {
+        "symbol": "ETHUSDT",
+        "side": "short",
+        "abierto_at": "2026-11-19T04:16:16Z",
+        "real_R": -1.183,
+        "B0_llenado": true,
+        "B0_R": -1.1544114621599249,
+        "B0_motivo": "stop",
+        "V4_R": 1.5792922525292852e-14,
+        "V4_motivo": "break-even",
+        "V4_armado": true
+      },
+      {
+        "symbol": "BTCUSDT",
+        "side": "short",
+        "abierto_at": "2026-11-19T05:01:15Z",
+        "real_R": -1.266,
+        "B0_llenado": true,
+        "B0_R": -1.1999999999999964,
+        "B0_motivo": "stop",
+        "V4_R": -1.1999999999999964,
+        "V4_motivo": "stop",
+        "V4_armado": false
+      }
+    ]
+  },
+  "semanas": {
+    "2026-W42": {
+      "n": 12,
+      "R_B0_medio": 0.03917246831450272,
+      "R_V4_medio": -0.7738706065953599,
+      "dif": -0.8130430749098627
+    },
+    "2026-W43": {
+      "n": 23,
+      "R_B0_medio": 0.03800353418193144,
+      "R_V4_medio": -0.0003019159039455179,
+      "dif": -0.038305450085876956
+    },
+    "2026-W44": {
+      "n": 61,
+      "R_B0_medio": -0.2371337286763528,
+      "R_V4_medio": 0.06923448958149306,
+      "dif": 0.3063682182578458
+    },
+    "2026-W45": {
+      "n": 35,
+      "R_B0_medio": 0.4615251824947111,
+      "R_V4_medio": 0.14097263203307725,
+      "dif": -0.3205525504616338
+    },
+    "2026-W46": {
+      "n": 66,
+      "R_B0_medio": 0.2124751295388203,
+      "R_V4_medio": 0.3090640150031329,
+      "dif": 0.09658888546431259
+    },
+    "2026-W47": {
+      "n": 2,
+      "R_B0_medio": 0.0,
+      "R_V4_medio": 0.0,
+      "dif": 0.0
+    }
+  },
+  "dias": {
+    "dif_total_R": 3.206446237322517,
+    "mejor_dia": [
+      "2026-10-30",
+      6.773850139243397
+    ],
+    "peor_dia": [
+      "2026-10-18",
+      -9.75651689891835
+    ],
+    "dif_total_sin_el_mejor_dia": -3.56740390192088,
+    "dias_con_dif_positiva": 9,
+    "dias_con_dif_negativa": 6,
+    "dias_sin_cambio": 13
+  }
+}
