@@ -2441,6 +2441,35 @@ Falla 4 de 5. **El bot sigue como está** y, según lo fijado, no se prueban otr
 
 **Camino abierto, sin tocar el bot:** repetir este mismo reproductor sobre las señales **posteriores a hoy**, una sola vez y con el mismo criterio, cuando haya ≥ 250 señales y ≥ 45 días nuevos. No requiere ningún cambio al bot ni a las sombras. Hay que preregistrarlo antes (suma 1 intento más a la familia).
 
+#### Fase 20b — La misma regla con velas de 5 minutos (PREREGISTRO, 2026-11-19, ANTES de correrla)
+
+**Pedido (Ezequiel):** "backtestea la regla pero en velas de 5 minutos: 15 minutos es mucho tiempo y las entradas son buenas en esa temporalidad."
+
+**Lo que hay que decir antes de correr**
+
+1. **Es más post-hoc todavía.** Se pide **después de ver** que la de 15 minutos no pasó. Es el **intento Nº 10** de la familia `bot/gestion-salidas` (6 + 2 + 1 + 1). Probar la
+   misma idea con otro reloj sobre los mismos datos es justo la forma en que algo sale bien por azar.
+2. **Mi expectativa, escrita ahora:** la de 5 minutos confirma en 20 minutos en lugar de en una hora, así que arma **antes y más veces**. Espero **más stops salvados y más
+   ganadores cortados**, con el neto en torno a cero, y **no espero que pase**. Si pasa, desconfiar del resultado antes que celebrarlo.
+3. Con 20 minutos el break-even se arma con una excursión mínima: el precio sólo tiene que cerrar 4 veces del lado ganador de la entrada, que en BTC es ruido de pocos puntos básicos.
+
+**La regla `V4_5m` (fija, una sola)**
+
+Idéntica a `V4` salvo la vela que se cuenta: **velas de 5 minutos** (las del reproductor, sin agrupar). Cuenta una vela de 5m completa posterior a la del llenado, que **cierre** del lado
+ganador de la entrada; **4 seguidas** (un cierre que no lo esté reinicia la cuenta); el stop pasa a **entrada ± 7,5 pb** sólo si ese cuarto cierre ya está más allá del nivel (si
+no, la racha sigue y arma en el primer cierre posterior que lo cumpla); rige desde la vela de 5m siguiente. Sin parciales, sin trailing, **sin probar 3 ó 6 velas** ni otro nivel.
+
+**Universo y mecánica: exactamente los de la Fase 20**, incluida la **misma lista de 199 señales** (BTC+ETH, 17/10 a 16/11): se fija el corte en la última señal ya usada
+(`--corte`) para que la comparación con la de 15m sea sobre los mismos casos y no entren señales nuevas.
+
+**Las cinco condiciones, las mismas:** diferencia media ≥ +0,15R; p < 0,01 (inversión de signo de sumas diarias, semilla 20261119); R medio > 0; positiva en las dos mitades;
+R medio > 0 con costo al doble. Mismo descriptivo (qué se salva, qué se corta, operaciones reales, semanas, mejor día).
+
+**Qué se hace con el resultado:** igual que la Fase 20: si pasa las cinco, **no se toca el bot**; se propone como variante en sombra. Si no pasa, el bot sigue igual y **no se prueban más
+velas ni niveles** sobre estos datos. Las dos reglas (15m y 5m) se leen juntas: pasar una de dos con 10 intentos en la familia se descuenta.
+
+**Intentos:** se suma **1** a `bot/gestion-salidas` (total: 10).
+
 ## 5. Lo que este plan NO promete
 
 - **No** promete que haya edge. Siete cosas medidas dieron nulo y una sola dio

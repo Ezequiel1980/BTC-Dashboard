@@ -30,6 +30,8 @@ BE_FRACCION = (G.COSTO_ENTRADA_PB + G.COSTO_SALIDA_PB) / 1e4        # 0,00075: e
 EDAD_MIN_H = G.HORIZONTE_H + G.VENTANA_ENTRADA_H                      # 76 h: sin horizonte truncado
 SEMILLA = 20261119
 REGLAS = ("B0", "V4")
+# Fase 20b: la misma regla con velas de 5 minutos. `TF_REGLA` = duración (s) de la vela que se cuenta.
+TF_REGLA = {"V4": 900, "V4_5m": 300}
 
 
 def simular(senal: Dict, velas: Sequence[Sequence[float]], regla: str, *, mult_costo: float = 1.0) -> Dict:
@@ -37,8 +39,9 @@ def simular(senal: Dict, velas: Sequence[Sequence[float]], regla: str, *, mult_c
     Igual que `gestion_salidas_test.simular` salvo el disparo del break-even. B0 es la regla de hoy (se verifica en los tests que da
     exactamente lo mismo que la original). `velas`: [t_apertura_s, open, high, low, close] de 5 minutos, ordenadas.
     """
-    if regla not in REGLAS:
+    if regla != "B0" and regla not in TF_REGLA:
         raise ValueError(regla)
+    tf = TF_REGLA.get(regla, PASO_15M)
     s = 1 if senal["side"] == "long" else -1
     e, tg = senal["entry"], senal["target"]
     if (tg - e) * s <= 0 or e <= 0:
@@ -96,10 +99,11 @@ def simular(senal: Dict, velas: Sequence[Sequence[float]], regla: str, *, mult_c
             sale(tg, 1.0)
             j_salida = j
             break
-        # ¿se completó una vela de 15m? (la última de 5m de cada :00/:15/:30/:45 es la que empieza en el minuto 10 de su cuarto de hora)
-        if regla == "V4" and not armado and t % PASO_15M == 600:
-            abre_15m = t - 600
-            if abre_15m > t_fill:                         # no cuenta la vela de 15m donde se llenó la orden
+        # ¿se completó una vela de la temporalidad de la regla? (de 15m: la última de 5m de cada :00/:15/:30/:45, la que empieza en el minuto 10 de
+        # su cuarto de hora; de 5m: todas)
+        if regla != "B0" and not armado and t % tf == tf - G.PASO_S:
+            abre_15m = t - (tf - G.PASO_S)
+            if abre_15m > t_fill:                         # no cuenta la vela donde se llenó la orden
                 en_ganancia = (cl > e) if s == 1 else (cl < e)
                 racha = racha + 1 if en_ganancia else 0
                 if racha >= RACHA and ((cl >= nivel_be) if s == 1 else (cl <= nivel_be)):
@@ -137,10 +141,10 @@ def leer_decisiones(rutas: Sequence[Path]) -> List[Dict]:
     return filas
 
 
-def evaluar(res: Dict[str, List[float]], res_x2: List[float], dias: List[str]) -> Dict:
-    """Las cinco condiciones del preregistro, para V4 contra B0."""
+def evaluar(res: Dict[str, List[float]], res_x2: List[float], dias: List[str], regla: str = "V4") -> Dict:
+    """Las cinco condiciones del preregistro, para `regla` contra B0."""
     n = len(dias)
-    base, r = res["B0"], res["V4"]
+    base, r = res["B0"], res[regla]
     por_dia: Dict[str, float] = defaultdict(float)
     for x, b, d in zip(r, base, dias):
         por_dia[d] += x - b
@@ -192,13 +196,25 @@ def descriptivo(filas: List[Dict]) -> Dict:
 
 
 def main(argv: List[str]) -> int:
-    rutas = [Path(a).expanduser() for a in (argv[1:] or ["~/liq-collector/bot_decisiones.jsonl"])]
+    # opciones: --regla V4|V4_5m (la regla bajo prueba; sus resultados van bajo la clave "V4") y --corte <epoch> (fija el universo de señales)
+    args, regla, corte_fijo, i = [], "V4", None, 1
+    while i < len(argv):
+        if argv[i] == "--regla":
+            regla, i = argv[i + 1], i + 2
+        elif argv[i] == "--corte":
+            corte_fijo, i = int(argv[i + 1]), i + 2
+        else:
+            args.append(argv[i])
+            i += 1
+    if regla not in TF_REGLA:
+        raise SystemExit(f"regla desconocida: {regla} (usar {', '.join(TF_REGLA)})")
+    rutas = [Path(a).expanduser() for a in (args or ["~/liq-collector/bot_decisiones.jsonl"])]
     filas = leer_decisiones(rutas)
     cache = Path(__file__).parent / "investigacion" / "cache"
     ahora = int(datetime.now(timezone.utc).timestamp())
-    corte = ahora - EDAD_MIN_H * 3600
+    corte = corte_fijo if corte_fijo is not None else ahora - EDAD_MIN_H * 3600
 
-    reporte: Dict = {"semilla": SEMILLA, "corte_edad_h": EDAD_MIN_H, "filas_decisiones": len(filas)}
+    reporte: Dict = {"regla": regla, "semilla": SEMILLA, "corte_edad_h": EDAD_MIN_H, "corte_epoch": corte, "filas_decisiones": len(filas)}
     for nombre, simbolos in (("PRINCIPAL (BTC+ETH)", ["BTCUSDT", "ETHUSDT"]), ("ROBUSTEZ (resto, no decide)", None)):
         if simbolos is None:
             simbolos = sorted({f["symbol"] for f in filas} - {"BTCUSDT", "ETHUSDT"})
@@ -219,10 +235,10 @@ def main(argv: List[str]) -> int:
             for sg in lista:
                 dia = datetime.fromtimestamp(sg["ts"], timezone.utc).strftime("%Y-%m-%d")
                 dias.append(dia)
-                out = {r: simular(sg, velas, r) for r in REGLAS}
+                out = {"B0": simular(sg, velas, "B0"), "V4": simular(sg, velas, regla)}
                 for r in REGLAS:
                     res[r].append(out[r]["r"])
-                res_x2.append(simular(sg, velas, "V4", mult_costo=2.0)["r"])
+                res_x2.append(simular(sg, velas, regla, mult_costo=2.0)["r"])
                 detalle.append({"symbol": sym, "ts": sg["ts"], "side": sg["side"], "dia": dia, **out})
         ev = evaluar(res, res_x2, dias)
         desc = descriptivo(detalle)
@@ -247,7 +263,7 @@ def main(argv: List[str]) -> int:
         print("Salidas V4:", {k: f"{v['n']} ({v['media']:+.2f}R)" for k, v in desc["R_por_salida_V4"].items()})
         print("Por símbolo:", {k: f"n={v['n']} B0 {v['R_B0']:+.3f} V4 {v['R_V4']:+.3f}" for k, v in por_sym.items()})
 
-    destino = Path(__file__).parent / "investigacion" / "gestion_salidas_v4_resultado.json"
+    destino = Path(__file__).parent / "investigacion" / ("gestion_salidas_v4_resultado.json" if regla == "V4" else f"gestion_salidas_{regla.lower()}_resultado.json")
     destino.write_text(json.dumps(reporte, indent=2, default=float, ensure_ascii=False), encoding="utf-8")
     print(f"\nGuardado en {destino}")
     return 0

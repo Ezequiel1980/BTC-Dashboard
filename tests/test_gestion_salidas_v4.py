@@ -190,3 +190,61 @@ def test_leer_decisiones_une_archivos_y_quita_duplicados(tmp_path):
     with gzip.open(tmp_path / "b.jsonl.gz", "wt", encoding="utf-8") as fh:
         fh.write(json.dumps(fila) + "\n")
     assert len(V.leer_decisiones([tmp_path / "a.jsonl", tmp_path / "b.jsonl.gz"])) == 2
+
+
+# --- Fase 20b: la misma regla con velas de 5 minutos ------------------------
+
+def lleno_5m(cierre=100.1):
+    return [v(0, 100.3, 99.9, cl=cierre)]                          # se llena en la primera vela de 5m
+
+
+def test_5m_cuatro_cierres_en_ganancia_arman_y_salen_en_cero_neto():
+    velas = lleno_5m() + [v(300 * k, 100.5, 100.2, cl=100.4) for k in range(1, 5)]
+    velas += [v(1500, 100.4, 100.0)]                               # vuelve a la entrada
+    r = V.simular(LONG, velas, "V4_5m")
+    assert r["armado"] and r["motivo"] == "break-even" and r["t_salida"] == 1500 and r["t_armado"] == 1500
+    assert r["r"] == pytest.approx(0.0, abs=1e-9)
+
+
+def test_5m_arma_antes_que_la_de_15m():
+    velas = lleno_5m() + [v(300 * k, 100.5, 100.2, cl=100.4) for k in range(1, 5)] + [v(1500, 100.4, 100.0)]
+    assert V.simular(LONG, velas, "V4_5m")["motivo"] == "break-even"
+    assert V.simular(LONG, velas, "V4")["motivo"] != "break-even"        # a los 20 min la de 15m todavía no tiene 4 cuartos de hora
+
+
+def test_5m_tres_no_alcanzan_y_un_cierre_en_contra_reinicia():
+    velas = lleno_5m() + [v(300 * k, 100.5, 100.2, cl=100.4) for k in range(1, 4)] + [v(1200, 100.4, 99.8, cl=99.9)]
+    velas += [v(300 * k, 100.5, 100.2, cl=100.4) for k in range(5, 8)] + [v(2400, 100.3, 99.4)]
+    r = V.simular(LONG, velas, "V4_5m")
+    assert not r["armado"] and r["motivo"] == "stop"
+
+
+def test_5m_la_vela_del_llenado_no_cuenta():
+    velas = lleno_5m(cierre=100.4) + [v(300 * k, 100.5, 100.2, cl=100.4) for k in range(1, 4)] + [v(1200, 100.3, 99.4)]
+    r = V.simular(LONG, velas, "V4_5m")                               # con la del llenado serían 4; sin ella, 3
+    assert r["llenado"] and not r["armado"] and r["motivo"] == "stop"
+
+
+def test_5m_no_se_arma_si_el_cierre_esta_antes_del_nivel():
+    velas = lleno_5m() + [v(300 * k, 100.1, 100.0, cl=100.04) for k in range(1, 6)] + [v(1800, 100.3, 99.4)]
+    r = V.simular(LONG, velas, "V4_5m")
+    assert not r["armado"] and r["motivo"] == "stop"
+
+
+def test_5m_el_stop_nuevo_rige_desde_la_vela_siguiente():
+    velas = lleno_5m() + [v(300 * k, 100.5, 100.2, cl=100.4) for k in range(1, 4)]
+    velas += [v(1200, 100.5, 99.8, cl=100.4)]                         # completa la racha; su mínimo 99,8 no toca el stop original (99,5)
+    velas += [v(1500, 100.3, 100.2), v(1800, 100.3, 100.0)]
+    r = V.simular(LONG, velas, "V4_5m")
+    assert r["armado"] and r["motivo"] == "break-even" and r["t_salida"] == 1800
+
+
+def test_5m_short_es_el_espejo():
+    velas = [v(0, 100.1, 99.7, cl=99.9)] + [v(300 * k, 99.8, 99.5, cl=99.6) for k in range(1, 5)] + [v(1500, 100.0, 99.6)]
+    r = V.simular(SHORT, velas, "V4_5m")
+    assert r["armado"] and r["motivo"] == "break-even" and r["r"] == pytest.approx(0.0, abs=1e-9)
+
+
+def test_regla_5m_sin_racha_coincide_con_b0():
+    velas = lleno_5m() + [v(300, 100.2, 100.1), v(600, 100.2, 99.4)]
+    assert V.simular(LONG, velas, "B0")["r"] == pytest.approx(V.simular(LONG, velas, "V4_5m")["r"], abs=1e-12)
