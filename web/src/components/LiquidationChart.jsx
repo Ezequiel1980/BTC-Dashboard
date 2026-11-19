@@ -330,6 +330,9 @@ export default function LiquidationChart({
   // el listener — si fuera estado, cada click re-crearía la función y el
   // listener viejo (con el array viejo) seguiría escuchando mousemove.
   const draftPuntosRef = useRef([]);
+  // Cuántas columnas tenía el mapa con el que se encuadró por última vez: si cambia mucho (el 1D pasa de 28 a 365 días
+  // cuando llega el mapa largo) hay que volver a encuadrar, porque el primero se dibujó con el mapa provisional.
+  const framedColsRef = useRef(0);
   const lastBarRef = useRef(null);
   const flashedRef = useRef(0);
   const candlesRef = useRef(null);
@@ -954,6 +957,7 @@ export default function LiquidationChart({
     const hm = heatmapRef.current;
     if (!candles?.length || !chartRef.current) return;
 
+    framedColsRef.current = hm?.times?.length || 0;
     let fromIdx;
     if (hm?.times?.length) {
       // `hm` es el mapa ACTIVO, no siempre el de cohortes.
@@ -1066,7 +1070,8 @@ export default function LiquidationChart({
     // El mapa activo: el de eventos cuando lo está, el de cohortes si no.
     const mapaActivo = modelo === 'eventos' ? mapaEventos : prepared;
     heatmapRef.current = mapaActivo;
-    if (!framedRef.current) frameToHeatmap();
+    const columnas = mapaActivo?.times?.length || 0;
+    if (!framedRef.current || (columnas > 0 && Math.abs(columnas - framedColsRef.current) > 50)) frameToHeatmap();
   }, [modelo, prepared, mapaEventos]);
 
   // --- Velas: se recargan al cambiar el timeframe ---------------------------
