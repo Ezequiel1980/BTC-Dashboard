@@ -219,6 +219,17 @@ function prepareProfile(pools, selectedLeverage, sides, priceBucket) {
   };
 }
 
+/**
+ * La antigüedad del mapa largo, en silencio: el cron lo regenera una vez al día, así que lo normal son horas. Si pasan más de 30 sin
+ * novedades se dice (sin mandar nada a ningún lado): es la señal de que el cron no está corriendo.
+ */
+function textoEdadLargo(generadoAt) {
+  const t = generadoAt ? Date.parse(generadoAt) : NaN;
+  if (!Number.isFinite(t)) return '';
+  const h = Math.max(0, Math.round((Date.now() - t) / 3_600_000));
+  return h > 30 ? ` · mapa de hace ${h} h (desactualizado)` : ` · mapa de hace ${h} h`;
+}
+
 /** Ventana que cubre cada timeframe, para decirlo en la barra. */
 const VENTANA_TEXTO = {
   '5m': 'últimas 12 h',
@@ -1196,6 +1207,7 @@ export default function LiquidationChart({
             // Sólo si es un mapa de verdad: un fallback con index.html daría error al parsear.
             if (tf1d?.times?.length > COLUMNAS_MAPA_LARGO) {
               j.timeframes = { ...j.timeframes, '1d': tf1d };
+              j.largo_generado_at = largo.generado_at ?? null;
             }
           } catch {
             /* sin mapa largo se queda con el 1D de 28 días */
@@ -1678,7 +1690,7 @@ export default function LiquidationChart({
 
           <span className="text-[11px] text-gray-400">
             {modelo === 'eventos'
-              ? `${(largo1d && timeframe === '1d') ? `últimos ${(eventos.timeframes['1d'].times.length - 1)} días` : (VENTANA_TEXTO[timeframe] ?? '')} · ±${textoRango} · sólo OI medido`
+              ? `${(largo1d && timeframe === '1d') ? `últimos ${(eventos.timeframes['1d'].times.length - 1)} días${textoEdadLargo(eventos.largo_generado_at)}` : (VENTANA_TEXTO[timeframe] ?? '')} · ±${textoRango} · sólo OI medido`
               : (denseTf
                   ? `celdas de ${timeframe}` +
                     (soloReal

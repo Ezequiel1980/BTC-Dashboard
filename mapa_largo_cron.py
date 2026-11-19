@@ -60,7 +60,9 @@ def main() -> int:
                 m = re.search(r"vivo hoy ([\d,]+) M de ([\d,]+) M de OI", salida)
                 vivo = int(m.group(1).replace(",", "")) if m else None
                 oi = int(m.group(2).replace(",", "")) if m else None
+                mf = re.search(r"exponente de cierres: ([\d.]+)", salida)
                 reg.update(ok=True, generado_at=ahora(), segundos=round(time.time() - t0), vivo_musd=vivo, oi_musd=oi,
+                           exponente=float(mf.group(1)) if mf else None,
                            vivo_sobre_oi=round(vivo / oi, 3) if vivo and oi else None, error=None)
                 ok += 1
             elif r.returncode == 3:

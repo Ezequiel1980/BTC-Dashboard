@@ -8,7 +8,7 @@ PROTOTIPO de prueba: no toca producción ni se instala en cron. Escribe `liq_eve
 Qué hace distinto del 1D de producción (28 columnas):
   * historia: interés abierto de Binance Vision (5 min, desde 2020) en vez de los ~29 días de la API;
   * variante A del estudio de validación: reparto de apalancamiento de producción (x10/x25/x50/x100) y caída de lo viejo por cierres de
-    OI con exponente f (0,35 por defecto: el que hace que la liquidez viva sume el OI real). NO lleva regla de toma de ganancias: en la
+    OI con exponente f, calibrado por símbolo para que la liquidez viva sume el OI real (0,35 en BTC; entre 0,10 y 0,60). NO lleva regla de toma de ganancias: en la
     validación empeoraba la forma del mapa (ver memoria mapa-largo-validacion-predictiva);
   * como el valor de un pool cambia cada día por esa caída, un segmento no puede ser constante: se calcula la matriz
     (apalancamiento, lado, fila, día) y se emiten segmentos [fila, col_ini, col_fin, valor] fusionando días de valor casi igual.
@@ -43,7 +43,31 @@ class SinHistoria(Exception):
     """El símbolo no tiene suficiente interés abierto en Vision (listado hace poco): el front cae al 1D de 28 días."""
 
 
-def generar(symbol: str, dias: int, f: float, rango: float, celda: float, paso_q: float, min_dias: int = 90) -> dict:
+F_MIN, F_MAX = 0.10, 0.60                       # tope del exponente automático: fuera de esto el mapa deja de parecerse al de producción
+
+
+def exponente_auto(n0, logE_nac, log_e_fin: float, objetivo: float) -> float:
+    """
+    El exponente de la caída por cierres que hace que la liquidez viva de hoy sume el interés abierto real (el ancla física del mapa).
+    La suma baja al subir el exponente, así que se resuelve por bisección entre F_MIN y F_MAX; si ni el extremo alcanza, se queda en él.
+    """
+    def total(fx: float) -> float:
+        return float((n0 * np.exp(fx * (log_e_fin - logE_nac))).sum())
+    if total(F_MIN) <= objetivo:
+        return F_MIN
+    if total(F_MAX) >= objetivo:
+        return F_MAX
+    lo, hi = F_MIN, F_MAX
+    for _ in range(40):
+        mid = (lo + hi) / 2
+        if total(mid) > objetivo:
+            lo = mid
+        else:
+            hi = mid
+    return round((lo + hi) / 2, 3)
+
+
+def generar(symbol: str, dias: int, f: float | None, rango: float, celda: float, paso_q: float, min_dias: int = 90) -> dict:
     t0 = time.time()
     oi, ls, _ = M.interes_abierto(symbol, dias)
     if len(oi) < min_dias * 288:
@@ -91,7 +115,13 @@ def generar(symbol: str, dias: int, f: float, rango: float, celda: float, paso_q
     idx = np.where(ok)[0]
     print(f"pools dentro de la grilla ({n_rows} filas de {celda:.2%}, ±{rango:.0%}): {len(idx)} de {n}", flush=True)
 
-    pr, n0, nac, niv, lad, fila, c0, c1, logE_nac = (a[idx] for a in (pr, n0, nac, niv, lad, fila, c0, c1, logE_nac))
+    pr, n0, nac, mue, niv, lad, fila, c0, c1, logE_nac = (a[idx] for a in (pr, n0, nac, mue, niv, lad, fila, c0, c1, logE_nac))
+    oi_hoy_usd = oi[max(oi)] * precio
+    auto = f is None
+    if auto:
+        vivo = mue == np.iinfo(np.int64).max
+        f = exponente_auto(n0[vivo], logE_nac[vivo], float(log_e[-1]), oi_hoy_usd)
+    print(f"exponente de cierres: {f:g} ({'calibrado para que la liquidez viva sume el OI' if auto else 'fijo'})", flush=True)
     heat = np.zeros((len(NIVELES), len(LADOS), n_rows, col_max + 1))
     t1 = time.time()
     for c in range(col_max + 1):
@@ -171,7 +201,7 @@ def generar(symbol: str, dias: int, f: float, rango: float, celda: float, paso_q
         "symbol": symbol, "model_version": "eventos-largo-1", "modelo": "eventos",
         "generado_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "precio": precio,
         "ventanas_h": {"1d": dias * 24}, "timeframes": {"1d": mapa},
-        "metricas": {"origen": "Binance Vision", "dias": dias, "exponente_cierres": f, "reparto": "produccion",
+        "metricas": {"origen": "Binance Vision", "dias": dias, "exponente_cierres": f, "exponente_auto": auto, "reparto": "produccion",
                      "oi_hoy_musd": round(oi[max(oi)] * precio / 1e6), "vivo_hoy_musd": round(sum(por_nivel.values()) / 1e6),
                      "segundos": round(time.time() - t0)},
     }
@@ -181,7 +211,8 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("symbol", nargs="?", default="BTCUSDT")
     ap.add_argument("--dias", type=int, default=365)
-    ap.add_argument("--f", type=float, default=0.35, help="exponente de la caída por cierres de OI (0,35 = liquidez viva ≈ OI)")
+    ap.add_argument("--f", type=float, default=None,
+                    help="exponente de la caída por cierres de OI. Sin valor: se calibra por símbolo para que la liquidez viva sume el OI real")
     ap.add_argument("--rango", type=float, default=0.60, help="alcance vertical de la grilla, ± fracción del precio")
     ap.add_argument("--celda", type=float, default=0.005, help="alto de la celda, fracción del precio")
     ap.add_argument("--paso-q", type=float, default=1.05, help="cuantización para fusionar días de valor casi igual")
