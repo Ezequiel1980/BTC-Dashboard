@@ -299,7 +299,10 @@ def correr(*, saltear_horario: bool = False,
     out["pausa"] = pausa
     _anotar_equity(comp, equity)
     if pausa.get("pausado"):
-        avisos.pausa_por_perdida(pausa)
+        # UNA vez por episodio: el ciclo corre cada 15 min y la pausa dura horas; reenviarla cada vez eran ~96 mensajes iguales por día.
+        avisos.pausa_por_perdida_una_vez(pausa)
+    else:
+        avisos.olvidar_aviso("pausa")             # se levantó: la próxima pausa vuelve a avisar
 
     # La configuración se congela en cada ciclo. Es idempotente: sólo crea
     # una versión nueva si algún parámetro cambió, y entonces avisa.

@@ -15,14 +15,23 @@ los leería — incluido el aviso que importaba. Los rechazos quedan en
 Las alarmas se mandan SIEMPRE, incluso repetidas. Un kill switch que disparó
 dos veces es información; agruparlo para no molestar es cómo se pierde el
 segundo aviso.
+
+LA EXCEPCIÓN: la PAUSA por pérdida (`pausa_por_perdida_una_vez`). El ciclo corre cada
+15 minutos y mientras la pausa dura (todo el día, o la semana) el bot la
+re-detecta en cada pasada: mandar el aviso cada vez eran ~96 mensajes iguales por día, que no
+informan nada (2026-11-19). Se avisa UNA vez por episodio: si cambia QUÉ la
+causa (otro motivo) vuelve a avisar; si la pausa se levanta y llega otra, también.
+Los números que cambian en cada ciclo (R, capital) no cuentan como un episodio nuevo.
 """
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
-from typing import Dict, List, Optional
+from pathlib import Path
+from typing import Callable, Dict, List, Optional
 
 import requests
 
@@ -167,6 +176,64 @@ def trade_cerrado(cambio: Dict) -> bool:
     return _mandar(f"{icono} <b>{simbolo}</b> · Setup {setup} · "
                    f"{_lado(cambio.get('side', ''))} cerrado por {motivo} · "
                    f"<b>{r:+.2f}R</b>")
+
+
+_NUMEROS = re.compile(r"[-+]?\d+(?:[.,]\d+)?")
+
+
+def _unicos_path() -> Path:
+    """Dónde se recuerda lo ya avisado. Se lee LIQ_DATA_DIR en cada uso (los tests lo cambian)."""
+    return Path(os.path.expanduser(os.environ.get("LIQ_DATA_DIR", "~/liq-collector"))) / "bot_avisos_unicos.json"
+
+
+def _leer_unicos() -> Dict:
+    try:
+        d = json.loads(_unicos_path().read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except Exception:  # noqa: BLE001  (no existe o está dañado: se parte de cero y, como mucho, se avisa una vez de más)
+        return {}
+
+
+def _guardar_unicos(d: Dict) -> None:
+    ruta = _unicos_path()
+    tmp = ruta.with_name(ruta.name + ".tmp")
+    tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, ruta)                     # atómico: un corte a mitad no deja el archivo a medias
+
+
+def avisar_una_vez(clave: str, huella: str, enviar: Callable[[], bool]) -> bool:
+    """
+    Manda `enviar()` sólo si la huella de `clave` cambió desde la última vez que se avisó con éxito.
+    Si el envío falla (Telegram caído, sin configurar) NO se recuerda: se reintenta en el próximo ciclo,
+    así un corte de red no hace perder el aviso.
+    """
+    estado = _leer_unicos()
+    if estado.get(clave) == huella:
+        return False
+    if not enviar():
+        return False
+    estado[clave] = huella
+    _guardar_unicos(estado)
+    return True
+
+
+def olvidar_aviso(clave: str) -> None:
+    """La condición terminó: el próximo episodio vuelve a avisar."""
+    estado = _leer_unicos()
+    if clave in estado:
+        del estado[clave]
+        _guardar_unicos(estado)
+
+
+def huella_pausa(estado: Dict) -> str:
+    """Qué pausa es, sin los números: 'pérdida diaria -6.20R (tope -3.0R)' y '... -6.80R ...' son el mismo episodio."""
+    motivos = estado.get("motivos") or ["sin motivo"]
+    return " | ".join(sorted(_NUMEROS.sub("#", m) for m in motivos))
+
+
+def pausa_por_perdida_una_vez(estado: Dict) -> bool:
+    """El aviso de pausa, una vez por episodio (ver el docstring del módulo)."""
+    return avisar_una_vez("pausa", huella_pausa(estado), lambda: pausa_por_perdida(estado))
 
 
 def pausa_por_perdida(estado: Dict) -> bool:
