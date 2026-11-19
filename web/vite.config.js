@@ -54,6 +54,29 @@ function devApi() {
         res.setHeader('Content-Type', 'application/json');
         res.end(fs.readFileSync(file));
       });
+      // Velas por símbolo e intervalo. En producción las escribe la VM; acá, si
+      // existe el caché de investigación (investigacion/cache/<SIM>_<int>.json,
+      // velas reales hasta hace pocos días), se sirve ese —convertido al formato
+      // de klines de Binance, últimas 1000— para que el gráfico calce con el mapa
+      // de hoy. Si no hay, se cae al snapshot de dev-data/ (puede ser viejo).
+      server.middlewares.use((req, res, next) => {
+        const m = /^\/api\/velas-([A-Za-z0-9]+)-(\w+)\.json$/.exec((req.url || '').split('?')[0]);
+        if (!m) return next();
+        const [, sim, intervalo] = m;
+        const cache = path.resolve(import.meta.dirname, '..', 'investigacion', 'cache', `${sim}_${intervalo}.json`);
+        const snapshot = path.resolve(import.meta.dirname, 'dev-data', `velas-${sim}-${intervalo}.json`);
+        res.setHeader('Content-Type', 'application/json');
+        if (fs.existsSync(cache)) {
+          const filas = JSON.parse(fs.readFileSync(cache, 'utf8')).slice(-1000)
+            .map((k) => [Math.round(k[0] * 1000), String(k[1]), String(k[2]), String(k[3]), String(k[4]), String(k[5])]);
+          res.end(JSON.stringify(filas));
+        } else if (fs.existsSync(snapshot)) {
+          res.end(fs.readFileSync(snapshot));
+        } else {
+          res.statusCode = 404;
+          res.end(JSON.stringify({ error: `Sin velas para ${sim} ${intervalo}` }));
+        }
+      });
       serveDevDataFile(server, '/api/paper-trades.json', 'paper-trades.json', 'Generalo con: python signal_tracker.py');
       serveDevDataFile(server, '/whales/whale_state.json', 'whale_state.json', 'Copialo de la VM: scp openclaw-vm2:/home/ubuntu/liq-collector/whale_state.json web/dev-data/');
       serveDevDataFile(server, '/informe/data.json', 'informe-data.json', 'Copialo de la VM: curl http://172.29.28.8/informe/data.json -o web/dev-data/informe-data.json');

@@ -19,6 +19,8 @@ import { fetchKlines, fetchUltimasVelas, INTERVALS } from '../lib/binance.js';
 import { denseProfile, expandDenseHeatmap } from '../lib/denseHeatmap.js';
 import { DrawingToolsPrimitive } from '../lib/drawingTools/DrawingToolsPrimitive.js';
 import { HERRAMIENTAS, puntosDe, tipoDe } from '../lib/drawingTools/herramientas.js';
+import { instalarEdicion } from '../lib/drawingTools/interaccion.js';
+import { COLORES, GROSORES, ESTILOS, imanPrecio, velaMasCercana } from '../lib/drawingTools/edicion.js';
 
 /** Niveles del heatmap del collector (el de respaldo). Mismos cuatro que la
  *  página: x3 y x5 quedan fuera por caer a más del 10% del precio. */
@@ -434,6 +436,60 @@ export default function LiquidationChart({
   const [dibujos, setDibujos] = useState([]);
   const [seleccionado, setSeleccionado] = useState(null);
 
+  // Edición dinámica de dibujos (mover, estirar, estilo, deshacer). Los refs
+  // espejan el estado para que el controlador de mouse —que se instala una
+  // sola vez— lea siempre lo vigente sin reinstalarse.
+  const [iman, setIman] = useState(false);
+  const [ocultarDibujos, setOcultarDibujos] = useState(false);
+  const [, setHistorialVersion] = useState(0);
+  const dibujosRef = useRef([]);
+  const seleccionadoRef = useRef(null);
+  const herramientaRef = useRef(null);
+  const imanRef = useRef(false);
+  const pasadoRef = useRef([]);
+  const futuroRef = useRef([]);
+  const edicionRef = useRef(null);
+
+  /** Todo cambio hecho por el usuario pasa por acá: un gesto = un paso de deshacer. */
+  const confirmar = (lista) => {
+    pasadoRef.current = [...pasadoRef.current.slice(-99), dibujosRef.current];
+    futuroRef.current = [];
+    dibujosRef.current = lista;
+    setDibujos(lista);
+    setHistorialVersion((n) => n + 1);
+  };
+  const deshacer = () => {
+    const previo = pasadoRef.current[pasadoRef.current.length - 1];
+    if (!previo) return;
+    pasadoRef.current = pasadoRef.current.slice(0, -1);
+    futuroRef.current = [...futuroRef.current, dibujosRef.current];
+    dibujosRef.current = previo;
+    setDibujos(previo);
+    if (!previo.some((d) => d.id === seleccionadoRef.current)) setSeleccionado(null);
+    setHistorialVersion((n) => n + 1);
+  };
+  const rehacer = () => {
+    const sig = futuroRef.current[futuroRef.current.length - 1];
+    if (!sig) return;
+    futuroRef.current = futuroRef.current.slice(0, -1);
+    pasadoRef.current = [...pasadoRef.current, dibujosRef.current];
+    dibujosRef.current = sig;
+    setDibujos(sig);
+    setHistorialVersion((n) => n + 1);
+  };
+  const editarSeleccionado = (cambios) => {
+    confirmar(dibujosRef.current.map((d) => (d.id === seleccionadoRef.current ? { ...d, ...cambios } : d)));
+  };
+  const clonarSeleccionado = () => {
+    const d = dibujosRef.current.find((q) => q.id === seleccionadoRef.current);
+    if (!d) return;
+    // Se desplaza un poco para que el clon no quede tapando al original.
+    const copia = { ...d, id: crypto.randomUUID(), points: d.points.map((p) => ({ ...p, price: p.price * 1.002 })), locked: false };
+    confirmar([...dibujosRef.current, copia]);
+    setSeleccionado(copia.id);
+  };
+  const seleccionadoObj = dibujos.find((d) => d.id === seleccionado) || null;
+
   // Alcance vertical del modelo por Eventos ('auto'|'amplio'|'maximo'), ver
   // ALCANCE_EV. Sólo pisa el rango de 1h/4h: en 5m y 15m el rango por
   // defecto ya es chico porque ahí importa el detalle cerca del precio, no
@@ -469,7 +525,11 @@ export default function LiquidationChart({
     } catch {
       /* localStorage puede fallar en una pestaña privada; se arranca vacío */
     }
-    setDibujos(Array.isArray(lista) ? lista : []);
+    const limpia = Array.isArray(lista) ? lista : [];
+    dibujosRef.current = limpia;
+    pasadoRef.current = [];
+    futuroRef.current = [];
+    setDibujos(limpia);
     setSeleccionado(null);
     loadedSymbolRef.current = symbol;
   }, [symbol]);
@@ -490,6 +550,17 @@ export default function LiquidationChart({
   useEffect(() => {
     drawingsPrimRef.current?.setSeleccionado(seleccionado);
   }, [seleccionado]);
+
+  useEffect(() => {
+    dibujosRef.current = dibujos;
+    seleccionadoRef.current = seleccionado;
+    herramientaRef.current = herramienta;
+    imanRef.current = iman;
+  }, [dibujos, seleccionado, herramienta, iman]);
+
+  useEffect(() => {
+    drawingsPrimRef.current?.setOcultar(ocultarDibujos);
+  }, [ocultarDibujos]);
 
   // --- Crear el chart una sola vez -----------------------------------------
   useEffect(() => {
@@ -682,6 +753,26 @@ export default function LiquidationChart({
     };
   }, []);
 
+  // --- Edición dinámica: mover, estirar, resaltar (ver drawingTools/interaccion.js)
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return undefined;
+    const ctrl = instalarEdicion({
+      container,
+      getChart: () => chartRef.current,
+      getSeries: () => seriesRef.current,
+      getPrim: () => drawingsPrimRef.current,
+      getDibujos: () => dibujosRef.current,
+      getHerramienta: () => herramientaRef.current,
+      getIman: () => imanRef.current,
+      getVelas: () => candlesRef.current,
+      onSeleccionar: (id) => setSeleccionado(id),
+      onCommit: (lista) => confirmar(lista),
+    });
+    edicionRef.current = ctrl;
+    return () => { ctrl.destruir(); edicionRef.current = null; };
+  }, []);
+
   // --- Herramientas de dibujo: clicks, borrador en vivo y borrado ----------
   //
   // Un solo listener de click cubre las ocho herramientas: cada una sólo
@@ -711,10 +802,14 @@ export default function LiquidationChart({
       const time = chartRef.current.timeScale().coordinateToTime(x);
       const price = seriesRef.current.coordinateToPrice(y);
       if (time === null || price === null) return null;
-      return { time, price };
+      const precio = imanRef.current
+        ? imanPrecio(velaMasCercana(candlesRef.current, time), price, (v) => seriesRef.current.priceToCoordinate(v))
+        : price;
+      return { time, price: precio };
     };
 
     const onClick = (ev) => {
+      if (edicionRef.current?.huboArrastreReciente()) return; // el click que cierra un arrastre no re-selecciona
       if (!herramienta) {
         // Modo cursor: un click selecciona (o deselecciona) un dibujo ya
         // puesto. No hace falta tocar `dibujos`, sólo decirle a la
@@ -747,7 +842,7 @@ export default function LiquidationChart({
         ...(def?.side ? { side: def.side } : {}),
         ...(herramienta === 'regla' ? { intervaloSeg: TF_SEGUNDOS[timeframe] } : {}),
       };
-      setDibujos((prev) => [...prev, nuevo]);
+      confirmar([...dibujosRef.current, nuevo]);
       draftPuntosRef.current = [];
       drawingsPrimRef.current?.setDraft(null);
       // Un dibujo por click de herramienta, sin "lock": mismo comportamiento
@@ -764,13 +859,24 @@ export default function LiquidationChart({
     };
 
     const onKeyDown = (ev) => {
-      if ((ev.key === 'Delete' || ev.key === 'Backspace') && seleccionado) {
-        setDibujos((prev) => prev.filter((d) => d.id !== seleccionado));
+      const enCampo = ['INPUT', 'TEXTAREA', 'SELECT'].includes(ev.target?.tagName);
+      if (enCampo) return;
+      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z') {
+        ev.preventDefault();
+        if (ev.shiftKey) rehacer(); else deshacer();
+      } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'y') {
+        ev.preventDefault();
+        rehacer();
+      } else if ((ev.key === 'Delete' || ev.key === 'Backspace') && seleccionado) {
+        const d = dibujosRef.current.find((q) => q.id === seleccionado);
+        if (d?.locked) return;
+        confirmar(dibujosRef.current.filter((q) => q.id !== seleccionado));
         setSeleccionado(null);
       } else if (ev.key === 'Escape') {
         draftPuntosRef.current = [];
         drawingsPrimRef.current?.setDraft(null);
         setHerramienta(null);
+        setSeleccionado(null);
       }
     };
 
@@ -1568,18 +1674,32 @@ export default function LiquidationChart({
               </Boton>
             ))}
           </Grupo>
-          {seleccionado && (
-            <Boton
-              onClick={() => { setDibujos((prev) => prev.filter((d) => d.id !== seleccionado)); setSeleccionado(null); }}
-              titulo="borra el dibujo seleccionado (o apretá Supr)"
-            >
-              Borrar
+          <Grupo>
+            <Boton onClick={deshacer} titulo="deshacer (Ctrl+Z)" activo={false}>
+              <span style={{ opacity: pasadoRef.current.length ? 1 : 0.35 }}>↶</span>
             </Boton>
-          )}
+            <Boton onClick={rehacer} titulo="rehacer (Ctrl+Y)" activo={false}>
+              <span style={{ opacity: futuroRef.current.length ? 1 : 0.35 }}>↷</span>
+            </Boton>
+            <Boton
+              activo={iman}
+              onClick={() => setIman((v) => !v)}
+              titulo="imán: los puntos se pegan al open/high/low/close de la vela más cercana"
+            >
+              Imán
+            </Boton>
+            <Boton
+              activo={ocultarDibujos}
+              onClick={() => setOcultarDibujos((v) => !v)}
+              titulo="oculta todos los dibujos sin borrarlos"
+            >
+              {ocultarDibujos ? 'Mostrar' : 'Ocultar'}
+            </Boton>
+          </Grupo>
           {dibujos.length > 0 && (
             <Boton
-              onClick={() => { setDibujos([]); setSeleccionado(null); }}
-              titulo="borra todos los dibujos de este símbolo"
+              onClick={() => { confirmar([]); setSeleccionado(null); }}
+              titulo="borra todos los dibujos de este símbolo (se puede deshacer)"
             >
               Borrar todo
             </Boton>
@@ -1770,8 +1890,63 @@ export default function LiquidationChart({
       <div className="relative">
         <div
           ref={containerRef}
-          className="h-[560px] w-full overflow-hidden rounded border border-[#272b38]"
+          className="liq-chart h-[560px] w-full overflow-hidden rounded border border-[#272b38]"
         />
+
+        {/* Cursor sobre los dibujos. lightweight-charts fija su propio cursor
+            en los canvas hijos, por eso va con !important y por data-attr. */}
+        <style>{`
+          .liq-chart[data-cursor-dibujo="move"], .liq-chart[data-cursor-dibujo="move"] * { cursor: move !important; }
+          .liq-chart[data-cursor-dibujo="ancla"], .liq-chart[data-cursor-dibujo="ancla"] * { cursor: pointer !important; }
+        `}</style>
+
+        {/* Barra flotante del dibujo seleccionado, como la de TradingView:
+            color, grosor, estilo de línea, clonar, bloquear y borrar. */}
+        {seleccionadoObj && !ocultarDibujos && (
+          <div className="absolute left-1/2 top-2 z-10 flex -translate-x-1/2 items-center gap-2 rounded border border-[#2a3040] bg-[#171b26]/95 px-2 py-1 shadow-lg">
+            <div className="flex items-center gap-1" title="color">
+              {COLORES.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => editarSeleccionado({ color: c })}
+                  className="h-4 w-4 rounded-full border"
+                  style={{ background: c, borderColor: (seleccionadoObj.color || '#f0b90b') === c ? '#fff' : '#2a3040' }}
+                />
+              ))}
+            </div>
+            <div className="flex overflow-hidden rounded border border-[#2a3040]" title="grosor">
+              {GROSORES.map((g) => (
+                <Boton key={g} activo={(seleccionadoObj.width || 1.5) === g} onClick={() => editarSeleccionado({ width: g })}>
+                  {g}
+                </Boton>
+              ))}
+            </div>
+            <div className="flex overflow-hidden rounded border border-[#2a3040]" title="estilo de línea">
+              {ESTILOS.map((e) => (
+                <Boton key={e.id} activo={(seleccionadoObj.dash || 'solid') === e.id} onClick={() => editarSeleccionado({ dash: e.id })}>
+                  {e.label}
+                </Boton>
+              ))}
+            </div>
+            <div className="flex overflow-hidden rounded border border-[#2a3040]">
+              <Boton onClick={clonarSeleccionado} titulo="duplica el dibujo">Clonar</Boton>
+              <Boton
+                activo={!!seleccionadoObj.locked}
+                onClick={() => editarSeleccionado({ locked: !seleccionadoObj.locked })}
+                titulo="bloqueado: no se puede mover ni borrar con el teclado"
+              >
+                {seleccionadoObj.locked ? 'Bloqueado' : 'Bloquear'}
+              </Boton>
+              <Boton
+                onClick={() => { confirmar(dibujosRef.current.filter((d) => d.id !== seleccionado)); setSeleccionado(null); }}
+                titulo="borra el dibujo (Supr)"
+              >
+                Borrar
+              </Boton>
+            </div>
+          </div>
+        )}
 
         {/* SIN MAPA POR EVENTOS: se dice, y se ofrece la salida.
             Antes el canvas quedaba vacio y nada explicaba por que: trece de

@@ -1,5 +1,6 @@
 import { limiteDibujo } from '../layoutDerecha.js';
-import { distPuntoSegmento, lineaParalela, abanicoGann } from './geometria.js';
+import { lineaParalela, abanicoGann } from './geometria.js';
+import { anclas, anclaEn, cuerpoEn, dashDe } from './edicion.js';
 
 /**
  * DrawingToolsPrimitive — dibuja todas las herramientas tipo TradingView
@@ -64,25 +65,32 @@ class DrawingToolsRenderer {
       ctx.clip();
       ctx.font = '12px ui-sans-serif, system-ui, sans-serif';
 
-      for (const d of lista || []) {
-        this._dibujarUno(ctx, d, series, timeScale, W, d.id === src._seleccionado, false);
+      src._W = W;
+      if (!src._ocultar) {
+        for (const d of lista || []) {
+          this._dibujarUno(ctx, d, series, timeScale, W, d.id === src._seleccionado, false, d.id === src._hover);
+        }
+        const sel = (lista || []).find((d) => d.id === src._seleccionado);
+        if (sel && !sel.locked) this._dibujarAnclas(ctx, sel, series, timeScale);
       }
       if (draft) {
-        this._dibujarUno(ctx, draft, series, timeScale, W, false, true);
+        this._dibujarUno(ctx, draft, series, timeScale, W, false, true, false);
       }
       ctx.restore();
     });
   }
 
-  _dibujarUno(ctx, d, series, timeScale, W, activo, esBorrador) {
+  _dibujarUno(ctx, d, series, timeScale, W, activo, esBorrador, hover) {
     const pts = d.points.map((p) => xy(series, timeScale, p));
     if (pts.some((p) => !p)) return;
 
-    ctx.setLineDash(esBorrador ? [5, 4] : []);
+    ctx.setLineDash(esBorrador ? [5, 4] : dashDe(d.dash));
     ctx.globalAlpha = esBorrador ? 0.7 : 1;
-    ctx.strokeStyle = activo ? COLOR_SELECCION : (d.color || COLOR_LINEA);
+    // El color propio del dibujo se conserva al seleccionarlo (como en
+    // TradingView): lo que cambia son las manijas, no el color.
+    ctx.strokeStyle = d.color || COLOR_LINEA;
     ctx.fillStyle = ctx.strokeStyle;
-    ctx.lineWidth = activo ? 2 : 1.5;
+    ctx.lineWidth = (d.width || 1.5) + (activo ? 0.5 : 0) + (hover && !activo ? 1 : 0);
 
     switch (d.type) {
       case 'regla':
@@ -116,6 +124,24 @@ class DrawingToolsRenderer {
     }
     ctx.setLineDash([]);
     ctx.globalAlpha = 1;
+  }
+
+  /** Manijas cuadradas del dibujo seleccionado, como en TradingView. */
+  _dibujarAnclas(ctx, d, series, timeScale) {
+    const pts = d.points.map((p) => xy(series, timeScale, p));
+    ctx.save();
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+    for (const a of anclas(d, pts)) {
+      ctx.fillStyle = '#131722';
+      ctx.strokeStyle = COLOR_SELECCION;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.rect(a.x - 4.5, a.y - 4.5, 9, 9);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   _trazo(ctx, a, b) {
@@ -221,6 +247,9 @@ export class DrawingToolsPrimitive {
     this._data = [];
     this._draft = null;
     this._seleccionado = null;
+    this._hover = null;
+    this._ocultar = false;
+    this._W = 0;
     this._series = null;
     this._chart = null;
     this._paneViews = [new DrawingToolsPaneView(this)];
@@ -257,33 +286,42 @@ export class DrawingToolsPrimitive {
     this._requestUpdate?.();
   }
 
-  /** Hit-test en coordenadas de pantalla, para seleccionar al hacer click. */
-  buscarEn(x, y, umbral = 6) {
+  /** Dibujo bajo el cursor (se resalta). */
+  setHover(id) {
+    if (this._hover === id) return;
+    this._hover = id;
+    this._requestUpdate?.();
+  }
+
+  /** Oculta todos los dibujos sin borrarlos. */
+  setOcultar(v) {
+    this._ocultar = !!v;
+    this._requestUpdate?.();
+  }
+
+  /** Puntos del dibujo en píxeles (null si alguno está fuera del rango de velas). */
+  puntosPx(d) {
     if (!this._series || !this._chart) return null;
-    const timeScale = this._chart.timeScale();
+    const ts = this._chart.timeScale();
+    const pts = d.points.map((p) => xy(this._series, ts, p));
+    return pts.some((p) => !p) ? null : pts;
+  }
+
+  /** Manija del dibujo SELECCIONADO bajo (x,y), o null. Un dibujo bloqueado no tiene manijas. */
+  anclaEn(x, y) {
+    const d = this._data.find((q) => q.id === this._seleccionado);
+    if (!d || d.locked || this._ocultar) return null;
+    const pts = this.puntosPx(d);
+    return pts ? anclaEn(d, pts, x, y) : null;
+  }
+
+  /** Hit-test en coordenadas de pantalla: id del dibujo bajo (x,y), el de más arriba primero. */
+  buscarEn(x, y, umbral = 6) {
+    if (!this._series || !this._chart || this._ocultar) return null;
     for (let i = this._data.length - 1; i >= 0; i--) {
       const d = this._data[i];
-      const pts = d.points.map((p) => xy(this._series, timeScale, p));
-      if (pts.some((p) => !p)) continue;
-
-      if (d.type === 'rayoH') {
-        if (Math.abs(y - pts[0].y) <= umbral && x >= pts[0].x) return d.id;
-        continue;
-      }
-      if (d.type === 'rectangulo' || d.type === 'posicion') {
-        const [a, b] = pts;
-        const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x);
-        const y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y);
-        if (x >= x0 - umbral && x <= x1 + umbral && y >= y0 - umbral && y <= y1 + umbral) {
-          return d.id;
-        }
-        continue;
-      }
-      for (let j = 0; j < pts.length - 1; j++) {
-        if (distPuntoSegmento(x, y, pts[j].x, pts[j].y, pts[j + 1].x, pts[j + 1].y) <= umbral) {
-          return d.id;
-        }
-      }
+      const pts = this.puntosPx(d);
+      if (pts && cuerpoEn(d, pts, x, y, this._W || 1e9, umbral)) return d.id;
     }
     return null;
   }
