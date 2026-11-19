@@ -20,7 +20,7 @@ import { denseProfile, expandDenseHeatmap } from '../lib/denseHeatmap.js';
 import { DrawingToolsPrimitive } from '../lib/drawingTools/DrawingToolsPrimitive.js';
 import { HERRAMIENTAS, puntosDe, tipoDe } from '../lib/drawingTools/herramientas.js';
 import { instalarEdicion } from '../lib/drawingTools/interaccion.js';
-import { COLORES, GROSORES, ESTILOS, imanPrecio, velaMasCercana } from '../lib/drawingTools/edicion.js';
+import { COLORES, GROSORES, ESTILOS, imanPrecio, velaMasCercana, nuevoId } from '../lib/drawingTools/edicion.js';
 
 /** Niveles del heatmap del collector (el de respaldo). Mismos cuatro que la
  *  página: x3 y x5 quedan fuera por caer a más del 10% del precio. */
@@ -484,7 +484,7 @@ export default function LiquidationChart({
     const d = dibujosRef.current.find((q) => q.id === seleccionadoRef.current);
     if (!d) return;
     // Se desplaza un poco para que el clon no quede tapando al original.
-    const copia = { ...d, id: crypto.randomUUID(), points: d.points.map((p) => ({ ...p, price: p.price * 1.002 })), locked: false };
+    const copia = { ...d, id: nuevoId(), points: d.points.map((p) => ({ ...p, price: p.price * 1.002 })), locked: false };
     confirmar([...dibujosRef.current, copia]);
     setSeleccionado(copia.id);
   };
@@ -836,7 +836,7 @@ export default function LiquidationChart({
 
       const def = HERRAMIENTAS.find((h) => h.id === herramienta);
       const nuevo = {
-        id: crypto.randomUUID(),
+        id: nuevoId(),
         type: tipoDe(herramienta),
         points: puntos,
         ...(def?.side ? { side: def.side } : {}),

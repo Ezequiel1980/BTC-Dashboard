@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { anclas, anclaEn, moverAncla, trasladar, cuerpoEn, imanPrecio, velaMasCercana } from './edicion.js';
+import { anclas, anclaEn, moverAncla, trasladar, cuerpoEn, imanPrecio, velaMasCercana, nuevoId } from './edicion.js';
 
 // --- anclas por tipo ---
 const lin = { id: 'a', type: 'linea', points: [{ time: 1, price: 10 }, { time: 5, price: 20 }] };
@@ -52,5 +52,12 @@ assert.equal(imanPrecio(vela, 102.5, aY), 102.5, 'lejos de todo: queda donde est
 assert.equal(velaMasCercana([{ time: 10 }, { time: 20 }, { time: 30 }], 24).time, 20);
 assert.equal(velaMasCercana([{ time: 10 }, { time: 20 }, { time: 30 }], 26).time, 30);
 assert.equal(velaMasCercana([], 5), null);
+
+// --- ids: tienen que funcionar sin crypto.randomUUID (contexto no seguro, como la VM por HTTP) ---
+const original = globalThis.crypto;
+Object.defineProperty(globalThis, 'crypto', { value: {}, configurable: true });
+const a = nuevoId(), b = nuevoId();
+assert.ok(typeof a === 'string' && a.length > 8 && a !== b, 'id sin randomUUID');
+Object.defineProperty(globalThis, 'crypto', { value: original, configurable: true });
 
 console.log('edicion.test.mjs: ok');

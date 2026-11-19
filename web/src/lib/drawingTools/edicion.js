@@ -191,3 +191,14 @@ export const ESTILOS = [
 export function dashDe(id) {
   return ESTILOS.find((e) => e.id === id)?.dash ?? [];
 }
+
+/**
+ * Id para un dibujo nuevo. `crypto.randomUUID` sólo existe en contextos
+ * seguros (HTTPS o localhost): en la VM, servida por HTTP, no está definido y
+ * crear un dibujo tiraba un TypeError en silencio —el dibujo nunca se
+ * guardaba—, mientras que en desarrollo (localhost) andaba perfecto.
+ */
+export function nuevoId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  return `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+}
