@@ -2528,6 +2528,38 @@ Todo igual que B0 salvo: cuando el precio alcanza **+k R** a favor (con el máxi
 
 **Intentos:** se suman **8** a `bot/gestion-salidas` (total: 18).
 
+#### Resultado de la Fase 20c: ningún candidato, pero el mapa tiene forma (2026-11-19)
+
+Corrido **una sola vez** con `gestion_salidas_k.py` sobre las mismas 199 señales (127 operadas: 90 stops y 36 ganadores). **Sin candidato** según el criterio fijado de antemano.
+
+**Cómo son los trades (descriptivo):**
+- **Los stops son rápidos y los ganadores lentos:** mediana de 1,5 h hasta el stop contra 8,2 h hasta el objetivo.
+- **El stop típico se había movido bastante a favor antes de saltar:** excursión máxima mediana 0,88R; el 25 % de los stops llegó a +1,6R y el 10 % a +2,9R.
+
+    k (R)  R medio  Δ vs B0     p    p×8   mit.1   mit.2   costo×2 | salvados cortados %gan.cort salv/cort | cond.
+    0,5    +0,033   −0,053   0,66   1,00  +0,029  −0,126   −0,075 |    51      21      58 %      2,4   | 1/5
+    0,75   +0,136   +0,050   0,31   1,00  +0,132  −0,023   +0,028 |    45      13      36 %      3,5   | 2/5
+    1,0    +0,173   +0,087   0,14   1,00  +0,212  −0,025   +0,064 |    36       7      19 %      5,1   | 2/5
+    1,25   +0,205   +0,119   0,03   0,23  +0,188  +0,057   +0,096 |    30       3       8 %     10,0   | 3/5
+    1,5    +0,175   +0,089   0,06   0,45  +0,163  +0,024   +0,067 |    25       3       8 %      8,3   | 3/5
+    1,75   +0,151   +0,065   0,10   0,81  +0,125  +0,012   +0,043 |    21       3       8 %      7,0   | 3/5
+    2,0    +0,139   +0,053   0,12   0,93  +0,124  −0,010   +0,031 |    16       2       6 %      8,0   | 2/5
+    2,5    +0,122   +0,036   0,20   1,00  +0,087  −0,010   +0,014 |    12       2       6 %      6,0   | 2/5
+
+**Lectura.** (1) **Por debajo de +1R el break-even corta demasiados ganadores** (58 % a 0,5R, 36 % a 0,75R): confirma lo de las Fases 20 y 20b. (2) **Entre +1,25R y +1,75R sólo
+corta 3 de 36 ganadores (8 %) y salva 21 a 30 stops**; es una **meseta** (diferencia entre +0,07R y +0,12R, positiva en las dos mitades y con el costo al doble desde 1,25R). (3) Pero
+**ningún umbral llega a +0,15R ni a p < 0,01**, y con la corrección por los 8 umbrales el mejor (1,25R) queda en p = 0,23. (4) Con 8 umbrales y ~200 señales, ver una meseta así **por azar no es raro**.
+
+**Lo que dice, y lo que no.** Dice que **si el break-even sirve, el lugar es alrededor de +1,5R** (la zona central de la meseta, y un número que ya estaba en la Fase 8, definido antes de mirar esta curva),
+no un break-even por tiempo ni por pocas velas. **No dice** que sirva: la diferencia (+0,09R, p = 0,06 sin corregir) es del tamaño del error de medición. Es consistente con la Fase 8 (M15: +0,08R, p = 0,08),
+pero **es la misma ventana de datos**: no cuenta como confirmación independiente.
+
+**Camino sin nuevos intentos:** la **Fase 9 ya tiene preregistrada hacia adelante M15** (break-even a 1,5R con el stop en la entrada) y se evalúa **una sola vez desde 2027-01-15** con ≥ 250 señales, ≥ 45 días y 12 símbolos.
+Es la prueba independiente de esta misma hipótesis; no hace falta abrir otra.
+
+**Contaminación a descontar en enero (dicho por honestidad):** **23 de las 199 señales (12 %), las del 13 al 16 de noviembre, están dentro de la ventana de la Fase 9**, que dice "antes sólo se miran conteos: ningún resultado". Esas señales entraron
+en los promedios de las Fases 20, 20b y 20c. No se miró M15 por separado sobre ellas, pero **el resultado de la Fase 9 sobre M15 debería reportarse también excluyendo esas 23 señales**.
+
 ## 5. Lo que este plan NO promete
 
 - **No** promete que haya edge. Siete cosas medidas dieron nulo y una sola dio
