@@ -330,5 +330,10 @@ Tracker (`~/hyperliquid-whale-tracker/.env` quedó con las credenciales vacías;
 contenedor sigue detectando y registrando alertas en su base con `sent_ok=0`). Para reactivarlos: volver a poner el cron / restaurar ese `.env` y
 `docker compose up -d` (sin `--build`).
 
+**Los avisos no se repiten (2026-11-19):** la pausa por pérdida (`Entradas pausadas`) se avisa UNA vez por episodio y no en cada ciclo de 15 min (llegaban ~96
+iguales por día). `execution/avisos.py::pausa_por_perdida_una_vez` recuerda la huella de la pausa (sus motivos sin los números) en
+`~/liq-collector/bot_avisos_unicos.json`; avisa de nuevo si cambia la causa, si la pausa se levantó y llega otra, o si el envío anterior falló. No cambia
+cuándo el bot pausa ni qué bloquea. Los demás avisos del bot ya se deduplicaban (trades trabados con `ya_avisado`, la vigía una vez al caer y una al recuperarse).
+
 Siguen mandando mensajes, a propósito: `healthcheck.py` (cron `5 * * * *`, avisa cuando un servicio se desactualiza), la alarma de ciclo lento de
 `deploy/ciclo_eventos.sh`, y el journal (`trading-journal`, tiene credenciales pero no tiene operaciones que avisar).
