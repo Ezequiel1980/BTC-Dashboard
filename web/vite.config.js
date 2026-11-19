@@ -77,6 +77,21 @@ function devApi() {
           res.end(JSON.stringify({ error: `Sin velas para ${sim} ${intervalo}` }));
         }
       });
+      // Mapa por eventos por símbolo (y el de prueba del mapa largo, <SIM>LARGO,
+      // que genera mapa_largo_generar.py). Sin esto el dev devolvía el index.html
+      // con 200 y el gráfico decía "no tiene mapa por eventos".
+      server.middlewares.use((req, res, next) => {
+        const m = /^\/api\/liq-eventos-([A-Za-z0-9]+)\.json$/.exec((req.url || '').split('?')[0]);
+        if (!m) return next();
+        const file = path.resolve(import.meta.dirname, 'dev-data', `liq-eventos-${m[1]}.json`);
+        res.setHeader('Content-Type', 'application/json');
+        if (!fs.existsSync(file)) {
+          res.statusCode = 404;
+          res.end(JSON.stringify({ error: `Falta web/dev-data/liq-eventos-${m[1]}.json` }));
+          return;
+        }
+        res.end(fs.readFileSync(file));
+      });
       serveDevDataFile(server, '/api/paper-trades.json', 'paper-trades.json', 'Generalo con: python signal_tracker.py');
       serveDevDataFile(server, '/whales/whale_state.json', 'whale_state.json', 'Copialo de la VM: scp openclaw-vm2:/home/ubuntu/liq-collector/whale_state.json web/dev-data/');
       serveDevDataFile(server, '/informe/data.json', 'informe-data.json', 'Copialo de la VM: curl http://172.29.28.8/informe/data.json -o web/dev-data/informe-data.json');

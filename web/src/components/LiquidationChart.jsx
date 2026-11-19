@@ -97,6 +97,17 @@ const MAX_MARKERS = 40;
  * del 1% dejaría el borde del mapa sin nada que dibujar.
  */
 const RANGO_VISTA = { '5m': 0.015, '15m': 0.03, '1h': 0.05, '4h': 0.05, '1d': 0.10 };
+
+/**
+ * PÁGINA DE PRUEBA DEL MAPA LARGO: se abre con `?largo=1`. Pide el mapa de 365
+ * días (mapa_largo_generar.py) en vez del de producción, muestra sólo 1D y
+ * encuadra más ancho. Sin el parámetro nada de esto se activa: la página de
+ * producción se comporta exactamente igual.
+ */
+const LARGO = typeof window !== 'undefined'
+  && new URLSearchParams(window.location.search).get('largo') === '1';
+const RANGO_VISTA_LARGO = 0.30;
+const ALCANCE_LARGO = { auto: null, amplio: 0.45, maximo: 0.60 };
 const RANGO_VISTA_DEFECTO = 0.05;
 
 /**
@@ -118,6 +129,7 @@ const ALCANCE_EV = { auto: null, amplio: 0.10, maximo: 0.20 };
 /** El rango vertical a forzar: el alcance manual pisa el default del tf,
  *  pero sólo en Eventos — Cohortes no tiene este control. */
 function rangoVertical(timeframe, modelo, alcance) {
+  if (LARGO && modelo === 'eventos') return ALCANCE_LARGO[alcance] ?? RANGO_VISTA_LARGO;
   const base = RANGO_VISTA[timeframe] ?? RANGO_VISTA_DEFECTO;
   if (modelo !== 'eventos') return base;
   const forzado = ALCANCE_EV[alcance];
@@ -496,7 +508,7 @@ export default function LiquidationChart({
   // alejar la vista.
   const [alcanceEv, setAlcanceEv] = useState('auto');
 
-  const [timeframe, setTimeframe] = useState('4h');
+  const [timeframe, setTimeframe] = useState(LARGO ? '1d' : '4h');
   // Contador para avisar que las velas cambiaron. `candlesRef` es un ref y
   // mutarlo no dispara ningún efecto; la regla de "la vela que mata al pool
   // no lo pinta" necesita enterarse, tanto al cargar como en cada vela nueva.
@@ -990,7 +1002,10 @@ export default function LiquidationChart({
       from: Math.max(0, fromIdx),
       to: candles.length + 28,
     });
-    framedRef.current = true;
+    // En la página de prueba del mapa largo el encuadre provisional (30 días,
+    // sin mapa todavía) NO cuenta como encuadrado: si las velas llegan antes
+    // que el mapa, hay que reencuadrar al año completo cuando éste llegue.
+    framedRef.current = LARGO ? !!hm?.times?.length : true;
   }
 
   // Cambiar de modelo o de timeframe fuerza un re-encuadre: las ventanas son
@@ -1156,7 +1171,7 @@ export default function LiquidationChart({
 
     (async () => {
       try {
-        const r = await fetch(`/api/liq-eventos-${symbol}.json`,
+        const r = await fetch(`/api/liq-eventos-${symbol}${LARGO ? 'LARGO' : ''}.json`,
                               { cache: 'no-store' });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const j = await r.json();
@@ -1591,7 +1606,7 @@ export default function LiquidationChart({
         {/* Fila 1 — qué se mira */}
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
           <Grupo titulo="Timeframe">
-            {INTERVALS.map((iv) => (
+            {INTERVALS.filter((iv) => !LARGO || iv.id === '1d').map((iv) => (
               <Boton
                 key={iv.id}
                 activo={timeframe === iv.id}
@@ -1637,7 +1652,7 @@ export default function LiquidationChart({
 
           <span className="text-[11px] text-gray-400">
             {modelo === 'eventos'
-              ? `${VENTANA_TEXTO[timeframe] ?? ''} · ±${textoRango} · sólo OI medido`
+              ? `${(LARGO && timeframe === '1d') ? 'últimos 365 días' : (VENTANA_TEXTO[timeframe] ?? '')} · ±${textoRango} · sólo OI medido`
               : (denseTf
                   ? `celdas de ${timeframe}` +
                     (soloReal
@@ -1886,6 +1901,13 @@ export default function LiquidationChart({
           </div>
         )}
       </div>
+
+      {LARGO && (
+        <div className="mb-2 rounded border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-200">
+          <b>MAPA LARGO · PRUEBA</b> — 365 días de historia (interés abierto de Binance Vision), reparto de apalancamiento de producción y
+          caída de lo viejo por cierres de OI (exponente 0,35). No es el mapa de producción: <a className="underline" href="./">volver</a>.
+        </div>
+      )}
 
       <div className="relative">
         <div
