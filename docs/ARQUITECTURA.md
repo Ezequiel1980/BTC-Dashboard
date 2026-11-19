@@ -291,3 +291,44 @@ negativo (ventana de revisión ~0) que tiene que DIFERIR. Cualquier diferencia =
 Medido en la VM con los 12 símbolos reales (28 días): salida idéntica en los tres escenarios, requests 828 → 48 por ciclo. Ciclo real: 248 s → 131 s
 (modelo 208 → 92 s; el render, 40 s, no cambió). Con hilos: 2 → 92 s y 0,85 GB, 4 → 95 s y 1,2 GB, 8 → 98 s y 2,4 GB, 12 → 97 s y 3,3 GB: el cálculo es Python
 puro y los hilos no lo paralelizan (GIL), así que más hilos sólo suman memoria (`LIQ_EVENTOS_HILOS`; el default sigue en 4).
+
+---
+
+## Mapa de largo plazo: el 1D de 365 días (2026-11-19)
+
+El 1D del mapa por eventos ya no es el de 28 días del ciclo de 5 minutos: es un mapa de **365 columnas diarias** que se arma aparte, una vez al día.
+
+| | |
+|---|---|
+| Generador | `mapa_largo_generar.py` (usa `mapa_largo_prototipo.py` para los datos y el modelo de producción SIN tocarlo) |
+| Ejecutor | `mapa_largo_cron.py`: cron `40 3 * * *` UTC, un proceso por símbolo, `nice 19`, candado `/tmp/liq-mapa_largo.lock` |
+| Salida | `~/liq-collector/liq_eventos_mapa_<SIM>LARGO.json` (atómica; nginx lo sirve con el regex de `/api/liq-eventos-<SIM>.json`, sin `location` nueva) |
+| Estado | `~/liq-collector/mapa_largo_estado.json` (por símbolo: cuándo salió, segundos, liquidez viva vs OI, exponente, error) y `mapa_largo.log` |
+| Datos | historial de **Binance Vision** (`data.binance.vision`, metrics y klines de 5 min por día, sin peso de API), cola de hoy por API; caché en `~/mapa-largo-cache` (~0,2 GB/año, sin poda) |
+| Modelo | variante A del estudio de validación: reparto de producción (x10/x25/x50/x100) y caída de lo viejo por cierres de OI con un exponente **calibrado por símbolo** (0,10–0,60) para que la liquidez viva de hoy sume el OI real |
+| Front | `LiquidationChart.jsx`: al mirar 1D pide el archivo `…LARGO.json` y lo mezcla en `timeframes['1d']`; si no existe, cae al 1D de 28 días. Encuadre ±30 %. Muestra la antigüedad del mapa (aviso en pantalla si pasa de 30 h, **sin Telegram**) |
+
+Es un archivo APARTE del que reescribe el ciclo de 5 minutos: no lo toca, y la regla de identidad byte a byte del modelo no se ve afectada.
+La validación (`mapa_largo_validar.py`, memoria `mapa-largo-validacion-predictiva`) encontró que el historial de más de 28 días **no mejora la
+predicción de toques dentro de ±10 %**: el valor del mapa largo es de contexto, no de señal.
+
+## Herramientas de dibujo dinámicas (2026-11-19)
+
+`web/src/lib/drawingTools/`: `edicion.js` (manijas, hit-test, mover/estirar, imán, ids; puro y testeado en `edicion.test.mjs`), `interaccion.js`
+(arrastre sobre el chart, apaga el pan/zoom mientras se arrastra) y `DrawingToolsPrimitive.js` (dibujo). Barra flotante con color, grosor, estilo,
+clonar, bloquear y borrar; deshacer/rehacer (Ctrl+Z / Ctrl+Y); imán a OHLC. **Trampa:** `crypto.randomUUID` no existe en HTTP (la VM): el id sale de
+`nuevoId()`. Los dibujos se guardan en el `localStorage` del navegador, por símbolo.
+
+## Telegram: qué se manda y qué no (2026-11-19)
+
+Por decisión de Ezequiel sólo se mandan **las operaciones y los reportes del bot** (`execution/avisos.py`: señales, cierres, pausas, kill switch,
+degradación, sesgo, resumen diario; y la vigía del bot).
+
+Apagados el 2026-11-19: (1) las alertas "cerca de un pool" de `alertas_niveles.py` (se sacó su cron `*/15`; el código sigue en el repo y
+`~/liq-collector/alertas.env` quedó intacto; respaldo del crontab: `~/crontab-antes-apagar-alertas-*.txt`); (2) los avisos "cambio de sesgo" del Whale
+Tracker (`~/hyperliquid-whale-tracker/.env` quedó con las credenciales vacías; el original está en `.env.telegram-activo.bak`, permisos 600; el
+contenedor sigue detectando y registrando alertas en su base con `sent_ok=0`). Para reactivarlos: volver a poner el cron / restaurar ese `.env` y
+`docker compose up -d` (sin `--build`).
+
+Siguen mandando mensajes, a propósito: `healthcheck.py` (cron `5 * * * *`, avisa cuando un servicio se desactualiza), la alarma de ciclo lento de
+`deploy/ciclo_eventos.sh`, y el journal (`trading-journal`, tiene credenciales pero no tiene operaciones que avisar).
