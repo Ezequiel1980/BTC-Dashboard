@@ -492,7 +492,8 @@ scp -q "${REPO_DIR}/backtest_cs.py" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/"
 # El backup diario de las sombras (a un repo privado) y su escáner de secretos. El cron se instala aparte, DESPUÉS de verificar el primer push.
 # Las sombras y el panel de "otros bots" (cron) y la Fase 16 (registro de no llenadas y estudio de MAE): también corren en la VM y no se subían con el deploy.
 for f in otros_bots.py sombra_evaluar.py sombra_seguimiento.py gestion_salidas_test.py mae_estudio.py no_llenadas.py h72_sombra.py bot_sim.py scorecard_bot.py validar_simulador_bot.py validar_resolutor_virtual.py; do
-    sed 's/$//' "${REPO_DIR}/${f}" | $SSH "cat > ${COLLECTOR_DIR}/${f}.new && mv ${COLLECTOR_DIR}/${f}.new ${COLLECTOR_DIR}/${f}"
+    sed 's/
+$//' "${REPO_DIR}/${f}" | $SSH "cat > ${COLLECTOR_DIR}/${f}.new && mv ${COLLECTOR_DIR}/${f}.new ${COLLECTOR_DIR}/${f}"
 done
 NOLLENADAS_CRON="11,41 * * * * flock -n /tmp/liq-no_llenadas.lock -c \"cd ${COLLECTOR_DIR} && ./venv/bin/python3 no_llenadas.py registrar >> ${COLLECTOR_DIR}/no_llenadas.log 2>&1\""
 $SSH "crontab -l 2>/dev/null | grep -v 'no_llenadas.py' > /tmp/cn.txt || true; echo '${NOLLENADAS_CRON}' >> /tmp/cn.txt; crontab /tmp/cn.txt && rm -f /tmp/cn.txt"
@@ -503,8 +504,19 @@ echo "      sombra H72 (Fase 16) en cron (cada 30 min; sólo agrega a ~/liq-somb
 SCOREBOT_CRON="26,56 * * * * flock -n /tmp/liq-scorecard_bot.lock -c \"cd ${COLLECTOR_DIR} && ./venv/bin/python3 scorecard_bot.py >> ${COLLECTOR_DIR}/scorecard_bot.log 2>&1\""
 $SSH "crontab -l 2>/dev/null | grep -v 'scorecard_bot.py' > /tmp/csb.txt || true; echo '${SCOREBOT_CRON}' >> /tmp/csb.txt; crontab /tmp/csb.txt && rm -f /tmp/csb.txt"
 echo "      scorecard v3 (simulador del bot, eventos) en cron (cada 30 min)"
+# El mapa de largo plazo (1D de 365 días): se regenera una vez al día desde el interés abierto histórico de Binance Vision. Escribe un archivo
+# APARTE por símbolo (liq_eventos_mapa_<SIM>LARGO.json): no toca lo que reescribe el ciclo de 5 minutos. Si falla un símbolo se conserva el
+# archivo anterior y el front cae solo al 1D de 28 días. El caché de Vision va fuera del directorio del colector.
+for f in mapa_largo_prototipo.py mapa_largo_generar.py mapa_largo_cron.py; do
+    sed 's/$//' "${REPO_DIR}/${f}" | $SSH "cat > ${COLLECTOR_DIR}/${f}.new && mv ${COLLECTOR_DIR}/${f}.new ${COLLECTOR_DIR}/${f}"
+done
+$SSH "mkdir -p /home/${VM_USER}/mapa-largo-cache"
+MAPALARGO_CRON="40 3 * * * flock -n /tmp/liq-mapa_largo.lock -c \"cd ${COLLECTOR_DIR} && MAPA_LARGO_CACHE=/home/${VM_USER}/mapa-largo-cache nice -n 19 ./venv/bin/python3 mapa_largo_cron.py >> ${COLLECTOR_DIR}/mapa_largo.log 2>&1\""
+$SSH "crontab -l 2>/dev/null | grep -v 'mapa_largo_cron.py' > /tmp/cml.txt || true; echo '${MAPALARGO_CRON}' >> /tmp/cml.txt; crontab /tmp/cml.txt && rm -f /tmp/cml.txt"
+echo "      mapa largo (1D de 365 días) en cron (03:40 UTC, un símbolo por proceso)"
 for f in backup_sombras.sh escanear_secretos.py; do
-    sed 's/$//' "${REPO_DIR}/deploy/${f}" | $SSH "cat > ${COLLECTOR_DIR}/${f}"
+    sed 's/
+$//' "${REPO_DIR}/deploy/${f}" | $SSH "cat > ${COLLECTOR_DIR}/${f}"
 done
 $SSH "chmod +x ${COLLECTOR_DIR}/backup_sombras.sh"
 BACKUP_CRON="5 5 * * * flock -n /tmp/liq-backup_sombras.lock -c \"${COLLECTOR_DIR}/backup_sombras.sh >> ${COLLECTOR_DIR}/backup_sombras.log 2>&1\""

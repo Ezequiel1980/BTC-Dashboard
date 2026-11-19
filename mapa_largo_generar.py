@@ -20,7 +20,10 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
+import shutil
 import sys
+import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -36,12 +39,23 @@ NIVELES = ("x10", "x25", "x50", "x100")
 LADOS = ("long", "short")
 
 
-def generar(symbol: str, dias: int, f: float, rango: float, celda: float, paso_q: float) -> dict:
+class SinHistoria(Exception):
+    """El símbolo no tiene suficiente interés abierto en Vision (listado hace poco): el front cae al 1D de 28 días."""
+
+
+def generar(symbol: str, dias: int, f: float, rango: float, celda: float, paso_q: float, min_dias: int = 90) -> dict:
     t0 = time.time()
     oi, ls, _ = M.interes_abierto(symbol, dias)
+    if len(oi) < min_dias * 288:
+        raise SinHistoria(f"{symbol}: {len(oi) / 288:.0f} días de OI en Vision (mínimo {min_dias})")
+    agregadas = M.completar_cola_oi(symbol, oi, ls)                  # Vision llega hasta ayer; hoy sale de la API
+    print(f"OI: {len(oi)} muestras ({agregadas} de la cola por API)", flush=True)
     velas = M.velas_5m(symbol, dias)
     r = M.correr_modelo(symbol, dias, velas, M.solo_aperturas(oi), ls, None)      # sólo aperturas: lo que abrió cada grupo
     vivos, muertos = r["vivos"], r["muertos"]
+    tmp = os.environ.get("LIQ_DATA_DIR", "")                       # el modelo usa un directorio temporal propio: no se deja basura
+    if tmp.startswith(tempfile.gettempdir()) and "mapa_largo_" in tmp:
+        shutil.rmtree(tmp, ignore_errors=True)
     ts_e, log_e = M.curva_cierres(velas, oi)
     precio = float(velas[-1][4])
     print(f"modelo: {len(vivos)} vivos + {len(muertos)} muertos ({time.time() - t0:.0f} s)", flush=True)
@@ -171,13 +185,20 @@ def main() -> int:
     ap.add_argument("--rango", type=float, default=0.60, help="alcance vertical de la grilla, ± fracción del precio")
     ap.add_argument("--celda", type=float, default=0.005, help="alto de la celda, fracción del precio")
     ap.add_argument("--paso-q", type=float, default=1.05, help="cuantización para fusionar días de valor casi igual")
+    ap.add_argument("--min-dias", type=int, default=90, help="días mínimos de OI en Vision; con menos, el símbolo se omite (código de salida 3)")
     ap.add_argument("--salida", default=None)
     a = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
     M.CACHE.mkdir(parents=True, exist_ok=True)
-    out = generar(a.symbol, a.dias, a.f, a.rango, a.celda, a.paso_q)
+    try:
+        out = generar(a.symbol, a.dias, a.f, a.rango, a.celda, a.paso_q, a.min_dias)
+    except SinHistoria as e:
+        print(f"omitido: {e}")
+        return 3
     destino = Path(a.salida) if a.salida else M.SALIDA / f"liq_eventos_mapa_{a.symbol}LARGO.json"
-    destino.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    tmp_out = destino.with_name(destino.name + ".tmp")                # escritura atómica: nginx nunca sirve un archivo a medias
+    tmp_out.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    os.replace(tmp_out, destino)
     mb = destino.stat().st_size / 1e6
     print(f"escrito {destino} ({mb:.1f} MB) · vivo hoy {out['metricas']['vivo_hoy_musd']:,} M de {out['metricas']['oi_hoy_musd']:,} M de OI")
     return 0

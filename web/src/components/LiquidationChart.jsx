@@ -99,15 +99,16 @@ const MAX_MARKERS = 40;
 const RANGO_VISTA = { '5m': 0.015, '15m': 0.03, '1h': 0.05, '4h': 0.05, '1d': 0.10 };
 
 /**
- * PÁGINA DE PRUEBA DEL MAPA LARGO: se abre con `?largo=1`. Pide el mapa de 365
- * días (mapa_largo_generar.py) en vez del de producción, muestra sólo 1D y
- * encuadra más ancho. Sin el parámetro nada de esto se activa: la página de
- * producción se comporta exactamente igual.
+ * El 1D es el mapa de LARGO plazo: 365 columnas diarias que arma una vez al día
+ * `mapa_largo_cron.py` (interés abierto histórico de Binance Vision) y que se
+ * pide aparte (/api/liq-eventos-<SIM>LARGO.json). Si ese archivo no existe
+ * —símbolo con poca historia, o el cron falló— el 1D cae solo al mapa de 28 días
+ * que escribe el ciclo de 5 minutos, con su encuadre de siempre.
  */
-const LARGO = typeof window !== 'undefined'
-  && new URLSearchParams(window.location.search).get('largo') === '1';
 const RANGO_VISTA_LARGO = 0.30;
 const ALCANCE_LARGO = { auto: null, amplio: 0.45, maximo: 0.60 };
+/** Más columnas que esto = es el mapa largo (el de 28 días trae unas 29). */
+const COLUMNAS_MAPA_LARGO = 100;
 const RANGO_VISTA_DEFECTO = 0.05;
 
 /**
@@ -128,8 +129,8 @@ const ALCANCE_EV = { auto: null, amplio: 0.10, maximo: 0.20 };
 
 /** El rango vertical a forzar: el alcance manual pisa el default del tf,
  *  pero sólo en Eventos — Cohortes no tiene este control. */
-function rangoVertical(timeframe, modelo, alcance) {
-  if (LARGO && modelo === 'eventos') return ALCANCE_LARGO[alcance] ?? RANGO_VISTA_LARGO;
+function rangoVertical(timeframe, modelo, alcance, largo1d = false) {
+  if (largo1d && timeframe === '1d' && modelo === 'eventos') return ALCANCE_LARGO[alcance] ?? RANGO_VISTA_LARGO;
   const base = RANGO_VISTA[timeframe] ?? RANGO_VISTA_DEFECTO;
   if (modelo !== 'eventos') return base;
   const forzado = ALCANCE_EV[alcance];
@@ -507,8 +508,10 @@ export default function LiquidationChart({
   // defecto ya es chico porque ahí importa el detalle cerca del precio, no
   // alejar la vista.
   const [alcanceEv, setAlcanceEv] = useState('auto');
+  // ¿El 1D que hay cargado es el mapa largo? (si no, es el de 28 días de siempre)
+  const largo1d = (eventos?.timeframes?.['1d']?.times?.length ?? 0) > COLUMNAS_MAPA_LARGO;
 
-  const [timeframe, setTimeframe] = useState(LARGO ? '1d' : '4h');
+  const [timeframe, setTimeframe] = useState('4h');
   // Contador para avisar que las velas cambiaron. `candlesRef` es un ref y
   // mutarlo no dispara ningún efecto; la regla de "la vela que mata al pool
   // no lo pinta" necesita enterarse, tanto al cargar como en cada vela nueva.
@@ -520,7 +523,7 @@ export default function LiquidationChart({
   // nada — el que lee la pantalla no tiene cómo saber que miente. Pasa por
   // `rangoVertical` y no por `RANGO_VISTA` directo para que el "Alcance"
   // manual (Amplio/Máximo) también se refleje acá.
-  const textoRango = `${(rangoVertical(timeframe, modelo, alcanceEv) * 100)
+  const textoRango = `${(rangoVertical(timeframe, modelo, alcanceEv, largo1d) * 100)
     .toFixed(1).replace('.0', '').replace('.', ',')}%`;
   const [candleError, setCandleError] = useState(null);
 
@@ -1002,10 +1005,10 @@ export default function LiquidationChart({
       from: Math.max(0, fromIdx),
       to: candles.length + 28,
     });
-    // En la página de prueba del mapa largo el encuadre provisional (30 días,
-    // sin mapa todavía) NO cuenta como encuadrado: si las velas llegan antes
-    // que el mapa, hay que reencuadrar al año completo cuando éste llegue.
-    framedRef.current = LARGO ? !!hm?.times?.length : true;
+    // El encuadre provisional (30 días, sin mapa todavía) NO cuenta como
+    // encuadrado: si las velas llegan antes que el mapa, hay que reencuadrar a
+    // toda su ventana cuando éste llegue (en el 1D largo, el año completo).
+    framedRef.current = !!hm?.times?.length;
   }
 
   // Cambiar de modelo o de timeframe fuerza un re-encuadre: las ventanas son
@@ -1098,7 +1101,7 @@ export default function LiquidationChart({
         if (cancelled || !seriesRef.current) return;
         seriesRef.current.setData(candles);
         const cierre = candles[candles.length - 1]?.close;
-        rangoRef.current = rangoVertical(timeframe, modelo, alcanceEv);
+        rangoRef.current = rangoVertical(timeframe, modelo, alcanceEv, largo1d);
         if (Number.isFinite(cierre)) {
           anclaRef.current = cierre;
           // El provider ya está puesto, pero sólo se consulta cuando la
@@ -1130,9 +1133,9 @@ export default function LiquidationChart({
   // aparte del de arriba y no agregado a sus dependencias.
   useEffect(() => {
     if (!seriesRef.current || !Number.isFinite(anclaRef.current)) return;
-    rangoRef.current = rangoVertical(timeframe, modelo, alcanceEv);
+    rangoRef.current = rangoVertical(timeframe, modelo, alcanceEv, largo1d);
     seriesRef.current.priceScale().applyOptions({ autoScale: true });
-  }, [alcanceEv, timeframe, modelo]);
+  }, [alcanceEv, timeframe, modelo, largo1d]);
 
   // --- Perfil de liquidez lateral -------------------------------------------
   // Del mapa denso cuando hay (misma resolución y mismos datos que el heatmap);
@@ -1171,10 +1174,28 @@ export default function LiquidationChart({
 
     (async () => {
       try {
-        const r = await fetch(`/api/liq-eventos-${symbol}${LARGO ? 'LARGO' : ''}.json`,
-                              { cache: 'no-store' });
+        // El 1D largo se pide sólo cuando se mira el 1D, y con la caché normal
+        // del navegador: el archivo (~3 MB) cambia una vez al día y nginx lo
+        // revalida con ETag, así que cada recarga posterior es un 304.
+        const pedirLargo = timeframe === '1d';
+        const [r, rl] = await Promise.all([
+          fetch(`/api/liq-eventos-${symbol}.json`, { cache: 'no-store' }),
+          pedirLargo ? fetch(`/api/liq-eventos-${symbol}LARGO.json`).catch(() => null) : null,
+        ]);
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const j = await r.json();
+        if (rl && rl.ok) {
+          try {
+            const largo = await rl.json();
+            const tf1d = largo?.timeframes?.['1d'];
+            // Sólo si es un mapa de verdad: un fallback con index.html daría error al parsear.
+            if (tf1d?.times?.length > COLUMNAS_MAPA_LARGO) {
+              j.timeframes = { ...j.timeframes, '1d': tf1d };
+            }
+          } catch {
+            /* sin mapa largo se queda con el 1D de 28 días */
+          }
+        }
         if (vivo) {
           setEventos(j);
           setGeneradoAt(j?.generado_at ?? null);
@@ -1190,7 +1211,7 @@ export default function LiquidationChart({
     })();
 
     return () => { vivo = false; };
-  }, [modelo, symbol, recarga]);
+  }, [modelo, symbol, recarga, timeframe === '1d']);
 
   // --- Mapa por eventos: expansión y render ---------------------------------
 
@@ -1606,7 +1627,7 @@ export default function LiquidationChart({
         {/* Fila 1 — qué se mira */}
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
           <Grupo titulo="Timeframe">
-            {INTERVALS.filter((iv) => !LARGO || iv.id === '1d').map((iv) => (
+            {INTERVALS.map((iv) => (
               <Boton
                 key={iv.id}
                 activo={timeframe === iv.id}
@@ -1652,7 +1673,7 @@ export default function LiquidationChart({
 
           <span className="text-[11px] text-gray-400">
             {modelo === 'eventos'
-              ? `${(LARGO && timeframe === '1d') ? 'últimos 365 días' : (VENTANA_TEXTO[timeframe] ?? '')} · ±${textoRango} · sólo OI medido`
+              ? `${(largo1d && timeframe === '1d') ? `últimos ${(eventos.timeframes['1d'].times.length - 1)} días` : (VENTANA_TEXTO[timeframe] ?? '')} · ±${textoRango} · sólo OI medido`
               : (denseTf
                   ? `celdas de ${timeframe}` +
                     (soloReal
@@ -1744,21 +1765,21 @@ export default function LiquidationChart({
               <Boton
                 activo={alcanceEv === 'auto'}
                 onClick={() => setAlcanceEv('auto')}
-                titulo={`el encuadre normal del timeframe (±${((RANGO_VISTA[timeframe] ?? RANGO_VISTA_DEFECTO) * 100).toFixed(1).replace('.0', '')}%)`}
+                titulo={`el encuadre normal del timeframe (±${(((largo1d && timeframe === '1d' ? RANGO_VISTA_LARGO : RANGO_VISTA[timeframe]) ?? RANGO_VISTA_DEFECTO) * 100).toFixed(1).replace('.0', '')}%)`}
               >
                 Auto
               </Boton>
               <Boton
                 activo={alcanceEv === 'amplio'}
                 onClick={() => setAlcanceEv('amplio')}
-                titulo="±10% del precio"
+                titulo={largo1d && timeframe === '1d' ? '±45% del precio' : '±10% del precio'}
               >
                 Amplio
               </Boton>
               <Boton
                 activo={alcanceEv === 'maximo'}
                 onClick={() => setAlcanceEv('maximo')}
-                titulo="±20%, el límite de lo que calcula el modelo — más que esto no hay dato"
+                titulo={largo1d && timeframe === '1d' ? '±60%, el límite del mapa largo — más que esto no hay dato' : '±20%, el límite de lo que calcula el modelo — más que esto no hay dato'}
               >
                 Máximo
               </Boton>
@@ -1901,13 +1922,6 @@ export default function LiquidationChart({
           </div>
         )}
       </div>
-
-      {LARGO && (
-        <div className="mb-2 rounded border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-200">
-          <b>MAPA LARGO · PRUEBA</b> — 365 días de historia (interés abierto de Binance Vision), reparto de apalancamiento de producción y
-          caída de lo viejo por cierres de OI (exponente 0,35). No es el mapa de producción: <a className="underline" href="./">volver</a>.
-        </div>
-      )}
 
       <div className="relative">
         <div

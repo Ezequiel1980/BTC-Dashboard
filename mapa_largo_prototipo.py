@@ -34,9 +34,11 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 
 REPO = Path(__file__).resolve().parent
-CACHE = REPO / "investigacion" / "cache"
-SALIDA = REPO / "investigacion"
+# En la VM no existe `investigacion/`: el caché y la salida se pueden mover con variables de entorno.
+CACHE = Path(os.environ.get("MAPA_LARGO_CACHE", REPO / "investigacion" / "cache"))
+SALIDA = Path(os.environ.get("MAPA_LARGO_SALIDA", REPO / "investigacion"))
 VISION = "https://data.binance.vision/data/futures/um/daily/metrics/{s}/{s}-metrics-{d}.zip"
+VISION_KLINES = "https://data.binance.vision/data/futures/um/daily/klines/{s}/5m/{s}-5m-{d}.zip"
 COHORTES_LARGAS = [(12, 5), (36, 15), (120, 60), (720, 240), (None, 1440)]   # horas de antigüedad, minutos de resolución
 
 # Reparto por apalancamiento de TradingDifferent para BTC/Binance, leído de la leyenda de su mapa (2026-11-18):
@@ -48,29 +50,73 @@ REPARTO_TD = {3: (_TD_K[3] / 83017, (2.4, 3.6)), 5: (_TD_K[5] / 83017, (4.0, 6.0
 
 # --- Datos --------------------------------------------------------------------------------------
 
-def _bajar_dia(symbol: str, fecha: str) -> Optional[List[Dict]]:
-    ruta = CACHE / "vision" / symbol / f"{fecha}.csv"
+def _texto_vision(url: str, ruta: Path) -> Optional[str]:
+    """El CSV de un zip diario de Vision, cacheado en disco por día. None si ese día todavía no está publicado (404)."""
     if ruta.exists():
-        texto = ruta.read_text(encoding="utf-8")
-    else:
-        datos = None
-        for intento in range(8):
-            try:
-                datos = urllib.request.urlopen(VISION.format(s=symbol, d=fecha), timeout=60).read()
-                break
-            except urllib.error.HTTPError as e:
-                if e.code == 404:
-                    return None
-                time.sleep(3 * (intento + 1))
-            except (urllib.error.URLError, TimeoutError, ConnectionError):
-                time.sleep(3 * (intento + 1))
-        if datos is None:
-            raise RuntimeError(f"no se pudo bajar {fecha}")
-        z = zipfile.ZipFile(io.BytesIO(datos))
-        texto = z.read(z.namelist()[0]).decode("utf-8")
-        ruta.parent.mkdir(parents=True, exist_ok=True)
-        ruta.write_text(texto, encoding="utf-8")
-    return list(csv.DictReader(io.StringIO(texto)))
+        return ruta.read_text(encoding="utf-8")
+    datos = None
+    for intento in range(8):
+        try:
+            datos = urllib.request.urlopen(url, timeout=60).read()
+            break
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return None
+            time.sleep(3 * (intento + 1))
+        except (urllib.error.URLError, TimeoutError, ConnectionError):
+            time.sleep(3 * (intento + 1))
+    if datos is None:
+        raise RuntimeError(f"no se pudo bajar {url}")
+    z = zipfile.ZipFile(io.BytesIO(datos))
+    texto = z.read(z.namelist()[0]).decode("utf-8")
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    ruta.write_text(texto, encoding="utf-8")
+    return texto
+
+
+def _bajar_dia(symbol: str, fecha: str) -> Optional[List[Dict]]:
+    texto = _texto_vision(VISION.format(s=symbol, d=fecha), CACHE / "vision" / symbol / f"{fecha}.csv")
+    return None if texto is None else list(csv.DictReader(io.StringIO(texto)))
+
+
+def _klines_vision_dia(symbol: str, fecha: str) -> Optional[List[List]]:
+    """Las velas de 5 min de un día, con los 12 campos y los tipos de la API (tiempos enteros, el resto texto)."""
+    texto = _texto_vision(VISION_KLINES.format(s=symbol, d=fecha), CACHE / "vision_klines" / symbol / f"{fecha}.csv")
+    if texto is None:
+        return None
+    filas = []
+    for linea in texto.splitlines():
+        c = linea.split(",")
+        if len(c) >= 12 and c[0].isdigit():                      # la primera línea es el encabezado
+            filas.append([int(c[0]), c[1], c[2], c[3], c[4], c[5], int(c[6]), c[7], int(c[8]), c[9], c[10], c[11]])
+    return filas
+
+
+def completar_cola_oi(symbol: str, oi: Dict[int, float], ls: Dict[int, float]) -> int:
+    """
+    Vision publica hasta ayer. Lo que falta hasta ahora se pide a la API (unas 500 muestras por llamada: uno o dos pedidos por serie).
+    Si Binance no responde, el mapa queda "hasta ayer": se avisa y se sigue. Devuelve cuántas muestras se agregaron.
+    """
+    agregadas = 0
+    for ruta, campo, destino in (("openInterestHist", "sumOpenInterest", oi), ("topLongShortPositionRatio", "longShortRatio", ls)):
+        if not destino:
+            continue
+        cur = max(destino) + 1
+        try:
+            for _ in range(6):
+                u = f"https://fapi.binance.com/futures/data/{ruta}?symbol={symbol}&period=5m&limit=500&startTime={cur}"
+                filas = json.load(urllib.request.urlopen(u, timeout=30))
+                for r in filas:
+                    t, v = int(r["timestamp"]), float(r[campo])
+                    if v > 0 and t not in destino:
+                        destino[t] = v
+                        agregadas += 1
+                if len(filas) < 500:
+                    break
+                cur = int(filas[-1]["timestamp"]) + 1
+        except Exception as e:                                    # noqa: BLE001
+            print(f"  cola de {ruta}: no se pudo completar ({e}); el mapa queda hasta la última muestra de Vision", flush=True)
+    return agregadas
 
 
 def interes_abierto(symbol: str, dias: int) -> Tuple[Dict[int, float], Dict[int, float], List[str]]:
@@ -133,6 +179,20 @@ def velas_5m(symbol: str, dias: int) -> List[List]:
     inicio = ahora_ms - dias * 86_400_000
     if velas and int(velas[0][0]) > inicio + 86_400_000:       # el caché es de una corrida más corta: se rehace desde el inicio
         velas = []
+    if not velas:
+        # Primera vez: la historia sale de Binance Vision (archivos estáticos, sin peso de API). 365 días de velas de 5 min por la API
+        # son ~70 pedidos de 1500 por símbolo, y la IP se comparte con el ciclo de 5 minutos y con el bot.
+        hoy = datetime.now(timezone.utc).date()
+        fechas = [(hoy - timedelta(days=i)).isoformat() for i in range(dias + 1, 0, -1)]
+        with ThreadPoolExecutor(max_workers=6) as ex:
+            por_dia = list(ex.map(lambda f: _klines_vision_dia(symbol, f), fechas))
+        vistos = set()
+        for filas in por_dia:
+            for v in filas or []:
+                if v[0] not in vistos and v[6] < ahora_ms:
+                    vistos.add(v[0])
+                    velas.append(v)
+        velas.sort(key=lambda v: v[0])
     cur = int(velas[-1][0]) + 300_000 if velas else inicio // 300_000 * 300_000
     pedidos = 0
     while cur < ahora_ms - 300_000:
@@ -205,15 +265,18 @@ def curva_cierres(velas: List[List], oi: Dict[int, float]) -> Tuple[np.ndarray, 
 
 class Medidor:
     def __init__(self):
-        import psutil
-        self.p = psutil.Process()
+        try:
+            import psutil
+            self.p = psutil.Process()
+        except ImportError:                      # la VM no lo tiene: sin medición de memoria, el resto sigue igual
+            self.p = None
         self.pico = 0
         self.vivo = True
         self.h = threading.Thread(target=self._run, daemon=True)
         self.h.start()
 
     def _run(self):
-        while self.vivo:
+        while self.vivo and self.p is not None:
             self.pico = max(self.pico, self.p.memory_info().rss)
             time.sleep(0.3)
 
