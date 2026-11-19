@@ -2321,6 +2321,86 @@ Corrido una vez con `turtle4h_be_estudio.py` (BTC y ETH spot 4h desde 2017-08, c
 
 **Lectura.** El breakeven a 2R suma ~0,02 R por operación, muy por debajo del margen preregistrado y dentro del error (±0,25 R). Baja los aciertos (31% → 30%, 29,5% → 27%) porque corta como "empate" operaciones que después seguían. BE a 1R empeora ETH (−0,06) y alarga la racha perdedora (9 → 12 en BTC, 13 → 15 en ETH). Coherente con la Fase 8 del bot: mover a breakeven no crea ventaja. No se prueban otros niveles ni parciales ni trailing.
 
+### Fase 20 — Break-even con costos tras 4 cierres de 15m en ganancia (PREREGISTRO, 2026-11-19, ANTES de simular una sola señal con la regla)
+
+**Pedido (Ezequiel, 2026-11-19):** "las entradas son buenas pero hay mucho stop loss sin sentido". Misma estrategia (Setup A, V1, R:R ≥ 3, como hoy), pero **cuando
+la orden se ejecuta, después de 4 velas a favor se pone el stop a break-even con las comisiones pagas**. El bot **no se toca**: esto es un reproductor sobre las
+mismas señales, igual que la Fase 8. Ver el resultado de la Fase 8 (ninguna de sus 6 reglas pasó; la mejor, M15 = break-even a 1,5R, dio +0,08R con p = 0,08).
+
+#### Lo que hay que decir antes de correr
+
+1. **La regla es POST-HOC.** Nace de mirar los mismos trades que ya se miraron (Fase 8: de 9 stops, 5 habían llegado a 2–3R a favor antes de volver al stop).
+   Una idea que sale de mirar un período no se puede validar en ese mismo período: lo que salga acá **no prueba** que la regla funcione, sólo dice si es
+   compatible con lo que ya pasó. Un resultado positivo de esta fase **nunca** pasa directo al bot (ver "Qué se hace").
+2. **Es el intento Nº 9 de la familia `bot/gestion-salidas`** (6 de la Fase 8 + 2 de la Fase 9). La Fase 8 y la 9 dejaron escrito que no se agregan reglas sobre esos
+   datos; esta se agrega a pedido y **se cuenta**: cuanto más se mira el mismo período, más fácil es que algo salga bien por azar.
+3. **La parte "stop mal puesto" ya está medida.** La Fase 8 mostró que ensanchar el stop sube el acierto y baja el R:R, neto ≈ 0. Esta regla ataca otro lado:
+   no mueve el stop inicial, protege la ganancia ya abierta. Su costo es cortar ganadores que habrían vuelto a tocar la entrada.
+
+#### La regla V4 (fija, una sola)
+
+Todo igual que B0 salvo esto. **Velas de 15 minutos** (las del bot), armadas agrupando las de 5 min por reloj UTC (:00, :15, :30, :45).
+
+| Paso | Definición |
+|---|---|
+| Qué cuenta | Una vela de 15m **completa** cuya apertura es **posterior** a la vela de 5m donde se llenó la orden. La vela donde se llena no cuenta. |
+| "A favor" | Su **cierre** queda del lado ganador de la entrada: en long, cierre > precio de entrada; en short, cierre < precio de entrada. |
+| Racha | **4 consecutivas.** Un cierre que no esté en ganancia pone la cuenta en cero. |
+| Nivel del stop nuevo | **entrada + costo de ida y vuelta**: en long `entrada × (1 + 0,00075)`, en short `entrada × (1 − 0,00075)`. 0,00075 = 2 pb (entrada maker) + 5,5 pb (salida taker), redondeado a 7,5 pb: si salta, el neto es ≈ 0R. |
+| Condición extra de seguridad | El stop sólo se arma si el **cierre** de la vela que completa la racha está ya más allá de ese nivel (en long, cierre ≥ nivel). Un stop colocado del lado equivocado del precio saltaría de inmediato y el reproductor lo ejecutaría al precio del stop, que es optimista. Si no se cumple, la racha sigue contando y se arma en la primera vela posterior que la cumpla. |
+| Cuándo rige | Desde la vela de 5m **siguiente** al cierre de la vela de 15m que lo armó (misma regla que la Fase 8: no se sabe el orden dentro de la vela). |
+| Una vez armado | No se vuelve a mover. El objetivo no cambia. |
+
+Sin parciales, sin trailing, sin otra variante, **sin explorar 3 ó 5 velas ni otros umbrales**.
+
+#### Universo y mecánica (idénticos a la Fase 8, salvo donde se diga)
+
+| | |
+|---|---|
+| Fuente | `bot_decisiones.jsonl` del bot real **más sus archivos diarios** `~/liq-archivo/bot_decisiones_*.jsonl.gz` (el log está acotado a 5.000 filas; se unen y se quitan duplicados) |
+| Señales | las de la Fase 8: V1 aprobada, R:R ≥ 3 al emitirse, entrada límite, Setup A, primera fila de cada (símbolo, lado, nivel); hueco de 12 h = señal nueva |
+| Universo que decide | **BTCUSDT y ETHUSDT** (lo único que opera el bot) |
+| Robustez (no decide) | el resto de símbolos del archivo |
+| Corte por antigüedad (nuevo) | sólo señales con **al menos 76 h** de velas posteriores (72 h de horizonte + 4 h de ventana de entrada). Las más recientes quedarían truncadas y cerradas "a mercado" a la última vela, que no es una salida real |
+| Entrada | límite en `entry`, se llena si las velas de 5m lo tocan en las 4 h siguientes, al precio del límite (optimista: tocar no es siempre llenarse) |
+| Stop y objetivo en la misma vela | cuenta el **stop primero** |
+| Horizonte | 72 h; si no tocó nada, se cierra a mercado al cierre |
+| Costo | entrada maker 2 pb sobre todo el tamaño + 5,5 pb (taker) sobre cada fracción que sale; en R, dividido por la distancia del stop. La salida por el stop de break-even también paga 5,5 pb |
+| Línea de base | **B0** (la actual: stop de la señal con piso 0,375 %, objetivo de la señal, R:R ≥ 3 tras el piso) |
+
+#### Una regla pasa si cumple las cinco (las de la Fase 8 y la 9)
+
+1. diferencia media (V4 − B0) por señal ≥ **+0,15R**;
+2. p unilateral < **0,01** por inversión de signo de las sumas **diarias** (las señales de un día se mueven juntas: el día es la unidad), 10.000 permutaciones, semilla 20261119;
+3. R neto medio de V4 **> 0**;
+4. la diferencia es positiva en **las dos mitades** del período;
+5. el R neto medio de V4 sigue **> 0 con el costo al doble**.
+
+**Potencia, dicha de antemano:** con unas 200 señales y un R por señal de desvío ≈ 1R, el error estándar de la diferencia media es del orden de 0,05–0,07R. Un umbral de
++0,15R con p < 0,01 es **exigente a propósito**: protege de aprobar un azar, y a cambio **no detecta mejoras reales de +0,05R a +0,10R**. "No pasa" quiere decir
+"sin evidencia suficiente", no "la regla no sirve".
+
+#### Descriptivo (no decide, pero se publica entero, también lo feo)
+
+- Cuántos stops de B0 pasan a salir a ≈ 0R con V4 (los "stops sin sentido" que se salvan) y cuántos **ganadores de B0 se cortan** en break-even por la regla (su costo).
+- R medio por tipo de salida (objetivo, stop, break-even, horizonte) y por símbolo.
+- Cuántas señales armaron el break-even y qué pasó después con cada una.
+- La misma tabla restringida a **las operaciones reales del bot** (para verificar que el reproductor se parece a lo que pasó de verdad).
+- Distribución de R por mes/semana y cuánto aporta un solo día.
+
+#### Qué se hace con el resultado
+
+| Resultado | Qué se hace |
+|---|---|
+| Pasa las cinco | **No se cambia el bot.** Se propone a Ezequiel como **variante en sombra** (sin dinero, datos posteriores a hoy), que es lo que fijaron las fases anteriores. Pasa a LIVE sólo con evidencia hacia adelante |
+| No pasa | El bot sigue igual. No se prueban otros números (3 ó 5 velas, otro nivel) sobre estos datos; cualquiera sería otro intento y se cuenta |
+| Pasa 1–4 de 5 | Cuenta como "no pasa", y se dice cuáles falló y por cuánto |
+
+**Intentos:** se suma **1** a la familia `bot/gestion-salidas` (total: 9).
+
+**Límites conocidos de antemano.** Un solo régimen (mercado mayormente bajista, con cortos a favor). Regla post-hoc. El reproductor asume que tocar el límite es llenarse. La
+muestra de BTC y ETH crece ~5 trades por semana, y los trades reales (decenas) no alcanzan para distinguir esta regla del azar por sí solos.
+
 ## 5. Lo que este plan NO promete
 
 - **No** promete que haya edge. Siete cosas medidas dieron nulo y una sola dio
