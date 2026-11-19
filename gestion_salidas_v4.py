@@ -32,6 +32,18 @@ SEMILLA = 20261119
 REGLAS = ("B0", "V4")
 # Fase 20b: la misma regla con velas de 5 minutos. `TF_REGLA` = duración (s) de la vela que se cuenta.
 TF_REGLA = {"V4": 900, "V4_5m": 300}
+# Fase 20c: break-even por EXCURSIÓN a favor (en R), rótulo "K<valor>": p. ej. "K1.5" arma cuando el precio llegó a +1,5R.
+KGRID = (0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5)
+
+
+def k_de(regla: str):
+    """El umbral en R de una regla "K<valor>", o None si no lo es."""
+    if regla.startswith("K") and len(regla) > 1:
+        try:
+            return float(regla[1:])
+        except ValueError:
+            return None
+    return None
 
 
 def simular(senal: Dict, velas: Sequence[Sequence[float]], regla: str, *, mult_costo: float = 1.0) -> Dict:
@@ -39,7 +51,8 @@ def simular(senal: Dict, velas: Sequence[Sequence[float]], regla: str, *, mult_c
     Igual que `gestion_salidas_test.simular` salvo el disparo del break-even. B0 es la regla de hoy (se verifica en los tests que da
     exactamente lo mismo que la original). `velas`: [t_apertura_s, open, high, low, close] de 5 minutos, ordenadas.
     """
-    if regla != "B0" and regla not in TF_REGLA:
+    kfac = k_de(regla)
+    if regla != "B0" and regla not in TF_REGLA and kfac is None:
         raise ValueError(regla)
     tf = TF_REGLA.get(regla, PASO_15M)
     s = 1 if senal["side"] == "long" else -1
@@ -68,6 +81,9 @@ def simular(senal: Dict, velas: Sequence[Sequence[float]], regla: str, *, mult_c
         return {"llenado": False, "r": 0.0, "motivo": "no se llenó"}
 
     nivel_be = e * (1 + s * BE_FRACCION)
+    disparo = e + s * kfac * riesgo if kfac is not None else None
+    alcanzado = False
+    mfe = 0.0                                              # máxima excursión a favor, en R, antes de la vela de salida
     t_fill = velas[idx][0]
     stop_act = stop
     racha = 0
@@ -96,12 +112,22 @@ def simular(senal: Dict, velas: Sequence[Sequence[float]], regla: str, *, mult_c
         ext = hi if s == 1 else lo
         if (ext >= tg) if s == 1 else (ext <= tg):
             motivo = "objetivo"
+            mfe = max(mfe, s * (tg - e) / riesgo)
             sale(tg, 1.0)
             j_salida = j
             break
+        mfe = max(mfe, s * (ext - e) / riesgo)
+        if kfac is not None and not armado:
+            # se alcanzó el umbral; se arma en el primer cierre que ya esté más allá del nivel (igual criterio que V4: no se coloca un stop del lado equivocado)
+            if not alcanzado and ((ext >= disparo) if s == 1 else (ext <= disparo)):
+                alcanzado = True
+            if alcanzado and ((cl >= nivel_be) if s == 1 else (cl <= nivel_be)):
+                armado = True
+                t_armado = t + G.PASO_S
+                stop_act = nivel_be                       # rige desde la vela de 5m siguiente
         # ¿se completó una vela de la temporalidad de la regla? (de 15m: la última de 5m de cada :00/:15/:30/:45, la que empieza en el minuto 10 de
         # su cuarto de hora; de 5m: todas)
-        if regla != "B0" and not armado and t % tf == tf - G.PASO_S:
+        if regla in TF_REGLA and not armado and t % tf == tf - G.PASO_S:
             abre_15m = t - (tf - G.PASO_S)
             if abre_15m > t_fill:                         # no cuenta la vela donde se llenó la orden
                 en_ganancia = (cl > e) if s == 1 else (cl < e)
@@ -118,7 +144,8 @@ def simular(senal: Dict, velas: Sequence[Sequence[float]], regla: str, *, mult_c
     costo_pb = mult_costo * (G.COSTO_ENTRADA_PB + G.COSTO_SALIDA_PB * salidas)
     r = bruto - (costo_pb / 1e4) / d
     return {"llenado": True, "r": r, "motivo": motivo, "armado": armado, "t_armado": t_armado,
-            "t_fill": t_fill, "t_salida": velas[j_salida][0], "riesgo_pct": d}
+            "t_fill": t_fill, "t_salida": velas[j_salida][0], "riesgo_pct": d,
+            "mfe_R": mfe, "horas": (velas[j_salida][0] - t_fill) / 3600}
 
 
 # --- Datos -----------------------------------------------------------------

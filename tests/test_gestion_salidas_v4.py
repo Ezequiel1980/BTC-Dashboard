@@ -248,3 +248,66 @@ def test_5m_short_es_el_espejo():
 def test_regla_5m_sin_racha_coincide_con_b0():
     velas = lleno_5m() + [v(300, 100.2, 100.1), v(600, 100.2, 99.4)]
     assert V.simular(LONG, velas, "B0")["r"] == pytest.approx(V.simular(LONG, velas, "V4_5m")["r"], abs=1e-12)
+
+
+# --- Fase 20c: break-even por excursión a favor (en R) ----------------------
+# LONG: entrada 100, stop 99,5 (riesgo 0,5), objetivo 101,5. K1.0 arma al llegar a 100,5; el stop nuevo es 100,075.
+
+def test_k_arma_al_alcanzar_la_excursion_y_sale_en_cero_neto():
+    velas = [v(0, 100.3, 99.9), v(300, 100.6, 100.2, cl=100.3), v(600, 100.4, 100.0)]
+    r = V.simular(LONG, velas, "K1.0")
+    assert r["armado"] and r["motivo"] == "break-even" and r["t_salida"] == 600
+    assert r["r"] == pytest.approx(0.0, abs=1e-9)
+
+
+def test_k_no_arma_si_no_llega_a_la_excursion():
+    velas = [v(0, 100.3, 99.9), v(300, 100.45, 100.2, cl=100.4), v(600, 100.4, 99.4)]
+    r = V.simular(LONG, velas, "K1.0")
+    assert not r["armado"] and r["motivo"] == "stop"
+    assert r["r"] == pytest.approx(-1 - COSTO_R, abs=1e-9)
+
+
+def test_k_no_coloca_un_stop_del_lado_equivocado():
+    # llega a 100,6 (> 100,5) pero CIERRA en 100,0, por debajo del nivel 100,075: no se arma en esa vela; sí en la primera que cierre más allá
+    velas = [v(0, 100.3, 99.9), v(300, 100.6, 100.0, cl=100.0), v(600, 100.3, 100.1, cl=100.2), v(900, 100.2, 100.0)]
+    r = V.simular(LONG, velas, "K1.0")
+    assert r["armado"] and r["t_armado"] == 900 and r["motivo"] == "break-even" and r["t_salida"] == 900
+
+
+def test_k_el_stop_nuevo_rige_desde_la_vela_siguiente_y_el_objetivo_sigue_valiendo():
+    velas = [v(0, 100.3, 99.9), v(300, 100.6, 99.8, cl=100.4), v(600, 101.6, 100.3)]       # el 99,8 no toca el stop original (99,5)
+    r = V.simular(LONG, velas, "K1.0")
+    assert r["armado"] and r["motivo"] == "objetivo" and r["r"] == pytest.approx(3 - COSTO_R, abs=1e-9)
+
+
+def test_k_stop_primero_en_la_misma_vela():
+    velas = [v(0, 100.3, 99.9), v(300, 100.6, 100.2, cl=100.3), v(600, 101.6, 100.0)]     # toca el stop nuevo y el objetivo a la vez
+    assert V.simular(LONG, velas, "K1.0")["motivo"] == "break-even"
+
+
+def test_k_short_es_el_espejo():
+    velas = [v(0, 100.1, 99.7), v(300, 99.8, 99.4, cl=99.7), v(600, 100.0, 99.6)]         # llega a 99,5 (1R) y vuelve a 100,0
+    r = V.simular(SHORT, velas, "K1.0")
+    assert r["armado"] and r["motivo"] == "break-even" and r["r"] == pytest.approx(0.0, abs=1e-9)
+
+
+def test_k_mas_alto_cuesta_menos_pero_protege_menos():
+    velas = [v(0, 100.3, 99.9), v(300, 100.6, 100.2, cl=100.3), v(600, 100.4, 100.0), v(900, 100.3, 99.4)]
+    assert V.simular(LONG, velas, "K0.5")["motivo"] == "break-even"
+    assert V.simular(LONG, velas, "K1.0")["motivo"] == "break-even"
+    assert V.simular(LONG, velas, "K1.5")["motivo"] == "stop"                               # nunca llegó a 1,5R: sigue con el stop original
+
+
+def test_mfe_y_horas():
+    velas = [v(0, 100.3, 99.9), v(300, 100.5, 100.2), v(600, 100.9, 100.3), v(900, 100.4, 99.4)]
+    r = V.simular(LONG, velas, "B0")
+    assert r["motivo"] == "stop" and r["mfe_R"] == pytest.approx(1.8, abs=1e-9)           # 100,9 = +1,8R; la vela del stop no cuenta
+    assert r["horas"] == pytest.approx(900 / 3600)
+    rt = V.simular(LONG, [v(0, 100.3, 99.9), v(300, 101.6, 100.2)], "B0")
+    assert rt["motivo"] == "objetivo" and rt["mfe_R"] == pytest.approx(3.0, abs=1e-9)
+
+
+def test_k_con_valor_invalido_y_b0_igual_que_antes():
+    with pytest.raises(ValueError):
+        V.simular(LONG, lleno_long(), "Kxx")
+    assert V.k_de("K1.5") == 1.5 and V.k_de("V4") is None and V.k_de("B0") is None

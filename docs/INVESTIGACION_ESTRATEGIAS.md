@@ -2498,6 +2498,36 @@ Falla las cinco condiciones. Comparación con la de 15 minutos: V4 (15m) dio +0,
 
 **Lo que dice.** Para este bot, **confirmar más rápido empeora el resultado**: los trades son lentos (de 1 a 37 h) y la mayoría de los ganadores retrocede hasta la entrada antes de ir al objetivo, así que un break-even temprano los saca. La intuición de que "15 minutos es mucho tiempo" va al revés con estos datos. Esto es consistente con la Fase 8 (break-even a 1,5R: +0,08R sin pasar). **No dice** que ninguna forma de break-even sirva: sólo que las de tiempo corto cortan demasiados ganadores. No se prueban más velas ni niveles sobre estos datos (la familia queda en 10 intentos).
 
+#### Fase 20c — ¿Cuándo se podría poner el break-even sin cortar ganadores? (PREREGISTRO EXPLORATORIO, 2026-11-19, ANTES de calcularlo)
+
+**Pedido (Ezequiel):** "¿cómo se podría ajustar para que no corte las entradas ganadoras? Hacé el cálculo de cuándo se podría poner un breakeven con los datos del backtesting."
+
+**Lo que hay que decir antes de calcular**
+
+1. **Esto es un mapa, no una prueba.** Buscar el mejor umbral en los mismos datos en que se mira siempre da algo que parece bueno: el máximo de una curva sobre el pasado es optimista por construcción. Lo que salga **no se puede adoptar** sin confirmarlo con señales posteriores a hoy.
+2. **Se cuentan todos los umbrales mirados:** 8 (K = 0,5; 0,75; 1; 1,25; 1,5; 1,75; 2; 2,5 R). Suman **8 intentos** a `bot/gestion-salidas` (total: **18**). La Fase 8 ya probó break-even a 1,5R y 2R con el stop *en la entrada*; acá el stop va a *entrada + 7,5 pb* (neto ≈ 0R), así que son configuraciones distintas pero no independientes de aquellas.
+3. El break-even **por tiempo** (4 cierres de 15m o de 5m) ya se midió y **corta ganadores** (Fases 20 y 20b). Acá se mide el disparo por **excursión a favor**, que es lo que la Fase 8 sugería como mejor camino.
+
+**La regla `K<k>` (una por umbral; sin otras)**
+
+Todo igual que B0 salvo: cuando el precio alcanza **+k R** a favor (con el máximo o mínimo de la vela de 5m; R = distancia del stop con piso 0,375 %) **y** una vela de 5m **cierra** ya más allá de `entrada ± 7,5 pb`, el stop pasa a ese nivel, rige desde la vela de 5m siguiente. Si el precio llegó a k pero ningún cierre está más allá del nivel, se espera al primero que lo esté. Sin parciales, sin trailing, el objetivo no cambia.
+
+**Universo y mecánica: los de las Fases 20 y 20b**, la **misma lista de 199 señales** (BTC+ETH, 17/10 a 16/11, `--corte` fijo), mismos costos (entrada maker 2 pb + 5,5 pb por salida), stop primero en la misma vela, horizonte 72 h.
+
+**Qué se publica entero (descriptivo)**
+
+- Cuánto llegó a favor cada operación antes de salir (excursión máxima, en R): de los **stops**, qué fracción había alcanzado cada umbral; de los **ganadores**, qué fracción vuelve a la entrada **después** de haber alcanzado cada umbral (esos son los que el break-even corta).
+- Para cada k: R medio, diferencia con B0, stops salvados, ganadores cortados, salvados por ganador cortado (equilibrio ≈ 2,9), p (inversión de signo de sumas diarias, semilla 20261119), resultado en cada mitad y con el costo al doble.
+- Horas que tarda cada tipo de salida (stops contra objetivos).
+
+**Cómo se lee, fijado de antemano (para que no decida el máximo):**
+
+- Un umbral sólo es **candidato** si cumple las cinco condiciones de la Fase 20 **y** además sus **dos vecinos** de la grilla tienen diferencia positiva (una meseta, no un pico) **y** el p, multiplicado por 8 (corrección de Bonferroni por los umbrales mirados), sigue por debajo de 0,05.
+- **Aun así** un candidato sólo se propone como **variante en sombra con señales posteriores a hoy**; nunca al bot. Sin candidato: el bot sigue como está y no se mira otra grilla.
+- Se advierte desde ya: con ~200 señales y 8 umbrales, que alguno cumpla las cinco condiciones **por azar** no es raro. Un candidato único y sin vecinos que lo acompañen se lee como azar.
+
+**Intentos:** se suman **8** a `bot/gestion-salidas` (total: 18).
+
 ## 5. Lo que este plan NO promete
 
 - **No** promete que haya edge. Siete cosas medidas dieron nulo y una sola dio
