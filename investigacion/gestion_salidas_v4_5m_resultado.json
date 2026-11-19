@@ -1,0 +1,6850 @@
+{
+  "regla": "V4_5m",
+  "semilla": 20261119,
+  "corte_edad_h": 76,
+  "corte_epoch": 1794814568,
+  "filas_decisiones": 5912,
+  "PRINCIPAL (BTC+ETH)": {
+    "n_senales": 199,
+    "dias_distintos": 28,
+    "desde": "2026-10-17",
+    "hasta": "2026-11-16",
+    "evaluacion": {
+      "r_medio_B0": 0.08570720298280383,
+      "r_medio_V4": -0.059937688801333024,
+      "r_medio_V4_costo_x2": -0.16809998018173494,
+      "dif_media": -0.14564489178413684,
+      "p": 0.8647135286471352,
+      "n_dias": 28,
+      "mitad_1": -0.021172329183081803,
+      "mitad_2": -0.25707747163650996,
+      "condiciones": {
+        "1_dif>=+0.15R": false,
+        "2_p<0.01": false,
+        "3_r_medio>0": false,
+        "4_ambas_mitades": false,
+        "5_r_medio>0_con_costo_x2": false
+      },
+      "pasa": false
+    },
+    "descriptivo": {
+      "operadas": 127,
+      "armaron_break_even": 81,
+      "stops_de_B0_salvados": {
+        "n": 44,
+        "ganancia_media_R": 1.1768218218570887
+      },
+      "ganadores_de_B0_cortados": {
+        "n": 23,
+        "perdida_media_R": -3.4566592440635633
+      },
+      "otros_cambios": {
+        "n": 1,
+        "media_R": -1.2603310132931946
+      },
+      "R_por_salida_V4": {
+        "break-even": {
+          "n": 68,
+          "media": 5.994796162746204e-15
+        },
+        "objetivo": {
+          "n": 13,
+          "media": 3.1875814158303504
+        },
+        "stop": {
+          "n": 46,
+          "media": -1.1601338799404397
+        }
+      },
+      "R_por_salida_B0": {
+        "horizonte": {
+          "n": 1,
+          "media": 1.2603310132932006
+        },
+        "objetivo": {
+          "n": 36,
+          "media": 3.3594922505349047
+        },
+        "stop": {
+          "n": 90,
+          "media": -1.168292429321909
+        }
+      }
+    },
+    "por_simbolo": {
+      "BTCUSDT": {
+        "n": 89,
+        "R_B0": 0.2870067070946866,
+        "R_V4": -0.008089300462413858
+      },
+      "ETHUSDT": {
+        "n": 110,
+        "R_B0": -0.07716239579862857,
+        "R_V4": -0.10188774845736762
+      }
+    },
+    "detalle": [
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1792277168,
+        "side": "short",
+        "dia": "2026-10-17",
+        "B0": {
+          "llenado": true,
+          "r": -1.1648399353274088,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792284600.0,
+          "t_salida": 1792294800.0,
+          "riesgo_pct": 0.004549868322323305
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1648399353274088,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792284600.0,
+          "t_salida": 1792294800.0,
+          "riesgo_pct": 0.004549868322323305
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1792280768,
+        "side": "short",
+        "dia": "2026-10-17",
+        "B0": {
+          "llenado": true,
+          "r": -1.1581442979053542,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792284600.0,
+          "t_salida": 1792294800.0,
+          "riesgo_pct": 0.004742504218829681
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1581442979053542,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792284600.0,
+          "t_salida": 1792294800.0,
+          "riesgo_pct": 0.004742504218829681
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1792363569,
+        "side": "short",
+        "dia": "2026-10-18",
+        "B0": {
+          "llenado": true,
+          "r": -1.1624550739957742,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792365900.0,
+          "t_salida": 1792370400.0,
+          "riesgo_pct": 0.004616660973110075
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1624550739957742,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792365900.0,
+          "t_salida": 1792370400.0,
+          "riesgo_pct": 0.004616660973110075
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1792365664,
+        "side": "short",
+        "dia": "2026-10-18",
+        "B0": {
+          "llenado": true,
+          "r": -1.1697776780784113,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792365900.0,
+          "t_salida": 1792370400.0,
+          "riesgo_pct": 0.004417541861148647
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1697776780784113,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792365900.0,
+          "t_salida": 1792370400.0,
+          "riesgo_pct": 0.004417541861148647
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1792865766,
+        "side": "short",
+        "dia": "2026-10-24",
+        "B0": {
+          "llenado": true,
+          "r": -1.1999999999999953,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792866300.0,
+          "t_salida": 1792884600.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1999999999999953,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792866300.0,
+          "t_salida": 1792884600.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1792869367,
+        "side": "short",
+        "dia": "2026-10-24",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1792871166,
+        "side": "short",
+        "dia": "2026-10-24",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1792872966,
+        "side": "short",
+        "dia": "2026-10-24",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1792876567,
+        "side": "short",
+        "dia": "2026-10-24",
+        "B0": {
+          "llenado": true,
+          "r": -1.1999999999999773,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792877400.0,
+          "t_salida": 1792884600.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": 5.10702591327572e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792878900.0,
+          "t_fill": 1792877400.0,
+          "t_salida": 1792878900.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1792878367,
+        "side": "short",
+        "dia": "2026-10-24",
+        "B0": {
+          "llenado": true,
+          "r": -1.200000000000014,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792879200.0,
+          "t_salida": 1792884600.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.200000000000014,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792879200.0,
+          "t_salida": 1792884600.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1792993863,
+        "side": "short",
+        "dia": "2026-10-26",
+        "B0": {
+          "llenado": true,
+          "r": -1.1798085867620705,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793006100.0,
+          "t_salida": 1793028000.0,
+          "riesgo_pct": 0.004171102245480793
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.4765966227514582e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1793012400.0,
+          "t_fill": 1793006100.0,
+          "t_salida": 1793012400.0,
+          "riesgo_pct": 0.004171102245480793
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1793004366,
+        "side": "short",
+        "dia": "2026-10-26",
+        "B0": {
+          "llenado": true,
+          "r": -1.1877923412204248,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793006100.0,
+          "t_salida": 1793028000.0,
+          "riesgo_pct": 0.003993773095994752
+        },
+        "V4": {
+          "llenado": true,
+          "r": -5.023759186428833e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1793012400.0,
+          "t_fill": 1793006100.0,
+          "t_salida": 1793012400.0,
+          "riesgo_pct": 0.003993773095994752
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1793006463,
+        "side": "short",
+        "dia": "2026-10-26",
+        "B0": {
+          "llenado": true,
+          "r": -1.2000000000000197,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793006700.0,
+          "t_salida": 1793028000.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": 1.3572476476042539e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1793010000.0,
+          "t_fill": 1793006700.0,
+          "t_salida": 1793010900.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1793007966,
+        "side": "short",
+        "dia": "2026-10-26",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1793009767,
+        "side": "short",
+        "dia": "2026-10-26",
+        "B0": {
+          "llenado": true,
+          "r": 2.992065550636295,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793015700.0,
+          "t_salida": 1793021700.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": 9.71445146547012e-16,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1793017200.0,
+          "t_fill": 1793015700.0,
+          "t_salida": 1793017500.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1793011567,
+        "side": "short",
+        "dia": "2026-10-26",
+        "B0": {
+          "llenado": true,
+          "r": 2.989841799880391,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793015700.0,
+          "t_salida": 1793021700.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": 7.022160630754115e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1793017200.0,
+          "t_fill": 1793015700.0,
+          "t_salida": 1793017500.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1793013366,
+        "side": "short",
+        "dia": "2026-10-26",
+        "B0": {
+          "llenado": true,
+          "r": -1.1854566420664223,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793015400.0,
+          "t_salida": 1793028000.0,
+          "riesgo_pct": 0.004044071927773734
+        },
+        "V4": {
+          "llenado": true,
+          "r": 2.1094237467877974e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1793017200.0,
+          "t_fill": 1793015400.0,
+          "t_salida": 1793017200.0,
+          "riesgo_pct": 0.004044071927773734
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1793015166,
+        "side": "short",
+        "dia": "2026-10-26",
+        "B0": {
+          "llenado": true,
+          "r": 2.884613963445611,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793015400.0,
+          "t_salida": 1793021700.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": 7.41073868937292e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1793016900.0,
+          "t_fill": 1793015400.0,
+          "t_salida": 1793017500.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1793016966,
+        "side": "short",
+        "dia": "2026-10-26",
+        "B0": {
+          "llenado": true,
+          "r": 2.858357835157178,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793017500.0,
+          "t_salida": 1793021700.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": 2.858357835157178,
+          "motivo": "objetivo",
+          "armado": true,
+          "t_armado": 1793019300.0,
+          "t_fill": 1793017500.0,
+          "t_salida": 1793021700.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1793018767,
+        "side": "short",
+        "dia": "2026-10-26",
+        "B0": {
+          "llenado": true,
+          "r": -1.1999999999999884,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793027100.0,
+          "t_salida": 1793028000.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1999999999999884,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793027100.0,
+          "t_salida": 1793028000.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1793028064,
+        "side": "short",
+        "dia": "2026-10-26",
+        "B0": {
+          "llenado": true,
+          "r": 2.994571783219655,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793028300.0,
+          "t_salida": 1793083800.0,
+          "riesgo_pct": 0.004208847824808877
+        },
+        "V4": {
+          "llenado": true,
+          "r": 2.994571783219655,
+          "motivo": "objetivo",
+          "armado": true,
+          "t_armado": 1793030700.0,
+          "t_fill": 1793028300.0,
+          "t_salida": 1793083800.0,
+          "riesgo_pct": 0.004208847824808877
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1793061966,
+        "side": "short",
+        "dia": "2026-10-27",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1793063766,
+        "side": "short",
+        "dia": "2026-10-27",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1793105166,
+        "side": "short",
+        "dia": "2026-10-27",
+        "B0": {
+          "llenado": true,
+          "r": -1.1999999999999809,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793105400.0,
+          "t_salida": 1793114400.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": -3.858025010572419e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1793107500.0,
+          "t_fill": 1793105400.0,
+          "t_salida": 1793108100.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1793106965,
+        "side": "short",
+        "dia": "2026-10-27",
+        "B0": {
+          "llenado": true,
+          "r": -1.1775689045936366,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793113200.0,
+          "t_salida": 1793121600.0,
+          "riesgo_pct": 0.004223712489055235
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1775689045936366,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793113200.0,
+          "t_salida": 1793121600.0,
+          "riesgo_pct": 0.004223712489055235
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1793337664,
+        "side": "short",
+        "dia": "2026-10-30",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1793346368,
+        "side": "short",
+        "dia": "2026-10-30",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1793348167,
+        "side": "short",
+        "dia": "2026-10-30",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1793373366,
+        "side": "short",
+        "dia": "2026-10-30",
+        "B0": {
+          "llenado": true,
+          "r": 3.4328650652493993,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793373600.0,
+          "t_salida": 1793385900.0,
+          "riesgo_pct": 0.004130083916518426
+        },
+        "V4": {
+          "llenado": true,
+          "r": 3.4328650652493993,
+          "motivo": "objetivo",
+          "armado": true,
+          "t_armado": 1793375100.0,
+          "t_fill": 1793373600.0,
+          "t_salida": 1793385900.0,
+          "riesgo_pct": 0.004130083916518426
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1793522164,
+        "side": "short",
+        "dia": "2026-11-01",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1793712665,
+        "side": "short",
+        "dia": "2026-11-03",
+        "B0": {
+          "llenado": true,
+          "r": -1.1999999999999964,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793720700.0,
+          "t_salida": 1793742000.0,
+          "riesgo_pct": 0.0037500000000000675
+        },
+        "V4": {
+          "llenado": true,
+          "r": -6.38378239159465e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1793722200.0,
+          "t_fill": 1793720700.0,
+          "t_salida": 1793724600.0,
+          "riesgo_pct": 0.0037500000000000675
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1793882164,
+        "side": "long",
+        "dia": "2026-11-05",
+        "B0": {
+          "llenado": true,
+          "r": -1.1999999999999966,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793882400.0,
+          "t_salida": 1793883000.0,
+          "riesgo_pct": 0.003750000000000064
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1999999999999966,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793882400.0,
+          "t_salida": 1793883000.0,
+          "riesgo_pct": 0.003750000000000064
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1793933464,
+        "side": "short",
+        "dia": "2026-11-06",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1793959563,
+        "side": "short",
+        "dia": "2026-11-06",
+        "B0": {
+          "llenado": true,
+          "r": 2.8576073549081316,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793961300.0,
+          "t_salida": 1793975400.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": 2.989275493803234e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1793962800.0,
+          "t_fill": 1793961300.0,
+          "t_salida": 1793965200.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1793960463,
+        "side": "short",
+        "dia": "2026-11-06",
+        "B0": {
+          "llenado": true,
+          "r": 2.9241133868152143,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793961300.0,
+          "t_salida": 1793975400.0,
+          "riesgo_pct": 0.003750000000000148
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.2462253451417382e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1793962800.0,
+          "t_fill": 1793961300.0,
+          "t_salida": 1793965800.0,
+          "riesgo_pct": 0.003750000000000148
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1793962264,
+        "side": "short",
+        "dia": "2026-11-06",
+        "B0": {
+          "llenado": true,
+          "r": 2.8829102770963146,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793967600.0,
+          "t_salida": 1793975400.0,
+          "riesgo_pct": 0.003750000000000084
+        },
+        "V4": {
+          "llenado": true,
+          "r": 2.8829102770963146,
+          "motivo": "objetivo",
+          "armado": true,
+          "t_armado": 1793969400.0,
+          "t_fill": 1793967600.0,
+          "t_salida": 1793975400.0,
+          "riesgo_pct": 0.003750000000000084
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1793964964,
+        "side": "short",
+        "dia": "2026-11-06",
+        "B0": {
+          "llenado": true,
+          "r": 2.8715268568400063,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793967600.0,
+          "t_salida": 1793975400.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": 2.8715268568400063,
+          "motivo": "objetivo",
+          "armado": true,
+          "t_armado": 1793969400.0,
+          "t_fill": 1793967600.0,
+          "t_salida": 1793975400.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1793965864,
+        "side": "short",
+        "dia": "2026-11-06",
+        "B0": {
+          "llenado": true,
+          "r": 2.9493130547784516,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793967600.0,
+          "t_salida": 1793975400.0,
+          "riesgo_pct": 0.003750000000000133
+        },
+        "V4": {
+          "llenado": true,
+          "r": 2.9493130547784516,
+          "motivo": "objetivo",
+          "armado": true,
+          "t_armado": 1793969400.0,
+          "t_fill": 1793967600.0,
+          "t_salida": 1793975400.0,
+          "riesgo_pct": 0.003750000000000133
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1793967663,
+        "side": "short",
+        "dia": "2026-11-06",
+        "B0": {
+          "llenado": true,
+          "r": 2.92278410069569,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793967900.0,
+          "t_salida": 1793975400.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": 2.92278410069569,
+          "motivo": "objetivo",
+          "armado": true,
+          "t_armado": 1793969400.0,
+          "t_fill": 1793967900.0,
+          "t_salida": 1793975400.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794180064,
+        "side": "short",
+        "dia": "2026-11-08",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794184563,
+        "side": "short",
+        "dia": "2026-11-09",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794189065,
+        "side": "short",
+        "dia": "2026-11-09",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794192663,
+        "side": "short",
+        "dia": "2026-11-09",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794214265,
+        "side": "short",
+        "dia": "2026-11-09",
+        "B0": {
+          "llenado": true,
+          "r": -1.184335835316829,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794214500.0,
+          "t_salida": 1794223200.0,
+          "riesgo_pct": 0.004068660869499034
+        },
+        "V4": {
+          "llenado": true,
+          "r": 2.5729418595688003e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1794216600.0,
+          "t_fill": 1794214500.0,
+          "t_salida": 1794222900.0,
+          "riesgo_pct": 0.004068660869499034
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794223264,
+        "side": "short",
+        "dia": "2026-11-09",
+        "B0": {
+          "llenado": true,
+          "r": -1.1988297024442063,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794227400.0,
+          "t_salida": 1794237300.0,
+          "riesgo_pct": 0.0037720722345820443
+        },
+        "V4": {
+          "llenado": true,
+          "r": 4.9404924595819466e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1794230700.0,
+          "t_fill": 1794227400.0,
+          "t_salida": 1794231000.0,
+          "riesgo_pct": 0.0037720722345820443
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794225063,
+        "side": "short",
+        "dia": "2026-11-09",
+        "B0": {
+          "llenado": true,
+          "r": -1.1547065037282556,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794226800.0,
+          "t_salida": 1794228600.0,
+          "riesgo_pct": 0.004847889273726894
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1547065037282556,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794226800.0,
+          "t_salida": 1794228600.0,
+          "riesgo_pct": 0.004847889273726894
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794227764,
+        "side": "short",
+        "dia": "2026-11-09",
+        "B0": {
+          "llenado": true,
+          "r": -1.199999999999998,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794228300.0,
+          "t_salida": 1794237300.0,
+          "riesgo_pct": 0.003750000000000037
+        },
+        "V4": {
+          "llenado": true,
+          "r": 3.3056890558214036e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1794230700.0,
+          "t_fill": 1794228300.0,
+          "t_salida": 1794235500.0,
+          "riesgo_pct": 0.003750000000000037
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794228664,
+        "side": "short",
+        "dia": "2026-11-09",
+        "B0": {
+          "llenado": true,
+          "r": -1.2000000000000053,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794237300.0,
+          "t_salida": 1794238800.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.2000000000000053,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794237300.0,
+          "t_salida": 1794238800.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794235865,
+        "side": "short",
+        "dia": "2026-11-09",
+        "B0": {
+          "llenado": true,
+          "r": -1.1805465694132768,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794237300.0,
+          "t_salida": 1794238800.0,
+          "riesgo_pct": 0.004154052898580565
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1805465694132768,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794237300.0,
+          "t_salida": 1794238800.0,
+          "riesgo_pct": 0.004154052898580565
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794237666,
+        "side": "short",
+        "dia": "2026-11-09",
+        "B0": {
+          "llenado": true,
+          "r": 4.155394310427117,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794238500.0,
+          "t_salida": 1794317400.0,
+          "riesgo_pct": 0.004158216646342674
+        },
+        "V4": {
+          "llenado": true,
+          "r": -7.438494264988549e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1794241200.0,
+          "t_fill": 1794238500.0,
+          "t_salida": 1794253200.0,
+          "riesgo_pct": 0.004158216646342674
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794239465,
+        "side": "short",
+        "dia": "2026-11-09",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794253863,
+        "side": "short",
+        "dia": "2026-11-09",
+        "B0": {
+          "llenado": true,
+          "r": -1.195946764091862,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794262500.0,
+          "t_salida": 1794269100.0,
+          "riesgo_pct": 0.0038275702253924015
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.195946764091862,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794262500.0,
+          "t_salida": 1794269100.0,
+          "riesgo_pct": 0.0038275702253924015
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794269164,
+        "side": "short",
+        "dia": "2026-11-10",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794296164,
+        "side": "short",
+        "dia": "2026-11-10",
+        "B0": {
+          "llenado": true,
+          "r": 2.8840096395315675,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794296700.0,
+          "t_salida": 1794317400.0,
+          "riesgo_pct": 0.0037500000000001434
+        },
+        "V4": {
+          "llenado": true,
+          "r": 2.8840096395315675,
+          "motivo": "objetivo",
+          "armado": true,
+          "t_armado": 1794298200.0,
+          "t_fill": 1794296700.0,
+          "t_salida": 1794317400.0,
+          "riesgo_pct": 0.0037500000000001434
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794297064,
+        "side": "short",
+        "dia": "2026-11-10",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794324064,
+        "side": "short",
+        "dia": "2026-11-10",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794371764,
+        "side": "short",
+        "dia": "2026-11-11",
+        "B0": {
+          "llenado": true,
+          "r": -1.1999999999999975,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794374400.0,
+          "t_salida": 1794384300.0,
+          "riesgo_pct": 0.003750000000000047
+        },
+        "V4": {
+          "llenado": true,
+          "r": 2.525757381022231e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1794379500.0,
+          "t_fill": 1794374400.0,
+          "t_salida": 1794381600.0,
+          "riesgo_pct": 0.003750000000000047
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794372664,
+        "side": "short",
+        "dia": "2026-11-11",
+        "B0": {
+          "llenado": true,
+          "r": -1.200000000000016,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794374400.0,
+          "t_salida": 1794384300.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": 1.3711254354120683e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1794380400.0,
+          "t_fill": 1794374400.0,
+          "t_salida": 1794381600.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794374464,
+        "side": "short",
+        "dia": "2026-11-11",
+        "B0": {
+          "llenado": true,
+          "r": -1.199999999999993,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794375000.0,
+          "t_salida": 1794384300.0,
+          "riesgo_pct": 0.0037500000000001295
+        },
+        "V4": {
+          "llenado": true,
+          "r": 1.740274591099933e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1794378300.0,
+          "t_fill": 1794375000.0,
+          "t_salida": 1794378300.0,
+          "riesgo_pct": 0.0037500000000001295
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794376263,
+        "side": "short",
+        "dia": "2026-11-11",
+        "B0": {
+          "llenado": true,
+          "r": -1.19999999999999,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794376500.0,
+          "t_salida": 1794411300.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.251776460264864e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1794378000.0,
+          "t_fill": 1794376500.0,
+          "t_salida": 1794378000.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794394264,
+        "side": "short",
+        "dia": "2026-11-11",
+        "B0": {
+          "llenado": true,
+          "r": -1.2,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794394500.0,
+          "t_salida": 1794411300.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": 0.0,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1794396600.0,
+          "t_fill": 1794394500.0,
+          "t_salida": 1794396600.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794396063,
+        "side": "short",
+        "dia": "2026-11-11",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794397864,
+        "side": "short",
+        "dia": "2026-11-11",
+        "B0": {
+          "llenado": true,
+          "r": -1.2000000000000184,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794411300.0,
+          "t_salida": 1794411300.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.2000000000000184,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794411300.0,
+          "t_salida": 1794411300.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794411364,
+        "side": "short",
+        "dia": "2026-11-11",
+        "B0": {
+          "llenado": true,
+          "r": -1.1892469361557736,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794417300.0,
+          "t_salida": 1794417300.0,
+          "riesgo_pct": 0.00396307604886484
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1892469361557736,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794417300.0,
+          "t_salida": 1794417300.0,
+          "riesgo_pct": 0.00396307604886484
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794412264,
+        "side": "short",
+        "dia": "2026-11-11",
+        "B0": {
+          "llenado": true,
+          "r": -1.1907880014722392,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794412800.0,
+          "t_salida": 1794414300.0,
+          "riesgo_pct": 0.003931064816511165
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1907880014722392,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794412800.0,
+          "t_salida": 1794414300.0,
+          "riesgo_pct": 0.003931064816511165
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794417664,
+        "side": "short",
+        "dia": "2026-11-11",
+        "B0": {
+          "llenado": true,
+          "r": 4.6960014057414154,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794417900.0,
+          "t_salida": 1794483600.0,
+          "riesgo_pct": 0.004531829429397131
+        },
+        "V4": {
+          "llenado": true,
+          "r": 2.378652830259398e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1794419400.0,
+          "t_fill": 1794417900.0,
+          "t_salida": 1794419400.0,
+          "riesgo_pct": 0.004531829429397131
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794419463,
+        "side": "short",
+        "dia": "2026-11-11",
+        "B0": {
+          "llenado": true,
+          "r": 4.775293904109589,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794430200.0,
+          "t_salida": 1794483900.0,
+          "riesgo_pct": 0.00488684608309245
+        },
+        "V4": {
+          "llenado": true,
+          "r": -5.800915303666443e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1794432000.0,
+          "t_fill": 1794430200.0,
+          "t_salida": 1794432000.0,
+          "riesgo_pct": 0.00488684608309245
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794421264,
+        "side": "short",
+        "dia": "2026-11-11",
+        "B0": {
+          "llenado": true,
+          "r": 4.674013257065972,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794430200.0,
+          "t_salida": 1794484200.0,
+          "riesgo_pct": 0.004975084402340365
+        },
+        "V4": {
+          "llenado": true,
+          "r": 4.674013257065972,
+          "motivo": "objetivo",
+          "armado": true,
+          "t_armado": 1794433800.0,
+          "t_fill": 1794430200.0,
+          "t_salida": 1794484200.0,
+          "riesgo_pct": 0.004975084402340365
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794423063,
+        "side": "short",
+        "dia": "2026-11-11",
+        "B0": {
+          "llenado": true,
+          "r": 5.0187473631698305,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794430200.0,
+          "t_salida": 1794484200.0,
+          "riesgo_pct": 0.004696249827639103
+        },
+        "V4": {
+          "llenado": true,
+          "r": 1.9040324872321435e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1794432000.0,
+          "t_fill": 1794430200.0,
+          "t_salida": 1794432000.0,
+          "riesgo_pct": 0.004696249827639103
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794424864,
+        "side": "short",
+        "dia": "2026-11-11",
+        "B0": {
+          "llenado": true,
+          "r": 3.5732536231883816,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794427200.0,
+          "t_salida": 1794483600.0,
+          "riesgo_pct": 0.005743607920217861
+        },
+        "V4": {
+          "llenado": true,
+          "r": -3.608224830031759e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1794434400.0,
+          "t_fill": 1794427200.0,
+          "t_salida": 1794434400.0,
+          "riesgo_pct": 0.005743607920217861
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794426664,
+        "side": "short",
+        "dia": "2026-11-11",
+        "B0": {
+          "llenado": true,
+          "r": 4.765746907216477,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794427800.0,
+          "t_salida": 1794483600.0,
+          "riesgo_pct": 0.0045526532111961745
+        },
+        "V4": {
+          "llenado": true,
+          "r": 4.996003610813204e-16,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1794429300.0,
+          "t_fill": 1794427800.0,
+          "t_salida": 1794429300.0,
+          "riesgo_pct": 0.0045526532111961745
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794551467,
+        "side": "short",
+        "dia": "2026-11-13",
+        "B0": {
+          "llenado": true,
+          "r": -1.107156985766854,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794552900.0,
+          "t_salida": 1794568800.0,
+          "riesgo_pct": 0.006999077051605459
+        },
+        "V4": {
+          "llenado": true,
+          "r": -8.798517470154366e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1794555900.0,
+          "t_fill": 1794552900.0,
+          "t_salida": 1794562200.0,
+          "riesgo_pct": 0.006999077051605459
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794552366,
+        "side": "short",
+        "dia": "2026-11-13",
+        "B0": {
+          "llenado": true,
+          "r": -1.119397889760146,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794552900.0,
+          "t_salida": 1794564600.0,
+          "riesgo_pct": 0.006281518052845383
+        },
+        "V4": {
+          "llenado": true,
+          "r": 1.0047518372857667e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1794555900.0,
+          "t_fill": 1794552900.0,
+          "t_salida": 1794562200.0,
+          "riesgo_pct": 0.006281518052845383
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794554166,
+        "side": "short",
+        "dia": "2026-11-13",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794561367,
+        "side": "short",
+        "dia": "2026-11-13",
+        "B0": {
+          "llenado": true,
+          "r": -1.1316219527679015,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794564000.0,
+          "t_salida": 1794568800.0,
+          "riesgo_pct": 0.005698137614798415
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1316219527679015,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794564000.0,
+          "t_salida": 1794568800.0,
+          "riesgo_pct": 0.005698137614798415
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794563167,
+        "side": "short",
+        "dia": "2026-11-13",
+        "B0": {
+          "llenado": true,
+          "r": -1.179608255451717,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794564000.0,
+          "t_salida": 1794568800.0,
+          "riesgo_pct": 0.004175754606121754
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.179608255451717,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794564000.0,
+          "t_salida": 1794568800.0,
+          "riesgo_pct": 0.004175754606121754
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794564967,
+        "side": "short",
+        "dia": "2026-11-13",
+        "B0": {
+          "llenado": true,
+          "r": -1.1999999999999755,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794565200.0,
+          "t_salida": 1794576600.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": 1.7486012637846216e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1794574500.0,
+          "t_fill": 1794565200.0,
+          "t_salida": 1794576300.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794566768,
+        "side": "short",
+        "dia": "2026-11-13",
+        "B0": {
+          "llenado": true,
+          "r": -1.122399507504688,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794576600.0,
+          "t_salida": 1794576900.0,
+          "riesgo_pct": 0.006127475635237134
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.122399507504688,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794576600.0,
+          "t_salida": 1794576900.0,
+          "riesgo_pct": 0.006127475635237134
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794568567,
+        "side": "short",
+        "dia": "2026-11-13",
+        "B0": {
+          "llenado": true,
+          "r": -1.1258392211237047,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794576600.0,
+          "t_salida": 1794576900.0,
+          "riesgo_pct": 0.005959986030609021
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1258392211237047,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794576600.0,
+          "t_salida": 1794576900.0,
+          "riesgo_pct": 0.005959986030609021
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794570367,
+        "side": "short",
+        "dia": "2026-11-13",
+        "B0": {
+          "llenado": true,
+          "r": -1.1273521590631834,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794576600.0,
+          "t_salida": 1794576900.0,
+          "riesgo_pct": 0.005889181663798109
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1273521590631834,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794576600.0,
+          "t_salida": 1794576900.0,
+          "riesgo_pct": 0.005889181663798109
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794572168,
+        "side": "short",
+        "dia": "2026-11-13",
+        "B0": {
+          "llenado": true,
+          "r": -1.1938752786032711,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794576600.0,
+          "t_salida": 1794576600.0,
+          "riesgo_pct": 0.0038684663944944346
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1938752786032711,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794576600.0,
+          "t_salida": 1794576600.0,
+          "riesgo_pct": 0.0038684663944944346
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794573968,
+        "side": "short",
+        "dia": "2026-11-13",
+        "B0": {
+          "llenado": true,
+          "r": -1.142718510405253,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794576600.0,
+          "t_salida": 1794576600.0,
+          "riesgo_pct": 0.0052550996914861
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.142718510405253,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794576600.0,
+          "t_salida": 1794576600.0,
+          "riesgo_pct": 0.0052550996914861
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794575767,
+        "side": "short",
+        "dia": "2026-11-13",
+        "B0": {
+          "llenado": true,
+          "r": -1.1238377318116959,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794576600.0,
+          "t_salida": 1794576600.0,
+          "riesgo_pct": 0.006056312474621456
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1238377318116959,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794576600.0,
+          "t_salida": 1794576600.0,
+          "riesgo_pct": 0.006056312474621456
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794597664,
+        "side": "short",
+        "dia": "2026-11-13",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794599463,
+        "side": "short",
+        "dia": "2026-11-13",
+        "B0": {
+          "llenado": true,
+          "r": 4.733312073087374,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794599700.0,
+          "t_salida": 1794623100.0,
+          "riesgo_pct": 0.0042405099039368515
+        },
+        "V4": {
+          "llenado": true,
+          "r": 1.1823875212257917e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1794601800.0,
+          "t_fill": 1794599700.0,
+          "t_salida": 1794603000.0,
+          "riesgo_pct": 0.0042405099039368515
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794649863,
+        "side": "short",
+        "dia": "2026-11-14",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794711064,
+        "side": "short",
+        "dia": "2026-11-15",
+        "B0": {
+          "llenado": true,
+          "r": 1.2603310132932006,
+          "motivo": "horizonte",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794711600.0,
+          "t_salida": 1794970500.0,
+          "riesgo_pct": 0.012202101319981536
+        },
+        "V4": {
+          "llenado": true,
+          "r": 6.036837696399289e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1794713100.0,
+          "t_fill": 1794711600.0,
+          "t_salida": 1794733200.0,
+          "riesgo_pct": 0.012202101319981536
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794730863,
+        "side": "short",
+        "dia": "2026-11-15",
+        "B0": {
+          "llenado": true,
+          "r": -1.0990263292958329,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794731100.0,
+          "t_salida": 1794731400.0,
+          "riesgo_pct": 0.0075737433199148324
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.0990263292958329,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794731100.0,
+          "t_salida": 1794731400.0,
+          "riesgo_pct": 0.0075737433199148324
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "ts": 1794798966,
+        "side": "short",
+        "dia": "2026-11-16",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1792269070,
+        "side": "short",
+        "dia": "2026-10-17",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1792282569,
+        "side": "short",
+        "dia": "2026-10-18",
+        "B0": {
+          "llenado": true,
+          "r": 3.1067965875370165,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792287600.0,
+          "t_salida": 1792341300.0,
+          "riesgo_pct": 0.006980202736571029
+        },
+        "V4": {
+          "llenado": true,
+          "r": 9.56179579958416e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792289100.0,
+          "t_fill": 1792287600.0,
+          "t_salida": 1792290300.0,
+          "riesgo_pct": 0.006980202736571029
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1792286169,
+        "side": "short",
+        "dia": "2026-10-18",
+        "B0": {
+          "llenado": true,
+          "r": -1.200000000000021,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792286400.0,
+          "t_salida": 1792287600.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.200000000000021,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792286400.0,
+          "t_salida": 1792287600.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1792290064,
+        "side": "short",
+        "dia": "2026-10-18",
+        "B0": {
+          "llenado": true,
+          "r": 3.2003855088495725,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792292400.0,
+          "t_salida": 1792333800.0,
+          "riesgo_pct": 0.005610191019557037
+        },
+        "V4": {
+          "llenado": true,
+          "r": -4.6351811278100286e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792299900.0,
+          "t_fill": 1792292400.0,
+          "t_salida": 1792300200.0,
+          "riesgo_pct": 0.005610191019557037
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1792293369,
+        "side": "short",
+        "dia": "2026-10-18",
+        "B0": {
+          "llenado": true,
+          "r": 3.449334802531787,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792294800.0,
+          "t_salida": 1792330200.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": 1.890154699424329e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792298100.0,
+          "t_fill": 1792294800.0,
+          "t_salida": 1792314300.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1792358168,
+        "side": "short",
+        "dia": "2026-10-18",
+        "B0": {
+          "llenado": true,
+          "r": -1.1279449244060487,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792360500.0,
+          "t_salida": 1792360800.0,
+          "riesgo_pct": 0.005861897245878893
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1279449244060487,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792360500.0,
+          "t_salida": 1792360800.0,
+          "riesgo_pct": 0.005861897245878893
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1792359968,
+        "side": "short",
+        "dia": "2026-10-18",
+        "B0": {
+          "llenado": true,
+          "r": -1.1532177002583963,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792360800.0,
+          "t_salida": 1792360800.0,
+          "riesgo_pct": 0.004894995804891677
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1532177002583963,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792360800.0,
+          "t_salida": 1792360800.0,
+          "riesgo_pct": 0.004894995804891677
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1792365375,
+        "side": "short",
+        "dia": "2026-10-18",
+        "B0": {
+          "llenado": true,
+          "r": -1.150067669172929,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792365600.0,
+          "t_salida": 1792365900.0,
+          "riesgo_pct": 0.004997745378025058
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.150067669172929,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792365600.0,
+          "t_salida": 1792365900.0,
+          "riesgo_pct": 0.004997745378025058
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1792440967,
+        "side": "short",
+        "dia": "2026-10-19",
+        "B0": {
+          "llenado": true,
+          "r": -1.163762704174229,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792444200.0,
+          "t_salida": 1792504800.0,
+          "riesgo_pct": 0.004579797358512515
+        },
+        "V4": {
+          "llenado": true,
+          "r": 1.0352829704629585e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792445700.0,
+          "t_fill": 1792444200.0,
+          "t_salida": 1792447200.0,
+          "riesgo_pct": 0.004579797358512515
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1792444568,
+        "side": "short",
+        "dia": "2026-10-19",
+        "B0": {
+          "llenado": true,
+          "r": 3.244788056149419,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792447500.0,
+          "t_salida": 1792458300.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": 1.712519015484304e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792449900.0,
+          "t_fill": 1792447500.0,
+          "t_salida": 1792449900.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1792463763,
+        "side": "short",
+        "dia": "2026-10-20",
+        "B0": {
+          "llenado": true,
+          "r": -1.1441103117506022,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792464600.0,
+          "t_salida": 1792470000.0,
+          "riesgo_pct": 0.005204346523779314
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1441103117506022,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792464600.0,
+          "t_salida": 1792470000.0,
+          "riesgo_pct": 0.005204346523779314
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1792626369,
+        "side": "long",
+        "dia": "2026-10-21",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1792703767,
+        "side": "short",
+        "dia": "2026-10-22",
+        "B0": {
+          "llenado": true,
+          "r": -1.200000000000003,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792704300.0,
+          "t_salida": 1792722600.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": -9.492406860545088e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792705800.0,
+          "t_fill": 1792704300.0,
+          "t_salida": 1792717200.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1792716665,
+        "side": "short",
+        "dia": "2026-10-23",
+        "B0": {
+          "llenado": true,
+          "r": -1.152430203045689,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792719900.0,
+          "t_salida": 1792722900.0,
+          "riesgo_pct": 0.004920284727136372
+        },
+        "V4": {
+          "llenado": true,
+          "r": 2.2010171463193728e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792721400.0,
+          "t_fill": 1792719900.0,
+          "t_salida": 1792722000.0,
+          "riesgo_pct": 0.004920284727136372
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1792808166,
+        "side": "short",
+        "dia": "2026-10-24",
+        "B0": {
+          "llenado": true,
+          "r": 2.878193556443615,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792810800.0,
+          "t_salida": 1792851300.0,
+          "riesgo_pct": 0.004195815920627303
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.0047518372857667e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792813200.0,
+          "t_fill": 1792810800.0,
+          "t_salida": 1792814400.0,
+          "riesgo_pct": 0.004195815920627303
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1792809968,
+        "side": "short",
+        "dia": "2026-10-24",
+        "B0": {
+          "llenado": true,
+          "r": 3.0114028925618985,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792810800.0,
+          "t_salida": 1792851300.0,
+          "riesgo_pct": 0.0040567271264291965
+        },
+        "V4": {
+          "llenado": true,
+          "r": 1.3877787807814457e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792813200.0,
+          "t_fill": 1792810800.0,
+          "t_salida": 1792814400.0,
+          "riesgo_pct": 0.0040567271264291965
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1792811767,
+        "side": "short",
+        "dia": "2026-10-24",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1792813567,
+        "side": "short",
+        "dia": "2026-10-24",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1792815664,
+        "side": "short",
+        "dia": "2026-10-24",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1792817168,
+        "side": "short",
+        "dia": "2026-10-24",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1792825565,
+        "side": "short",
+        "dia": "2026-10-24",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1792950366,
+        "side": "short",
+        "dia": "2026-10-25",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1792952464,
+        "side": "short",
+        "dia": "2026-10-25",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1792953967,
+        "side": "short",
+        "dia": "2026-10-25",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1792956064,
+        "side": "short",
+        "dia": "2026-10-25",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793029567,
+        "side": "short",
+        "dia": "2026-10-26",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793034364,
+        "side": "short",
+        "dia": "2026-10-26",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793034969,
+        "side": "short",
+        "dia": "2026-10-26",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793058367,
+        "side": "short",
+        "dia": "2026-10-26",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793061066,
+        "side": "short",
+        "dia": "2026-10-27",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793105170,
+        "side": "short",
+        "dia": "2026-10-27",
+        "B0": {
+          "llenado": true,
+          "r": -1.1999999999999753,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793105400.0,
+          "t_salida": 1793114400.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": 1.582067810090848e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1793107200.0,
+          "t_fill": 1793105400.0,
+          "t_salida": 1793108100.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793111466,
+        "side": "short",
+        "dia": "2026-10-27",
+        "B0": {
+          "llenado": true,
+          "r": -1.172852810650882,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793113200.0,
+          "t_salida": 1793114400.0,
+          "riesgo_pct": 0.004338951719534409
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.172852810650882,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793113200.0,
+          "t_salida": 1793114400.0,
+          "riesgo_pct": 0.004338951719534409
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793270165,
+        "side": "short",
+        "dia": "2026-10-29",
+        "B0": {
+          "llenado": true,
+          "r": -1.200000000000005,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793270700.0,
+          "t_salida": 1793284200.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": 3.2279734440976426e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1793273400.0,
+          "t_fill": 1793270700.0,
+          "t_salida": 1793273400.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793270766,
+        "side": "short",
+        "dia": "2026-10-29",
+        "B0": {
+          "llenado": true,
+          "r": -1.1999999999999749,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793271000.0,
+          "t_salida": 1793284200.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.5487611193520934e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1793273400.0,
+          "t_fill": 1793271000.0,
+          "t_salida": 1793273700.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793272568,
+        "side": "short",
+        "dia": "2026-10-29",
+        "B0": {
+          "llenado": true,
+          "r": -1.1615536044362267,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793279700.0,
+          "t_salida": 1793284200.0,
+          "riesgo_pct": 0.004642421954107885
+        },
+        "V4": {
+          "llenado": true,
+          "r": 2.3037127760971998e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1793281200.0,
+          "t_fill": 1793279700.0,
+          "t_salida": 1793282100.0,
+          "riesgo_pct": 0.004642421954107885
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793274368,
+        "side": "short",
+        "dia": "2026-10-29",
+        "B0": {
+          "llenado": true,
+          "r": -1.1671517686424469,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793282100.0,
+          "t_salida": 1793284200.0,
+          "riesgo_pct": 0.004486940258492386
+        },
+        "V4": {
+          "llenado": true,
+          "r": 2.0261570199409107e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1793283600.0,
+          "t_fill": 1793282100.0,
+          "t_salida": 1793283600.0,
+          "riesgo_pct": 0.004486940258492386
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793277067,
+        "side": "short",
+        "dia": "2026-10-29",
+        "B0": {
+          "llenado": true,
+          "r": -1.160450458715595,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793283300.0,
+          "t_salida": 1793284500.0,
+          "riesgo_pct": 0.004674340017496651
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.160450458715595,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793283300.0,
+          "t_salida": 1793284500.0,
+          "riesgo_pct": 0.004674340017496651
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793278868,
+        "side": "short",
+        "dia": "2026-10-29",
+        "B0": {
+          "llenado": true,
+          "r": -1.1954177852348982,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793279700.0,
+          "t_salida": 1793284200.0,
+          "riesgo_pct": 0.00383793112330322
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.4682699500667695e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1793281200.0,
+          "t_fill": 1793279700.0,
+          "t_salida": 1793282100.0,
+          "riesgo_pct": 0.00383793112330322
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793282467,
+        "side": "short",
+        "dia": "2026-10-29",
+        "B0": {
+          "llenado": true,
+          "r": -1.192642621145376,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793283300.0,
+          "t_salida": 1793284200.0,
+          "riesgo_pct": 0.003893219452376633
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.192642621145376,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793283300.0,
+          "t_salida": 1793284200.0,
+          "riesgo_pct": 0.003893219452376633
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793331966,
+        "side": "short",
+        "dia": "2026-10-30",
+        "B0": {
+          "llenado": true,
+          "r": -1.1024160550458721,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793332200.0,
+          "t_salida": 1793337000.0,
+          "riesgo_pct": 0.007323070583650924
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1024160550458721,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793332200.0,
+          "t_salida": 1793337000.0,
+          "riesgo_pct": 0.007323070583650924
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793333769,
+        "side": "short",
+        "dia": "2026-10-30",
+        "B0": {
+          "llenado": true,
+          "r": -1.114694436310507,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793334000.0,
+          "t_salida": 1793337000.0,
+          "riesgo_pct": 0.006539114050567887
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.114694436310507,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793334000.0,
+          "t_salida": 1793337000.0,
+          "riesgo_pct": 0.006539114050567887
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793335567,
+        "side": "short",
+        "dia": "2026-10-30",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793337367,
+        "side": "short",
+        "dia": "2026-10-30",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793339168,
+        "side": "short",
+        "dia": "2026-10-30",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793340968,
+        "side": "short",
+        "dia": "2026-10-30",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793342770,
+        "side": "short",
+        "dia": "2026-10-30",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793344569,
+        "side": "short",
+        "dia": "2026-10-30",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793348170,
+        "side": "short",
+        "dia": "2026-10-30",
+        "B0": {
+          "llenado": true,
+          "r": -1.092457350521119,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793356800.0,
+          "t_salida": 1793484000.0,
+          "riesgo_pct": 0.008111848282183755
+        },
+        "V4": {
+          "llenado": true,
+          "r": 6.050715484207103e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1793359200.0,
+          "t_fill": 1793356800.0,
+          "t_salida": 1793359200.0,
+          "riesgo_pct": 0.008111848282183755
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793350870,
+        "side": "short",
+        "dia": "2026-10-30",
+        "B0": {
+          "llenado": true,
+          "r": -1.0831103703703702,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793356500.0,
+          "t_salida": 1793484000.0,
+          "riesgo_pct": 0.009024144600219254
+        },
+        "V4": {
+          "llenado": true,
+          "r": -4.107825191113079e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1793361300.0,
+          "t_fill": 1793356500.0,
+          "t_salida": 1793372400.0,
+          "riesgo_pct": 0.009024144600219254
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793355367,
+        "side": "short",
+        "dia": "2026-10-30",
+        "B0": {
+          "llenado": true,
+          "r": -1.113289580514207,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793356200.0,
+          "t_salida": 1793356800.0,
+          "riesgo_pct": 0.006620202816497743
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.113289580514207,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793356200.0,
+          "t_salida": 1793356800.0,
+          "riesgo_pct": 0.006620202816497743
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793357168,
+        "side": "short",
+        "dia": "2026-10-30",
+        "B0": {
+          "llenado": true,
+          "r": -1.13063757739938,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793358000.0,
+          "t_salida": 1793484000.0,
+          "riesgo_pct": 0.005741074007420771
+        },
+        "V4": {
+          "llenado": true,
+          "r": 8.854028621385623e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1793359500.0,
+          "t_fill": 1793358000.0,
+          "t_salida": 1793359800.0,
+          "riesgo_pct": 0.005741074007420771
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793372468,
+        "side": "short",
+        "dia": "2026-10-30",
+        "B0": {
+          "llenado": true,
+          "r": -1.132527712264153,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793372700.0,
+          "t_salida": 1793373300.0,
+          "riesgo_pct": 0.005659193742853621
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.132527712264153,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793372700.0,
+          "t_salida": 1793373300.0,
+          "riesgo_pct": 0.005659193742853621
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793373369,
+        "side": "short",
+        "dia": "2026-10-30",
+        "B0": {
+          "llenado": true,
+          "r": -1.1444819497889074,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793373600.0,
+          "t_salida": 1793484000.0,
+          "riesgo_pct": 0.005190959847204255
+        },
+        "V4": {
+          "llenado": true,
+          "r": 1.3239409568654992e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1793375100.0,
+          "t_fill": 1793373600.0,
+          "t_salida": 1793450100.0,
+          "riesgo_pct": 0.005190959847204255
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793384170,
+        "side": "short",
+        "dia": "2026-10-30",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793391372,
+        "side": "short",
+        "dia": "2026-10-30",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793393171,
+        "side": "short",
+        "dia": "2026-10-30",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793394971,
+        "side": "short",
+        "dia": "2026-10-30",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793396769,
+        "side": "short",
+        "dia": "2026-10-30",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793403071,
+        "side": "short",
+        "dia": "2026-10-30",
+        "B0": {
+          "llenado": true,
+          "r": -1.1493144375553592,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793405700.0,
+          "t_salida": 1793484000.0,
+          "riesgo_pct": 0.005022957004555793
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.3655743202889425e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1793409900.0,
+          "t_fill": 1793405700.0,
+          "t_salida": 1793410500.0,
+          "riesgo_pct": 0.005022957004555793
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793403968,
+        "side": "short",
+        "dia": "2026-10-30",
+        "B0": {
+          "llenado": true,
+          "r": -1.173848453608251,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793405700.0,
+          "t_salida": 1793484000.0,
+          "riesgo_pct": 0.004314102221984939
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.942890293094024e-16,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1793407200.0,
+          "t_fill": 1793405700.0,
+          "t_salida": 1793407200.0,
+          "riesgo_pct": 0.004314102221984939
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793407567,
+        "side": "short",
+        "dia": "2026-10-31",
+        "B0": {
+          "llenado": true,
+          "r": -1.200000000000005,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793408400.0,
+          "t_salida": 1793484000.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": 2.2537527399890678e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1793409900.0,
+          "t_fill": 1793408400.0,
+          "t_salida": 1793446800.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793409368,
+        "side": "short",
+        "dia": "2026-10-31",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793411167,
+        "side": "short",
+        "dia": "2026-10-31",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793412968,
+        "side": "short",
+        "dia": "2026-10-31",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793414768,
+        "side": "short",
+        "dia": "2026-10-31",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793574966,
+        "side": "short",
+        "dia": "2026-11-01",
+        "B0": {
+          "llenado": true,
+          "r": -1.1999999999999942,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793576100.0,
+          "t_salida": 1793577600.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1999999999999942,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793576100.0,
+          "t_salida": 1793577600.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793665867,
+        "side": "short",
+        "dia": "2026-11-03",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793666767,
+        "side": "short",
+        "dia": "2026-11-03",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793668569,
+        "side": "short",
+        "dia": "2026-11-03",
+        "B0": {
+          "llenado": true,
+          "r": -1.1998356890459307,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793668800.0,
+          "t_salida": 1793700900.0,
+          "riesgo_pct": 0.003753083363540823
+        },
+        "V4": {
+          "llenado": true,
+          "r": 1.0658141036401503e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1793670600.0,
+          "t_fill": 1793668800.0,
+          "t_salida": 1793670600.0,
+          "riesgo_pct": 0.003753083363540823
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793670369,
+        "side": "short",
+        "dia": "2026-11-03",
+        "B0": {
+          "llenado": true,
+          "r": -1.199999999999992,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793673300.0,
+          "t_salida": 1793702400.0,
+          "riesgo_pct": 0.0037500000000001508
+        },
+        "V4": {
+          "llenado": true,
+          "r": -2.6922908347160046e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1793674800.0,
+          "t_fill": 1793673300.0,
+          "t_salida": 1793693700.0,
+          "riesgo_pct": 0.0037500000000001508
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793697368,
+        "side": "short",
+        "dia": "2026-11-03",
+        "B0": {
+          "llenado": true,
+          "r": -1.199999999999998,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793698200.0,
+          "t_salida": 1793703600.0,
+          "riesgo_pct": 0.0037500000000000376
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.199999999999998,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793698200.0,
+          "t_salida": 1793703600.0,
+          "riesgo_pct": 0.0037500000000000376
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793699168,
+        "side": "short",
+        "dia": "2026-11-03",
+        "B0": {
+          "llenado": true,
+          "r": -1.1999999999999864,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793699400.0,
+          "t_salida": 1793708400.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": 2.933764342571976e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1793700900.0,
+          "t_fill": 1793699400.0,
+          "t_salida": 1793700900.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793700968,
+        "side": "short",
+        "dia": "2026-11-03",
+        "B0": {
+          "llenado": true,
+          "r": -1.1999999999999906,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793701200.0,
+          "t_salida": 1793708400.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.887379141862766e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1793706900.0,
+          "t_fill": 1793701200.0,
+          "t_salida": 1793706900.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793702767,
+        "side": "short",
+        "dia": "2026-11-03",
+        "B0": {
+          "llenado": true,
+          "r": -1.1999999999999977,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793703300.0,
+          "t_salida": 1793708400.0,
+          "riesgo_pct": 0.003750000000000041
+        },
+        "V4": {
+          "llenado": true,
+          "r": 3.422262473407045e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1793705400.0,
+          "t_fill": 1793703300.0,
+          "t_salida": 1793707800.0,
+          "riesgo_pct": 0.003750000000000041
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793704568,
+        "side": "short",
+        "dia": "2026-11-03",
+        "B0": {
+          "llenado": true,
+          "r": -1.2000000000000162,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793708100.0,
+          "t_salida": 1793708400.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.2000000000000162,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793708100.0,
+          "t_salida": 1793708400.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793766067,
+        "side": "short",
+        "dia": "2026-11-04",
+        "B0": {
+          "llenado": true,
+          "r": -1.1209236505681823,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793767500.0,
+          "t_salida": 1793767800.0,
+          "riesgo_pct": 0.006202260653527945
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1209236505681823,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793767500.0,
+          "t_salida": 1793767800.0,
+          "riesgo_pct": 0.006202260653527945
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793928968,
+        "side": "short",
+        "dia": "2026-11-06",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793931668,
+        "side": "short",
+        "dia": "2026-11-06",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793933467,
+        "side": "short",
+        "dia": "2026-11-06",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793957765,
+        "side": "short",
+        "dia": "2026-11-06",
+        "B0": {
+          "llenado": true,
+          "r": 2.8509263713332116,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1793965200.0,
+          "t_salida": 1793977200.0,
+          "riesgo_pct": 0.004102320903395424
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.7208456881689926e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1793967000.0,
+          "t_fill": 1793965200.0,
+          "t_salida": 1793967000.0,
+          "riesgo_pct": 0.004102320903395424
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793997365,
+        "side": "short",
+        "dia": "2026-11-06",
+        "B0": {
+          "llenado": true,
+          "r": -1.1999999999999775,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794002100.0,
+          "t_salida": 1794002400.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1999999999999775,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794002100.0,
+          "t_salida": 1794002400.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1793998264,
+        "side": "short",
+        "dia": "2026-11-06",
+        "B0": {
+          "llenado": true,
+          "r": -1.1803838709677472,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794002100.0,
+          "t_salida": 1794002400.0,
+          "riesgo_pct": 0.004157799674529107
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1803838709677472,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794002100.0,
+          "t_salida": 1794002400.0,
+          "riesgo_pct": 0.004157799674529107
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1794002764,
+        "side": "short",
+        "dia": "2026-11-06",
+        "B0": {
+          "llenado": true,
+          "r": -1.1999999999999944,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794004200.0,
+          "t_salida": 1794042000.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1657341758564144e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1794006300.0,
+          "t_fill": 1794004200.0,
+          "t_salida": 1794008100.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1794107164,
+        "side": "short",
+        "dia": "2026-11-08",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1794109864,
+        "side": "short",
+        "dia": "2026-11-08",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1794124264,
+        "side": "short",
+        "dia": "2026-11-08",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1794136864,
+        "side": "short",
+        "dia": "2026-11-08",
+        "B0": {
+          "llenado": true,
+          "r": 2.811818981712587,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794143700.0,
+          "t_salida": 1794174300.0,
+          "riesgo_pct": 0.0037500000000001157
+        },
+        "V4": {
+          "llenado": true,
+          "r": 1.6958656701149266e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1794145200.0,
+          "t_fill": 1794143700.0,
+          "t_salida": 1794151800.0,
+          "riesgo_pct": 0.0037500000000001157
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1794140464,
+        "side": "short",
+        "dia": "2026-11-08",
+        "B0": {
+          "llenado": true,
+          "r": 2.873035127621943,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794143400.0,
+          "t_salida": 1794174300.0,
+          "riesgo_pct": 0.003750000000000013
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.0130785099704553e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1794145200.0,
+          "t_fill": 1794143400.0,
+          "t_salida": 1794149100.0,
+          "riesgo_pct": 0.003750000000000013
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1794143165,
+        "side": "short",
+        "dia": "2026-11-08",
+        "B0": {
+          "llenado": true,
+          "r": 2.901673732812046,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794143700.0,
+          "t_salida": 1794174300.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": -5.495603971894525e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1794145200.0,
+          "t_fill": 1794143700.0,
+          "t_salida": 1794153600.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1794148564,
+        "side": "short",
+        "dia": "2026-11-08",
+        "B0": {
+          "llenado": true,
+          "r": 2.8088153532830993,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794153600.0,
+          "t_salida": 1794174300.0,
+          "riesgo_pct": 0.003750000000000013
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.0130785099704553e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1794155100.0,
+          "t_fill": 1794153600.0,
+          "t_salida": 1794155100.0,
+          "riesgo_pct": 0.003750000000000013
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1794149464,
+        "side": "short",
+        "dia": "2026-11-08",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1794187266,
+        "side": "short",
+        "dia": "2026-11-09",
+        "B0": {
+          "llenado": true,
+          "r": 3.6433054558506615,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794191100.0,
+          "t_salida": 1794317400.0,
+          "riesgo_pct": 0.0129180035981231
+        },
+        "V4": {
+          "llenado": true,
+          "r": 3.6433054558506615,
+          "motivo": "objetivo",
+          "armado": true,
+          "t_armado": 1794192900.0,
+          "t_fill": 1794191100.0,
+          "t_salida": 1794317400.0,
+          "riesgo_pct": 0.0129180035981231
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1794189069,
+        "side": "short",
+        "dia": "2026-11-09",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1794191764,
+        "side": "short",
+        "dia": "2026-11-09",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1794230468,
+        "side": "short",
+        "dia": "2026-11-09",
+        "B0": {
+          "llenado": true,
+          "r": -1.1265075277337524,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794234900.0,
+          "t_salida": 1794238800.0,
+          "riesgo_pct": 0.005928500963029242
+        },
+        "V4": {
+          "llenado": true,
+          "r": -5.6343818499726694e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1794237300.0,
+          "t_fill": 1794234900.0,
+          "t_salida": 1794237300.0,
+          "riesgo_pct": 0.005928500963029242
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1794239468,
+        "side": "short",
+        "dia": "2026-11-09",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1794285365,
+        "side": "short",
+        "dia": "2026-11-10",
+        "B0": {
+          "llenado": true,
+          "r": 2.9603457862727565,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794289500.0,
+          "t_salida": 1794301800.0,
+          "riesgo_pct": 0.0054074115834180005
+        },
+        "V4": {
+          "llenado": true,
+          "r": 2.9603457862727565,
+          "motivo": "objetivo",
+          "armado": true,
+          "t_armado": 1794291000.0,
+          "t_fill": 1794289500.0,
+          "t_salida": 1794301800.0,
+          "riesgo_pct": 0.0054074115834180005
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1794288068,
+        "side": "short",
+        "dia": "2026-11-10",
+        "B0": {
+          "llenado": true,
+          "r": 3.1135898279352014,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794289800.0,
+          "t_salida": 1794301200.0,
+          "riesgo_pct": 0.004637822664307124
+        },
+        "V4": {
+          "llenado": true,
+          "r": 3.1135898279352014,
+          "motivo": "objetivo",
+          "armado": true,
+          "t_armado": 1794291300.0,
+          "t_fill": 1794289800.0,
+          "t_salida": 1794301200.0,
+          "riesgo_pct": 0.004637822664307124
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1794323168,
+        "side": "short",
+        "dia": "2026-11-10",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1794338464,
+        "side": "short",
+        "dia": "2026-11-10",
+        "B0": {
+          "llenado": true,
+          "r": -1.122676177174783,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794341400.0,
+          "t_salida": 1794344400.0,
+          "riesgo_pct": 0.00611365643495262
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.122676177174783,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794341400.0,
+          "t_salida": 1794344400.0,
+          "riesgo_pct": 0.00611365643495262
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1794367269,
+        "side": "short",
+        "dia": "2026-11-11",
+        "B0": {
+          "llenado": true,
+          "r": -1.1873704086908297,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794371400.0,
+          "t_salida": 1794411300.0,
+          "riesgo_pct": 0.004002766526690652
+        },
+        "V4": {
+          "llenado": true,
+          "r": 2.8504976157250894e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1794372900.0,
+          "t_fill": 1794371400.0,
+          "t_salida": 1794374400.0,
+          "riesgo_pct": 0.004002766526690652
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1794378065,
+        "side": "short",
+        "dia": "2026-11-11",
+        "B0": {
+          "llenado": true,
+          "r": -1.1918600123609469,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794383700.0,
+          "t_salida": 1794411300.0,
+          "riesgo_pct": 0.003909100133846666
+        },
+        "V4": {
+          "llenado": true,
+          "r": 5.745404152435185e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1794385200.0,
+          "t_fill": 1794383700.0,
+          "t_salida": 1794411000.0,
+          "riesgo_pct": 0.003909100133846666
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1794451569,
+        "side": "short",
+        "dia": "2026-11-12",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1794468966,
+        "side": "short",
+        "dia": "2026-11-12",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1794506468,
+        "side": "short",
+        "dia": "2026-11-12",
+        "B0": {
+          "llenado": true,
+          "r": 3.250965466101697,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794508200.0,
+          "t_salida": 1794537600.0,
+          "riesgo_pct": 0.005827707291054447
+        },
+        "V4": {
+          "llenado": true,
+          "r": 3.250965466101697,
+          "motivo": "objetivo",
+          "armado": true,
+          "t_armado": 1794509700.0,
+          "t_fill": 1794508200.0,
+          "t_salida": 1794537600.0,
+          "riesgo_pct": 0.005827707291054447
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1794566772,
+        "side": "short",
+        "dia": "2026-11-13",
+        "B0": {
+          "llenado": true,
+          "r": -1.0976423357664238,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794568800.0,
+          "t_salida": 1794576600.0,
+          "riesgo_pct": 0.007681094415788261
+        },
+        "V4": {
+          "llenado": true,
+          "r": -3.0531133177191805e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1794570300.0,
+          "t_fill": 1794568800.0,
+          "t_salida": 1794570300.0,
+          "riesgo_pct": 0.007681094415788261
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1794649867,
+        "side": "short",
+        "dia": "2026-11-14",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1794730866,
+        "side": "short",
+        "dia": "2026-11-15",
+        "B0": {
+          "llenado": true,
+          "r": -1.0817285714285712,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794731100.0,
+          "t_salida": 1794732900.0,
+          "riesgo_pct": 0.009176717357105428
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.0817285714285712,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794731100.0,
+          "t_salida": 1794732900.0,
+          "riesgo_pct": 0.009176717357105428
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1794733567,
+        "side": "short",
+        "dia": "2026-11-15",
+        "B0": {
+          "llenado": true,
+          "r": -1.105932316097113,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794733800.0,
+          "t_salida": 1794733800.0,
+          "riesgo_pct": 0.007079992467194248
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.105932316097113,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1794733800.0,
+          "t_salida": 1794733800.0,
+          "riesgo_pct": 0.007079992467194248
+        }
+      },
+      {
+        "symbol": "ETHUSDT",
+        "ts": 1794814568,
+        "side": "short",
+        "dia": "2026-11-16",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      }
+    ]
+  },
+  "ROBUSTEZ (resto, no decide)": {
+    "n_senales": 94,
+    "dias_distintos": 7,
+    "desde": "2026-10-17",
+    "hasta": "2026-10-23",
+    "evaluacion": {
+      "r_medio_B0": 0.10334123435615182,
+      "r_medio_V4": -0.09769343693682551,
+      "r_medio_V4_costo_x2": -0.20907570557262425,
+      "dif_media": -0.2010346712929774,
+      "p": 0.7175282471752825,
+      "n_dias": 7,
+      "mitad_1": -0.43879205028895235,
+      "mitad_2": 0.42079231992726496,
+      "condiciones": {
+        "1_dif>=+0.15R": false,
+        "2_p<0.01": false,
+        "3_r_medio>0": false,
+        "4_ambas_mitades": false,
+        "5_r_medio>0_con_costo_x2": false
+      },
+      "pasa": false
+    },
+    "descriptivo": {
+      "operadas": 69,
+      "armaron_break_even": 38,
+      "stops_de_B0_salvados": {
+        "n": 19,
+        "ganancia_media_R": 1.1709713409839777
+      },
+      "ganadores_de_B0_cortados": {
+        "n": 13,
+        "perdida_media_R": -3.165054967710419
+      },
+      "otros_cambios": {
+        "n": 0,
+        "media_R": 0.0
+      },
+      "R_por_salida_V4": {
+        "break-even": {
+          "n": 32,
+          "media": 4.588777274827649e-15
+        },
+        "objetivo": {
+          "n": 7,
+          "media": 3.572917663406655
+        },
+        "stop": {
+          "n": 30,
+          "media": -1.1397868905302777
+        }
+      },
+      "R_por_salida_B0": {
+        "objetivo": {
+          "n": 20,
+          "media": 3.307806911204105
+        },
+        "stop": {
+          "n": 49,
+          "media": -1.1518788202980372
+        }
+      }
+    },
+    "por_simbolo": {
+      "ADAUSDT": {
+        "n": 2,
+        "R_B0": -0.5895755786178118,
+        "R_V4": 7.868705687030797e-15
+      },
+      "AVAXUSDT": {
+        "n": 22,
+        "R_B0": 0.528358072157176,
+        "R_V4": 0.004998708610526286
+      },
+      "BCHUSDT": {
+        "n": 8,
+        "R_B0": -1.0092184600332668,
+        "R_V4": -0.574826655416114
+      },
+      "BNBUSDT": {
+        "n": 8,
+        "R_B0": -0.019764094537630006,
+        "R_V4": -0.14999999999999516
+      },
+      "LINKUSDT": {
+        "n": 20,
+        "R_B0": 0.3932374710685441,
+        "R_V4": 0.24826203797337243
+      },
+      "LTCUSDT": {
+        "n": 13,
+        "R_B0": -0.8030577083238223,
+        "R_V4": -0.3532385841355851
+      },
+      "SOLUSDT": {
+        "n": 10,
+        "R_B0": 1.1971475869308594,
+        "R_V4": 0.27546824311781465
+      },
+      "XRPUSDT": {
+        "n": 6,
+        "R_B0": 0.40682599209515474,
+        "R_V4": -0.3810236693049649
+      },
+      "ZECUSDT": {
+        "n": 5,
+        "R_B0": -0.8672441998435041,
+        "R_V4": -0.8672441998435041
+      }
+    },
+    "detalle": [
+      {
+        "symbol": "ADAUSDT",
+        "ts": 1792255589,
+        "side": "short",
+        "dia": "2026-10-17",
+        "B0": {
+          "llenado": true,
+          "r": -1.1791511572356237,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792255800.0,
+          "t_salida": 1792260000.0,
+          "riesgo_pct": 0.0041864089050431446
+        },
+        "V4": {
+          "llenado": true,
+          "r": 1.5737411374061594e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792257300.0,
+          "t_fill": 1792255800.0,
+          "t_salida": 1792258500.0,
+          "riesgo_pct": 0.0041864089050431446
+        }
+      },
+      {
+        "symbol": "ADAUSDT",
+        "ts": 1792655184,
+        "side": "short",
+        "dia": "2026-10-22",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "AVAXUSDT",
+        "ts": 1792206090,
+        "side": "short",
+        "dia": "2026-10-17",
+        "B0": {
+          "llenado": true,
+          "r": -1.1470147058823525,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792207500.0,
+          "t_salida": 1792225200.0,
+          "riesgo_pct": 0.005101530459137757
+        },
+        "V4": {
+          "llenado": true,
+          "r": 1.2462253451417382e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792209900.0,
+          "t_fill": 1792207500.0,
+          "t_salida": 1792210200.0,
+          "riesgo_pct": 0.005101530459137757
+        }
+      },
+      {
+        "symbol": "AVAXUSDT",
+        "ts": 1792208800,
+        "side": "short",
+        "dia": "2026-10-17",
+        "B0": {
+          "llenado": true,
+          "r": -1.1938819188907257,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792210800.0,
+          "t_salida": 1792225200.0,
+          "riesgo_pct": 0.003868333902877811
+        },
+        "V4": {
+          "llenado": true,
+          "r": 2.9032332093947844e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792213800.0,
+          "t_fill": 1792210800.0,
+          "t_salida": 1792213800.0,
+          "riesgo_pct": 0.003868333902877811
+        }
+      },
+      {
+        "symbol": "AVAXUSDT",
+        "ts": 1792261894,
+        "side": "short",
+        "dia": "2026-10-17",
+        "B0": {
+          "llenado": true,
+          "r": 3.6959305555556727,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792266000.0,
+          "t_salida": 1792272600.0,
+          "riesgo_pct": 0.005458404932780601
+        },
+        "V4": {
+          "llenado": true,
+          "r": 7.244205235679146e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792269000.0,
+          "t_fill": 1792266000.0,
+          "t_salida": 1792269000.0,
+          "riesgo_pct": 0.005458404932780601
+        }
+      },
+      {
+        "symbol": "AVAXUSDT",
+        "ts": 1792262805,
+        "side": "short",
+        "dia": "2026-10-17",
+        "B0": {
+          "llenado": true,
+          "r": 3.107254807692341,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792266900.0,
+          "t_salida": 1792272300.0,
+          "riesgo_pct": 0.005254117409315914
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.4988010832439613e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792269000.0,
+          "t_fill": 1792266900.0,
+          "t_salida": 1792269000.0,
+          "riesgo_pct": 0.005254117409315914
+        }
+      },
+      {
+        "symbol": "AVAXUSDT",
+        "ts": 1792279008,
+        "side": "short",
+        "dia": "2026-10-17",
+        "B0": {
+          "llenado": true,
+          "r": 3.118479591836773,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792287600.0,
+          "t_salida": 1792333800.0,
+          "riesgo_pct": 0.00994721883881435
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.3461454173580023e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792289400.0,
+          "t_fill": 1792287600.0,
+          "t_salida": 1792293000.0,
+          "riesgo_pct": 0.00994721883881435
+        }
+      },
+      {
+        "symbol": "AVAXUSDT",
+        "ts": 1792314382,
+        "side": "short",
+        "dia": "2026-10-18",
+        "B0": {
+          "llenado": true,
+          "r": 3.1486762820513077,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792315800.0,
+          "t_salida": 1792330200.0,
+          "riesgo_pct": 0.007901934960996799
+        },
+        "V4": {
+          "llenado": true,
+          "r": -7.466249840604178e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792318500.0,
+          "t_fill": 1792315800.0,
+          "t_salida": 1792319400.0,
+          "riesgo_pct": 0.007901934960996799
+        }
+      },
+      {
+        "symbol": "AVAXUSDT",
+        "ts": 1792317087,
+        "side": "short",
+        "dia": "2026-10-18",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "AVAXUSDT",
+        "ts": 1792360906,
+        "side": "short",
+        "dia": "2026-10-18",
+        "B0": {
+          "llenado": true,
+          "r": -1.1106716172104145,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792361100.0,
+          "t_salida": 1792363200.0,
+          "riesgo_pct": 0.006776805281286003
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1106716172104145,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792361100.0,
+          "t_salida": 1792363200.0,
+          "riesgo_pct": 0.006776805281286003
+        }
+      },
+      {
+        "symbol": "AVAXUSDT",
+        "ts": 1792363604,
+        "side": "short",
+        "dia": "2026-10-18",
+        "B0": {
+          "llenado": true,
+          "r": -1.1058877871005792,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792363800.0,
+          "t_salida": 1792365600.0,
+          "riesgo_pct": 0.007082969816789166
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1058877871005792,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792363800.0,
+          "t_salida": 1792365600.0,
+          "riesgo_pct": 0.007082969816789166
+        }
+      },
+      {
+        "symbol": "AVAXUSDT",
+        "ts": 1792398077,
+        "side": "short",
+        "dia": "2026-10-19",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "AVAXUSDT",
+        "ts": 1792412179,
+        "side": "short",
+        "dia": "2026-10-19",
+        "B0": {
+          "llenado": true,
+          "r": 3.1985877659574045,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792414800.0,
+          "t_salida": 1792458300.0,
+          "riesgo_pct": 0.00961440114554579
+        },
+        "V4": {
+          "llenado": true,
+          "r": 3.1985877659574045,
+          "motivo": "objetivo",
+          "armado": true,
+          "t_armado": 1792416300.0,
+          "t_fill": 1792414800.0,
+          "t_salida": 1792458300.0,
+          "riesgo_pct": 0.00961440114554579
+        }
+      },
+      {
+        "symbol": "AVAXUSDT",
+        "ts": 1792413984,
+        "side": "short",
+        "dia": "2026-10-19",
+        "B0": {
+          "llenado": true,
+          "r": 3.7278749999999667,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792414800.0,
+          "t_salida": 1792425600.0,
+          "riesgo_pct": 0.006141248720573234
+        },
+        "V4": {
+          "llenado": true,
+          "r": 3.7278749999999667,
+          "motivo": "objetivo",
+          "armado": true,
+          "t_armado": 1792416300.0,
+          "t_fill": 1792414800.0,
+          "t_salida": 1792425600.0,
+          "riesgo_pct": 0.006141248720573234
+        }
+      },
+      {
+        "symbol": "AVAXUSDT",
+        "ts": 1792421188,
+        "side": "short",
+        "dia": "2026-10-19",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "AVAXUSDT",
+        "ts": 1792444885,
+        "side": "short",
+        "dia": "2026-10-19",
+        "B0": {
+          "llenado": true,
+          "r": -1.1671627906976703,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792447200.0,
+          "t_salida": 1792448100.0,
+          "riesgo_pct": 0.004486644407345685
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1671627906976703,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792447200.0,
+          "t_salida": 1792448100.0,
+          "riesgo_pct": 0.004486644407345685
+        }
+      },
+      {
+        "symbol": "AVAXUSDT",
+        "ts": 1792448190,
+        "side": "short",
+        "dia": "2026-10-19",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "AVAXUSDT",
+        "ts": 1792463490,
+        "side": "short",
+        "dia": "2026-10-20",
+        "B0": {
+          "llenado": true,
+          "r": -1.128223214285712,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792464300.0,
+          "t_salida": 1792470000.0,
+          "riesgo_pct": 0.005849174848548249
+        },
+        "V4": {
+          "llenado": true,
+          "r": 8.548717289613705e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792466100.0,
+          "t_fill": 1792464300.0,
+          "t_salida": 1792467000.0,
+          "riesgo_pct": 0.005849174848548249
+        }
+      },
+      {
+        "symbol": "AVAXUSDT",
+        "ts": 1792464390,
+        "side": "short",
+        "dia": "2026-10-20",
+        "B0": {
+          "llenado": true,
+          "r": 3.0973328887819807,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792464600.0,
+          "t_salida": 1792487400.0,
+          "riesgo_pct": 0.005620657785431026
+        },
+        "V4": {
+          "llenado": true,
+          "r": -8.548717289613705e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792466100.0,
+          "t_fill": 1792464600.0,
+          "t_salida": 1792467300.0,
+          "riesgo_pct": 0.005620657785431026
+        }
+      },
+      {
+        "symbol": "AVAXUSDT",
+        "ts": 1792500404,
+        "side": "short",
+        "dia": "2026-10-20",
+        "B0": {
+          "llenado": true,
+          "r": -1.1152217741935495,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792503900.0,
+          "t_salida": 1792504800.0,
+          "riesgo_pct": 0.006509186351705973
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1152217741935495,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792503900.0,
+          "t_salida": 1792504800.0,
+          "riesgo_pct": 0.006509186351705973
+        }
+      },
+      {
+        "symbol": "AVAXUSDT",
+        "ts": 1792529187,
+        "side": "short",
+        "dia": "2026-10-20",
+        "B0": {
+          "llenado": true,
+          "r": -1.1447659573236053,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792529400.0,
+          "t_salida": 1792529700.0,
+          "riesgo_pct": 0.005180776018518454
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1447659573236053,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792529400.0,
+          "t_salida": 1792529700.0,
+          "riesgo_pct": 0.005180776018518454
+        }
+      },
+      {
+        "symbol": "AVAXUSDT",
+        "ts": 1792703791,
+        "side": "short",
+        "dia": "2026-10-22",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "AVAXUSDT",
+        "ts": 1792722078,
+        "side": "short",
+        "dia": "2026-10-23",
+        "B0": {
+          "llenado": true,
+          "r": -1.172781249999996,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792722300.0,
+          "t_salida": 1792722600.0,
+          "riesgo_pct": 0.0043407487791645065
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.172781249999996,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792722300.0,
+          "t_salida": 1792722600.0,
+          "riesgo_pct": 0.0043407487791645065
+        }
+      },
+      {
+        "symbol": "AVAXUSDT",
+        "ts": 1792723884,
+        "side": "short",
+        "dia": "2026-10-23",
+        "B0": {
+          "llenado": true,
+          "r": -1.1846482888329684,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792724100.0,
+          "t_salida": 1792731900.0,
+          "riesgo_pct": 0.004061776064864836
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.662558979376172e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792725600.0,
+          "t_fill": 1792724100.0,
+          "t_salida": 1792725900.0,
+          "riesgo_pct": 0.004061776064864836
+        }
+      },
+      {
+        "symbol": "BCHUSDT",
+        "ts": 1792260989,
+        "side": "short",
+        "dia": "2026-10-17",
+        "B0": {
+          "llenado": true,
+          "r": -1.1517040441176456,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792262700.0,
+          "t_salida": 1792266000.0,
+          "riesgo_pct": 0.00494383656257957
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1517040441176456,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792262700.0,
+          "t_salida": 1792266000.0,
+          "riesgo_pct": 0.00494383656257957
+        }
+      },
+      {
+        "symbol": "BCHUSDT",
+        "ts": 1792262798,
+        "side": "short",
+        "dia": "2026-10-17",
+        "B0": {
+          "llenado": true,
+          "r": -1.1962659430042235,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792263300.0,
+          "t_salida": 1792266000.0,
+          "riesgo_pct": 0.003821345611570831
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1962659430042235,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792263300.0,
+          "t_salida": 1792266000.0,
+          "riesgo_pct": 0.003821345611570831
+        }
+      },
+      {
+        "symbol": "BCHUSDT",
+        "ts": 1792360900,
+        "side": "short",
+        "dia": "2026-10-18",
+        "B0": {
+          "llenado": true,
+          "r": -1.1300166818977155,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792361100.0,
+          "t_salida": 1792362000.0,
+          "riesgo_pct": 0.00576849054331372
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1300166818977155,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792361100.0,
+          "t_salida": 1792362000.0,
+          "riesgo_pct": 0.00576849054331372
+        }
+      },
+      {
+        "symbol": "BCHUSDT",
+        "ts": 1792363598,
+        "side": "short",
+        "dia": "2026-10-18",
+        "B0": {
+          "llenado": true,
+          "r": -1.1206265743093293,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792363800.0,
+          "t_salida": 1792365600.0,
+          "riesgo_pct": 0.006217535433583101
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1206265743093293,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792363800.0,
+          "t_salida": 1792365600.0,
+          "riesgo_pct": 0.006217535433583101
+        }
+      },
+      {
+        "symbol": "BCHUSDT",
+        "ts": 1792559775,
+        "side": "long",
+        "dia": "2026-10-21",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "BCHUSDT",
+        "ts": 1792577177,
+        "side": "long",
+        "dia": "2026-10-21",
+        "B0": {
+          "llenado": true,
+          "r": -1.1368990384615383,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792589700.0,
+          "t_salida": 1792633200.0,
+          "riesgo_pct": 0.005478489903424064
+        },
+        "V4": {
+          "llenado": true,
+          "r": 1.4876988529977098e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792591200.0,
+          "t_fill": 1792589700.0,
+          "t_salida": 1792591200.0,
+          "riesgo_pct": 0.005478489903424064
+        }
+      },
+      {
+        "symbol": "BCHUSDT",
+        "ts": 1792690281,
+        "side": "short",
+        "dia": "2026-10-22",
+        "B0": {
+          "llenado": true,
+          "r": -1.1399541484756863,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792697400.0,
+          "t_salida": 1792716600.0,
+          "riesgo_pct": 0.005358897954570415
+        },
+        "V4": {
+          "llenado": true,
+          "r": -5.384581669432009e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792698900.0,
+          "t_fill": 1792697400.0,
+          "t_salida": 1792703700.0,
+          "riesgo_pct": 0.005358897954570415
+        }
+      },
+      {
+        "symbol": "BCHUSDT",
+        "ts": 1792703785,
+        "side": "short",
+        "dia": "2026-10-22",
+        "B0": {
+          "llenado": true,
+          "r": -1.1982812499999962,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792704000.0,
+          "t_salida": 1792716300.0,
+          "riesgo_pct": 0.003782505910165559
+        },
+        "V4": {
+          "llenado": true,
+          "r": -7.355227538141662e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792705500.0,
+          "t_fill": 1792704000.0,
+          "t_salida": 1792706400.0,
+          "riesgo_pct": 0.003782505910165559
+        }
+      },
+      {
+        "symbol": "BNBUSDT",
+        "ts": 1792268181,
+        "side": "short",
+        "dia": "2026-10-17",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        }
+      },
+      {
+        "symbol": "BNBUSDT",
+        "ts": 1792269980,
+        "side": "short",
+        "dia": "2026-10-17",
+        "B0": {
+          "llenado": true,
+          "r": -1.2000000000000008,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792270200.0,
+          "t_salida": 1792270500.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.2000000000000008,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792270200.0,
+          "t_salida": 1792270500.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "BNBUSDT",
+        "ts": 1792271783,
+        "side": "short",
+        "dia": "2026-10-17",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "BNBUSDT",
+        "ts": 1792287981,
+        "side": "short",
+        "dia": "2026-10-18",
+        "B0": {
+          "llenado": true,
+          "r": -1.2000000000000057,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792290600.0,
+          "t_salida": 1792315800.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": 1.1379786002407855e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792302000.0,
+          "t_fill": 1792290600.0,
+          "t_salida": 1792303800.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "BNBUSDT",
+        "ts": 1792293381,
+        "side": "short",
+        "dia": "2026-10-18",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        }
+      },
+      {
+        "symbol": "BNBUSDT",
+        "ts": 1792295182,
+        "side": "short",
+        "dia": "2026-10-18",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        }
+      },
+      {
+        "symbol": "BNBUSDT",
+        "ts": 1792296969,
+        "side": "short",
+        "dia": "2026-10-18",
+        "B0": {
+          "llenado": true,
+          "r": 3.4418872436989583,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792305000.0,
+          "t_salida": 1792338000.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": 1.5432100042289676e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792306800.0,
+          "t_fill": 1792305000.0,
+          "t_salida": 1792306800.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "BNBUSDT",
+        "ts": 1792637172,
+        "side": "long",
+        "dia": "2026-10-22",
+        "B0": {
+          "llenado": true,
+          "r": -1.1999999999999917,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792639800.0,
+          "t_salida": 1792653300.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": 2.2898349882893854e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792641300.0,
+          "t_fill": 1792639800.0,
+          "t_salida": 1792643400.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "LINKUSDT",
+        "ts": 1792207884,
+        "side": "short",
+        "dia": "2026-10-17",
+        "B0": {
+          "llenado": true,
+          "r": 4.028352614405555,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792208100.0,
+          "t_salida": 1792238100.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": 4.028352614405555,
+          "motivo": "objetivo",
+          "armado": true,
+          "t_armado": 1792209900.0,
+          "t_fill": 1792208100.0,
+          "t_salida": 1792238100.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "LINKUSDT",
+        "ts": 1792212391,
+        "side": "short",
+        "dia": "2026-10-17",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "LINKUSDT",
+        "ts": 1792219595,
+        "side": "short",
+        "dia": "2026-10-17",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        }
+      },
+      {
+        "symbol": "LINKUSDT",
+        "ts": 1792241186,
+        "side": "short",
+        "dia": "2026-10-17",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "LINKUSDT",
+        "ts": 1792261882,
+        "side": "short",
+        "dia": "2026-10-17",
+        "B0": {
+          "llenado": true,
+          "r": -1.1586578947368409,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792265700.0,
+          "t_salida": 1792270800.0,
+          "riesgo_pct": 0.004727152098192104
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1586578947368409,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792265700.0,
+          "t_salida": 1792270800.0,
+          "riesgo_pct": 0.004727152098192104
+        }
+      },
+      {
+        "symbol": "LINKUSDT",
+        "ts": 1792268196,
+        "side": "short",
+        "dia": "2026-10-17",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        }
+      },
+      {
+        "symbol": "LINKUSDT",
+        "ts": 1792287996,
+        "side": "short",
+        "dia": "2026-10-18",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "LINKUSDT",
+        "ts": 1792290692,
+        "side": "short",
+        "dia": "2026-10-18",
+        "B0": {
+          "llenado": true,
+          "r": -1.1324963235294125,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792292100.0,
+          "t_salida": 1792295100.0,
+          "riesgo_pct": 0.005660534421043837
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1324963235294125,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792292100.0,
+          "t_salida": 1792295100.0,
+          "riesgo_pct": 0.005660534421043837
+        }
+      },
+      {
+        "symbol": "LINKUSDT",
+        "ts": 1792314978,
+        "side": "short",
+        "dia": "2026-10-18",
+        "B0": {
+          "llenado": true,
+          "r": 3.210852713178293,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792315800.0,
+          "t_salida": 1792329900.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": 2.1760371282653068e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792318800.0,
+          "t_fill": 1792315800.0,
+          "t_salida": 1792319400.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "LINKUSDT",
+        "ts": 1792324275,
+        "side": "short",
+        "dia": "2026-10-18",
+        "B0": {
+          "llenado": true,
+          "r": 3.1814090909089914,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792324800.0,
+          "t_salida": 1792330200.0,
+          "riesgo_pct": 0.004571903574397464
+        },
+        "V4": {
+          "llenado": true,
+          "r": 6.855627177060342e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792327800.0,
+          "t_fill": 1792324800.0,
+          "t_salida": 1792327800.0,
+          "riesgo_pct": 0.004571903574397464
+        }
+      },
+      {
+        "symbol": "LINKUSDT",
+        "ts": 1792359993,
+        "side": "short",
+        "dia": "2026-10-18",
+        "B0": {
+          "llenado": true,
+          "r": -1.120801369863013,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792360800.0,
+          "t_salida": 1792360800.0,
+          "riesgo_pct": 0.006208538867154312
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.120801369863013,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792360800.0,
+          "t_salida": 1792360800.0,
+          "riesgo_pct": 0.006208538867154312
+        }
+      },
+      {
+        "symbol": "LINKUSDT",
+        "ts": 1792413973,
+        "side": "short",
+        "dia": "2026-10-19",
+        "B0": {
+          "llenado": true,
+          "r": 4.200085761898994,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792414800.0,
+          "t_salida": 1792418400.0,
+          "riesgo_pct": 0.003845882016820593
+        },
+        "V4": {
+          "llenado": true,
+          "r": 4.200085761898994,
+          "motivo": "objetivo",
+          "armado": true,
+          "t_armado": 1792416300.0,
+          "t_fill": 1792414800.0,
+          "t_salida": 1792418400.0,
+          "riesgo_pct": 0.003845882016820593
+        }
+      },
+      {
+        "symbol": "LINKUSDT",
+        "ts": 1792421181,
+        "side": "short",
+        "dia": "2026-10-19",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "LINKUSDT",
+        "ts": 1792440982,
+        "side": "short",
+        "dia": "2026-10-19",
+        "B0": {
+          "llenado": true,
+          "r": -1.154487068965513,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792444500.0,
+          "t_salida": 1792447500.0,
+          "riesgo_pct": 0.004854775257386926
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.154487068965513,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792444500.0,
+          "t_salida": 1792447500.0,
+          "riesgo_pct": 0.004854775257386926
+        }
+      },
+      {
+        "symbol": "LINKUSDT",
+        "ts": 1792446384,
+        "side": "short",
+        "dia": "2026-10-19",
+        "B0": {
+          "llenado": true,
+          "r": -1.1999999999999802,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792447200.0,
+          "t_salida": 1792447500.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1999999999999802,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792447200.0,
+          "t_salida": 1792447500.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "LINKUSDT",
+        "ts": 1792448183,
+        "side": "short",
+        "dia": "2026-10-19",
+        "B0": {
+          "llenado": true,
+          "r": 3.7010334413875294,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792448400.0,
+          "t_salida": 1792458300.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": 3.7010334413875294,
+          "motivo": "objetivo",
+          "armado": true,
+          "t_armado": 1792455900.0,
+          "t_fill": 1792448400.0,
+          "t_salida": 1792458300.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "LINKUSDT",
+        "ts": 1792464383,
+        "side": "short",
+        "dia": "2026-10-20",
+        "B0": {
+          "llenado": true,
+          "r": -1.1348320895522384,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792464600.0,
+          "t_salida": 1792504800.0,
+          "riesgo_pct": 0.005562474055624754
+        },
+        "V4": {
+          "llenado": true,
+          "r": 5.9119376061289586e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792466100.0,
+          "t_fill": 1792464600.0,
+          "t_salida": 1792467000.0,
+          "riesgo_pct": 0.005562474055624754
+        }
+      },
+      {
+        "symbol": "LINKUSDT",
+        "ts": 1792495888,
+        "side": "short",
+        "dia": "2026-10-20",
+        "B0": {
+          "llenado": true,
+          "r": -1.199999999999981,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792496100.0,
+          "t_salida": 1792498800.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": 1.201816424156732e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792497600.0,
+          "t_fill": 1792496100.0,
+          "t_salida": 1792497600.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "LINKUSDT",
+        "ts": 1792500392,
+        "side": "short",
+        "dia": "2026-10-20",
+        "B0": {
+          "llenado": true,
+          "r": -1.1977884011299182,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792503300.0,
+          "t_salida": 1792504500.0,
+          "riesgo_pct": 0.0037919311532699992
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1977884011299182,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792503300.0,
+          "t_salida": 1792504500.0,
+          "riesgo_pct": 0.0037919311532699992
+        }
+      },
+      {
+        "symbol": "LINKUSDT",
+        "ts": 1792703780,
+        "side": "short",
+        "dia": "2026-10-22",
+        "B0": {
+          "llenado": true,
+          "r": -1.1579210526315828,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792716300.0,
+          "t_salida": 1792719600.0,
+          "riesgo_pct": 0.004749208465255675
+        },
+        "V4": {
+          "llenado": true,
+          "r": 1.8596235662471372e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792717800.0,
+          "t_fill": 1792716300.0,
+          "t_salida": 1792717800.0,
+          "riesgo_pct": 0.004749208465255675
+        }
+      },
+      {
+        "symbol": "LTCUSDT",
+        "ts": 1792207880,
+        "side": "short",
+        "dia": "2026-10-17",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "LTCUSDT",
+        "ts": 1792265491,
+        "side": "short",
+        "dia": "2026-10-17",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "LTCUSDT",
+        "ts": 1792267292,
+        "side": "short",
+        "dia": "2026-10-17",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "LTCUSDT",
+        "ts": 1792280790,
+        "side": "short",
+        "dia": "2026-10-17",
+        "B0": {
+          "llenado": true,
+          "r": -1.090474489795918,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792287600.0,
+          "t_salida": 1792316400.0,
+          "riesgo_pct": 0.008289629504314024
+        },
+        "V4": {
+          "llenado": true,
+          "r": 6.106226635438361e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792289100.0,
+          "t_fill": 1792287600.0,
+          "t_salida": 1792292700.0,
+          "riesgo_pct": 0.008289629504314024
+        }
+      },
+      {
+        "symbol": "LTCUSDT",
+        "ts": 1792286194,
+        "side": "short",
+        "dia": "2026-10-18",
+        "B0": {
+          "llenado": true,
+          "r": -1.2000000000000113,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792287600.0,
+          "t_salida": 1792294800.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": 2.275957200481571e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792289100.0,
+          "t_fill": 1792287600.0,
+          "t_salida": 1792290600.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "LTCUSDT",
+        "ts": 1792318572,
+        "side": "short",
+        "dia": "2026-10-18",
+        "B0": {
+          "llenado": true,
+          "r": -1.165388888888887,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792328100.0,
+          "t_salida": 1792328700.0,
+          "riesgo_pct": 0.0045347665435002205
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.165388888888887,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792328100.0,
+          "t_salida": 1792328700.0,
+          "riesgo_pct": 0.0045347665435002205
+        }
+      },
+      {
+        "symbol": "LTCUSDT",
+        "ts": 1792464674,
+        "side": "short",
+        "dia": "2026-10-20",
+        "B0": {
+          "llenado": true,
+          "r": -1.1440793103514513,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792467300.0,
+          "t_salida": 1792470900.0,
+          "riesgo_pct": 0.005205466337745039
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1440793103514513,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792467300.0,
+          "t_salida": 1792470900.0,
+          "riesgo_pct": 0.005205466337745039
+        }
+      },
+      {
+        "symbol": "LTCUSDT",
+        "ts": 1792473384,
+        "side": "short",
+        "dia": "2026-10-20",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "LTCUSDT",
+        "ts": 1792500389,
+        "side": "short",
+        "dia": "2026-10-20",
+        "B0": {
+          "llenado": true,
+          "r": -1.1343863636363642,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792503900.0,
+          "t_salida": 1792504800.0,
+          "riesgo_pct": 0.005580923389142538
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1343863636363642,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792503900.0,
+          "t_salida": 1792504800.0,
+          "riesgo_pct": 0.005580923389142538
+        }
+      },
+      {
+        "symbol": "LTCUSDT",
+        "ts": 1792504891,
+        "side": "short",
+        "dia": "2026-10-20",
+        "B0": {
+          "llenado": true,
+          "r": -1.1482470308859007,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792505100.0,
+          "t_salida": 1792505100.0,
+          "riesgo_pct": 0.005059123245289424
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1482470308859007,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792505100.0,
+          "t_salida": 1792505100.0,
+          "riesgo_pct": 0.005059123245289424
+        }
+      },
+      {
+        "symbol": "LTCUSDT",
+        "ts": 1792706782,
+        "side": "short",
+        "dia": "2026-10-22",
+        "B0": {
+          "llenado": true,
+          "r": -1.1866208459439989,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792713600.0,
+          "t_salida": 1792719600.0,
+          "riesgo_pct": 0.0040188436409995705
+        },
+        "V4": {
+          "llenado": true,
+          "r": 1.2212453270876722e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792715100.0,
+          "t_fill": 1792713600.0,
+          "t_salida": 1792717200.0,
+          "riesgo_pct": 0.0040188436409995705
+        }
+      },
+      {
+        "symbol": "LTCUSDT",
+        "ts": 1792719974,
+        "side": "short",
+        "dia": "2026-10-23",
+        "B0": {
+          "llenado": true,
+          "r": -1.1999999999999913,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792720200.0,
+          "t_salida": 1792722600.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": -8.1601392309949e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792721700.0,
+          "t_fill": 1792720200.0,
+          "t_salida": 1792722000.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "LTCUSDT",
+        "ts": 1792723875,
+        "side": "short",
+        "dia": "2026-10-23",
+        "B0": {
+          "llenado": true,
+          "r": -1.1705532787071669,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792724100.0,
+          "t_salida": 1792732500.0,
+          "riesgo_pct": 0.004397452841042829
+        },
+        "V4": {
+          "llenado": true,
+          "r": -5.10702591327572e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792725900.0,
+          "t_fill": 1792724100.0,
+          "t_salida": 1792726200.0,
+          "riesgo_pct": 0.004397452841042829
+        }
+      },
+      {
+        "symbol": "SOLUSDT",
+        "ts": 1792204565,
+        "side": "short",
+        "dia": "2026-10-17",
+        "B0": {
+          "llenado": true,
+          "r": -1.1426363636363608,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792207200.0,
+          "t_salida": 1792208400.0,
+          "riesgo_pct": 0.005258126195028789
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1426363636363608,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792207200.0,
+          "t_salida": 1792208400.0,
+          "riesgo_pct": 0.005258126195028789
+        }
+      },
+      {
+        "symbol": "SOLUSDT",
+        "ts": 1792208770,
+        "side": "short",
+        "dia": "2026-10-17",
+        "B0": {
+          "llenado": true,
+          "r": 2.9429205081899563,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792222200.0,
+          "t_salida": 1792241400.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": 2.9429205081899563,
+          "motivo": "objetivo",
+          "armado": true,
+          "t_armado": 1792223700.0,
+          "t_fill": 1792222200.0,
+          "t_salida": 1792241400.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "SOLUSDT",
+        "ts": 1792211765,
+        "side": "short",
+        "dia": "2026-10-17",
+        "B0": {
+          "llenado": true,
+          "r": 2.853643617021287,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792222200.0,
+          "t_salida": 1792251900.0,
+          "riesgo_pct": 0.00447405997144216
+        },
+        "V4": {
+          "llenado": true,
+          "r": 8.992806499463768e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792225500.0,
+          "t_fill": 1792222200.0,
+          "t_salida": 1792226700.0,
+          "riesgo_pct": 0.00447405997144216
+        }
+      },
+      {
+        "symbol": "SOLUSDT",
+        "ts": 1792255569,
+        "side": "short",
+        "dia": "2026-10-17",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        }
+      },
+      {
+        "symbol": "SOLUSDT",
+        "ts": 1792262770,
+        "side": "short",
+        "dia": "2026-10-17",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        }
+      },
+      {
+        "symbol": "SOLUSDT",
+        "ts": 1792264570,
+        "side": "short",
+        "dia": "2026-10-17",
+        "B0": {
+          "llenado": true,
+          "r": 3.211568552007178,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792264800.0,
+          "t_salida": 1792272300.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": 3.211568552007178,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792264800.0,
+          "t_salida": 1792272300.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "SOLUSDT",
+        "ts": 1792281678,
+        "side": "short",
+        "dia": "2026-10-18",
+        "B0": {
+          "llenado": true,
+          "r": 3.0372267441860457,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792287600.0,
+          "t_salida": 1792351800.0,
+          "riesgo_pct": 0.008270821311790723
+        },
+        "V4": {
+          "llenado": true,
+          "r": -2.1094237467877974e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792289100.0,
+          "t_fill": 1792287600.0,
+          "t_salida": 1792290600.0,
+          "riesgo_pct": 0.008270821311790723
+        }
+      },
+      {
+        "symbol": "SOLUSDT",
+        "ts": 1792290676,
+        "side": "short",
+        "dia": "2026-10-18",
+        "B0": {
+          "llenado": true,
+          "r": 3.3259230769231345,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792293000.0,
+          "t_salida": 1792333800.0,
+          "riesgo_pct": 0.006238003838771511
+        },
+        "V4": {
+          "llenado": true,
+          "r": 1.2212453270876722e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792294500.0,
+          "t_fill": 1792293000.0,
+          "t_salida": 1792294500.0,
+          "riesgo_pct": 0.006238003838771511
+        }
+      },
+      {
+        "symbol": "SOLUSDT",
+        "ts": 1792360877,
+        "side": "short",
+        "dia": "2026-10-18",
+        "B0": {
+          "llenado": true,
+          "r": -1.1353655778826461,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792361100.0,
+          "t_salida": 1792361100.0,
+          "riesgo_pct": 0.005540551828103635
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1353655778826461,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792361100.0,
+          "t_salida": 1792361100.0,
+          "riesgo_pct": 0.005540551828103635
+        }
+      },
+      {
+        "symbol": "SOLUSDT",
+        "ts": 1792365379,
+        "side": "short",
+        "dia": "2026-10-18",
+        "B0": {
+          "llenado": true,
+          "r": -1.1218046874999998,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792365600.0,
+          "t_salida": 1792370700.0,
+          "riesgo_pct": 0.006157398499134122
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1218046874999998,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792365600.0,
+          "t_salida": 1792370700.0,
+          "riesgo_pct": 0.006157398499134122
+        }
+      },
+      {
+        "symbol": "XRPUSDT",
+        "ts": 1792210579,
+        "side": "short",
+        "dia": "2026-10-17",
+        "B0": {
+          "llenado": true,
+          "r": 2.815945794487732,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792211400.0,
+          "t_salida": 1792241700.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": 1.0241807402167069e-14,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792212900.0,
+          "t_fill": 1792211400.0,
+          "t_salida": 1792212900.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "XRPUSDT",
+        "ts": 1792241171,
+        "side": "short",
+        "dia": "2026-10-17",
+        "B0": {
+          "llenado": true,
+          "r": -1.2000000000000044,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792245900.0,
+          "t_salida": 1792270800.0,
+          "riesgo_pct": 0.00375
+        },
+        "V4": {
+          "llenado": true,
+          "r": -8.243405957841787e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792251300.0,
+          "t_fill": 1792245900.0,
+          "t_salida": 1792266000.0,
+          "riesgo_pct": 0.00375
+        }
+      },
+      {
+        "symbol": "XRPUSDT",
+        "ts": 1792284675,
+        "side": "short",
+        "dia": "2026-10-18",
+        "B0": {
+          "llenado": true,
+          "r": 3.111152173912994,
+          "motivo": "objetivo",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792295100.0,
+          "t_salida": 1792332300.0,
+          "riesgo_pct": 0.0070595457335789575
+        },
+        "V4": {
+          "llenado": true,
+          "r": 1.8596235662471372e-15,
+          "motivo": "break-even",
+          "armado": true,
+          "t_armado": 1792296900.0,
+          "t_fill": 1792295100.0,
+          "t_salida": 1792315800.0,
+          "riesgo_pct": 0.0070595457335789575
+        }
+      },
+      {
+        "symbol": "XRPUSDT",
+        "ts": 1792359982,
+        "side": "short",
+        "dia": "2026-10-18",
+        "B0": {
+          "llenado": true,
+          "r": -1.1366714285714306,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792360500.0,
+          "t_salida": 1792360800.0,
+          "riesgo_pct": 0.005487613671997409
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1366714285714306,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792360500.0,
+          "t_salida": 1792360800.0,
+          "riesgo_pct": 0.005487613671997409
+        }
+      },
+      {
+        "symbol": "XRPUSDT",
+        "ts": 1792368983,
+        "side": "short",
+        "dia": "2026-10-19",
+        "B0": {
+          "llenado": true,
+          "r": -1.1494705872583628,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792370100.0,
+          "t_salida": 1792375500.0,
+          "riesgo_pct": 0.00501770959595958
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1494705872583628,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792370100.0,
+          "t_salida": 1792375500.0,
+          "riesgo_pct": 0.00501770959595958
+        }
+      },
+      {
+        "symbol": "XRPUSDT",
+        "ts": 1792482378,
+        "side": "short",
+        "dia": "2026-10-20",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "R:R < 3 tras el piso"
+        }
+      },
+      {
+        "symbol": "ZECUSDT",
+        "ts": 1792261872,
+        "side": "short",
+        "dia": "2026-10-17",
+        "B0": {
+          "llenado": true,
+          "r": -1.089255460623939,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792262400.0,
+          "t_salida": 1792266000.0,
+          "riesgo_pct": 0.00840284722925786
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.089255460623939,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792262400.0,
+          "t_salida": 1792266000.0,
+          "riesgo_pct": 0.00840284722925786
+        }
+      },
+      {
+        "symbol": "ZECUSDT",
+        "ts": 1792271793,
+        "side": "short",
+        "dia": "2026-10-17",
+        "B0": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        },
+        "V4": {
+          "llenado": false,
+          "r": 0.0,
+          "motivo": "no se llenó"
+        }
+      },
+      {
+        "symbol": "ZECUSDT",
+        "ts": 1792360888,
+        "side": "short",
+        "dia": "2026-10-18",
+        "B0": {
+          "llenado": true,
+          "r": -1.075199856733329,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792361400.0,
+          "t_salida": 1792362900.0,
+          "riesgo_pct": 0.009973423256105715
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.075199856733329,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792361400.0,
+          "t_salida": 1792362900.0,
+          "riesgo_pct": 0.009973423256105715
+        }
+      },
+      {
+        "symbol": "ZECUSDT",
+        "ts": 1792361791,
+        "side": "short",
+        "dia": "2026-10-18",
+        "B0": {
+          "llenado": true,
+          "r": -1.0706553273427475,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792362000.0,
+          "t_salida": 1792362900.0,
+          "riesgo_pct": 0.010614910838382596
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.0706553273427475,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792362000.0,
+          "t_salida": 1792362900.0,
+          "riesgo_pct": 0.010614910838382596
+        }
+      },
+      {
+        "symbol": "ZECUSDT",
+        "ts": 1792623973,
+        "side": "long",
+        "dia": "2026-10-21",
+        "B0": {
+          "llenado": true,
+          "r": -1.1011103545175043,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792624500.0,
+          "t_salida": 1792625100.0,
+          "riesgo_pct": 0.007417637922238317
+        },
+        "V4": {
+          "llenado": true,
+          "r": -1.1011103545175043,
+          "motivo": "stop",
+          "armado": false,
+          "t_armado": null,
+          "t_fill": 1792624500.0,
+          "t_salida": 1792625100.0,
+          "riesgo_pct": 0.007417637922238317
+        }
+      }
+    ]
+  }
+}

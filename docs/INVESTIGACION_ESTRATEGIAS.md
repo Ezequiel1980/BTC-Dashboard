@@ -2470,6 +2470,34 @@ velas ni niveles** sobre estos datos. Las dos reglas (15m y 5m) se leen juntas: 
 
 **Intentos:** se suma **1** a `bot/gestion-salidas` (total: 10).
 
+#### Resultado de la Fase 20b: no pasa, y es peor que no hacer nada (2026-11-19)
+
+Corrida **una sola vez** con `gestion_salidas_v4.py --regla V4_5m --corte <última señal usada>`, sobre **las mismas 199 señales** de la Fase 20.
+
+    BTC+ETH: 199 señales (17/10 a 16/11)        R neto medio por señal (0 si no operó)
+    B0   (actual)                  +0,086
+    V4_5m (4 cierres de 5m)        −0,060    diferencia −0,146R    p = 0,86
+    V4_5m con costo al doble       −0,168
+    mitad 1: −0,021   mitad 2: −0,257
+
+Falla las cinco condiciones. Comparación con la de 15 minutos: V4 (15m) dio +0,016R; V4_5m (5m) da **−0,146R**.
+
+| | B0 | V4 (15m) | V4_5m (5m) |
+|---|---|---|---|
+| Stops | 90 | 53 | 46 |
+| Break-even | — | 50 | **68** |
+| Objetivos | 36 | 24 | **13** |
+| Stops salvados (+1,18R c/u) | — | 37 | 44 |
+| Ganadores cortados | — | 12 (−3,26R c/u) | **23 (−3,46R c/u)** |
+| Salvados por ganador cortado | — | 3,1 | **1,9** (equilibrio: 2,9) |
+
+- **Con 5 minutos se cortan 23 de los 36 ganadores (64 %)**: la confirmación de 20 minutos es tan corta que el precio todavía vuelve a la entrada antes de ir al objetivo. Por eso arma más (81 señales) y salva sólo 7 stops más que la de 15m, pero corta casi el doble de ganadores.
+- BTC: B0 +0,29 → V4_5m **−0,01**; ETH: −0,08 → −0,10. Por semana, 4 de 5 negativas (−0,81, −0,19, +0,20, −0,33, −0,23). Días a favor/en contra/sin cambio: 8 / 9 / 11; la diferencia total es **−29R** y sin el mejor día sigue en −36R: no es un efecto de un día, es sistemático.
+- **Operaciones reales** (23 reproducibles): real +0,276, B0 reproducido +0,292, **V4_5m +0,083** (−0,19R contra lo que pasó de verdad).
+- Robustez (no decide): −0,20R contra B0.
+
+**Lo que dice.** Para este bot, **confirmar más rápido empeora el resultado**: los trades son lentos (de 1 a 37 h) y la mayoría de los ganadores retrocede hasta la entrada antes de ir al objetivo, así que un break-even temprano los saca. La intuición de que "15 minutos es mucho tiempo" va al revés con estos datos. Esto es consistente con la Fase 8 (break-even a 1,5R: +0,08R sin pasar). **No dice** que ninguna forma de break-even sirva: sólo que las de tiempo corto cortan demasiados ganadores. No se prueban más velas ni niveles sobre estos datos (la familia queda en 10 intentos).
+
 ## 5. Lo que este plan NO promete
 
 - **No** promete que haya edge. Siete cosas medidas dieron nulo y una sola dio

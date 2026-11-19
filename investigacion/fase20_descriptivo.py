@@ -25,7 +25,9 @@ def ts(s: str) -> int:
 
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
-    res = json.loads((RAIZ / "investigacion" / "gestion_salidas_v4_resultado.json").read_text(encoding="utf-8"))
+    regla = sys.argv[1] if len(sys.argv) > 1 else "V4"                      # V4 (15m) o V4_5m
+    sufijo = "" if regla == "V4" else "_5m"
+    res = json.loads((RAIZ / "investigacion" / f"gestion_salidas_v4{sufijo}_resultado.json").read_text(encoding="utf-8"))
     detalle = res["PRINCIPAL (BTC+ETH)"]["detalle"]
     out = {}
 
@@ -40,7 +42,7 @@ def main() -> int:
         sg = {"symbol": t["symbol"], "side": t["side"], "ts": ts(t["abierto_at"]), "entry": float(t["entry"]), "stop": float(t["stop"]),
               "target": float((t.get("targets") or [0])[0])}
         velas = G.bajar_velas(t["symbol"], sg["ts"] - 600, min(ahora, sg["ts"] + (G.HORIZONTE_H + 6) * 3600), cache)
-        b0, v4 = V.simular(sg, velas, "B0"), V.simular(sg, velas, "V4")
+        b0, v4 = V.simular(sg, velas, "B0"), V.simular(sg, velas, regla)
         filas.append({"symbol": t["symbol"], "side": t["side"], "abierto_at": t["abierto_at"], "real_R": float(t["r_multiple"]),
                       "B0_llenado": b0["llenado"], "B0_R": b0["r"], "B0_motivo": b0["motivo"],
                       "V4_R": v4["r"], "V4_motivo": v4["motivo"], "V4_armado": v4.get("armado", False)})
@@ -85,7 +87,7 @@ def main() -> int:
     dd = out["dias"]
     print(f"DÍAS: diferencia total {dd['dif_total_R']:+.2f}R; mejor día {dd['mejor_dia'][0]} {dd['mejor_dia'][1]:+.2f}R, peor {dd['peor_dia'][0]} {dd['peor_dia'][1]:+.2f}R; "
           f"sin el mejor día: {dd['dif_total_sin_el_mejor_dia']:+.2f}R; días +/-/0: {dd['dias_con_dif_positiva']}/{dd['dias_con_dif_negativa']}/{dd['dias_sin_cambio']}")
-    (RAIZ / "investigacion" / "fase20_descriptivo_resultado.json").write_text(json.dumps(out, indent=2, default=float, ensure_ascii=False), encoding="utf-8")
+    (RAIZ / "investigacion" / f"fase20_descriptivo{sufijo}_resultado.json").write_text(json.dumps(out, indent=2, default=float, ensure_ascii=False), encoding="utf-8")
     return 0
 
 
