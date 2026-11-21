@@ -377,3 +377,12 @@ Tres hallazgos que afectan la Fase 2:
 - `liq-listener` corre pero `liq_events.jsonl` **no existe**: el stream
   `@forceOrder` no entrega nada desde esta red.
 - El 8/10 fue **una** operación de −11,26R aguantada 35,9 h, no dos.
+
+---
+
+## 2026-11-21 — Documentación y archivo
+
+- README nuevo, corto, como puerta de entrada; el anterior (primera etapa) quedó en `archivo/docs-viejos/`.
+- Retirado a `archivo/` (con `git mv`): `QUICK_START.md`, `REACT_INTEGRATION.md`, `DEPLOY_TO_VM.md`, `cron_setup.sh`, `hyperliquid-monitor/`,
+  `hyperliquid-paper-trader/` y las páginas estáticas viejas. `LIQUIDATION_LOGIC_EXPLAINED.md` pasó a `docs/`.
+- `docs/ARQUITECTURA.md`: sección de actualizaciones del 2026-11-21.

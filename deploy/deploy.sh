@@ -230,7 +230,7 @@ fi
 # archivos viejos, revirtiendo las tres páginas al diseño anterior sin
 # ningún error visible (mismo status 200, mismo tamaño de sobra para no
 # notarse). Si hace falta consultar esas versiones viejas, siguen en el
-# repo — pero no se deployan más.
+# repo (archivo/paginas-viejas/) — pero no se deployan más.
 
 # --- 3. nginx -----------------------------------------------------------------
 if [ "${SKIP_NGINX}" -eq 1 ]; then

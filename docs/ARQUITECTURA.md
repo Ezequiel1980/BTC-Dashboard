@@ -337,3 +337,23 @@ cuándo el bot pausa ni qué bloquea. Los demás avisos del bot ya se deduplicab
 
 Siguen mandando mensajes, a propósito: `healthcheck.py` (cron `5 * * * *`, avisa cuando un servicio se desactualiza), la alarma de ciclo lento de
 `deploy/ciclo_eventos.sh`, y el journal (`trading-journal`, tiene credenciales pero no tiene operaciones que avisar).
+
+---
+
+## Actualizaciones del 2026-11-21
+
+Lo que cambió desde el relevamiento original (el resto del documento sigue valiendo):
+
+* **Journal con los trades del bot**, en dos cuentas (`LIQ-Bot (Bybit demo)` y `LIQ-Bot (simulado)`, exchange `LIQBOT`). Lo alimenta `journal_feed_bot.py`
+  (cron `2-57/5`), que escribe `~/trading-journal/feed/bot_trades_feed.json`, montado de solo lectura en el contenedor. No pasan por las
+  estadísticas manuales ni por las alertas de disciplina; Telegram no se toca. El Journal tiene además la pestaña **Calculadora** (aritmética, no predicción).
+* **Seguridad del Journal:** las escrituras exigen `Origin` del mismo host; la clave que cifra las credenciales es `JOURNAL_SECRET_KEY`
+  en `~/trading-journal/.env` (ya no `journal.key` del volumen; migración con `python -m app.migrar_clave`). nginx limita `/api/hlwhale/` a GET.
+* **Tracker:** wallets fijas (`HLWT_FIJAS`, `python -m app.fijar`), `rhwt_runs` con id propio y archivo de posiciones por día antes de purgar
+  (`/data/archivo/positions/AAAA-MM-DD.jsonl.gz`).
+* **Archivos y copias (todo en la misma VM):** `backup_bases.sh` (04:17: `journal.db` rotado x14 y el archivo del tracker) y
+  `archivar_mapa_largo.py` (04:30: copia diaria del mapa largo en `~/liq-archivo/mapa_largo/<SIM>/AAAA-MM-DD.json.gz`, para poder repetir el mapa 1D de un día pasado).
+* **VM vs repo:** relevamiento por hash en `deploy/estado_vm/` (`python deploy/comparar_vm.py`): producción coincide con el repo; se limpiaron
+  restos viejos de la VM con respaldo en `~/liq-archivo/restos/`.
+* **Repo:** se retiró lo muerto a `archivo/` (README original, guías de la primera etapa, `cron_setup.sh`, `hyperliquid-monitor/`,
+  `hyperliquid-paper-trader/`, páginas HTML viejas); ver `archivo/README.md`. `bash verificar.sh` corre todas las pruebas.
