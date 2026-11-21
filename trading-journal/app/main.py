@@ -17,10 +17,12 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 from typing import Optional
+from urllib.parse import urlsplit
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.interval import IntervalTrigger
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from . import alertas, metrics, plan, secretos, sync
@@ -95,6 +97,35 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Trading Journal", version="1.0.0", lifespan=lifespan)
+
+
+# ── defensa contra escrituras de otro origen ──────────────────────────────
+
+_METODOS_SOLO_LECTURA = {"GET", "HEAD", "OPTIONS"}
+
+
+@app.middleware("http")
+async def solo_mismo_origen(request: Request, call_next):
+    """
+    Toda escritura (POST, PATCH, DELETE) tiene que venir de esta misma página.
+
+    Este servicio no tiene autenticación: lo protege estar en la red de casa. Eso
+    no alcanza contra una página ajena abierta en el navegador de alguien de la
+    red, que puede mandar un POST sin cuerpo (/api/sync, /api/marcar-sin-stop,
+    /api/test-alerta) y se ejecuta. El navegador SIEMPRE manda `Origin` en las
+    escrituras, y una página ajena no puede falsearlo: acá se exige que exista
+    y que su host coincida con el `Host` de la petición (nginx lo pasa tal como
+    llegó, con el puerto). Sin Origin se rechaza: los clientes que no son un
+    navegador (curl desde la VM) tienen que mandarlo a propósito.
+    """
+    if request.method not in _METODOS_SOLO_LECTURA:
+        origen = request.headers.get("origin") or ""
+        host = request.headers.get("host") or ""
+        if not host or urlsplit(origen).netloc != host:
+            logger.warning("escritura rechazada: %s %s origen=%r host=%r",
+                           request.method, request.url.path, origen, host)
+            return JSONResponse({"detail": "origen no permitido"}, status_code=403)
+    return await call_next(request)
 
 
 # ── modelos ────────────────────────────────────────────────────────────────

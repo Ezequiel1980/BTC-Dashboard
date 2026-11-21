@@ -349,7 +349,7 @@ def test_api() -> None:
         account_id = apidb.ensure_account("BITUNIX", "Bitunix")
         apidb.upsert_trades([normalize_position(POSICION_GANADORA, account_id)])
 
-        with TestClient(app) as client:
+        with TestClient(app, headers={"Origin": "http://testserver"}) as client:
             r = client.get("/api/health")
             check("health responde", r.status_code == 200 and r.json()["ok"] is True)
             check("health avisa que no hay credenciales",
@@ -613,7 +613,7 @@ def test_alta_de_cuenta() -> None:
             from app.main import app  # noqa: PLC0415
             from app import main as main_mod  # noqa: PLC0415
 
-            cliente = TestClient(app)
+            cliente = TestClient(app, headers={"Origin": "http://testserver"})
 
             # Una clave que Bitunix rechaza no se guarda.
             class Rechaza:
@@ -698,6 +698,35 @@ def test_alta_de_cuenta() -> None:
                 sys.modules.pop(mod, None)
 
 
+def test_solo_mismo_origen() -> None:
+    print("\nEscrituras de otro origen")
+    import os
+    with tempfile.TemporaryDirectory() as tmp:
+        os.environ["JOURNAL_DB_PATH"] = str(Path(tmp) / "origen.db")
+        for mod in [m for m in list(sys.modules) if m.startswith("app.")]:
+            del sys.modules[mod]
+        try:
+            from fastapi.testclient import TestClient  # noqa: PLC0415
+            from app.main import app  # noqa: PLC0415
+        except ImportError as e:
+            print(f"  (saltado: falta una dependencia del servicio — {e.name})")
+            return
+        with TestClient(app) as c:
+            for metodo, ruta in (("post", "/api/sync"), ("post", "/api/marcar-sin-stop"),
+                                 ("post", "/api/test-alerta"), ("delete", "/api/cuentas/1"),
+                                 ("patch", "/api/trades/x")):
+                r = getattr(c, metodo)(ruta)
+                check(f"{metodo.upper()} {ruta} sin Origin: 403", r.status_code == 403)
+                r = getattr(c, metodo)(ruta, headers={"Origin": "http://otra-pagina.example"})
+                check(f"{metodo.upper()} {ruta} con Origin ajeno: 403", r.status_code == 403)
+            r = c.post("/api/sync", headers={"Origin": "null"})
+            check("Origin 'null' (iframe sandbox): 403", r.status_code == 403)
+            r = c.post("/api/sync", headers={"Origin": "http://testserver"})
+            check("con Origin propio pasa el filtro", r.status_code != 403)
+            r = c.get("/api/health")
+            check("GET sin Origin sigue andando", r.status_code == 200)
+
+
 if __name__ == "__main__":
     test_firma()
     test_normalizacion()
@@ -712,6 +741,7 @@ if __name__ == "__main__":
     # Al final: recarga los modulos con otro entorno y deja los de arriba
     # importados con el suyo.
     test_alta_de_cuenta()
+    test_solo_mismo_origen()
 
     print()
     if fallos:
