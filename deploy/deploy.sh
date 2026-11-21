@@ -511,13 +511,17 @@ echo "      scorecard v3 (simulador del bot, eventos) en cron (cada 30 min)"
 # El mapa de largo plazo (1D de 365 días): se regenera una vez al día desde el interés abierto histórico de Binance Vision. Escribe un archivo
 # APARTE por símbolo (liq_eventos_mapa_<SIM>LARGO.json): no toca lo que reescribe el ciclo de 5 minutos. Si falla un símbolo se conserva el
 # archivo anterior y el front cae solo al 1D de 28 días. El caché de Vision va fuera del directorio del colector.
-for f in mapa_largo_prototipo.py mapa_largo_generar.py mapa_largo_cron.py; do
+for f in mapa_largo_prototipo.py mapa_largo_generar.py mapa_largo_cron.py archivar_mapa_largo.py; do
     sed 's/\r$//' "${REPO_DIR}/${f}" | $SSH "cat > ${COLLECTOR_DIR}/${f}.new && mv ${COLLECTOR_DIR}/${f}.new ${COLLECTOR_DIR}/${f}"
 done
 $SSH "mkdir -p /home/${VM_USER}/mapa-largo-cache"
 MAPALARGO_CRON="40 3 * * * flock -n /tmp/liq-mapa_largo.lock -c \"cd ${COLLECTOR_DIR} && MAPA_LARGO_CACHE=/home/${VM_USER}/mapa-largo-cache nice -n 19 ./venv/bin/python3 mapa_largo_cron.py >> ${COLLECTOR_DIR}/mapa_largo.log 2>&1\""
 $SSH "crontab -l 2>/dev/null | grep -v 'mapa_largo_cron.py' > /tmp/cml.txt || true; echo '${MAPALARGO_CRON}' >> /tmp/cml.txt; crontab /tmp/cml.txt && rm -f /tmp/cml.txt"
 echo "      mapa largo (1D de 365 días) en cron (03:40 UTC, un símbolo por proceso)"
+# Copia diaria del mapa largo (el cron de arriba lo reescribe cada madrugada): ~/liq-archivo/mapa_largo/<SIM>/AAAA-MM-DD.json.gz. Sólo lee; corre 04:30, después del mapa.
+ARCHIVOMAPA_CRON="30 4 * * * flock -n /tmp/liq-archivar_mapa_largo.lock -c \"cd ${COLLECTOR_DIR} && ./venv/bin/python3 archivar_mapa_largo.py >> ${COLLECTOR_DIR}/archivar_mapa_largo.log 2>&1\""
+$SSH "mkdir -p /home/${VM_USER}/liq-archivo/mapa_largo; crontab -l 2>/dev/null | grep -v 'archivar_mapa_largo.py' > /tmp/cam.txt || true; echo '${ARCHIVOMAPA_CRON}' >> /tmp/cam.txt; crontab /tmp/cam.txt && rm -f /tmp/cam.txt"
+echo "      archivo diario del mapa largo en cron (04:30 UTC)"
 for f in backup_sombras.sh backup_bases.sh escanear_secretos.py; do
     sed 's/\r$//' "${REPO_DIR}/deploy/${f}" | $SSH "cat > ${COLLECTOR_DIR}/${f}"
 done

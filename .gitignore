@@ -57,3 +57,10 @@ trading-journal/.env
 
 # fotos de datos del estudio de factores (reproducibilidad local)
 investigacion/cache/
+
+# Material de TradingDifferent (capturas, documentos, notas de la plataforma): es de ellos, nunca al repo.
+investigacion/td/
+
+# Cachés de herramientas
+.pytest_cache/
+.ruff_cache/
