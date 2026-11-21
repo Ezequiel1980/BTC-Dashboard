@@ -366,3 +366,7 @@ Lo que cambió desde el relevamiento original (el resto del documento sigue vali
 * **Macro y liquidez** (pestaña de `/contexto/`, `components/MacroLiquidez.jsx`, `lib/macroContexto.js`): `contexto_macro.py` (cron 06:23 y 22:23 UTC, flock, log `contexto_macro.log`) lee FRED y la CFTC y
   escribe `macro_contexto.json` (nginx: `/api/macro-contexto.json`): liquidez neta de la Fed semanal desde 2021, SOFR−IORB, curva 10−2 y COT de BTC y ETH en CME por categoría (5 años). Módulo aparte:
   no toca `classify_regime`. Es contexto sin validación predictiva y la pantalla lo dice. La clave de FRED sale de `~/btc-cycle-collector/.env`.
+* **Deploy modular** (`deploy/desplegar.py`, `deploy/manifiesto.json`, `deploy/crontab.vm`): el manifiesto lista qué archivo del repo va a qué carpeta de la VM (globs para `execution/`, `signals/` y `tests/`, el resto explícito), los
+  **excluidos** con su motivo (`bot_cron.sh`, `btc_cycle/collector.py`: la VM usa otra versión a propósito) y los **protegidos** (bot, motor, sombras, modelo del mapa). Sin argumentos planifica por `sha256` (fin de línea normalizado);
+  `--aplicar` sube lo que cambió con backup en `~/deploy-backups/<fecha>/` y relee el hash remoto; si hay algún protegido en el plan aborta TODO antes de subir nada. No reinicia servicios, no toca nginx/Docker ni sube el front (eso sigue en `deploy.sh`, que
+  ahora termina informando la deriva). Los archivos de la VM que no están en el manifiesto se informan como huérfanos y nunca se borran.

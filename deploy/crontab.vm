@@ -1,0 +1,47 @@
+13,28,43,58 * * * * flock -n /tmp/liq-collector.lock -c 'cd /home/ubuntu/liq-collector && /home/ubuntu/liq-collector/venv/bin/python3 collector.py >> /home/ubuntu/liq-collector/setup.log 2>&1 && /home/ubuntu/liq-collector/venv/bin/python3 signal_tracker.py >> /home/ubuntu/liq-collector/setup.log 2>&1'
+*/30 * * * * flock -n /tmp/liq-btc-cycle-collector-collector.lock -c 'cd /home/ubuntu/btc-cycle-collector && /home/ubuntu/liq-collector/venv/bin/python3 /home/ubuntu/btc-cycle-collector/collector.py >> /home/ubuntu/btc-cycle-collector/setup.log 2>&1'
+10 * * * * flock -n /tmp/liq-informe-collector-collector.lock -c 'cd /home/ubuntu/informe-collector && /home/ubuntu/liq-collector/venv/bin/python3 /home/ubuntu/informe-collector/collector.py >> /home/ubuntu/informe-collector/setup.log 2>&1'
+5 * * * * flock -n /tmp/liq-healthcheck.lock -c 'cd /home/ubuntu && /home/ubuntu/liq-collector/venv/bin/python3 healthcheck.py >> /home/ubuntu/healthcheck.log 2>&1'
+*/5 * * * * flock -n /tmp/liq-dashboard_context.lock -c 'cd /home/ubuntu && /home/ubuntu/liq-collector/venv/bin/python3 dashboard_context.py >> /home/ubuntu/dashboard_context.log 2>&1'
+9,39 * * * * flock -n /tmp/liq-niveles_del_dia.lock -c 'cd /home/ubuntu/liq-collector && /home/ubuntu/liq-collector/venv/bin/python3 niveles_del_dia.py >> /home/ubuntu/liq-collector/niveles_del_dia.log 2>&1'
+6,21,36,51 * * * * flock -n /tmp/liq-correr_bot-senales.lock -c '/home/ubuntu/liq-collector/correr_bot.sh senales >> /home/ubuntu/liq-collector/bot_signals.log 2>&1'
+1,16,31,46 * * * * /home/ubuntu/liq-collector/correr_bot.sh ciclo >> /home/ubuntu/liq-collector/bot.log 2>&1
+5 11 * * * flock -n /tmp/liq-correr_bot-resumen.lock -c '/home/ubuntu/liq-collector/correr_bot.sh resumen >> /home/ubuntu/liq-collector/bot_resumen.log 2>&1'
+17 5 * * 1 flock -n /tmp/liq-historia_velas.lock -c 'cd /home/ubuntu/liq-collector && /home/ubuntu/liq-collector/venv/bin/python3 historia_velas.py >> /home/ubuntu/liq-collector/historia_velas.log 2>&1'
+50 4 * * * flock -n /tmp/liq-oi_archivo.lock -c 'cd /home/ubuntu/liq-collector && /home/ubuntu/liq-collector/venv/bin/python3 oi_archivo.py >> /home/ubuntu/liq-collector/oi_archivo.log 2>&1'
+0 0,6,12,18 * * * flock -n /tmp/liq-snapshot_pools.lock -c 'cd /home/ubuntu/liq-collector && /home/ubuntu/liq-collector/venv/bin/python3 snapshot_pools.py >> /home/ubuntu/liq-collector/snapshot_pools.log 2>&1'
+# --- Fase 9: sombra de activos volatiles (sin ejecutor ni credenciales) ---
+* * * * * flock -n /tmp/liq-correr_sombra-libro.lock -c '/home/ubuntu/liq-collector/correr_sombra.sh libro >> /home/ubuntu/liq-sombra/sombra.log 2>&1'
+3,18,33,48 * * * * flock -n /tmp/liq-correr_sombra-senales.lock -c '/home/ubuntu/liq-collector/correr_sombra.sh senales >> /home/ubuntu/liq-sombra/sombra.log 2>&1'
+# archivo diario del log de decisiones del bot real (esta acotado a 5000 filas)
+40 4 * * * gzip -c /home/ubuntu/liq-collector/bot_decisiones.jsonl > /home/ubuntu/liq-archivo/bot_decisiones_$(date +\%Y\%m\%d).jsonl.gz
+# --- Fase 11b: sombra de tendencia (registro diario de posiciones, sin ejecutor) ---
+12 0 * * * flock -n /tmp/liq-tendencia_sombra.lock -c 'cd /home/ubuntu/liq-collector && /home/ubuntu/liq-collector/venv/bin/python3 tendencia_sombra.py registrar >> /home/ubuntu/liq-sombra/tendencia.log 2>&1'
+# --- panel: resumen de los otros bots (paper A/B, sombras) cada 30 min ---
+24,54 * * * * flock -n /tmp/liq-otros_bots.lock -c 'cd /home/ubuntu/liq-collector && /home/ubuntu/liq-collector/venv/bin/python3 otros_bots.py >> /home/ubuntu/liq-collector/otros_bots.log 2>&1'
+*/10 * * * * /home/ubuntu/liq-collector/correr_bot.sh vigia >> /home/ubuntu/liq-collector/bot_vigia.log 2>&1
+# --- Fase 12b: sombra del carry cruzado (lunes 00:17 UTC, pesos del domingo, sin ejecutor) ---
+17 0 * * 1 flock -n /tmp/liq-carry_sombra.lock -c 'cd /home/ubuntu/liq-collector && /home/ubuntu/liq-collector/venv/bin/python3 carry_sombra.py registrar >> /home/ubuntu/liq-sombra/carry.log 2>&1'
+# --- flujos on-chain tipo Whale Alert (cada 5 min, con candado) ---
+3-58/5 * * * * cd /home/ubuntu/liq-collector && flock -n /tmp/flujos.lock ./venv/bin/python3 flujos_colector.py >> /home/ubuntu/liq-collector/flujos.log 2>&1
+# --- flujos de Bitcoin nativo (cada 5 min, candado propio: un bloque tarda ~4 min en leerse) ---
+4-59/5 * * * * cd /home/ubuntu/liq-collector && flock -n /tmp/btc.lock ./venv/bin/python3 btc_colector.py >> /home/ubuntu/liq-collector/btc.log 2>&1
+# --- capitalizaciones de stablecoins/BTC/ETH y rotacion (cada 3 h, DefiLlama + CoinGecko) ---
+22 */3 * * * flock -n /tmp/liq-capitalizaciones_colector.lock -c 'cd /home/ubuntu/liq-collector && ./venv/bin/python3 capitalizaciones_colector.py >> /home/ubuntu/liq-collector/capitalizaciones.log 2>&1'
+# --- rescates/emisiones de stablecoins con historial (cada 6 h, incremental; Tenderly + TronGrid + Binance) ---
+37 */6 * * * flock -n /tmp/liq-rescates_colector.lock -c 'cd /home/ubuntu/liq-collector && ./venv/bin/python3 rescates_colector.py >> /home/ubuntu/liq-collector/rescates.log 2>&1'
+2-57/5 * * * * /home/ubuntu/liq-collector/ciclo_eventos.sh
+4-59/5 * * * * flock -n /tmp/liq-cache_velas.lock -c 'cd /home/ubuntu/liq-collector && /home/ubuntu/liq-collector/venv/bin/python3 cache_velas.py --intervalos 5m,15m >> /home/ubuntu/liq-collector/cache_velas.log 2>&1'
+8,38 * * * * flock -n /tmp/liq-cache_velas.lock -c 'cd /home/ubuntu/liq-collector && /home/ubuntu/liq-collector/venv/bin/python3 cache_velas.py --intervalos 1h,4h,1d >> /home/ubuntu/liq-collector/cache_velas.log 2>&1'
+*/5 * * * * flock -n /tmp/liq-liq_heatmap.lock -c 'cd /home/ubuntu/liq-collector && /home/ubuntu/liq-collector/venv/bin/python3 liq_heatmap.py >> /home/ubuntu/liq-collector/liq_heatmap.log 2>&1'
+11,41 * * * * flock -n /tmp/liq-no_llenadas.lock -c "cd /home/ubuntu/liq-collector && ./venv/bin/python3 no_llenadas.py registrar >> /home/ubuntu/liq-collector/no_llenadas.log 2>&1"
+21,51 * * * * flock -n /tmp/liq-h72_sombra.lock -c "cd /home/ubuntu/liq-collector && ./venv/bin/python3 h72_sombra.py registrar >> /home/ubuntu/liq-sombra/h72_sombra.log 2>&1"
+26,56 * * * * flock -n /tmp/liq-scorecard_bot.lock -c "cd /home/ubuntu/liq-collector && ./venv/bin/python3 scorecard_bot.py >> /home/ubuntu/liq-collector/scorecard_bot.log 2>&1"
+40 3 * * * flock -n /tmp/liq-mapa_largo.lock -c "cd /home/ubuntu/liq-collector && MAPA_LARGO_CACHE=/home/ubuntu/mapa-largo-cache nice -n 19 ./venv/bin/python3 mapa_largo_cron.py >> /home/ubuntu/liq-collector/mapa_largo.log 2>&1"
+5 5 * * * flock -n /tmp/liq-backup_sombras.lock -c "/home/ubuntu/liq-collector/backup_sombras.sh >> /home/ubuntu/liq-collector/backup_sombras.log 2>&1"
+* * * * * flock -n /tmp/liq-muestreador_libro.lock -c 'cd /home/ubuntu/liq-collector && /home/ubuntu/liq-collector/venv/bin/python3 muestreador_libro.py >> /home/ubuntu/liq-collector/muestreador.log 2>&1'
+3-58/5 * * * * timeout 300 /home/ubuntu/liq-collector/correr_bot.sh vencidas >> /home/ubuntu/liq-collector/bot_vencidas.log 2>&1
+2-57/5 * * * * flock -n /tmp/liq-journal_feed.lock -c "cd /home/ubuntu/liq-collector && ./venv/bin/python3 journal_feed_bot.py >> /home/ubuntu/liq-collector/journal_feed_bot.log 2>&1"
+17 4 * * * flock -n /tmp/liq-backup_bases.lock -c "/home/ubuntu/liq-collector/backup_bases.sh >> /home/ubuntu/liq-collector/backup_bases.log 2>&1"
+30 4 * * * flock -n /tmp/liq-archivar_mapa_largo.lock -c "cd /home/ubuntu/liq-collector && ./venv/bin/python3 archivar_mapa_largo.py >> /home/ubuntu/liq-collector/archivar_mapa_largo.log 2>&1"
+23 6,22 * * * flock -n /tmp/liq-contexto_macro.lock -c "cd /home/ubuntu/liq-collector && ./venv/bin/python3 contexto_macro.py >> /home/ubuntu/liq-collector/contexto_macro.log 2>&1"

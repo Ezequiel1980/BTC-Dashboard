@@ -782,6 +782,17 @@ fi
 
 verificar_pixeles || true
 
+# Deriva entre el repo y el CÓDIGO de la VM (sólo informa; no cambia nada). Si aparece algo en ACTUALIZAR/NUEVO, este deploy no lo subió:
+# `python deploy/desplegar.py --aplicar` lo sube con backup y verificación por sha256 (ver su encabezado). Los archivos protegidos
+# (bot, motor, sombras) exigen --incluir-protegidos a propósito.
+echo ""
+echo "Deriva repo <-> VM (deploy/desplegar.py, sólo lectura):"
+if command -v python >/dev/null 2>&1; then
+    python "${DEPLOY_SCRIPT_DIR:-$(dirname "${BASH_SOURCE[0]}")}/desplegar.py" --host "${VM_HOST}" | sed -n '1p;/^ACTUALIZAR/,/^$/p;/^NUEVO/,/^$/p;/^CRONTAB/,$p' || true
+else
+    echo "      (python no está disponible: se saltea)"
+fi
+
 echo ""
 if [ "${HTML_CODE}" = "200" ] && [ "${API_CODE}" = "200" ]; then
     echo "=========================================="

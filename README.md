@@ -42,7 +42,7 @@ investigacion/  código y resultados de los estudios        docs/  documentació
 ## Desarrollo
 
 ```bash
-bash verificar.sh            # todo: pytest (862 + 1 salteado), Journal, Tracker, front (pruebas, build, smoke), sintaxis de .sh
+bash verificar.sh            # todo: pytest (885 + 1 salteado), Journal, Tracker, front (pruebas, build, smoke), sintaxis de .sh
 bash verificar.sh rapido     # sin el pytest lento
 cd web && npm install && npm run dev      # front local; web/dev-data/ trae los JSON de ejemplo para trabajar sin la VM
 ```
@@ -51,6 +51,7 @@ Python 3.13 (en la VM 3.14); dependencias en [requirements.txt](requirements.txt
 
 ## Despliegue
 
+- **Código de la VM, verificado por hash:** `python deploy/desplegar.py` PLANIFICA (compara repo y VM, no cambia nada) y `--aplicar` sube sólo lo que cambió, con backup en `~/deploy-backups/` y verificación del sha256. Se guía por `deploy/manifiesto.json`; bot, motor y sombras están protegidos (`--incluir-protegidos`); `deploy/crontab.vm` es el crontab declarado (`--cron` lo instala con backup).
 - **Todo menos Journal y Tracker:** `bash deploy/deploy.sh` (`--web-only` salta nginx; sin `rsync` borra el web root y copia: mejor publicar a un directorio temporal y cambiar). Siempre **verificar el contenido servido, no el 200**: nginx devuelve el `index.html` con 200 para rutas que no existen.
 - **Journal y Tracker** se despliegan a mano (`scp` de `app/` y `docker compose up -d --build` en `~/trading-journal` / `~/hyperliquid-whale-tracker`).
 - **Qué hay realmente en la VM:** `python deploy/comparar_vm.py` compara hashes contra el repo; el último relevamiento está en [deploy/estado_vm/](deploy/estado_vm/). El crontab de la VM (`ssh openclaw-vm2 crontab -l`) es la lista de procesos vivos.
