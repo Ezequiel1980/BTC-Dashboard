@@ -502,6 +502,93 @@ def _reparto_del_cierre(trade: Dict, fila: Dict,
             "compartido": True}
 
 
+def motivo_de_salida(trade: Dict, salida: float, tipo_exchange: str = "") -> str:
+    """
+    Por qué cerró un trade, en palabras: "stop loss (SL)" o "objetivo (TP)".
+
+    Antes decía "cerrado en el exchange", que no dice nada: el exchange cierra siempre, lo que importa es QUÉ orden se ejecutó.
+    Si Bybit informa el tipo de la orden de cierre (`stopOrderType`) se usa tal cual. Si no, se decide por cercanía: el precio de
+    salida queda más cerca del stop o del objetivo del trade. Un stop movido a break-even sigue siendo un stop: se ve por la cercanía
+    al stop vigente, no por el signo del resultado.
+    """
+    if tipo_exchange == "TakeProfit":
+        return "objetivo (TP)"
+    if tipo_exchange == "StopLoss":
+        return "stop loss (SL)"
+    try:
+        stop = float(trade["stop"])
+        objetivos = [float(x) for x in (trade.get("targets") or [])]
+        salida = float(salida)
+    except (KeyError, TypeError, ValueError):
+        return "cerrado en el exchange"
+    if not objetivos:
+        return "cerrado en el exchange"
+    return "stop loss (SL)" if abs(salida - stop) <= min(abs(salida - o) for o in objetivos) else "objetivo (TP)"
+
+
+def _cierre_por_ordenes(trade: Dict, hermanos: List[Dict]) -> Optional[Dict]:
+    """
+    Cierre de un trade reconstruido desde el historial de ÓRDENES de Bybit, para cuando `closed-pnl` no tiene la fila.
+
+    Pasó el 20/11/2026: un short de ETH se llenó (13:50) y cerró por objetivo (15:10) y Bybit demo no generó ni la fila de
+    closed-pnl ni las ejecuciones, aunque las dos órdenes figuran como Filled en /v5/order/history. Sin la fila el trade
+    quedó "abierto" para el bot, la reconciliación lo marcó "fantasma", el bot se bloqueó (puede_operar false) y el
+    panel mostró la pérdida de la mañana como el único resultado del día, siendo que la operación ganó +3,8 R.
+
+    Es MENOS confiable que closed-pnl, así que es muy estricta: sólo resuelve si la orden de ENTRADA (por order_link_id)
+    está llena por la cantidad completa y las órdenes de salida reduce-only del lado opuesto, llenas y posteriores, suman
+    exactamente esa cantidad. Con hermanos (posición fusionada) no se mete: se queda sin resolver como antes.
+    El PnL es precio de salida contra precio de entrada menos las comisiones de las órdenes; no incluye funding, que
+    cae cada 8 h (00/08/16 UTC) y por eso se anota `pnl_sin_funding`.
+    """
+    from signals import bybit_auth
+
+    if hermanos or not trade.get("order_link_id") or not trade.get("qty"):
+        return None
+    resp = bybit_auth.get("/v5/order/history", {"category": "linear", "symbol": trade["symbol"], "limit": 50})
+    if not resp.get("ok"):
+        return None
+    ordenes = (resp.get("result") or {}).get("list") or []
+
+    qty = float(trade["qty"])
+    entrada = next((o for o in ordenes if o.get("orderLinkId") == trade["order_link_id"]), None)
+    if not entrada or entrada.get("orderStatus") != "Filled" or abs(float(entrada.get("cumExecQty") or 0) - qty) > 1e-6:
+        return None
+
+    t_entrada = int(entrada.get("updatedTime") or 0)
+    lado_salida = "Buy" if trade["side"] == "short" else "Sell"
+    salidas = [o for o in ordenes
+               if o.get("reduceOnly") and o.get("orderStatus") == "Filled" and o.get("side") == lado_salida
+               and int(o.get("updatedTime") or 0) >= t_entrada and float(o.get("cumExecQty") or 0) > 0]
+    cerrada = sum(float(o["cumExecQty"]) for o in salidas)
+    if not salidas or abs(cerrada - qty) > 1e-6:
+        return None
+
+    valor_entrada = float(entrada.get("cumExecValue") or 0)
+    valor_salida = sum(float(o.get("cumExecValue") or 0) for o in salidas)
+    comisiones = float(entrada.get("cumExecFee") or 0) + sum(float(o.get("cumExecFee") or 0) for o in salidas)
+    if valor_entrada <= 0 or valor_salida <= 0:
+        return None
+    bruto = (valor_entrada - valor_salida) if trade["side"] == "short" else (valor_salida - valor_entrada)
+    pnl = bruto - comisiones
+    riesgo_usd = trade.get("riesgo_usd") or 0
+    ultima = max(salidas, key=lambda o: int(o["updatedTime"]))
+    cerrado = datetime.fromtimestamp(int(ultima["updatedTime"]) / 1000, tz=timezone.utc)
+    logger.warning(f"{trade['symbol']}: cierre reconstruido desde el historial de órdenes (closed-pnl no tiene la fila) · "
+                   f"pnl {pnl:+.2f}")
+    return {
+        "estado": "cerrado",
+        "salida": round(valor_salida / cerrada, 8),
+        "qty_cerrada": cerrada,
+        "pnl_usd": round(pnl, 4),
+        "motivo_cierre": motivo_de_salida(trade, valor_salida / cerrada, ultima.get("stopOrderType") or ""),
+        "cerrado_at": _ts(cerrado),
+        "r_multiple": round(pnl / riesgo_usd, 3) if riesgo_usd else 0.0,
+        "cierre_por_ordenes": True,
+        "pnl_sin_funding": True,
+    }
+
+
 def _resolver_live(trade: Dict, hermanos: Optional[List[Dict]] = None) -> Optional[Dict]:
     """
     Le pregunta al exchange qué pasó con un trade real.
@@ -553,7 +640,7 @@ def _resolver_live(trade: Dict, hermanos: Optional[List[Dict]] = None) -> Option
             "salida": parte["salida"],
             "qty_cerrada": parte["qty"],
             "pnl_usd": round(parte["pnl"], 4),
-            "motivo_cierre": "cerrado en el exchange",
+            "motivo_cierre": motivo_de_salida(trade, parte["salida"]),
             "cerrado_at": _ts(cerrado),
             # El R sale del PnL real contra el riesgo planeado, no de los
             # precios teóricos: así incluye comisiones y slippage.
@@ -569,6 +656,11 @@ def _resolver_live(trade: Dict, hermanos: Optional[List[Dict]] = None) -> Option
                 "order_id_cierre": fila.get("orderId"),
             }
         return salida
+
+    # closed-pnl no trae la fila. Antes de decir "sigue abierta", se mira el historial de ÓRDENES del exchange.
+    por_ordenes = _cierre_por_ordenes(trade, hermanos)
+    if por_ordenes is not None:
+        return por_ordenes
 
     # No apareció cerrada: ¿sigue abierta?
     pos = bybit_auth.posiciones(trade["symbol"])
@@ -756,7 +848,8 @@ def actualizar() -> Dict:
             cambios.append({
                 "symbol": t.get("symbol"), "setup": t.get("setup"),
                 "side": t.get("side"), "de": antes, "a": r.get("estado"),
-                "r_multiple": r.get("r_multiple"),
+                "r_multiple": r.get("r_multiple"), "pnl_usd": r.get("pnl_usd"),
+                "entry": t.get("entry"), "salida": r.get("salida"),
                 "motivo": r.get("motivo_cierre"),
             })
             logger.info(f"seguimiento · {t.get('symbol')} {antes} → "

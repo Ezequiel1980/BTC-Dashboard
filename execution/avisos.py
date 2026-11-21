@@ -26,6 +26,7 @@ Los números que cambian en cada ciclo (R, capital) no cuentan como un episodio 
 
 from __future__ import annotations
 
+import html
 import json
 import logging
 import os
@@ -83,6 +84,16 @@ def _lado(side: str) -> str:
     return "LONG" if side == "long" else "SHORT"
 
 
+def _fila(titulo: str, valor: str) -> str:
+    """Una fila del recuadro: el título ocupa 10 columnas y el valor queda alineado."""
+    return f"{titulo:<10}{valor}"
+
+
+def _caja(filas) -> str:
+    """El recuadro de Telegram: un bloque <pre> (monoespaciado, con fondo propio). El contenido se escapa."""
+    return "<pre>" + html.escape("\n".join(filas)) + "</pre>"
+
+
 def señal_colocada(señal: Dict, resultado: Dict) -> bool:
     """
     Aviso de una señal que se ejecutó o se simuló.
@@ -106,51 +117,34 @@ def señal_colocada(señal: Dict, resultado: Dict) -> bool:
     tam = ctx.get("tamaño") or {}
     vol = ctx.get("volatilidad") or {}
 
-    lineas = [
-        f"<b>{etiqueta}</b> · {señal.get('symbol')} · Setup {señal.get('setup')}",
-        f"{_lado(señal.get('side', ''))} · entrada {señal.get('entry')} "
-        f"({señal.get('entry_type')})",
-        f"stop {señal.get('stop')} · T1 {(señal.get('targets') or [None])[0]} "
-        f"· R:R {señal.get('rr')}",
+    # Plantilla en recuadro: el encabezado en negrita y las cifras alineadas en un bloque monoespaciado.
+    caja = [
+        _fila("Entrada", f"{señal.get('entry')} ({señal.get('entry_type')})"),
+        _fila("Stop", f"{señal.get('stop')}" + (f"  (-{tam.get('distancia_stop_pct')}%)" if tam.get("distancia_stop_pct") is not None else "")),
+        _fila("Objetivo", f"{(señal.get('targets') or [None])[0]}  R:R {señal.get('rr')}"),
     ]
-
     if tam:
-        lineas.append(f"cantidad {tam.get('cantidad')} · nocional "
-                      f"{tam.get('notional_usd')} USD · margen "
-                      f"{tam.get('margen_usd')} USD "
-                      f"({tam.get('margen_pct_capital')}% del capital)")
-        # El riesgo en USD va en cada aviso porque con margen fijo cambia de
-        # trade en trade: 1R no vale lo mismo en dos operaciones distintas.
-        lineas.append(f"1R = {tam.get('riesgo_usd')} USD "
-                      f"({tam.get('riesgo_pct_capital')}% del capital) · "
-                      f"stop a {tam.get('distancia_stop_pct')}%")
-
+        caja.append(_fila("Riesgo", f"{tam.get('riesgo_usd')} USD ({tam.get('riesgo_pct_capital')}%)"))
+        caja.append(_fila("Tamaño", f"{tam.get('cantidad')} · {tam.get('notional_usd')} USD"))
+        caja.append(_fila("Margen", f"{tam.get('margen_usd')} USD ({tam.get('margen_pct_capital')}%)"))
     if vol.get("atr_pct") is not None:
-        ajuste = " (stop ajustado por ATR)" if vol.get("ajustado") else ""
-        lineas.append(f"ATR 15m {vol['atr_pct']}% · stop a "
-                      f"{vol.get('stop_en_atr')} ATR{ajuste}")
+        ajuste = " ajustado" if vol.get("ajustado") else ""
+        caja.append(_fila("ATR 15m", f"{vol['atr_pct']}% · stop {vol.get('stop_en_atr')} ATR{ajuste}"))
 
-    # El estado del scorecard va en cada aviso a propósito: recuerda, en el
-    # momento de mirar la operación, que el setup todavía no probó nada.
+    lineas = [f"<b>{etiqueta}</b> · <b>{señal.get('symbol')}</b> {_lado(señal.get('side', ''))} · Setup {señal.get('setup')}",
+              _caja(caja)]
+
     sc = ctx.get("scorecard") or {}
     if sc.get("veredicto"):
-        lineas.append(f"scorecard {señal.get('setup')}: {sc['veredicto']} "
-                      f"(n efectivo {sc.get('n_efectivo')})")
-
+        lineas.append(f"scorecard {señal.get('setup')}: {sc['veredicto']} (n efectivo {sc.get('n_efectivo')})")
     conf = señal.get("confluences") or []
     if conf:
-        texto_conf = ", ".join(
-            f"{c.get('nombre')}{'' if c.get('suma') else ' [no suma]'}"
-            if isinstance(c, dict) else str(c)
-            for c in conf
-        )
-        lineas.append(f"confluencias: {texto_conf}")
-
+        lineas.append("confluencias: " + html.escape(", ".join(
+            f"{c.get('nombre')}{'' if c.get('suma') else ' [no suma]'}" if isinstance(c, dict) else str(c) for c in conf)))
     if resultado.get("degradado"):
-        lineas.append(f"⚠️ bajó a PAPER: {resultado.get('motivo')}")
-
+        lineas.append(f"⚠️ bajó a PAPER: {html.escape(str(resultado.get('motivo')))}")
     if resultado.get("orden_id"):
-        lineas.append(f"orden {resultado['orden_id']}")
+        lineas.append(f"<code>{html.escape(str(resultado['orden_id']))}</code>")
 
     return _mandar("\n".join(lineas))
 
@@ -173,9 +167,14 @@ def trade_cerrado(cambio: Dict) -> bool:
                        f"(no cuenta como operación)")
 
     icono = "🟢" if r > 0 else "🔴" if r < 0 else "⚪"
-    return _mandar(f"{icono} <b>{simbolo}</b> · Setup {setup} · "
-                   f"{_lado(cambio.get('side', ''))} cerrado por {motivo} · "
-                   f"<b>{r:+.2f}R</b>")
+    pnl = cambio.get("pnl_usd")
+    monto = f"{pnl:+,.2f} USD  ({r:+.2f}R)" if isinstance(pnl, (int, float)) else f"{r:+.2f}R"
+    caja = [_fila("Resultado", monto)]
+    if cambio.get("entry") is not None and cambio.get("salida") is not None:
+        caja.append(_fila("Entrada", f"{cambio['entry']}"))
+        caja.append(_fila("Salida", f"{cambio['salida']}"))
+    caja.append(_fila("Motivo", str(motivo)))
+    return _mandar(f"{icono} <b>{simbolo}</b> {_lado(cambio.get('side', ''))} · Setup {setup}\n{_caja(caja)}")
 
 
 _NUMEROS = re.compile(r"[-+]?\d+(?:[.,]\d+)?")

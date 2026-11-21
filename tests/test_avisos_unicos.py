@@ -77,3 +77,36 @@ def test_el_estado_dañado_no_rompe_el_ciclo(avisos, datos_aislados):  # noqa: F
 def test_el_mensaje_en_si_no_cambia(avisos):
     avisos.pausa_por_perdida_una_vez(_pausa())
     assert "Entradas pausadas" in avisos.enviados[0] and "SE LEVANTA SOLA" in avisos.enviados[0]
+
+
+def test_aviso_de_cierre_lleva_el_monto(monkeypatch):
+    """El aviso de un trade cerrado es un recuadro con el monto en USD junto al R."""
+    from execution import avisos
+    enviados = []
+    monkeypatch.setattr(avisos, "_mandar", lambda t: enviados.append(t) or True)
+    avisos.trade_cerrado({"symbol": "ETHUSDT", "setup": "A", "side": "short", "a": "cerrado", "r_multiple": 3.837,
+                          "pnl_usd": 211.01, "motivo": "cerrado en el exchange", "entry": 1755.91, "salida": 1716.12})
+    avisos.trade_cerrado({"symbol": "BTCUSDT", "setup": "A", "side": "short", "a": "cerrado", "r_multiple": -1.283,
+                          "pnl_usd": -70.4431, "motivo": "cerrado en el exchange"})
+    a, b = enviados
+    assert a.startswith("🟢 <b>ETHUSDT</b> SHORT · Setup A" + chr(10) + "<pre>")
+    assert "Resultado +211.01 USD  (+3.84R)" in a and "Entrada   1755.91" in a and "Salida    1716.12" in a
+    assert a.endswith("</pre>") and "cerrado por cerrado" not in a
+    assert "Resultado -70.44 USD  (-1.28R)" in b and "Entrada" not in b      # sin precios, se omiten las dos filas
+
+
+def test_aviso_de_orden_es_un_recuadro(monkeypatch):
+    from execution import avisos
+    enviados = []
+    monkeypatch.setattr(avisos, "_mandar", lambda t: enviados.append(t) or True)
+    avisos.señal_colocada(
+        {"symbol": "ETHUSDT", "setup": "A", "side": "short", "entry": 1755.91, "entry_type": "limit", "stop": 1765.91, "targets": [1717.64], "rr": 3.83,
+         "context": {"tamaño": {"cantidad": 5.5, "notional_usd": 9657.51, "margen_usd": 3219.17, "margen_pct_capital": 6.487, "riesgo_usd": 55.0,
+                                "riesgo_pct_capital": 0.111, "distancia_stop_pct": 0.57}, "volatilidad": {"atr_pct": 0.417, "stop_en_atr": 1.37}}},
+        {"modo": "LIVE", "entorno": "demo", "orden_id": "f566334d"})
+    m = enviados[0]
+    assert m.startswith("<b>🟡 DEMO (demo)</b> · <b>ETHUSDT</b> SHORT · Setup A" + chr(10) + "<pre>")
+    for fila in ("Entrada   1755.91 (limit)", "Stop      1765.91  (-0.57%)", "Objetivo  1717.64  R:R 3.83", "Riesgo    55.0 USD (0.111%)",
+                 "ATR 15m   0.417% · stop 1.37 ATR"):
+        assert fila in m, fila
+    assert "<code>f566334d</code>" in m
