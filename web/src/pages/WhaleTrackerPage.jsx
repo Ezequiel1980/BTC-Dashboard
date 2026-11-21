@@ -4,6 +4,7 @@ import KpiCard, { KpiGrid } from '../components/ui/KpiCard.jsx';
 import Badge from '../components/ui/Badge.jsx';
 import Icon from '../components/ui/Icon.jsx';
 import FlujosOnchain from '../components/FlujosOnchain.jsx';
+import PerfilHyperliquid from '../components/PerfilHyperliquid.jsx';
 import { useMarketSync } from '../hooks/useMarketSync.js';
 
 const POLL_MS = 60 * 1000;
@@ -178,6 +179,8 @@ export function WhaleTrackerContent({ vista } = {}) {
       {ver('flujos') && <FlujosOnchain data={flujos} />}
 
       {ver('ballenas') && <RankingCard data={rankingData} />}
+
+      {ver('ballenas') && <PerfilHyperliquid data={positionsData} />}
 
       {ver('ballenas') && <PosicionesCard data={positionsData} />}
 

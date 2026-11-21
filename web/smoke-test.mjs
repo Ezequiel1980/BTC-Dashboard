@@ -118,7 +118,7 @@ PAGES.push({ ...journal, label: 'Journal · Calculadora', clic: 'Calculadora', d
 // posiciones de ballenas) no se montaba nunca.
 const smart = PAGES.find((p) => p.entry === 'src/main-smart-money.jsx');
 PAGES.push({ ...smart, label: 'Smart Money · Capitalización', hash: '#capitalizacion' },
-           { ...smart, label: 'Smart Money · Ballenas', hash: '#ballenas' },
+           { ...smart, label: 'Smart Money · Ballenas', hash: '#ballenas', debeContener: 'Mapa de liquidación real' },
            { ...smart, label: 'Smart Money · Flujos', hash: '#flujos' },
            { ...smart, label: 'Smart Money · Actividad', hash: '#actividad' });
 
