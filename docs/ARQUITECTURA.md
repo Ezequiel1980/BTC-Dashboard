@@ -363,3 +363,6 @@ Lo que cambió desde el relevamiento original (el resto del documento sigue vali
   Ayuda visual, no mide estrategia (el exponente `f` se calibró con el OI de hoy). Lee `/api/liq-eventos-<SIM>LARGO.json` y `/api/velas-<SIM>-1d.json`.
 * **Mapa de liquidación real de Hyperliquid** (pestaña Ballenas de `/smart-money/`, `components/PerfilHyperliquid.jsx`, `lib/perfilHyperliquid.js`): suma por precio de liquidación las posiciones abiertas que informa el exchange
   (`/api/hlwhale/positions`, sin backend nuevo). Es una muestra de las wallets seguidas; el carry queda fuera por defecto y todo lo excluido se declara con su monto.
+* **Macro y liquidez** (pestaña de `/contexto/`, `components/MacroLiquidez.jsx`, `lib/macroContexto.js`): `contexto_macro.py` (cron 06:23 y 22:23 UTC, flock, log `contexto_macro.log`) lee FRED y la CFTC y
+  escribe `macro_contexto.json` (nginx: `/api/macro-contexto.json`): liquidez neta de la Fed semanal desde 2021, SOFR−IORB, curva 10−2 y COT de BTC y ETH en CME por categoría (5 años). Módulo aparte:
+  no toca `classify_regime`. Es contexto sin validación predictiva y la pantalla lo dice. La clave de FRED sale de `~/btc-cycle-collector/.env`.
