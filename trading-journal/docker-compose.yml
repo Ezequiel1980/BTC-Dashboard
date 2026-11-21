@@ -28,6 +28,9 @@ services:
 
     volumes:
       - journal-data:/data
+      # Trades del LIQ-Bot, de SÓLO LECTURA: un cron del host escribe acá un resumen de bot_trades.json (ver
+      # journal_feed_bot.py). El Journal no puede escribir en esta carpeta ni alcanza nada más del bot.
+      - ${JOURNAL_FEED_DIR:-./feed}:/feed:ro
 
     environment:
       JOURNAL_DB_PATH: /data/journal.db

@@ -157,6 +157,10 @@ class Settings:
     run_on_start: bool = os.environ.get("JOURNAL_RUN_ON_START", "1") not in ("0", "false", "no")
     backfill_days: int = _i("JOURNAL_BACKFILL_DAYS", 365)
 
+    # Archivo de intercambio con los trades del LIQ-Bot (ver bot_import.py). Lo genera un cron del host y el
+    # contenedor lo monta de sólo lectura. Si no existe, el Journal funciona igual.
+    bot_feed_path: str = os.environ.get("JOURNAL_BOT_FEED", "/feed/bot_trades_feed.json")
+
     # Zona horaria de las métricas con sentido de calendario. "Opero mal los
     # domingos a la noche" es una afirmación sobre la hora de quien opera: con
     # Europe/Madrid, una operación de las 22:00 de Buenos Aires caía en el día

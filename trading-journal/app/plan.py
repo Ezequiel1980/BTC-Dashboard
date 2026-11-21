@@ -33,6 +33,9 @@ FUERA_DE_PLAN = "fuera_de_plan"
 AGUANTO_DE_MAS = "aguanto_de_mas"
 SIN_CHECKLIST_BTC = "sin_checklist_btc"
 
+# Los trades del LIQ-Bot (ver bot_import.py). El plan de disciplina es el de operar a mano: NO aplica al bot.
+EXCHANGE_BOT = "LIQBOT"
+
 ETIQUETAS = {
     STOP_NO_RESPETADO: "STOP NO RESPETADO",
     SIN_STOP: "SIN STOP",
@@ -78,6 +81,27 @@ def rr_planeado(entry: Optional[float], stop: Optional[float],
     return recompensa / riesgo
 
 
+def _evaluar_bot(trade: dict) -> dict:
+    """
+    Un trade del bot NO se juzga contra el plan manual: sin alertas y sin "cumple el plan".
+
+    Su R es el propio (resultado neto / riesgo planeado de ESE trade), no el de 1R = 200 USDT. Y una pérdida de
+    -1,28R por comisiones es normal en el bot: marcarla "stop no respetado" sería falso y, peor, dispararía
+    un aviso de Telegram por un trade que no es del usuario.
+    """
+    r = trade.get("r_neto")
+    rr = rr_planeado(trade.get("entry_price"), trade.get("stop_planeado"), trade.get("target_planeado"))
+    return {
+        "sin_stop": False,
+        "r_real": round(r, 3) if r is not None else None,
+        "rr_planeado": round(rr, 2) if rr is not None else None,
+        "duracion_horas": round((trade.get("duration_sec") or 0) / 3600, 2),
+        "alertas": [],
+        "cumple_plan": None,
+        "es_bot": True,
+    }
+
+
 def evaluar(trade: dict, settings) -> dict:
     """
     Evalúa una operación contra el plan.
@@ -86,6 +110,9 @@ def evaluar(trade: dict, settings) -> dict:
     plan — con `None` en `cumple_plan` cuando no hay datos suficientes para
     decidirlo, que es distinto de `False`.
     """
+    if trade.get("exchange") == EXCHANGE_BOT:
+        return _evaluar_bot(trade)
+
     r = r_real(trade.get("net_pnl"), settings.r_value)
     rr = rr_planeado(
         trade.get("entry_price"),

@@ -246,14 +246,16 @@ def _resumen_en_r(chrono: list[dict], settings) -> dict:
     if settings is None or not getattr(settings, "r_value", 0):
         return {"r_total": None, "r_avg": None, "r_value": None}
 
+    # Una cuenta sólo de trades del bot no tiene "1R = r_value": cada trade trae su propio R.
+    rv = None if chrono and all(t.get("es_bot") for t in chrono) else settings.r_value
     rs = [t["r_real"] for t in chrono if t.get("r_real") is not None]
     if not rs:
-        return {"r_total": None, "r_avg": None, "r_value": settings.r_value}
+        return {"r_total": None, "r_avg": None, "r_value": rv}
 
     return {
         "r_total": round(sum(rs), 2),
         "r_avg": round(sum(rs) / len(rs), 3),
-        "r_value": settings.r_value,
+        "r_value": rv,
         "r_worst": round(min(rs), 2),
         "r_best": round(max(rs), 2),
     }

@@ -998,8 +998,12 @@ function ReviewModal({ trade, values, onClose, onSaved }) {
                 {fmtUsd(trade.net_pnl)}
               </p>
               <p className="mt-0.5 text-[10px] text-faint">
-                {fmtPrice(trade.gross_pnl)} de precio − {fmtPrice(Math.abs(trade.fee))} de
-                comisiones{trade.funding ? ` + ${fmtPrice(trade.funding)} de funding` : ''}
+                {trade.es_bot
+                  ? 'Trade del LIQ-Bot: el resultado ya es neto (comisiones y deslizamiento incluidos).'
+                  : <>
+                      {fmtPrice(trade.gross_pnl)} de precio − {fmtPrice(Math.abs(trade.fee))} de
+                      comisiones{trade.funding ? ` + ${fmtPrice(trade.funding)} de funding` : ''}
+                    </>}
               </p>
             </div>
           </div>

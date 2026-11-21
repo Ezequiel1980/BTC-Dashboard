@@ -25,7 +25,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from . import alertas, metrics, plan, secretos, sync
+from . import alertas, bot_import, metrics, plan, secretos, sync
 from . import cuentas as cuentas_mod
 from .bitunix import EXCHANGE, BitunixClient, BitunixError
 from .config import settings
@@ -50,6 +50,14 @@ async def _sync_job() -> None:
         logger.exception("ciclo de sync falló")
 
 
+async def _sync_bot_job() -> None:
+    """Los trades del bot, desde el feed de sólo lectura. Independiente de Bitunix y de Telegram."""
+    try:
+        await asyncio.to_thread(bot_import.importar, db)
+    except Exception:  # noqa: BLE001 — nunca tira el scheduler
+        logger.exception("importación de los trades del bot falló")
+
+
 def _avisar() -> None:
     """Avisa por las operaciones que rompieron el stop. Se corre después del
     sync, sobre las últimas operaciones: el historial viejo ya quedó marcado
@@ -71,7 +79,6 @@ async def lifespan(app: FastAPI):
             max_instances=1,
             coalesce=True,
         )
-        scheduler.start()
 
         # Las alertas arrancan "al día": el historial que ya existe se marca
         # como avisado sin mandar nada. Si no, el primer ciclo dispararía un
@@ -89,6 +96,12 @@ async def lifespan(app: FastAPI):
         # Sin credenciales el servicio arranca igual y sirve lo que tenga. Es
         # el estado normal mientras no haya cuenta conectada, no un error.
         logger.warning("sin credenciales de Bitunix: el sync queda apagado")
+
+    # El feed del bot corre aunque no haya credenciales de Bitunix.
+    scheduler.add_job(_sync_bot_job, IntervalTrigger(minutes=5), id="sync_bot", max_instances=1, coalesce=True)
+    if not scheduler.running:
+        scheduler.start()
+    asyncio.create_task(_sync_bot_job())
 
     yield
 
@@ -370,4 +383,6 @@ def test_alerta() -> dict:
 @app.post("/api/sync")
 def run_sync() -> dict:
     """Sync manual, para no esperar al scheduler después de conectar la cuenta."""
-    return sync.sync_todas(db)
+    resultado = sync.sync_todas(db)
+    resultado["bot"] = bot_import.importar(db)
+    return resultado

@@ -727,6 +727,170 @@ def test_solo_mismo_origen() -> None:
             check("GET sin Origin sigue andando", r.status_code == 200)
 
 
+def _trade_bot(**kw) -> dict:
+    t = {"estado": "cerrado", "modo": "LIVE", "order_link_id": "liqAAA", "symbol": "ETHUSDT", "side": "short",
+         "setup": "A", "entry": 2385.71, "stop": 2395.72, "targets": [2353.0], "qty": 5.74, "qty_cerrada": 5.74,
+         "salida": 2353.32, "pnl_usd": 176.41, "r_multiple": 3.07, "riesgo_usd": 57.46,
+         "motivo_cierre": "objetivo (TP)", "abierto_at": "2026-10-24T02:16:10Z", "llenado_at": "2026-10-24T03:00:00Z",
+         "cerrado_at": "2026-10-24T14:15:29Z", "margen_usd": 3000.0, "notional_usd": 13700.0,
+         "config_version": "cfg1", "variante_activa": "V1", "entorno": "demo"}
+    t.update(kw)
+    return t
+
+
+def test_trades_del_bot() -> None:
+    print("\nTrades del LIQ-Bot en el Journal")
+    import json
+    import os
+    from datetime import datetime, timezone
+    with tempfile.TemporaryDirectory() as tmp:
+        feed = Path(tmp) / "feed.json"
+        os.environ["JOURNAL_DB_PATH"] = str(Path(tmp) / "bot.db")
+        os.environ["JOURNAL_BOT_FEED"] = str(feed)
+        for mod in [m for m in list(sys.modules) if m.startswith("app.")]:
+            del sys.modules[mod]
+        try:
+            from fastapi.testclient import TestClient  # noqa: PLC0415
+            from app import alertas, bot_import, metrics, plan  # noqa: PLC0415
+            from app.main import app, db  # noqa: PLC0415
+            from app.config import settings  # noqa: PLC0415
+        except ImportError as e:
+            print(f"  (saltado: falta una dependencia del servicio — {e.name})")
+            return
+
+        GENERADO = "2026-11-21T12:00:00Z"
+        AHORA = datetime.strptime(GENERADO, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp() + 120
+
+        def escribir(trades, generado=GENERADO, formato=1):
+            feed.write_text(json.dumps({"formato": formato, "generado_at": generado, "trades": trades}), encoding="utf-8")
+
+        # ── normalizar ──────────────────────────────────────────────────────
+        n = bot_import.normalizar(_trade_bot(), 7)
+        check("LIVE: id propio, exchange LIQBOT y lado en mayúsculas",
+              n["id"] == "LIQBOT:liqAAA" and n["exchange"] == "LIQBOT" and n["side"] == "SHORT")
+        check("LIVE: el PnL es el del exchange, tal cual", n["net_pnl"] == 176.41 and n["realized_pnl"] == 176.41)
+        check("no se inventan comisiones ni bruto", n["fee"] is None and n["gross_pnl"] is None and n["funding"] is None)
+        check("entra por la hora de llenado, no la de la orden", n["opened_at"] == "2026-10-24 03:00:00")
+        check("duración en segundos", n["duration_sec"] == (11 * 3600 + 15 * 60 + 29))
+        check("apalancamiento = nocional / margen", n["leverage"] == 5)
+        check("trae el plan del bot (stop, objetivo, setup) y su R", n["plan_stop"] == 2395.72 and
+              n["plan_target"] == 2353.0 and n["bot_setup"] == "A" and n["r_neto"] == 3.07 and n["risk_usd"] == 57.46)
+        sim = bot_import.normalizar(_trade_bot(modo="VIRTUAL", order_link_id="liqSIM", pnl_usd=None,
+                                               r_multiple=-1.2029, riesgo_usd=59.22), 8)
+        check("simulado sin pnl_usd: R neto x riesgo", sim["net_pnl"] == round(-1.2029 * 59.22, 4))
+        check("sin llenado cae a la hora de la orden",
+              bot_import.normalizar(_trade_bot(llenado_at=None), 7)["opened_at"] == "2026-10-24 02:16:10")
+        for nombre, malo in (("cancelado", _trade_bot(estado="cancelado")),
+                             ("sin order_link_id", _trade_bot(order_link_id=None)),
+                             ("LIVE sin pnl_usd (no se inventa)", _trade_bot(pnl_usd=None)),
+                             ("fecha de cierre ilegible", _trade_bot(cerrado_at="ayer")),
+                             ("lado desconocido", _trade_bot(side="raro"))):
+            check(f"se omite: {nombre}", bot_import.normalizar(malo, 7) is None)
+
+        # ── feed ausente, corrupto, de otro formato, vencido ───────────────
+        r = bot_import.importar(db, str(feed), ahora=AHORA)
+        check("sin feed: no hace nada y no es un error", r["ok"] and r.get("skipped") and not db.accounts())
+        feed.write_text("{esto no es json", encoding="utf-8")
+        r = bot_import.importar(db, str(feed), ahora=AHORA)
+        check("feed corrupto: error claro, sin tirar ni crear cuentas", r["ok"] is False and "ilegible" in r["error"] and not db.accounts())
+        escribir([], formato=99)
+        check("formato desconocido: error claro", bot_import.importar(db, str(feed), ahora=AHORA)["ok"] is False)
+
+        # ── dos cuentas separadas ───────────────────────────────────────────
+        escribir([_trade_bot(),
+                  _trade_bot(order_link_id="liqBBB", symbol="BTCUSDT", side="long", pnl_usd=-70.4431,
+                             r_multiple=-1.283, riesgo_usd=54.9, setup="B", targets=[], stop=60000.0),
+                  _trade_bot(modo="VIRTUAL", order_link_id="liqSIM", pnl_usd=None, r_multiple=-1.2029, riesgo_usd=59.22),
+                  _trade_bot(order_link_id="liqCAN", estado="cancelado"),
+                  _trade_bot(order_link_id="liqRARO", pnl_usd=None)])
+        r = bot_import.importar(db, str(feed), ahora=AHORA)
+        cuentas = {a["label"]: a for a in db.accounts()}
+        check("quedan exactamente dos cuentas del bot", set(cuentas) == {"LIQ-Bot (Bybit demo)", "LIQ-Bot (simulado)"})
+        check("los reales van a la cuenta demo y el simulado aparte",
+              cuentas["LIQ-Bot (Bybit demo)"]["trades"] == 2 and cuentas["LIQ-Bot (simulado)"]["trades"] == 1)
+        check("importa 3, omite 1 que no se puede representar y no cuenta el cancelado",
+              r["nuevos"] == 3 and r["omitidos"] == 1 and r["ok"])
+        check("ambas cuentas son del exchange LIQBOT", all(a["exchange"] == "LIQBOT" for a in cuentas.values()))
+        check("la sincronización queda limpia", all(a["last_error"] is None and a["last_sync_at"] for a in cuentas.values()))
+        r = bot_import.importar(db, str(feed), ahora=AHORA)
+        check("importar de nuevo no duplica nada (idempotente)", r["nuevos"] == 0 and
+              sum(a["trades"] for a in db.accounts()) == 3)
+        escribir([_trade_bot(r_multiple=2.5, pnl_usd=150.0)])
+        bot_import.importar(db, str(feed), ahora=AHORA)
+        fila = [t for t in db.trades(account_id=cuentas["LIQ-Bot (Bybit demo)"]["id"]) if t["position_id"] == "liqAAA"][0]
+        check("un cambio en el bot actualiza el trade existente", fila["r_neto"] == 2.5 and fila["net_pnl"] == 150.0)
+
+        # ── el feed vencido avisa en la pantalla de Cuentas ─────────────────
+        r = bot_import.importar(db, str(feed), ahora=AHORA + 3 * 3600)
+        cta = [a for a in db.accounts() if a["label"] == "LIQ-Bot (Bybit demo)"][0]
+        check("feed vencido: ok False y el error queda en la cuenta",
+              r["ok"] is False and "desactualizado" in (cta["last_error"] or ""))
+
+        # ── aislamiento de las estadísticas manuales ───────────────────────
+        escribir([_trade_bot(), _trade_bot(order_link_id="liqBBB", symbol="BTCUSDT", side="long", pnl_usd=-70.4431,
+                                           r_multiple=-1.283, riesgo_usd=54.9, setup="B")])
+        bot_import.importar(db, str(feed), ahora=AHORA)
+        cuentas = {a["label"]: a for a in db.accounts()}
+        id_bot = cuentas["LIQ-Bot (Bybit demo)"]["id"]
+        manual = db.ensure_account("BITUNIX", "Bitunix")
+        db.upsert_trades([normalize_position(POSICION_GANADORA, manual)])
+        sin_cuenta = db.trades()
+        check("sin elegir cuenta NO aparecen trades del bot", sin_cuenta and all(t["exchange"] == "BITUNIX" for t in sin_cuenta))
+        check("eligiendo la cuenta del bot, sí", {t["exchange"] for t in db.trades(account_id=id_bot)} == {"LIQBOT"})
+        resumen_manual = metrics.summarize(plan.aplicar(db.trades(), settings), settings.tz, settings)
+        check("las estadísticas manuales cuentan sólo las manuales", resumen_manual["trades"] == len(sin_cuenta))
+
+        # ── disciplina y Telegram ─────────────────────────────────────────
+        filas_bot = plan.aplicar(db.trades(account_id=id_bot), settings)
+        perdedor = [t for t in filas_bot if t["position_id"] == "liqBBB"][0]
+        check("un -1,28R normal del bot NO es 'stop no respetado'",
+              perdedor["alertas"] == [] and perdedor["cumple_plan"] is None and perdedor["r_real"] == -1.283)
+        check("el R del bot es el suyo, no net/200", filas_bot[0]["r_real"] == filas_bot[0]["r_neto"])
+        enviados = []
+
+        class _Cfg:                                    # Telegram "configurado": prueba el camino que sí mandaría
+            has_telegram = True
+            max_loss_r = settings.max_loss_r
+        original = (alertas.settings, alertas.enviar)
+        alertas.settings, alertas.enviar = _Cfg(), lambda texto: enviados.append(texto) or True
+        try:
+            check("avisar_perdidas no manda NADA por trades del bot", alertas.avisar_perdidas(db, filas_bot) == 0 and not enviados)
+            control = [{"id": "BITUNIX:control", "symbol": "BTCUSDT", "side": "LONG", "net_pnl": -500.0,
+                        "alertas": [plan.STOP_NO_RESPETADO], "r_real": -2.5}]
+            check("(control) el mismo canal SÍ avisa un stop manual roto", alertas.avisar_perdidas(db, control) == 1)
+        finally:
+            alertas.settings, alertas.enviar = original
+        with db.connect() as c:
+            avisados = c.execute("SELECT COUNT(*) FROM journal_avisos WHERE trade_id LIKE 'LIQBOT:%'").fetchone()[0]
+        check("cada trade del bot, de las dos cuentas, quedó registrado como ya avisado", avisados == 3)
+
+        # ── lo que no debe tocar ────────────────────────────────────────────
+        db.marcar_sin_stop()
+        with db.connect() as c:
+            notas_bot = c.execute("SELECT COUNT(*) FROM journal_notes WHERE trade_id LIKE 'LIQBOT:%'").fetchone()[0]
+        check("'marcar sin stop' no toca a los trades del bot", notas_bot == 0)
+        check("los trades del bot siguen 'pendientes de revisar'", all(not t["reviewed"] for t in db.trades(account_id=id_bot)))
+        check("el filtro por setup encuentra el del bot", [t["position_id"] for t in db.trades(account_id=id_bot, setup="B")] == ["liqBBB"])
+        check("los selectores ofrecen los setups del bot", {"A", "B"} <= set(db.distinct_values()["setups"]))
+
+        # ── API ─────────────────────────────────────────────────────────────
+        with TestClient(app, headers={"Origin": "http://testserver"}) as c:
+            r = c.get(f"/api/trades?account_id={id_bot}").json()
+            check("API: los trades del bot traen su plan y no tienen alertas",
+                  r["count"] == 2 and all(t["alertas"] == [] and t["es_bot"] for t in r["trades"]) and
+                  {t["stop_planeado"] for t in r["trades"]} == {2395.72})
+            check("API: sin cuenta, sólo manuales", c.get("/api/trades").json()["count"] == len(sin_cuenta))
+            s = c.get(f"/api/summary?account_id={id_bot}").json()
+            check("API: el resumen del bot no usa el R fijo del plan manual", s["r_value"] is None and s["trades"] == 2)
+            nota = c.patch(f"/api/trades/LIQBOT:liqAAA", json={"notes": "entrada limpia", "confidence": 4})
+            check("se puede anotar un trade del bot y conserva su plan",
+                  nota.status_code == 200 and nota.json()["notes"] == "entrada limpia" and nota.json()["stop_planeado"] == 2395.72)
+            check("tras anotarlo deja de estar pendiente", [t["reviewed"] for t in db.trades(account_id=id_bot)
+                                                            if t["position_id"] == "liqAAA"] == [True])
+            r = c.post("/api/sync")
+            check("el sync manual también trae lo del bot", "bot" in r.json())
+
+
 if __name__ == "__main__":
     test_firma()
     test_normalizacion()
@@ -742,6 +906,7 @@ if __name__ == "__main__":
     # importados con el suyo.
     test_alta_de_cuenta()
     test_solo_mismo_origen()
+    test_trades_del_bot()
 
     print()
     if fallos:

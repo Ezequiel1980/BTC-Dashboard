@@ -28,6 +28,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator, Optional
 
+from .plan import EXCHANGE_BOT
+
 SCHEMA = """
 -- Cuentas conectadas. Esta tabla sólo guarda a qué exchange pertenece cada
 -- operación y cómo fue el último sync; las credenciales están en
@@ -152,6 +154,11 @@ class Database:
         for col in ("fee_maker", "fee_taker"):
             if col not in cols:
                 conn.execute(f"ALTER TABLE journal_trades ADD COLUMN {col} REAL")
+        # Trades del LIQ-Bot (ver bot_import.py): su riesgo y R propios, y el plan con el que entró.
+        for col, tipo in (("risk_usd", "REAL"), ("r_neto", "REAL"), ("plan_stop", "REAL"),
+                          ("plan_target", "REAL"), ("bot_setup", "TEXT"), ("bot_meta", "TEXT")):
+            if col not in cols:
+                conn.execute(f"ALTER TABLE journal_trades ADD COLUMN {col} {tipo}")
 
         ncols = {r["name"] for r in conn.execute("PRAGMA table_info(journal_notes)")}
         for col, tipo in (
@@ -313,6 +320,53 @@ class Database:
             ).fetchone()
             return row["m"] if row and row["m"] else None
 
+    def upsert_bot_trades(self, trades: list[dict]) -> int:
+        """Inserta o actualiza trades del bot. Devuelve cuántos eran nuevos.
+
+        Aparte de upsert_trades a propósito: el camino de Bitunix queda intacto. Nunca toca journal_notes."""
+        if not trades:
+            return 0
+        with self.connect() as conn:
+            before = conn.execute("SELECT COUNT(*) AS n FROM journal_trades").fetchone()["n"]
+            conn.executemany(
+                """
+                INSERT INTO journal_trades (
+                    id, account_id, exchange, position_id, symbol, side, leverage,
+                    margin_mode, qty, entry_price, close_price, realized_pnl, fee,
+                    funding, net_pnl, gross_pnl, fee_maker, fee_taker, liq_qty,
+                    opened_at, closed_at, duration_sec, synced_at,
+                    risk_usd, r_neto, plan_stop, plan_target, bot_setup, bot_meta
+                ) VALUES (
+                    :id, :account_id, :exchange, :position_id, :symbol, :side, :leverage,
+                    :margin_mode, :qty, :entry_price, :close_price, :realized_pnl, :fee,
+                    :funding, :net_pnl, :gross_pnl, :fee_maker, :fee_taker, :liq_qty,
+                    :opened_at, :closed_at, :duration_sec, datetime('now'),
+                    :risk_usd, :r_neto, :plan_stop, :plan_target, :bot_setup, :bot_meta
+                )
+                ON CONFLICT(id) DO UPDATE SET
+                    symbol = excluded.symbol, side = excluded.side, leverage = excluded.leverage,
+                    qty = excluded.qty, entry_price = excluded.entry_price, close_price = excluded.close_price,
+                    realized_pnl = excluded.realized_pnl, net_pnl = excluded.net_pnl,
+                    opened_at = excluded.opened_at, closed_at = excluded.closed_at,
+                    duration_sec = excluded.duration_sec, synced_at = datetime('now'),
+                    risk_usd = excluded.risk_usd, r_neto = excluded.r_neto, plan_stop = excluded.plan_stop,
+                    plan_target = excluded.plan_target, bot_setup = excluded.bot_setup, bot_meta = excluded.bot_meta
+                """,
+                trades,
+            )
+            after = conn.execute("SELECT COUNT(*) AS n FROM journal_trades").fetchone()["n"]
+            return after - before
+
+    def marcar_avisados(self, trade_ids: list[str], alerta: str) -> None:
+        """Deja estos trades como "ya avisados" sin mandar nada."""
+        if not trade_ids:
+            return
+        with self.connect() as conn:
+            conn.executemany(
+                "INSERT OR IGNORE INTO journal_avisos (trade_id, alerta, enviado_at) VALUES (?, ?, datetime('now'))",
+                [(i, alerta) for i in trade_ids],
+            )
+
     def trades(self, **filters: Any) -> list[dict]:
         """Operaciones con sus anotaciones. Los filtros son los de la UI."""
         where: list[str] = []
@@ -321,6 +375,11 @@ class Database:
         if filters.get("account_id"):
             where.append("t.account_id = :account_id")
             params["account_id"] = filters["account_id"]
+        else:
+            # Sin cuenta elegida, los trades del bot NO entran: las estadísticas y la disciplina del Journal son las de
+            # operar a mano, y mezclarles el R y los resultados del bot las falsearía. Se ven eligiendo su cuenta.
+            where.append("t.exchange != :exchange_bot")
+            params["exchange_bot"] = EXCHANGE_BOT
         if filters.get("symbol"):
             where.append("t.symbol LIKE :symbol")
             params["symbol"] = f"%{filters['symbol']}%"
@@ -350,7 +409,7 @@ class Database:
             where.append("n.mindset = :mindset")
             params["mindset"] = filters["mindset"]
         if filters.get("setup"):
-            where.append("n.setup = :setup")
+            where.append("COALESCE(n.setup, t.bot_setup) = :setup")
             params["setup"] = filters["setup"]
         if filters.get("confidence"):
             where.append("n.confidence = :confidence")
@@ -372,7 +431,9 @@ class Database:
         sql = """
             SELECT t.*,
                    n.notes, n.confidence, n.mindset, n.strategy,
-                   n.stop_planeado, n.target_planeado, n.setup, n.checklist_btc,
+                   COALESCE(n.stop_planeado, t.plan_stop) AS stop_planeado,
+                   COALESCE(n.target_planeado, t.plan_target) AS target_planeado,
+                   COALESCE(n.setup, t.bot_setup) AS setup, n.checklist_btc,
                    n.sin_stop, n.updated_at AS reviewed_at,
                    (SELECT GROUP_CONCAT(tag, '|') FROM journal_tags g WHERE g.trade_id = t.id) AS tags
               FROM journal_trades t
@@ -458,7 +519,9 @@ class Database:
             row = conn.execute(
                 """
                 SELECT t.*, n.notes, n.confidence, n.mindset, n.strategy,
-                       n.stop_planeado, n.target_planeado, n.setup, n.checklist_btc,
+                       COALESCE(n.stop_planeado, t.plan_stop) AS stop_planeado,
+                       COALESCE(n.target_planeado, t.plan_target) AS target_planeado,
+                       COALESCE(n.setup, t.bot_setup) AS setup, n.checklist_btc,
                        n.sin_stop, n.updated_at AS reviewed_at,
                        (SELECT GROUP_CONCAT(tag, '|') FROM journal_tags g WHERE g.trade_id = t.id) AS tags
                   FROM journal_trades t
@@ -506,7 +569,7 @@ class Database:
     def marcar_sin_stop(self, hasta: Optional[str] = None) -> int:
         """Marca operaciones como tomadas sin stop. No pisa las que ya tienen
         un stop cargado: si hay stop, no puede ser que no lo hubiera."""
-        where = "WHERE n.stop_planeado IS NULL"
+        where = f"WHERE n.stop_planeado IS NULL AND t.exchange != '{EXCHANGE_BOT}'"
         params: list = []
         if hasta:
             where += " AND t.closed_at <= ?"
@@ -566,7 +629,9 @@ class Database:
             return {
                 "strategies": col("strategy"),
                 "mindsets": col("mindset"),
-                "setups": col("setup"),
+                "setups": sorted(set(col("setup")) | {r["v"] for r in conn.execute(
+                    "SELECT DISTINCT bot_setup AS v FROM journal_trades "
+                    "WHERE bot_setup IS NOT NULL AND TRIM(bot_setup) <> ''").fetchall()}),
                 "tags": tags,
                 "symbols": symbols,
             }

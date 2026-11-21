@@ -123,6 +123,24 @@ implementación que ignorara el secret pasaría igual.
 
 ---
 
+## Los trades del LIQ-Bot (referencia)
+
+El Journal también muestra los trades cerrados del LIQ-Bot para poder revisarlos y anotarlos, en **dos cuentas
+separadas**: `LIQ-Bot (Bybit demo)` (LIVE, PnL del exchange) y `LIQ-Bot (simulado)` (VIRTUAL y PAPER, PnL = R neto x
+riesgo). Mezclarlos mentiría sobre qué pasó de verdad.
+
+- **No toca al bot.** Un cron del host (`journal_feed_bot.py`, cada 5 min) copia los campos necesarios de
+  `bot_trades.json` a `~/trading-journal/feed/bot_trades_feed.json`; el contenedor lo monta **de sólo lectura**
+  (`/feed`) y `app/bot_import.py` lo importa. Si el cron deja de correr, la pantalla de Cuentas lo marca.
+- **No contamina el Journal manual.** Sin elegir una cuenta, los trades del bot NO aparecen ni cuentan en las
+  estadísticas. Se ven eligiendo su cuenta.
+- **Tiene su R, no el del plan manual.** Cada trade trae su riesgo y su R neto. No pasa por la evaluación de
+  disciplina (1R = 200 USDT, 1,2R de pérdida máxima, R:R 3, 2 h): un -1,28R por comisiones es normal en el bot.
+- **Telegram no se toca.** `bot_import.py` no usa `alertas.py` y cada trade importado queda registrado como "ya
+  avisado": el Journal no puede mandar un mensaje por un trade del bot.
+- El stop y el objetivo del bot se muestran como plan del trade, pero no cuentan como "revisado": el trade sigue
+  pendiente hasta que lo anotes.
+
 ## Configuración
 
 | Variable | Default | Para qué |
