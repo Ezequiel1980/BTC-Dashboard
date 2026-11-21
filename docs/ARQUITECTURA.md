@@ -370,3 +370,6 @@ Lo que cambió desde el relevamiento original (el resto del documento sigue vali
   **excluidos** con su motivo (`bot_cron.sh`, `btc_cycle/collector.py`: la VM usa otra versión a propósito) y los **protegidos** (bot, motor, sombras, modelo del mapa). Sin argumentos planifica por `sha256` (fin de línea normalizado);
   `--aplicar` sube lo que cambió con backup en `~/deploy-backups/<fecha>/` y relee el hash remoto; si hay algún protegido en el plan aborta TODO antes de subir nada. No reinicia servicios, no toca nginx/Docker ni sube el front (eso sigue en `deploy.sh`, que
   ahora termina informando la deriva). Los archivos de la VM que no están en el manifiesto se informan como huérfanos y nunca se borran.
+* **`vm/` (2026-11-21):** los 19 entry points de la VM que nadie más importa (colectores, listeners, feed del Journal, archivo del mapa largo, macro, `healthcheck.py`, `dashboard_context.py`) viven en `vm/liq-collector/` y `vm/home/`,
+  idénticos a la VM (`python deploy/desplegar.py` en 0 diferencias). Bot, modelo del mapa, sombras y librerías compartidas siguen en la raíz hasta los veredictos: nueve archivos desplegados escriben en la carpeta hermana
+  `investigacion/` por ruta relativa a su propio archivo y moverlos partiría el registro de intentos; el detalle y las dos salidas posibles están en `vm/README.md`.

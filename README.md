@@ -21,8 +21,10 @@ investigación con validación estadística. Corre en una VM (`openclaw-vm2`, Mu
 ## Cómo está armado el repo
 
 ```
-raíz        procesos de producción (collector, bot_*, *_colector, snapshot_pools, ...) Y estudios cerrados (*_test.py, *_estudio.py)
-            mezclados: la lista de lo que corre en la VM está en el crontab (ver más abajo), no en los nombres
+vm/         lo que corre en la VM con su misma forma (vm/liq-collector ~ ~/liq-collector, vm/home ~ ~): los colectores y procesos de cron/systemd.
+            Es idéntico a la VM (python deploy/desplegar.py). Ver vm/README.md: qué se movió y qué quedó en la raíz, y por qué
+raíz        todavía el bot, el modelo del mapa y las sombras (congelados hasta sus veredictos), las librerías compartidas y los estudios
+            cerrados (*_test.py, *_estudio.py); la lista de lo que corre en la VM está en deploy/manifiesto.json y deploy/crontab.vm
 execution/  el bot: ciclo, órdenes, seguimiento, avisos, kill switch, pausas     signals/  setups, modelo, reglas, sesgo, tamaño
 tests/      pytest de producción        qa/       pruebas con navegador y el arnés de identidad del modelo (modelo_identico.py)
 web/        front React 19 + Vite (multi-página)      trading-journal/, hyperliquid-whale-tracker/   servicios Docker propios

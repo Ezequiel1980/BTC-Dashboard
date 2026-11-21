@@ -43,6 +43,15 @@ SCRIPT_DIR="${DEPLOY_SCRIPT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 REPO_DIR="$(dirname "${SCRIPT_DIR}")"
 WEB_DIR="${REPO_DIR}/web"
 
+# Dónde está en el repo un archivo que se sube a la VM: la raíz, o vm/liq-collector/ y vm/home/ (los entry points movidos).
+fuente() {
+    local n="$1" d
+    for d in "${REPO_DIR}" "${REPO_DIR}/vm/liq-collector" "${REPO_DIR}/vm/home"; do
+        [ -f "${d}/${n}" ] && { echo "${d}/${n}"; return; }
+    done
+    echo "${REPO_DIR}/${n}"            # no está: que el scp/sed falle con la ruta que se esperaba
+}
+
 SKIP_NGINX=0
 FORCE_NGINX=0
 for arg in "$@"; do
@@ -269,7 +278,7 @@ if [ "${SKIP_NGINX}" -eq 0 ]; then
     echo ""
     echo "[3a/5] whale-listener..."
     $SSH "mkdir -p '${WHALE_DATA_DIR}'"
-    scp -q "${REPO_DIR}/whale_book.py" "${REPO_DIR}/whale_listener.py" \
+    scp -q "${REPO_DIR}/whale_book.py" "$(fuente whale_listener.py)" \
         "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/"
 
     WHALE_UNIT_EXISTS=$($SSH "test -f ~/.config/systemd/user/whale-listener.service && echo yes || echo no")
@@ -342,8 +351,8 @@ fi
 if [ "${SKIP_NGINX}" -eq 0 ]; then
     echo ""
     echo "[3b/5] healthcheck + contexto del bot..."
-    scp -q "${REPO_DIR}/healthcheck.py" "${VM_USER}@${VM_HOST}:~/healthcheck.py"
-    scp -q "${REPO_DIR}/dashboard_context.py" "${VM_USER}@${VM_HOST}:~/dashboard_context.py"
+    scp -q "$(fuente healthcheck.py)" "${VM_USER}@${VM_HOST}:~/healthcheck.py"
+    scp -q "$(fuente dashboard_context.py)" "${VM_USER}@${VM_HOST}:~/dashboard_context.py"
     echo "      OK"
 fi
 
@@ -386,7 +395,7 @@ fi
 if [ "${SKIP_NGINX}" -eq 0 ]; then
     echo ""
     echo "[3d/5] heatmap denso..."
-    scp -q "${REPO_DIR}/liq_heatmap.py" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/"
+    scp -q "$(fuente liq_heatmap.py)" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/"
 
     # El modelo por eventos: el mismo ciclo de 5 min que el heatmap de
     # cohortes, encadenado después porque lee su mismo interés abierto y no
@@ -435,7 +444,7 @@ if [ "${SKIP_NGINX}" -eq 0 ]; then
     # Caché de velas: el fallback del front cuando Binance no le responde
     # al browser. Cada 10 minutos y no cada 5 porque son 25 símbolos por 4
     # timeframes: lo que importa es tener una copia reciente, no la última.
-    scp -q "${REPO_DIR}/cache_velas.py" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/"
+    scp -q "$(fuente cache_velas.py)" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/"
     # Dos frecuencias, porque los timeframes envejecen distinto. El front ya
     # no le pide velas a Binance —todo sale de acá— así que lo que el caché
     # tenga viejo es lo que se ve en pantalla: una vela de 5m con diez
@@ -492,7 +501,7 @@ scp -q "${REPO_DIR}/backtest_cs.py" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/"
 # El backup diario de las sombras (a un repo privado) y su escáner de secretos. El cron se instala aparte, DESPUÉS de verificar el primer push.
 # Las sombras y el panel de "otros bots" (cron) y la Fase 16 (registro de no llenadas y estudio de MAE): también corren en la VM y no se subían con el deploy.
 for f in journal_feed_bot.py otros_bots.py sombra_evaluar.py sombra_seguimiento.py gestion_salidas_test.py mae_estudio.py no_llenadas.py h72_sombra.py bot_sim.py scorecard_bot.py validar_simulador_bot.py validar_resolutor_virtual.py; do
-    sed 's/\r$//' "${REPO_DIR}/${f}" | $SSH "cat > ${COLLECTOR_DIR}/${f}.new && mv ${COLLECTOR_DIR}/${f}.new ${COLLECTOR_DIR}/${f}"
+    sed 's/\r$//' "$(fuente "${f}")" | $SSH "cat > ${COLLECTOR_DIR}/${f}.new && mv ${COLLECTOR_DIR}/${f}.new ${COLLECTOR_DIR}/${f}"
 done
 NOLLENADAS_CRON="11,41 * * * * flock -n /tmp/liq-no_llenadas.lock -c \"cd ${COLLECTOR_DIR} && ./venv/bin/python3 no_llenadas.py registrar >> ${COLLECTOR_DIR}/no_llenadas.log 2>&1\""
 $SSH "crontab -l 2>/dev/null | grep -v 'no_llenadas.py' > /tmp/cn.txt || true; echo '${NOLLENADAS_CRON}' >> /tmp/cn.txt; crontab /tmp/cn.txt && rm -f /tmp/cn.txt"
@@ -512,7 +521,7 @@ echo "      scorecard v3 (simulador del bot, eventos) en cron (cada 30 min)"
 # APARTE por símbolo (liq_eventos_mapa_<SIM>LARGO.json): no toca lo que reescribe el ciclo de 5 minutos. Si falla un símbolo se conserva el
 # archivo anterior y el front cae solo al 1D de 28 días. El caché de Vision va fuera del directorio del colector.
 for f in mapa_largo_prototipo.py mapa_largo_generar.py mapa_largo_cron.py archivar_mapa_largo.py; do
-    sed 's/\r$//' "${REPO_DIR}/${f}" | $SSH "cat > ${COLLECTOR_DIR}/${f}.new && mv ${COLLECTOR_DIR}/${f}.new ${COLLECTOR_DIR}/${f}"
+    sed 's/\r$//' "$(fuente "${f}")" | $SSH "cat > ${COLLECTOR_DIR}/${f}.new && mv ${COLLECTOR_DIR}/${f}.new ${COLLECTOR_DIR}/${f}"
 done
 $SSH "mkdir -p /home/${VM_USER}/mapa-largo-cache"
 MAPALARGO_CRON="40 3 * * * flock -n /tmp/liq-mapa_largo.lock -c \"cd ${COLLECTOR_DIR} && MAPA_LARGO_CACHE=/home/${VM_USER}/mapa-largo-cache nice -n 19 ./venv/bin/python3 mapa_largo_cron.py >> ${COLLECTOR_DIR}/mapa_largo.log 2>&1\""
@@ -524,7 +533,7 @@ $SSH "mkdir -p /home/${VM_USER}/liq-archivo/mapa_largo; crontab -l 2>/dev/null |
 echo "      archivo diario del mapa largo en cron (04:30 UTC)"
 # Contexto macro con historia (liquidez neta de la Fed, SOFR-IORB, curva, COT de la CFTC) para /contexto/: sólo lee APIs públicas y escribe
 # macro_contexto.json (nginx: /api/macro-contexto.json). Dos veces al día (FRED publica los jueves de noche, la CFTC los viernes). Es contexto, no señal.
-sed 's/$//' "${REPO_DIR}/contexto_macro.py" | $SSH "cat > ${COLLECTOR_DIR}/contexto_macro.py.new && mv ${COLLECTOR_DIR}/contexto_macro.py.new ${COLLECTOR_DIR}/contexto_macro.py"
+sed 's/\r$//' "$(fuente contexto_macro.py)" | $SSH "cat > ${COLLECTOR_DIR}/contexto_macro.py.new && mv ${COLLECTOR_DIR}/contexto_macro.py.new ${COLLECTOR_DIR}/contexto_macro.py"
 MACRO_CRON="23 6,22 * * * flock -n /tmp/liq-contexto_macro.lock -c \"cd ${COLLECTOR_DIR} && ./venv/bin/python3 contexto_macro.py >> ${COLLECTOR_DIR}/contexto_macro.log 2>&1\""
 $SSH "crontab -l 2>/dev/null | grep -v 'contexto_macro.py' > /tmp/cmc.txt || true; echo '${MACRO_CRON}' >> /tmp/cmc.txt; crontab /tmp/cmc.txt && rm -f /tmp/cmc.txt"
 echo "      contexto macro en cron (06:23 y 22:23 UTC)"
@@ -541,7 +550,7 @@ BASES_CRON="17 4 * * * flock -n /tmp/liq-backup_bases.lock -c \"${COLLECTOR_DIR}
 $SSH "crontab -l 2>/dev/null | grep -v 'backup_bases.sh' > /tmp/cbb.txt || true; echo '${BASES_CRON}' >> /tmp/cbb.txt; crontab /tmp/cbb.txt && rm -f /tmp/cbb.txt"
 echo "      backup diario de journal.db y archivo del tracker en cron (04:17 UTC)"
 for f in signal_scorecard.py signal_tracker.py; do
-    scp -q "${REPO_DIR}/${f}" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/${f}"
+    scp -q "$(fuente "${f}")" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/${f}"
 done
 # Con los finales de línea normalizados: ver el comentario de ciclo_eventos.sh más arriba.
 sed 's/\r$//' "${REPO_DIR}/correr_bot.sh" | $SSH "cat > ${COLLECTOR_DIR}/correr_bot.sh"
@@ -551,7 +560,7 @@ $SSH "chmod +x ${COLLECTOR_DIR}/correr_bot.sh"
 # sólo junta datos, y sin él la liquidez no se puede medir por mediana y todas
 # las señales se rechazan con "sólo N muestras de libro". A diferencia del
 # ciclo del bot, habilitarlo no tiene consecuencias.
-scp -q "${REPO_DIR}/muestreador_libro.py" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/"
+scp -q "$(fuente muestreador_libro.py)" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/"
 MUESTREADOR_CRON="* * * * * cd ${COLLECTOR_DIR} && ${COLLECTOR_DIR}/venv/bin/python3 muestreador_libro.py >> ${COLLECTOR_DIR}/muestreador.log 2>&1"
 $SSH "
     crontab -l 2>/dev/null | grep -v 'muestreador_libro.py' > /tmp/cm.txt || true

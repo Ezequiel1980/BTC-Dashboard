@@ -233,7 +233,7 @@ def test_el_manifiesto_real_es_valido():
     repos = {i["repo"]: i for i in man["items"]}
     for ruta in ("execution/ciclo.py", "signals/motor.py", "bot_signals.py", "correr_bot.sh", "liq_pools_eventos.py", "mapa_largo_generar.py", "validacion.py"):
         assert repos[ruta]["protegido"], ruta
-    for ruta in ("healthcheck.py", "contexto_macro.py", "archivar_mapa_largo.py", "qa/captura.py"):
+    for ruta in ("vm/home/healthcheck.py", "vm/liq-collector/contexto_macro.py", "vm/liq-collector/archivar_mapa_largo.py", "qa/captura.py"):
         assert ruta in repos and not repos[ruta]["protegido"], ruta
     assert "bot_cron.sh" not in repos and "btc_cycle/collector.py" not in repos             # excluidos con motivo
     assert all(e["motivo"] for e in man["excluidos"])
