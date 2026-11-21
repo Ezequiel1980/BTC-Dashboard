@@ -40,17 +40,58 @@
  */
 
 /**
+ * Primera columna que entra en el filtro de antigüedad "nacidos en las últimas N horas".
+ *
+ * El "ahora" es la última columna del propio timeframe (la del borde derecho, donde viven los pools vivos), no el reloj
+ * del navegador: así el filtro significa lo mismo con datos de hace una hora que con datos en vivo.
+ *
+ * @returns {number} 0 = sin filtro (todas las columnas); nCols = ninguna columna alcanza
+ */
+export function columnaMinimaPorEdad(tf, edadMaxHoras) {
+  if (!(edadMaxHoras > 0) || !tf?.times?.length) return 0;
+  const t = tf.times;
+  const ref = Date.parse(t[t.length - 1]);
+  if (!Number.isFinite(ref)) return 0;
+  const corte = ref - edadMaxHoras * 3600000;
+  for (let c = 0; c < t.length; c++) {
+    if (Date.parse(t[c]) >= corte) return c;
+  }
+  return t.length;
+}
+
+/**
  * @param {object} tf        un timeframe del JSON de eventos
  * @param {object} opts
  * @param {string[]} opts.niveles   apalancamientos a incluir ('x25', …)
  * @param {string[]} opts.sides     ['long','short'] o uno
  * @param {boolean} opts.clusters   agrupar filas contiguas
+ * @param {number} opts.edadMaxHoras  sólo pools nacidos en las últimas N horas (0 = todos)
  * @returns {object|null} { times, prices, bucket, nCols, nRows, porNivel }
  */
 export function expandirEventos(tf, {
-  niveles = null, sides = ['long', 'short'], clusters = true,
+  niveles = null, sides = ['long', 'short'], clusters = true, fusion = 1, edadMaxHoras = 0,
 } = {}) {
   if (!tf?.segments || !tf.times?.length || !tf.prices?.length) return null;
+  // FUSIÓN DE FILAS (sólo vista): suma `fusion` filas vecinas en una. El dato del modelo no cambia; en 5m las filas de 0,03% miden ~1,5 px
+  // y un pool queda partido en rayas finas. Con filas más gruesas el pool se lee como una zona.
+  const k = Math.max(1, Math.floor(fusion));
+  if (k > 1) {
+    const nF = Math.ceil(tf.prices.length / k);
+    const precios = Array.from({ length: nF }, (_, g) => {
+      const grupo = tf.prices.slice(g * k, g * k + k);
+      return grupo.reduce((a, b) => a + b, 0) / grupo.length;
+    });
+    const segments = {};
+    for (const [lev, lados] of Object.entries(tf.segments)) {
+      segments[lev] = {};
+      for (const [lado, segs] of Object.entries(lados || {})) segments[lev][lado] = (segs || []).map(([f, c0, c1, v]) => [Math.floor(f / k), c0, c1, v]);
+    }
+    tf = { ...tf, prices: precios, segments, bucket: tf.bucket * k };
+  }
+
+  // FILTRO DE ANTIGÜEDAD (sólo vista, como el "Custom" de Trading Different): con N > 0 sólo se dibujan los pools NACIDOS en las
+  // últimas N horas. 0 = todos, que es el comportamiento de siempre.
+  const cMin = columnaMinimaPorEdad(tf, edadMaxHoras);
 
   const disponibles = Object.keys(tf.segments);
   const usar = niveles && niveles.length
@@ -79,6 +120,7 @@ export function expandirEventos(tf, {
       for (let i = 0; i < segs.length; i++) {
         const [fila, c0, c1, valor] = segs[i];
         if (fila < 0 || fila >= nRows) continue;
+        if (cMin > 0 && c0 < cMin) continue;      // nació antes del corte de antigüedad
         const desde = Math.max(0, c0);
         const hasta = Math.min(nCols - 1, c1);
         if (hasta < desde) continue;

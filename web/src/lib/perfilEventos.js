@@ -1,4 +1,5 @@
 import { carrilPerfil } from './layoutDerecha.js';
+import { columnaMinimaPorEdad } from './eventosMapa.js';
 
 /**
  * PerfilEventosPrimitive — el perfil del modelo por eventos, como el de
@@ -287,8 +288,9 @@ export class PerfilEventosPrimitive {
  * columnas contaría cien veces un pool que estuvo cien velas.
  */
 export function perfilDesde(tf, { niveles: filtro = null,
-                                  sides = ['long', 'short'] } = {}) {
+                                  sides = ['long', 'short'], edadMaxHoras = 0 } = {}) {
   if (!tf?.segments || !tf.prices?.length) return null;
+  const cMin = columnaMinimaPorEdad(tf, edadMaxHoras);   // mismo filtro de antigüedad que el heatmap
 
   const nCols = tf.times.length;
   const ultima = nCols - 1;
@@ -302,6 +304,7 @@ export function perfilDesde(tf, { niveles: filtro = null,
         // Sólo los segmentos que llegan al presente: lo que sigue vivo.
         if (c1 < ultima) continue;
         if (c0 > ultima) continue;
+        if (cMin > 0 && c0 < cMin) continue;
         const k = `${fila}|${lado}`;
         const prev = porFila.get(k) || {
           fila, lado, precio: tf.prices[fila], total: 0, porTier: {},

@@ -96,6 +96,7 @@ const MAX_MARKERS = 40;
  * cinco minutos: si los datos vinieran recortados al encuadre, un movimiento
  * del 1% dejaría el borde del mapa sin nada que dibujar.
  */
+const FUSION_FILAS = { '5m': 3, '15m': 2 };
 const RANGO_VISTA = { '5m': 0.015, '15m': 0.03, '1h': 0.05, '4h': 0.05, '1d': 0.10 };
 
 /**
@@ -376,6 +377,8 @@ export default function LiquidationChart({
   // liquidan a 1-2% del precio.
   const [nivelesEv, setNivelesEv] = useState(['x10', 'x25', 'x50', 'x100']);
   const [ladosEv, setLadosEv] = useState(['long', 'short']);
+  // Filtro de antigüedad del mapa por eventos: sólo pools nacidos en las últimas N horas (0 = todos). Sólo vista.
+  const [edadHoras, setEdadHoras] = useState(0);
   // p30 y no p50: con p50 se descartaba la mitad de las celdas antes de
   // pintar, y el mapa quedaba como líneas sueltas en vez de zonas. El
   // deslizador llega hasta 0 para ver la foto completa.
@@ -1048,6 +1051,13 @@ export default function LiquidationChart({
   // El orden entre efectos no se arregla con más dependencias: se arregla
   // declarando el dato antes de quien lo necesita.
 
+  // Cuántas horas abarca la ventana del timeframe activo: los atajos del filtro de antigüedad sólo tienen sentido por debajo.
+  const ventanaHoras = useMemo(() => {
+    const t = eventos?.timeframes?.[timeframe]?.times;
+    if (!t?.length) return 0;
+    return Math.round((Date.parse(t[t.length - 1]) - Date.parse(t[0])) / 3600000);
+  }, [eventos, timeframe]);
+
   const mapaEventos = useMemo(() => {
     if (modelo !== 'eventos') return null;
     const tf = eventos?.timeframes?.[timeframe];
@@ -1064,16 +1074,21 @@ export default function LiquidationChart({
       // franjas mezcladas dentro de una zona y el color que cambia con el
       // tiempo en una misma fila.
       clusters: false,
+      fusion: FUSION_FILAS[timeframe] || 1,
+      edadMaxHoras: edadHoras,
     });
-  }, [modelo, eventos, timeframe, nivelesEv, ladosEv]);
+  }, [modelo, eventos, timeframe, nivelesEv, ladosEv, edadHoras]);
 
   // La curva de percentiles absolutos del timeframe activo. La publica el
   // servidor en `escala_abs` y es por timeframe: el valor de una celda
   // depende del alto de su bucket, que va de 0,03% en 5m a 0,15% en 4h.
-  const escalaAbs = useMemo(
-    () => eventos?.timeframes?.[timeframe]?.escala_abs || null,
-    [eventos, timeframe],
-  );
+  // Con filas fusionadas (FUSION_FILAS) cada celda suma k filas: la curva de percentiles se escala por k para que el color siga diciendo lo mismo.
+  const escalaAbs = useMemo(() => {
+    const e = eventos?.timeframes?.[timeframe]?.escala_abs || null;
+    const k = FUSION_FILAS[timeframe] || 1;
+    if (!e || k === 1 || !Array.isArray(e.v)) return e;
+    return { ...e, v: e.v.map((x) => x * k) };
+  }, [eventos, timeframe]);
 
   useEffect(() => {
     // El mapa que manda el encuadre: el de eventos cuando está activo.
@@ -1270,8 +1285,8 @@ export default function LiquidationChart({
     if (modelo !== 'eventos') return null;
     const tf = eventos?.timeframes?.[timeframe];
     if (!tf) return null;
-    return perfilDesde(tf, { niveles: nivelesEv, sides: ladosEv });
-  }, [modelo, eventos, timeframe, nivelesEv, ladosEv]);
+    return perfilDesde(tf, { niveles: nivelesEv, sides: ladosEv, edadMaxHoras: edadHoras });
+  }, [modelo, eventos, timeframe, nivelesEv, ladosEv, edadHoras]);
 
   useEffect(() => {
     // Mismo criterio que el perfil de cohortes: oculto se le pasa null para
@@ -1690,7 +1705,7 @@ export default function LiquidationChart({
 
           <span className="text-[11px] text-gray-400">
             {modelo === 'eventos'
-              ? `${(largo1d && timeframe === '1d') ? `últimos ${(eventos.timeframes['1d'].times.length - 1)} días${textoEdadLargo(eventos.largo_generado_at)}` : (VENTANA_TEXTO[timeframe] ?? '')} · ±${textoRango} · sólo OI medido`
+              ? `${(largo1d && timeframe === '1d') ? `últimos ${(eventos.timeframes['1d'].times.length - 1)} días${textoEdadLargo(eventos.largo_generado_at)}` : (VENTANA_TEXTO[timeframe] ?? '')} · ±${textoRango} · sólo OI medido${edadHoras > 0 ? ` · nacidos en las últimas ${edadHoras} h` : ''}`
               : (denseTf
                   ? `celdas de ${timeframe}` +
                     (soloReal
@@ -1773,6 +1788,39 @@ export default function LiquidationChart({
               >
                 Scalping
               </Boton>
+            </Grupo>
+
+            {/* Antigüedad: sólo los pools nacidos en las últimas N horas (el "Custom" de Trading Different). 0 = todos. */}
+            <Grupo titulo="Antigüedad">
+              <Boton
+                activo={edadHoras === 0}
+                onClick={() => setEdadHoras(0)}
+                titulo="todos los pools de la ventana"
+              >
+                Todos
+              </Boton>
+              {[[6, '6 h'], [12, '12 h'], [24, '24 h'], [72, '3 d'], [168, '7 d']]
+                .filter(([h]) => h < ventanaHoras)
+                .map(([h, lbl]) => (
+                  <Boton
+                    key={h}
+                    activo={edadHoras === h}
+                    onClick={() => setEdadHoras(h)}
+                    titulo={`sólo pools nacidos en las últimas ${lbl}`}
+                  >
+                    {lbl}
+                  </Boton>
+                ))}
+              <input
+                type="number"
+                min="0"
+                step="1"
+                value={edadHoras || ''}
+                placeholder="h"
+                onChange={(e) => setEdadHoras(Math.max(0, Math.floor(Number(e.target.value)) || 0))}
+                title="horas a mirar hacia atrás (0 o vacío = todos)"
+                className="w-12 bg-[#171b26] px-1 py-1 text-[11px] text-slate-300 outline-none placeholder:text-slate-600"
+              />
             </Grupo>
 
             {/* El eje vertical está fijo a propósito (ver ALCANCE_EV): sin

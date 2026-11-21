@@ -39,9 +39,13 @@ export function nivelesPlanos({ porTier = null, pools = null, precio }) {
  * Devuelve { barras: [{x0, x1, centro, total, porTier}], maxBarra, cumAbajo: [{precio, valor}], cumArriba: [...], totalAbajo, totalArriba, lo, hi }.
  */
 export function armarMapa(niveles, precio, rangoPct = 10, nBarras = 120, tiersVisibles = TIERS) {
-  const lo = precio - (precio * rangoPct) / 100;
-  const hi = precio + (precio * rangoPct) / 100;
-  const ancho = (hi - lo) / nBarras;
+  // Rejilla FIJA: el ancho de barra es un valor "redondo" (1, 2, 2,5, 5 × 10^n) y los bordes son múltiplos de ese ancho, no del precio actual.
+  // Antes los bordes se movían con cada tick de precio y los niveles saltaban de una barra a la vecina (el gráfico "temblaba").
+  const ancho = pasoRedondo(((2 * precio * rangoPct) / 100 / nBarras) * (1 + 1e-9));
+  const EPS = 1e-9;   // el ruido de coma flotante (100 × 0,9 = 90,00000000000001) no debe sumar una barra
+  const lo = Math.floor((precio * (1 - rangoPct / 100)) / ancho + EPS) * ancho;
+  const hi = Math.ceil((precio * (1 + rangoPct / 100)) / ancho - EPS) * ancho;
+  nBarras = Math.round((hi - lo) / ancho);
   const barras = Array.from({ length: nBarras }, (_, i) => ({
     x0: lo + i * ancho, x1: lo + (i + 1) * ancho, centro: lo + (i + 0.5) * ancho, total: 0, porTier: { x10: 0, x25: 0, x50: 0, x100: 0 },
   }));
@@ -69,6 +73,14 @@ export function armarMapa(niveles, precio, rangoPct = 10, nBarras = 120, tiersVi
     return { precio: b.centro, valor: acc };
   });
   return { barras, maxBarra, cumAbajo, cumArriba, totalAbajo, totalArriba: acc, lo, hi };
+}
+
+/** Redondea un ancho al paso 1/2/2,5/5 × 10^n más cercano hacia abajo (así hay al menos las barras pedidas). */
+export function pasoRedondo(v) {
+  if (!(v > 0)) return 1;
+  const e = 10 ** Math.floor(Math.log10(v));
+  const f = v / e;
+  return (f >= 5 ? 5 : f >= 2.5 ? 2.5 : f >= 2 ? 2 : 1) * e;
 }
 
 /** Un techo "redondo" para un eje: 3,4M -> 4M. */
