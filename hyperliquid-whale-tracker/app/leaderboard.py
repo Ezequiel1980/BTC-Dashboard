@@ -16,6 +16,7 @@ bonitos los arma HyperDash con su propia heurística, no la API oficial.
 from __future__ import annotations
 
 import logging
+import re
 from datetime import datetime, timezone
 
 import httpx
@@ -182,6 +183,25 @@ def fetch_leaderboard(client: httpx.Client) -> list[dict]:
     return r.json().get("leaderboardRows", [])
 
 
+_DIRECCION = re.compile(r"^0x[0-9a-f]{40}$")
+
+
+def parse_fijas(texto: str) -> list[str]:
+    """`HLWT_FIJAS="0xAbc…,0xDef…"` -> direcciones en minúsculas, sin repetidas. Una entrada que no sea una dirección se
+    ignora CON aviso (un error de tipeo no debe tumbar el refresh ni fijar algo inesperado)."""
+    out: list[str] = []
+    for crudo in (texto or "").split(","):
+        d = crudo.strip().lower()
+        if not d:
+            continue
+        if not _DIRECCION.match(d):
+            logger.warning("HLWT_FIJAS: %r no es una dirección válida, se ignora", crudo.strip())
+            continue
+        if d not in out:
+            out.append(d)
+    return out
+
+
 def refresh_tracked_wallets(db: Database) -> dict:
     now = datetime.now(timezone.utc).strftime(TS_FORMAT)
     try:
@@ -207,6 +227,9 @@ def refresh_tracked_wallets(db: Database) -> dict:
             settings.min_month_volume_usd,
         )
     result = db.sync_tracked_wallets(top, now)
+    fijas = parse_fijas(settings.fijas)
+    if fijas:
+        result["fijas"] = db.set_pinned(fijas, now)
     n_hft = sum(1 for w in top if w["trading_style"] == "high_frequency")
     db.record_run(
         now, "leaderboard_refresh", ok=True,

@@ -43,7 +43,11 @@ CREATE TABLE IF NOT EXISTS rhwt_tracked_wallets (
     -- ver collector.py.
     last_fill_time   INTEGER,
     added_at         TEXT NOT NULL,
-    deactivated_at   TEXT
+    deactivated_at   TEXT,
+    -- Wallet FIJA: nunca se desactiva por salir del top del leaderboard. La selección por cuotas rota las wallets, y rotar
+    -- destruye justo lo que se quiere medir (si el desempeño de entradas posteriores a `added_at` persiste): una wallet
+    -- que sale deja de acumular días. Las fijas conservan su `added_at` y su cursor de fills.
+    pinned           INTEGER NOT NULL DEFAULT 0
 );
 
 -- Fills ya vistos. UNIQUE por (tx_hash, wallet, coin): un mismo fill nunca
@@ -157,6 +161,7 @@ class Database:
     def _init(self) -> None:
         with self.connect() as conn:
             self._migrate_add_trading_style(conn)
+            self._migrate_add_pinned(conn)
             self._migrate_runs_con_id(conn)
             conn.executescript(SCHEMA)
 
@@ -170,6 +175,14 @@ class Database:
             return  # tabla nueva (la crea SCHEMA con la columna ya incluida) o ya migrada
         conn.execute("ALTER TABLE rhwt_tracked_wallets ADD COLUMN month_turnover REAL")
         conn.execute("ALTER TABLE rhwt_tracked_wallets ADD COLUMN trading_style TEXT")
+
+    @staticmethod
+    def _migrate_add_pinned(conn: sqlite3.Connection) -> None:
+        """`pinned` es una columna nueva: ADD COLUMN no destructivo. Todas las existentes quedan en 0 (no fijas)."""
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(rhwt_tracked_wallets)")}
+        if not cols or "pinned" in cols:
+            return  # tabla nueva (SCHEMA ya la trae) o ya migrada
+        conn.execute("ALTER TABLE rhwt_tracked_wallets ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
 
     @staticmethod
     def _migrate_runs_con_id(conn: sqlite3.Connection) -> None:
@@ -197,7 +210,7 @@ class Database:
         with self.connect() as conn:
             existing_active = {
                 r["address"] for r in conn.execute(
-                    "SELECT address FROM rhwt_tracked_wallets WHERE tracking_active=1"
+                    "SELECT address FROM rhwt_tracked_wallets WHERE tracking_active=1 AND pinned=0"
                 )
             }
             incoming = {w["address"] for w in wallets}
@@ -220,7 +233,43 @@ class Database:
                         w.get("month_turnover"), w.get("trading_style"), now_ts,
                     ),
                 )
+            # Las fijas vuelven a estar activas aunque el leaderboard ya no las traiga. Su cursor `last_fill_time` y su
+            # `added_at` NO se tocan: el próximo sondeo recupera los fills del hueco y la ventana fuera de muestra sigue igual.
+            conn.execute(
+                "UPDATE rhwt_tracked_wallets SET tracking_active=1, deactivated_at=NULL "
+                "WHERE pinned=1 AND tracking_active=0"
+            )
         return {"active": len(wallets), "deactivated": len(to_deactivate)}
+
+    def set_pinned(self, addresses: list[str], now_ts: str) -> dict:
+        """Fija wallets: quedan activas y no se desactivan al salir del top. Si la dirección no estaba trackeada se agrega
+        (sin datos del leaderboard: rank NULL); si estaba, conserva `added_at`, `last_fill_time` y todo lo demás.
+        Devuelve cuántas se agregaron nuevas y cuántas se reactivaron."""
+        nuevas = reactivadas = 0
+        with self.connect() as conn:
+            for addr in addresses:
+                fila = conn.execute(
+                    "SELECT tracking_active FROM rhwt_tracked_wallets WHERE address=?", (addr,)).fetchone()
+                if fila is None:
+                    conn.execute(
+                        "INSERT INTO rhwt_tracked_wallets (address, tracking_active, added_at, pinned) VALUES (?,1,?,1)",
+                        (addr, now_ts))
+                    nuevas += 1
+                else:
+                    if not fila["tracking_active"]:
+                        reactivadas += 1
+                    conn.execute(
+                        "UPDATE rhwt_tracked_wallets SET pinned=1, tracking_active=1, deactivated_at=NULL WHERE address=?",
+                        (addr,))
+        return {"nuevas": nuevas, "reactivadas": reactivadas}
+
+    def pin_all_active(self) -> list[str]:
+        """Fija TODAS las wallets activas ahora. Devuelve sus direcciones."""
+        with self.connect() as conn:
+            dirs = [r["address"] for r in conn.execute(
+                "SELECT address FROM rhwt_tracked_wallets WHERE tracking_active=1 AND pinned=0")]
+            conn.execute("UPDATE rhwt_tracked_wallets SET pinned=1 WHERE tracking_active=1")
+        return dirs
 
     def active_wallets(self) -> list[dict]:
         """TODAS las trackeadas, incluidas las de alta frecuencia — para

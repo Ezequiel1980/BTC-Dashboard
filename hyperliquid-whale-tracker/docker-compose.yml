@@ -28,6 +28,8 @@ services:
 
     environment:
       HLWT_DB_PATH: /data/whale_tracker.db
+      # Wallets que nunca rotan (direcciones separadas por coma). Ver app/fijar.py para fijar las ya trackeadas.
+      HLWT_FIJAS: ${HLWT_FIJAS:-}
       HLWT_TOP_N: ${HLWT_TOP_N:-30}
       HLWT_MIN_ACCOUNT_VALUE_USD: ${HLWT_MIN_ACCOUNT_VALUE_USD:-1000000}
       HLWT_LEADERBOARD_REFRESH_HOURS: ${HLWT_LEADERBOARD_REFRESH_HOURS:-6}

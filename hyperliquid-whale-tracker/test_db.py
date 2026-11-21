@@ -196,6 +196,110 @@ with Database(viejo_path).connect() as _cx:
     check("no queda la tabla temporal de la migración", not _cx.execute(
         "SELECT 1 FROM sqlite_master WHERE name='rhwt_runs_viejo'").fetchone())
 
+print("wallets fijas (no rotan)")
+A1, A2, A3 = "0x" + "a" * 40, "0x" + "b" * 40, "0x" + "c" * 40
+
+
+def _fila(d, addr):
+    with d.connect() as c:
+        r = c.execute("SELECT * FROM rhwt_tracked_wallets WHERE address=?", (addr,)).fetchone()
+    return dict(r) if r else None
+
+
+d11 = new_db()
+d11.sync_tracked_wallets([wallet(A1, 1), wallet(A2, 2), wallet(A3, 3)], "2026-11-01 00:00:00")
+d11.set_last_fill_time(A1, 1_700_000_000_000)
+check("sin fijar nada, todas arrancan como no fijas", all(_fila(d11, a)["pinned"] == 0 for a in (A1, A2, A3)))
+fijadas = d11.pin_all_active()
+check("pin_all_active fija las tres y devuelve sus direcciones", sorted(fijadas) == sorted([A1, A2, A3]) and
+      all(_fila(d11, a)["pinned"] == 1 for a in (A1, A2, A3)))
+
+# Un refresh posterior ya NO trae a A1 ni A3: el leaderboard rotó.
+r = d11.sync_tracked_wallets([wallet(A2, 1), wallet("0x" + "d" * 40, 2)], "2026-11-10 00:00:00")
+check("las fijas NO se desactivan al salir del top", _fila(d11, A1)["tracking_active"] == 1 and
+      _fila(d11, A3)["tracking_active"] == 1 and _fila(d11, A1)["deactivated_at"] is None)
+check("no cuenta como desactivada ninguna fija", r["deactivated"] == 0)
+d11.sync_tracked_wallets([wallet("0x" + "d" * 40, 1)], "2026-11-11 00:00:00")
+check("una fija ausente del refresh sigue activa, y la nueva ('d') queda activa",
+      _fila(d11, A2)["tracking_active"] == 1 and _fila(d11, "0x" + "d" * 40)["tracking_active"] == 1)
+d11.sync_tracked_wallets([wallet(A1, 5)], "2026-11-12 00:00:00")
+check("una no fija ('d') que sale del top se desactiva",
+      _fila(d11, "0x" + "d" * 40)["tracking_active"] == 0 and _fila(d11, "0x" + "d" * 40)["deactivated_at"] == "2026-11-12 00:00:00")
+check("actualizar los datos del leaderboard no desfija", _fila(d11, A1)["pinned"] == 1 and _fila(d11, A1)["rank"] == 5)
+check("las fijas conservan su cursor de fills", _fila(d11, A1)["last_fill_time"] == 1_700_000_000_000)
+
+# Reactivar una desactivada (el caso de 0x5b5d): se conserva added_at y el cursor.
+d12 = new_db()
+d12.sync_tracked_wallets([wallet(A1, 1)], "2026-09-09 02:00:00")
+d12.set_last_fill_time(A1, 1_790_000_000_000)
+d12.sync_tracked_wallets([wallet(A2, 1)], "2026-11-16 18:00:00")
+check("antes de fijarla, A1 quedó desactivada por la rotación", _fila(d12, A1)["tracking_active"] == 0)
+res = d12.set_pinned([A1], "2026-11-21 20:00:00")
+f = _fila(d12, A1)
+check("set_pinned la reactiva y la cuenta como reactivada", f["tracking_active"] == 1 and f["pinned"] == 1 and
+      f["deactivated_at"] is None and res == {"nuevas": 0, "reactivadas": 1})
+check("conserva added_at (la ventana fuera de muestra no se mueve)", f["added_at"] == "2026-09-09 02:00:00")
+check("conserva el cursor: el próximo sondeo recupera el hueco", f["last_fill_time"] == 1_790_000_000_000)
+check("vuelve a pollearse", A1 in [w["address"] for w in d12.active_wallets_for_polling()])
+
+# Una dirección que no estaba en la base.
+res = d12.set_pinned([A3], "2026-11-21 20:00:00")
+f = _fila(d12, A3)
+check("una dirección nueva se agrega activa y fija, sin inventar datos del leaderboard",
+      res == {"nuevas": 1, "reactivadas": 0} and f["pinned"] == 1 and f["tracking_active"] == 1 and
+      f["rank"] is None and f["added_at"] == "2026-11-21 20:00:00" and f["last_fill_time"] is None)
+check("fijar dos veces no duplica ni rompe", d12.set_pinned([A3], "2026-11-22 00:00:00") == {"nuevas": 0, "reactivadas": 0} and
+      _fila(d12, A3)["added_at"] == "2026-11-21 20:00:00")
+
+# Una fija de alta frecuencia sigue sin pollearse (fijar no pisa esa regla).
+d13 = new_db()
+d13.sync_tracked_wallets([wallet(A1, 1, trading_style="high_frequency", month_turnover=168.0)], "2026-11-01 00:00:00")
+d13.set_pinned([A1], "2026-11-02 00:00:00")
+check("una fija 'high_frequency' sigue excluida del polling", d13.active_wallets_for_polling() == [])
+
+# Migración: una base de antes de `pinned`.
+legacy2 = Path(tempfile.mkdtemp()) / "sin_pinned.db"
+_c2 = sqlite3.connect(legacy2)
+_c2.execute("""
+    CREATE TABLE rhwt_tracked_wallets (
+        address TEXT PRIMARY KEY, rank INTEGER, pnl_alltime REAL, account_value REAL, month_turnover REAL,
+        trading_style TEXT, tracking_active INTEGER NOT NULL DEFAULT 1, last_fill_time INTEGER,
+        added_at TEXT NOT NULL, deactivated_at TEXT
+    )
+""")
+_c2.execute("INSERT INTO rhwt_tracked_wallets (address, rank, tracking_active, added_at) VALUES (?,?,?,?)",
+            (A1, 1, 1, "2026-09-09 00:00:00"))
+_c2.commit()
+_c2.close()
+d14 = Database(legacy2)
+check("la migración agrega `pinned` en 0 y no pierde la fila", _fila(d14, A1)["pinned"] == 0 and _fila(d14, A1)["rank"] == 1)
+check("reabrir una base ya migrada no falla", Database(legacy2).active_wallets()[0]["address"] == A1)
+
+# parse_fijas
+from app.leaderboard import parse_fijas  # noqa: E402
+check("parse_fijas: minúsculas, sin repetidas, ignora vacías",
+      parse_fijas(" 0x" + "A" * 40 + " , ," + A2 + "," + A2 + ",") == [A1, A2])
+check("parse_fijas: lo que no es una dirección se ignora (no tumba el refresh)",
+      parse_fijas("hola,0x123," + A1) == [A1])
+check("parse_fijas: vacío", parse_fijas("") == [] and parse_fijas(None) == [])
+
+# app/fijar.py (el comando)
+import os as _os  # noqa: E402
+_os.environ["HLWT_DB_PATH"] = str(Path(tempfile.mkdtemp()) / "fijar.db")
+import importlib  # noqa: E402
+import app.config as _cfg  # noqa: E402
+importlib.reload(_cfg)
+import app.db as _dbm, app.fijar as _fijar  # noqa: E402,E401
+importlib.reload(_fijar)
+_fijar.settings = _cfg.settings
+_d = Database(_cfg.settings.db_path)
+_d.sync_tracked_wallets([wallet(A1, 1), wallet(A2, 2)], "2026-11-01 00:00:00")
+_d.sync_tracked_wallets([wallet(A1, 1)], "2026-11-05 00:00:00")        # A2 se desactiva
+check("(antes) A2 está desactivada", _fila(_d, A2)["tracking_active"] == 0)
+check("el comando devuelve 0", _fijar.main(["--activas", A2]) == 0)
+check("--activas fijó A1 y la dirección dada reactivó A2",
+      _fila(_d, A1)["pinned"] == 1 and _fila(_d, A2)["pinned"] == 1 and _fila(_d, A2)["tracking_active"] == 1)
+
 print()
 if fails:
     print("%d PRUEBA(S) FALLARON: %s" % (len(fails), fails))

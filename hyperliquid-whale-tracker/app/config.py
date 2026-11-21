@@ -64,6 +64,9 @@ class Settings:
     # ── Snapshots de posiciones y clasificación del libro ────────────────────
     positions_poll_minutes: int = _i("HLWT_POSITIONS_POLL_MINUTES", 15)
     positions_retention_days: int = _i("HLWT_POSITIONS_RETENTION_DAYS", 7)
+    # Direcciones a mantener SIEMPRE trackeadas (separadas por coma), además de las que el leaderboard elija. Se aplican en cada
+    # refresh. Las que ya están en la base se fijan con `python -m app.fijar` (ver fijar.py).
+    fijas: str = os.environ.get("HLWT_FIJAS", "")
     # Dónde se archivan (comprimidas) las posiciones antes de purgarlas. Dentro del volumen de datos. Vacío = purga sin archivar.
     archive_dir: str = os.environ.get("HLWT_ARCHIVE_DIR", "/data/archivo")
 
