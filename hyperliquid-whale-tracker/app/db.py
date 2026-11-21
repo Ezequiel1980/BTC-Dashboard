@@ -121,13 +121,18 @@ CREATE TABLE IF NOT EXISTS rhwt_wallet_snapshots (
     PRIMARY KEY (snapshot_at, wallet)
 );
 
+-- Una fila por corrida. La clave es un id propio y NO `ts`: los jobs de fills (cada 2 min), posiciones (15) y
+-- ranking (1 h) arrancan juntos en el segundo 0 de varios minutos, y con `ts` como clave el INSERT OR REPLACE
+-- dejaba sólo a uno (se perdían ~48 de 720 corridas de fills por día en /api/health).
 CREATE TABLE IF NOT EXISTS rhwt_runs (
-    ts      TEXT PRIMARY KEY,
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts      TEXT NOT NULL,
     job     TEXT NOT NULL,   -- 'leaderboard_refresh' | 'fills_poll' | 'positions_poll'
     ok      INTEGER NOT NULL,
     detail  TEXT,
     error   TEXT
 );
+CREATE INDEX IF NOT EXISTS idx_runs_ts ON rhwt_runs(ts);
 """
 
 
@@ -152,6 +157,7 @@ class Database:
     def _init(self) -> None:
         with self.connect() as conn:
             self._migrate_add_trading_style(conn)
+            self._migrate_runs_con_id(conn)
             conn.executescript(SCHEMA)
 
     @staticmethod
@@ -164,6 +170,22 @@ class Database:
             return  # tabla nueva (la crea SCHEMA con la columna ya incluida) o ya migrada
         conn.execute("ALTER TABLE rhwt_tracked_wallets ADD COLUMN month_turnover REAL")
         conn.execute("ALTER TABLE rhwt_tracked_wallets ADD COLUMN trading_style TEXT")
+
+    @staticmethod
+    def _migrate_runs_con_id(conn: sqlite3.Connection) -> None:
+        """`rhwt_runs` tenía `ts` como clave primaria: dos corridas en el mismo segundo se pisaban. Cambiar una clave
+        obliga a recrear la tabla; se hace en UNA transacción y sin perder ninguna fila."""
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(rhwt_runs)")}
+        if not cols or "id" in cols:
+            return  # tabla nueva (la crea SCHEMA) o ya migrada
+        conn.execute("BEGIN")
+        conn.execute("ALTER TABLE rhwt_runs RENAME TO rhwt_runs_viejo")
+        conn.execute(
+            "CREATE TABLE rhwt_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, job TEXT NOT NULL, "
+            "ok INTEGER NOT NULL, detail TEXT, error TEXT)")
+        conn.execute("INSERT INTO rhwt_runs (ts, job, ok, detail, error) "
+                     "SELECT ts, job, ok, detail, error FROM rhwt_runs_viejo ORDER BY ts")
+        conn.execute("DROP TABLE rhwt_runs_viejo")
 
     # ── Wallets trackeadas ───────────────────────────────────────────────────
 
@@ -506,11 +528,11 @@ class Database:
     def record_run(self, ts: str, job: str, ok: bool, detail: Optional[str], error: Optional[str]) -> None:
         with self.connect() as conn:
             conn.execute(
-                "INSERT OR REPLACE INTO rhwt_runs (ts, job, ok, detail, error) VALUES (?,?,?,?,?)",
+                "INSERT INTO rhwt_runs (ts, job, ok, detail, error) VALUES (?,?,?,?,?)",
                 (ts, job, 1 if ok else 0, detail, error),
             )
 
     def recent_runs(self, limit: int = 20) -> list[dict]:
         with self.connect() as conn:
-            rows = conn.execute("SELECT * FROM rhwt_runs ORDER BY ts DESC LIMIT ?", (limit,)).fetchall()
+            rows = conn.execute("SELECT ts, job, ok, detail, error FROM rhwt_runs ORDER BY ts DESC, id DESC LIMIT ?", (limit,)).fetchall()
         return [dict(r) for r in rows]

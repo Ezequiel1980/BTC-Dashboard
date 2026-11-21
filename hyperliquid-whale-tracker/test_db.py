@@ -163,6 +163,39 @@ d8 = new_db()
 _poblar(d8)
 check("sin archive_dir se comporta como antes (purga por timestamp)", d8.prune_old_positions(7) >= 8 and _filas(d8) <= 8)
 
+print("rhwt_runs: dos corridas en el mismo segundo")
+db9 = new_db()
+db9.record_run("2026-11-21 15:00:00", "fills_poll", True, "93 fills", None)
+db9.record_run("2026-11-21 15:00:00", "positions_poll", True, "31 de 50", None)
+db9.record_run("2026-11-21 15:00:00", "leaderboard_refresh", False, None, "boom")
+runs = db9.recent_runs(10)
+check("las tres corridas del mismo segundo quedan (antes se pisaban)", sorted(r["job"] for r in runs) ==
+      ["fills_poll", "leaderboard_refresh", "positions_poll"])
+check("recent_runs no expone el id interno", set(runs[0]) == {"ts", "job", "ok", "detail", "error"})
+db9.record_run("2026-11-21 15:02:00", "fills_poll", True, "x", None)
+check("sigue ordenado de más nuevo a más viejo", db9.recent_runs(1)[0]["ts"] == "2026-11-21 15:02:00")
+
+print("rhwt_runs: migración desde el esquema viejo (ts como clave)")
+viejo_path = Path(tempfile.mkdtemp()) / "viejo.db"
+_c = sqlite3.connect(viejo_path)
+_c.execute("CREATE TABLE rhwt_runs (ts TEXT PRIMARY KEY, job TEXT NOT NULL, ok INTEGER NOT NULL, detail TEXT, error TEXT)")
+_c.executemany("INSERT INTO rhwt_runs VALUES (?,?,?,?,?)",
+               [("2026-11-20 10:00:00", "fills_poll", 1, "a", None), ("2026-11-20 10:02:00", "fills_poll", 0, None, "err"),
+                ("2026-11-20 10:15:00", "positions_poll", 1, "b", None)])
+_c.commit()
+_c.close()
+db10 = Database(viejo_path)
+runs = db10.recent_runs(10)
+check("la migración conserva todas las filas", len(runs) == 3)
+check("conserva el contenido (incluido el error)", any(r["error"] == "err" and r["ok"] == 0 for r in runs))
+db10.record_run("2026-11-20 10:15:00", "fills_poll", True, "mismo segundo", None)
+check("después de migrar, el mismo segundo ya no se pisa", len(db10.recent_runs(10)) == 4)
+Database(viejo_path)  # reabrir no vuelve a migrar ni falla
+check("reabrir una base ya migrada no pierde nada", len(Database(viejo_path).recent_runs(10)) == 4)
+with Database(viejo_path).connect() as _cx:
+    check("no queda la tabla temporal de la migración", not _cx.execute(
+        "SELECT 1 FROM sqlite_master WHERE name='rhwt_runs_viejo'").fetchone())
+
 print()
 if fails:
     print("%d PRUEBA(S) FALLARON: %s" % (len(fails), fails))
