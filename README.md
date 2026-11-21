@@ -44,7 +44,7 @@ investigacion/  código y resultados de los estudios        docs/  documentació
 ## Desarrollo
 
 ```bash
-bash verificar.sh            # todo: pytest (885 + 1 salteado), Journal, Tracker, front (pruebas, build, smoke), sintaxis de .sh
+bash verificar.sh            # todo: pytest (892 + 1 salteado), Journal, Tracker, front (pruebas, build, smoke), sintaxis de .sh
 bash verificar.sh rapido     # sin el pytest lento
 cd web && npm install && npm run dev      # front local; web/dev-data/ trae los JSON de ejemplo para trabajar sin la VM
 ```

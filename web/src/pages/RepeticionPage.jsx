@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CandlestickSeries, createChart } from 'lightweight-charts';
 import LtShell from '../components/lt/LtShell.jsx';
+import LtTabs from '../components/lt/LtTabs.jsx';
+import ListaParedes from '../components/ListaParedes.jsx';
+import RepeticionIntradia from '../components/RepeticionIntradia.jsx';
 import { Card } from '../components/shell/AppShell.jsx';
 import { EventosPrimitive } from '../lib/eventosPrimitive.js';
 import { expandirEventos } from '../lib/eventosMapa.js';
 import { perfilDesde } from '../lib/perfilEventos.js';
-import { fmtCorto } from '../lib/mapaSimple.js';
 import {
   cierresPorColumna, columnaDeFecha, cortarEnColumna, fechaDeColumna, paredesCercanas, velasDiarias,
 } from '../lib/repeticion.js';
@@ -24,10 +26,9 @@ const THEME = { bg: '#12141c', grid: '#1e222d', text: '#8b90a3', border: '#272b3
 const RANGO_PCT = 0.25;
 
 const pct = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(v * 100).toFixed(1)}%`;
-const usd = (v) => (v == null ? '—' : `$${fmtCorto(v)}`);
 const precio = (v) => (v == null ? '—' : v.toLocaleString('en-US', { maximumFractionDigits: v < 10 ? 4 : 2 }));
 
-export default function RepeticionPage() {
+function RepeticionDiaria() {
   const [simbolo, setSimbolo] = useState('BTCUSDT');
   const [tf, setTf] = useState(null);
   const [velas, setVelas] = useState([]);
@@ -166,7 +167,7 @@ export default function RepeticionPage() {
   const esHoy = nCols > 0 && cut === nCols - 1;
 
   return (
-    <LtShell title="Repetición del mapa" activeHref="/repeticion/">
+    <>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-4)' }}>
         <header className="lt-page__head">
           <div style={{ maxWidth: '86ch' }}>
@@ -257,36 +258,29 @@ export default function RepeticionPage() {
           </Card>
         </div>
       </div>
-    </LtShell>
+    </>
   );
 }
 
-function ListaParedes({ titulo, lista }) {
+const PESTANAS = [
+  { id: 'diaria', label: 'Diaria (1D)', desc: 'mapa de 365 días, al cierre de cada día' },
+  { id: 'intradia', label: 'Intradía (1h, 4h)', desc: 'el modelo re-corrido en cada instante' },
+];
+
+export default function RepeticionPage() {
+  const [modo, setModo] = useState(() => ((window.location.hash || '').replace('#', '') === 'intradia' ? 'intradia' : 'diaria'));
+  const cambiar = (id) => {
+    setModo(id);
+    try {
+      window.history.replaceState(null, '', `#${id}`);
+    } catch {
+      /* sin history, la pestaña funciona igual */
+    }
+  };
   return (
-    <div>
-      <h3 className="mb-2 text-[11px] uppercase tracking-wider text-faint">{titulo}</h3>
-      {!lista.length ? (
-        <p className="text-sm text-faint">Nada dentro del rango.</p>
-      ) : (
-        <table className="w-full text-xs">
-          <thead>
-            <tr className="text-left text-faint">
-              <th className="py-1 font-normal">Precio</th>
-              <th className="font-normal">Distancia</th>
-              <th className="text-right font-normal">Liquidez</th>
-            </tr>
-          </thead>
-          <tbody>
-            {lista.map((w) => (
-              <tr key={w.fila} className="border-t border-line">
-                <td className="py-1 text-gray-200">{precio(w.precio)}</td>
-                <td className="text-gray-400">{pct(w.dist)}</td>
-                <td className="text-right text-gray-200">{usd(w.total)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </div>
+    <LtShell title="Repetición del mapa" activeHref="/repeticion/">
+      <LtTabs tabs={PESTANAS} active={modo} onChange={cambiar} />
+      {modo === 'intradia' ? <RepeticionIntradia /> : <RepeticionDiaria />}
+    </LtShell>
   );
 }

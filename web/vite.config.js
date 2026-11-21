@@ -39,6 +39,15 @@ function devApi() {
     configureServer(server) {
       serveDevDataFile(server, '/api/liq-levels.json', 'liq-levels.json', 'Generalo con: python collector.py');
       serveDevDataFile(server, '/api/liq-heatmap.json', 'liq-heatmap.json', 'Generalo con: python liq_heatmap.py');
+      // Cuadros del replay intradía generados en esta máquina (qa/replay_intradia.py -> replay_frames/<SIM>/). En producción los sirve nginx desde la VM.
+      server.middlewares.use((req, res, next) => {
+        const m = /^\/api\/replay\/([A-Za-z0-9]+)\/(indice\.json|\d{8}T\d{4}Z\.json\.gz)$/.exec((req.url || '').split('?')[0]);
+        if (!m) return next();
+        const file = path.resolve(import.meta.dirname, '..', 'replay_frames', m[1], m[2]);
+        if (!fs.existsSync(file)) { res.statusCode = 404; res.setHeader('Content-Type', 'application/json'); res.end('{"error":"sin cuadro"}'); return; }
+        res.setHeader('Content-Type', m[2].endsWith('.gz') ? 'application/gzip' : 'application/json');
+        res.end(fs.readFileSync(file));
+      });
       serveDevDataFile(server, '/api/macro-contexto.json', 'macro-contexto.json', 'Generalo con: python contexto_macro.py (o copialo de la VM)');
       // Mapa denso por símbolo. En producción lo resuelve un location regex de
       // nginx; acá hace falta un middleware porque el nombre es variable.

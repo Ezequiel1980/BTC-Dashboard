@@ -64,3 +64,6 @@ investigacion/td/
 # Cachés de herramientas
 .pytest_cache/
 .ruff_cache/
+
+# Cuadros del replay intradia generados en esta maquina (qa/replay_intradia.py); se suben a la VM con `subir`
+replay_frames/

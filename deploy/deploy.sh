@@ -38,6 +38,7 @@ COLLECTOR_DIR="${COLLECTOR_DIR:-/home/${VM_USER}/liq-collector}"
 CYCLE_DATA_DIR="${CYCLE_DATA_DIR:-/home/${VM_USER}/btc-cycle-collector}"
 INFORME_DATA_DIR="${INFORME_DATA_DIR:-/home/${VM_USER}/informe-collector}"
 WHALE_DATA_DIR="${WHALE_DATA_DIR:-/home/${VM_USER}/whale-collector}"
+ARCHIVO_DIR="${ARCHIVO_DIR:-/home/${VM_USER}/liq-archivo}"
 
 SCRIPT_DIR="${DEPLOY_SCRIPT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 REPO_DIR="$(dirname "${SCRIPT_DIR}")"
@@ -258,6 +259,7 @@ else
             -e "s|__CYCLE_DATA_DIR__|${CYCLE_DATA_DIR}|g" \
             -e "s|__INFORME_DATA_DIR__|${INFORME_DATA_DIR}|g" \
             -e "s|__WHALE_DATA_DIR__|${WHALE_DATA_DIR}|g" \
+            -e "s|__ARCHIVO_DIR__|${ARCHIVO_DIR}|g" \
             "${SCRIPT_DIR}/nginx-liq-terminal.conf" \
             | $SSH "cat > /tmp/liq-terminal.conf"
 

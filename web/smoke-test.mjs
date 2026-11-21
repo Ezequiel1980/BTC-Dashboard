@@ -112,6 +112,10 @@ const bot = PAGES.find((p) => p.entry === 'src/main-bot.jsx');
 PAGES.push({ ...bot, label: 'LIQ-Bot · Análisis', hash: '#analisis' },
            // Investigación vive en su propia página; reusa los JSON del bot (el shell pide los mismos).
            { entry: 'src/main-investigacion.jsx', label: 'Investigación', fixtures: bot.fixtures });
+// Repetición: la pestaña intradía viaja en el hash. Sin cuadros publicados tiene que montar igual y decirlo (el índice vacío es el estado inicial real).
+const repeticion = PAGES.find((p) => p.entry === 'src/main-repeticion.jsx');
+PAGES.push({ ...repeticion, label: 'Repetición · Intradía', hash: '#intradia', debeContener: 'Todavía no hay cuadros intradía',
+  fixtures: { ...repeticion.fixtures, '/api/replay/BTCUSDT/indice.json': 'dev-data/replay-indice-vacio.json', '/api/velas-BTCUSDT-4h.json': 'dev-data/velas-BTCUSDT-4h.json' } });
 // Contexto: la pestaña "Macro y liquidez" viaja en el hash y se monta aparte (la de por defecto no ejercita su código).
 const contexto = PAGES.find((p) => p.entry === 'src/main-contexto.jsx');
 PAGES.push({ ...contexto, label: 'Contexto · Macro', hash: '#macro', debeContener: 'Liquidez neta de la Fed' });
