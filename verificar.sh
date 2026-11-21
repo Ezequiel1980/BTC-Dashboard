@@ -5,7 +5,7 @@
 #   bash verificar.sh            # todo
 #   bash verificar.sh rapido     # sin pytest lento (sólo front y subproyectos)
 #
-# Línea base al 2026-11-21: pytest tests -> 862 passed, 1 skipped. Si el conteo baja sin que hayas borrado tests, algo dejó de
+# Línea base al 2026-11-21: pytest tests -> 869 passed, 1 skipped. Si el conteo baja sin que hayas borrado tests, algo dejó de
 # colectarse (revisá tests/conftest.py y los imports). Los subproyectos se prueban en procesos separados porque tienen su propio
 # paquete `app` y su propio test_db.py: juntos chocarían.
 ###############################################################################

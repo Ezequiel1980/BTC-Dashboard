@@ -522,6 +522,12 @@ echo "      mapa largo (1D de 365 días) en cron (03:40 UTC, un símbolo por pro
 ARCHIVOMAPA_CRON="30 4 * * * flock -n /tmp/liq-archivar_mapa_largo.lock -c \"cd ${COLLECTOR_DIR} && ./venv/bin/python3 archivar_mapa_largo.py >> ${COLLECTOR_DIR}/archivar_mapa_largo.log 2>&1\""
 $SSH "mkdir -p /home/${VM_USER}/liq-archivo/mapa_largo; crontab -l 2>/dev/null | grep -v 'archivar_mapa_largo.py' > /tmp/cam.txt || true; echo '${ARCHIVOMAPA_CRON}' >> /tmp/cam.txt; crontab /tmp/cam.txt && rm -f /tmp/cam.txt"
 echo "      archivo diario del mapa largo en cron (04:30 UTC)"
+# Contexto macro con historia (liquidez neta de la Fed, SOFR-IORB, curva, COT de la CFTC) para /contexto/: sólo lee APIs públicas y escribe
+# macro_contexto.json (nginx: /api/macro-contexto.json). Dos veces al día (FRED publica los jueves de noche, la CFTC los viernes). Es contexto, no señal.
+sed 's/$//' "${REPO_DIR}/contexto_macro.py" | $SSH "cat > ${COLLECTOR_DIR}/contexto_macro.py.new && mv ${COLLECTOR_DIR}/contexto_macro.py.new ${COLLECTOR_DIR}/contexto_macro.py"
+MACRO_CRON="23 6,22 * * * flock -n /tmp/liq-contexto_macro.lock -c \"cd ${COLLECTOR_DIR} && ./venv/bin/python3 contexto_macro.py >> ${COLLECTOR_DIR}/contexto_macro.log 2>&1\""
+$SSH "crontab -l 2>/dev/null | grep -v 'contexto_macro.py' > /tmp/cmc.txt || true; echo '${MACRO_CRON}' >> /tmp/cmc.txt; crontab /tmp/cmc.txt && rm -f /tmp/cmc.txt"
+echo "      contexto macro en cron (06:23 y 22:23 UTC)"
 for f in backup_sombras.sh backup_bases.sh escanear_secretos.py; do
     sed 's/\r$//' "${REPO_DIR}/deploy/${f}" | $SSH "cat > ${COLLECTOR_DIR}/${f}"
 done

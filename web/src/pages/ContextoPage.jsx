@@ -3,6 +3,7 @@ import LtShell from '../components/lt/LtShell.jsx';
 import LtTabs from '../components/lt/LtTabs.jsx';
 import { CycleContent } from './CyclePage.jsx';
 import { InformeContent } from './InformePage.jsx';
+import MacroLiquidez from '../components/MacroLiquidez.jsx';
 
 /**
  * Contexto — el ciclo de BTC y el informe diario, juntos.
@@ -18,6 +19,7 @@ import { InformeContent } from './InformePage.jsx';
 const PESTANAS = [
   { id: 'informe', label: 'Informe diario', desc: 'régimen, derivados, flujos' },
   { id: 'ciclo', label: 'Ciclo de BTC', desc: 'on-chain y valuación' },
+  { id: 'macro', label: 'Macro y liquidez', desc: 'Fed, tasas y CME (contexto)' },
 ];
 
 export default function ContextoPage() {
@@ -39,7 +41,7 @@ export default function ContextoPage() {
     <LtShell title="Contexto" activeHref="/contexto/">
       <LtTabs tabs={PESTANAS} active={activa} onChange={cambiar} />
 
-      {activa === 'informe' ? <InformeContent /> : <CycleContent />}
+      {activa === 'informe' ? <InformeContent /> : activa === 'macro' ? <MacroLiquidez /> : <CycleContent />}
     </LtShell>
   );
 }

@@ -94,6 +94,7 @@ const PAGES = [
       '/api/liq-levels.json': 'dev-data/liq-levels.json',
       '/api/informe.json': 'dev-data/informe-data.json',
       '/api/ciclo.json': 'dev-data/cycle-data.json',
+      '/api/macro-contexto.json': 'dev-data/macro-contexto.json',
     } },
   { entry: 'src/main-bot.jsx', label: 'LIQ-Bot', fixtures: {
       '/api/liq-levels.json': 'dev-data/liq-levels.json',
@@ -111,6 +112,9 @@ const bot = PAGES.find((p) => p.entry === 'src/main-bot.jsx');
 PAGES.push({ ...bot, label: 'LIQ-Bot · Análisis', hash: '#analisis' },
            // Investigación vive en su propia página; reusa los JSON del bot (el shell pide los mismos).
            { entry: 'src/main-investigacion.jsx', label: 'Investigación', fixtures: bot.fixtures });
+// Contexto: la pestaña "Macro y liquidez" viaja en el hash y se monta aparte (la de por defecto no ejercita su código).
+const contexto = PAGES.find((p) => p.entry === 'src/main-contexto.jsx');
+PAGES.push({ ...contexto, label: 'Contexto · Macro', hash: '#macro', debeContener: 'Liquidez neta de la Fed' });
 // Pestañas del Journal que se eligen por estado: se mueven con un clic.
 const journal = PAGES.find((p) => p.entry === 'src/main-journal.jsx');
 PAGES.push({ ...journal, label: 'Journal · Calculadora', clic: 'Calculadora', debeContener: 'Aciertos mínimos' });

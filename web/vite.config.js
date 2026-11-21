@@ -39,6 +39,7 @@ function devApi() {
     configureServer(server) {
       serveDevDataFile(server, '/api/liq-levels.json', 'liq-levels.json', 'Generalo con: python collector.py');
       serveDevDataFile(server, '/api/liq-heatmap.json', 'liq-heatmap.json', 'Generalo con: python liq_heatmap.py');
+      serveDevDataFile(server, '/api/macro-contexto.json', 'macro-contexto.json', 'Generalo con: python contexto_macro.py (o copialo de la VM)');
       // Mapa denso por símbolo. En producción lo resuelve un location regex de
       // nginx; acá hace falta un middleware porque el nombre es variable.
       server.middlewares.use((req, res, next) => {
