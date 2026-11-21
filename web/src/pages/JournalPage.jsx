@@ -4,6 +4,7 @@ import LtTabs from '../components/lt/LtTabs.jsx';
 import { Card } from '../components/shell/AppShell.jsx';
 import KpiCard, { KpiGrid } from '../components/ui/KpiCard.jsx';
 import Badge from '../components/ui/Badge.jsx';
+import CalculadoraRiesgo from '../components/CalculadoraRiesgo.jsx';
 import { useMarketSync } from '../hooks/useMarketSync.js';
 
 /** nginx proxea /api/journal/* al contenedor trading-journal en 127.0.0.1:8091. */
@@ -24,6 +25,7 @@ const PERIODS = [
 const TABS = [
   { id: 'summary', label: 'Resumen' },
   { id: 'trades', label: 'Operaciones' },
+  { id: 'calc', label: 'Calculadora' },
   { id: 'accounts', label: 'Cuentas' },
 ];
 
@@ -174,6 +176,8 @@ export default function JournalPage() {
             onReview={setEditing}
           />
         )}
+
+        {tab === 'calc' && <CalculadoraRiesgo summary={summary} />}
 
         {tab === 'accounts' && <AccountsTab health={health} onSynced={load} />}
       </div>

@@ -104,6 +104,9 @@ const bot = PAGES.find((p) => p.entry === 'src/main-bot.jsx');
 PAGES.push({ ...bot, label: 'LIQ-Bot · Análisis', hash: '#analisis' },
            // Investigación vive en su propia página; reusa los JSON del bot (el shell pide los mismos).
            { entry: 'src/main-investigacion.jsx', label: 'Investigación', fixtures: bot.fixtures });
+// Pestañas del Journal que se eligen por estado: se mueven con un clic.
+const journal = PAGES.find((p) => p.entry === 'src/main-journal.jsx');
+PAGES.push({ ...journal, label: 'Journal · Calculadora', clic: 'Calculadora', debeContener: 'Aciertos mínimos' });
 // Smart Money también: su pestaña por defecto es el libro de órdenes y el Whale Tracker (flujos, ranking,
 // posiciones de ballenas) no se montaba nunca.
 const smart = PAGES.find((p) => p.entry === 'src/main-smart-money.jsx');
@@ -176,7 +179,7 @@ async function bundleToIife(entry) {
   return output.find((o) => o.type === 'chunk').code;
 }
 
-async function testPage({ entry, label, fixtures, hash = '' }) {
+async function testPage({ entry, label, fixtures, hash = '', clic = null, debeContener = null }) {
   const fixtureFor = makeFixtureLookup(fixtures ?? {});
   let code;
   try {
@@ -270,6 +273,17 @@ async function testPage({ entry, label, fixtures, hash = '' }) {
   // React monta async y los fetch resuelven en microtasks posteriores.
   await new Promise((r) => setTimeout(r, 1200));
 
+  // Pestañas que se eligen por estado (no por hash), como las del Journal: se hace clic en el botón con ese texto y se espera a
+  // que aparezca `debeContener`. Sin esto la pestaña no se monta nunca y un error en ella no aparece hasta que alguien hace clic.
+  if (clic) {
+    const boton = [...window.document.querySelectorAll('button')].find((b) => b.textContent.trim() === clic);
+    if (!boton) errors.push(`no se encontró el botón "${clic}"`);
+    else {
+      boton.click();
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  }
+
   const rootHtml = window.document.getElementById('root')?.innerHTML ?? '';
   const loop = errors.filter((e) => /Maximum update depth|Too many re-renders|infinite/i.test(e));
   dom.window.close(); // sin esto quedan timers vivos y node no termina
@@ -283,6 +297,7 @@ async function testPage({ entry, label, fixtures, hash = '' }) {
   // que nadie lee.
   const unicosSinFixture = [...new Set(sinFixture)];
   const ok = rootHtml.length >= 200
+    && (!debeContener || rootHtml.includes(debeContener))
     && loop.length === 0
     && unicosSinFixture.length === 0
     && errors.length === 0;
