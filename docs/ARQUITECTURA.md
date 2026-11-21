@@ -361,3 +361,5 @@ Lo que cambió desde el relevamiento original (el resto del documento sigue vali
 * **Repetición del mapa 1D** (`/repeticion/`, `pages/RepeticionPage.jsx`, `lib/repeticion.js`): estado del mapa largo al cierre de cada día, cortando el JSON en esa
   columna (`cortarEnColumna`); no modifica `eventosMapa.js` ni `perfilEventos.js`. Sólo 1D: el mapa de 5m/15m/1h/4h pinta cada pool con su valor final y mostraría el futuro.
   Ayuda visual, no mide estrategia (el exponente `f` se calibró con el OI de hoy). Lee `/api/liq-eventos-<SIM>LARGO.json` y `/api/velas-<SIM>-1d.json`.
+* **Mapa de liquidación real de Hyperliquid** (pestaña Ballenas de `/smart-money/`, `components/PerfilHyperliquid.jsx`, `lib/perfilHyperliquid.js`): suma por precio de liquidación las posiciones abiertas que informa el exchange
+  (`/api/hlwhale/positions`, sin backend nuevo). Es una muestra de las wallets seguidas; el carry queda fuera por defecto y todo lo excluido se declara con su monto.
