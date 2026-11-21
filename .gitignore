@@ -67,3 +67,9 @@ investigacion/td/
 
 # Cuadros del replay intradia generados en esta maquina (qa/replay_intradia.py); se suben a la VM con `subir`
 replay_frames/
+
+# Copia local del mapa largo (ya esta como fixture en web/dev-data); el script de validacion no la usa
+investigacion/liq_eventos_mapa_*LARGO.json
+# Script de uso unico para correr un lote de replay; el comando real es qa/replay_intradia.py
+replay_lote.sh
+replay_lote.log
