@@ -64,6 +64,8 @@ class Settings:
     # ── Snapshots de posiciones y clasificación del libro ────────────────────
     positions_poll_minutes: int = _i("HLWT_POSITIONS_POLL_MINUTES", 15)
     positions_retention_days: int = _i("HLWT_POSITIONS_RETENTION_DAYS", 7)
+    # Dónde se archivan (comprimidas) las posiciones antes de purgarlas. Dentro del volumen de datos. Vacío = purga sin archivar.
+    archive_dir: str = os.environ.get("HLWT_ARCHIVE_DIR", "/data/archivo")
 
     # Un libro con casi todo el notional de UN SOLO LADO y muchas posiciones
     # distintas no está expresando N opiniones direccionales independientes:

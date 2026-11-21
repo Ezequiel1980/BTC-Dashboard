@@ -112,6 +112,57 @@ check("la wallet sin posiciones abiertas no se lista", all(w["wallet"] != "0xpla
 check("trae sus posiciones, la más grande primero", [p["coin"] for p in wp["wallets"][0]["positions"]] == ["BTC", "ETH"])
 check("sin snapshots devuelve vacío", new_db().whale_positions() == {"snapshot_at": None, "wallets": []})
 
+print("prune_old_positions con archivo")
+import gzip, json
+from datetime import datetime, timedelta
+
+
+def _dia(dias_atras, hora="10:15:00"):
+    return (datetime.utcnow() - timedelta(days=dias_atras)).strftime("%Y-%m-%d ") + hora
+
+
+def _poblar(d):
+    for atras in (10, 8, 7, 0):
+        for hora in ("00:15:00", "23:45:00"):
+            d.save_wallet_positions(_dia(atras, hora), "0xreal", 1e6, "directional", resumen(2e6, 1e6, 2),
+                                    [pos("BTC", 1.0, 2e6), pos("ETH", -10.0, 1e6)])
+
+
+def _filas(d):
+    with d.connect() as c:
+        return c.execute("SELECT COUNT(*) FROM rhwt_positions").fetchone()[0]
+
+
+d6 = new_db()
+_poblar(d6)
+arch = Path(tempfile.mkdtemp()) / "archivo"
+check("antes: 8 snapshots x 2 posiciones", _filas(d6) == 16)
+borradas = d6.prune_old_positions(7, str(arch))
+check("borra sólo los días completos más viejos que la retención (10 y 8 días atrás)", borradas == 8 and _filas(d6) == 8)
+check("el día del borde (hace 7 días) y hoy se conservan",
+      _filas(d6) == 8 and not (arch / "positions" / f"{_dia(7)[:10]}.jsonl.gz").exists())
+f10 = arch / "positions" / f"{_dia(10)[:10]}.jsonl.gz"
+check("el día borrado quedó en un .jsonl.gz", f10.exists() and not list((arch / "positions").glob("*.tmp")))
+with gzip.open(f10, "rt", encoding="utf-8") as fh:
+    arch_filas = [json.loads(l) for l in fh]
+check("el archivo tiene TODAS las filas del día, con todas las columnas",
+      len(arch_filas) == 4 and set(arch_filas[0]) == {"snapshot_at", "wallet", "coin", "szi", "position_value_usd",
+                                                      "entry_px", "unrealized_pnl", "leverage", "liquidation_px", "cum_funding"})
+check("los valores se conservan (BTC largo 1.0, ETH corto -10.0)",
+      {(r["coin"], r["szi"]) for r in arch_filas} == {("BTC", 1.0), ("ETH", -10.0)})
+check("una segunda corrida no hace nada (idempotente)", d6.prune_old_positions(7, str(arch)) == 0 and _filas(d6) == 8)
+
+d7 = new_db()
+_poblar(d7)
+bloqueado = Path(tempfile.mkdtemp()) / "no_es_carpeta"
+bloqueado.write_text("soy un archivo, no se puede crear carpeta adentro")
+check("si el archivo no se puede escribir, NO se borra nada (aunque venza)",
+      d7.prune_old_positions(7, str(bloqueado)) == 0 and _filas(d7) == 16)
+
+d8 = new_db()
+_poblar(d8)
+check("sin archive_dir se comporta como antes (purga por timestamp)", d8.prune_old_positions(7) >= 8 and _filas(d8) <= 8)
+
 print()
 if fails:
     print("%d PRUEBA(S) FALLARON: %s" % (len(fails), fails))

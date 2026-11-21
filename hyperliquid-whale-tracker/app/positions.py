@@ -204,12 +204,12 @@ def run_positions_cycle(db: Database) -> dict:
                 logger.exception("snapshot de posiciones de %s falló", addr)
                 errors[addr] = str(e)
 
-    deleted = db.prune_old_positions(settings.positions_retention_days)
+    deleted = db.prune_old_positions(settings.positions_retention_days, settings.archive_dir)
     ok = not errors
     db.record_run(
         now, "positions_poll", ok=ok,
         detail=f"{n_with_positions} de {len(wallets)} wallets con posiciones abiertas"
-               + (f" ({deleted} filas viejas purgadas)" if deleted else ""),
+               + (f" ({deleted} filas viejas archivadas y purgadas)" if deleted else ""),
         error=str(errors) if errors else None,
     )
     return {

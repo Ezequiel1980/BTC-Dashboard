@@ -10,10 +10,16 @@ comparaciones de texto contra `datetime('now', ...)` en SQLite.
 
 from __future__ import annotations
 
+import gzip
+import json
+import logging
+import os
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator, Optional
+
+logger = logging.getLogger(__name__)
 
 SCHEMA = """
 -- Wallets seleccionadas del leaderboard oficial. Se re-sincroniza en cada
@@ -409,15 +415,74 @@ class Database:
         out.sort(key=lambda w: (w["long_usd"] or 0) + (w["short_usd"] or 0), reverse=True)
         return {"snapshot_at": snapshot_at, "wallets": out}
 
-    def prune_old_positions(self, retention_days: int) -> int:
+    def prune_old_positions(self, retention_days: int, archive_dir: Optional[str] = None) -> int:
         """El detalle de posiciones crece rápido (30 wallets x ~25 posiciones
-        por snapshot); los resúmenes por wallet son chicos y NO se purgan."""
+        por snapshot); los resúmenes por wallet son chicos y NO se purgan.
+
+        Con `archive_dir`, ANTES de borrar cada día vencido se guarda entero en
+        `<archive_dir>/positions/AAAA-MM-DD.jsonl.gz` y se borra SÓLO lo que
+        quedó archivado y verificado: la API no devuelve el historial de
+        posiciones, así que el archivo es la única copia. Si el archivo no se
+        puede escribir o no se puede releer completo, ese día NO se borra y se
+        reintenta en la corrida siguiente (cada 15 min).
+
+        Se archivan DÍAS COMPLETOS (un archivo por día, escrito una sola vez):
+        con ventana deslizante habría una escritura diminuta cada 15 min. Por
+        eso, con archivo, el detalle vive entre `retention_days` y
+        `retention_days + 1` días.
+        """
+        if not archive_dir:
+            with self.connect() as conn:
+                cur = conn.execute(
+                    "DELETE FROM rhwt_positions WHERE snapshot_at < datetime('now', ?)",
+                    (f"-{int(retention_days)} days",),
+                )
+                return cur.rowcount or 0
+
+        borradas = 0
         with self.connect() as conn:
-            cur = conn.execute(
-                "DELETE FROM rhwt_positions WHERE snapshot_at < datetime('now', ?)",
+            dias = [r[0] for r in conn.execute(
+                "SELECT DISTINCT date(snapshot_at) FROM rhwt_positions "
+                "WHERE date(snapshot_at) < date('now', ?) ORDER BY 1",
                 (f"-{int(retention_days)} days",),
-            )
-            return cur.rowcount or 0
+            ).fetchall()]
+            for dia in dias:
+                try:
+                    n = self._archivar_dia_de_posiciones(conn, dia, Path(archive_dir) / "positions")
+                except Exception:  # noqa: BLE001 — sin archivo seguro no se borra nada
+                    logger.exception("no se pudo archivar las posiciones de %s: NO se borran", dia)
+                    continue
+                cur = conn.execute("DELETE FROM rhwt_positions WHERE date(snapshot_at) = ?", (dia,))
+                if (cur.rowcount or 0) != n:
+                    logger.error("posiciones de %s: se archivaron %d y se borraron %s", dia, n, cur.rowcount)
+                borradas += cur.rowcount or 0
+        return borradas
+
+    @staticmethod
+    def _archivar_dia_de_posiciones(conn, dia: str, carpeta: Path) -> int:
+        """Escribe el día completo en un .jsonl.gz, lo relee y devuelve cuántas filas guardó.
+        Se escribe a un temporal y se renombra: un archivo a medias nunca tiene el nombre final."""
+        carpeta.mkdir(parents=True, exist_ok=True)
+        final = carpeta / f"{dia}.jsonl.gz"
+        tmp = carpeta / f"{dia}.jsonl.gz.tmp"
+        cur = conn.execute(
+            "SELECT * FROM rhwt_positions WHERE date(snapshot_at) = ? ORDER BY snapshot_at, wallet, coin", (dia,))
+        cols = [d[0] for d in cur.description]
+        n = 0
+        with open(tmp, "wb") as crudo:
+            with gzip.GzipFile(fileobj=crudo, mode="wb", mtime=0) as gz:
+                for fila in cur:
+                    gz.write((json.dumps(dict(zip(cols, tuple(fila))), separators=(",", ":")) + "\n").encode("utf-8"))
+                    n += 1
+            crudo.flush()
+            os.fsync(crudo.fileno())
+        with gzip.open(tmp, "rb") as f:          # verificación: se relee entero antes de dar nada por archivado
+            leidas = sum(1 for _ in f)
+        if leidas != n:
+            tmp.unlink(missing_ok=True)
+            raise RuntimeError(f"archivo de {dia} incompleto: {leidas} de {n} filas")
+        os.replace(tmp, final)
+        return n
 
     # ── Alertas ──────────────────────────────────────────────────────────────
 
