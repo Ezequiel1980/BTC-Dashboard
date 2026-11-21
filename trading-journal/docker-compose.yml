@@ -34,6 +34,9 @@ services:
 
     environment:
       JOURNAL_DB_PATH: /data/journal.db
+      # Clave maestra que cifra las credenciales cargadas desde la UI. Va en el .env del host, FUERA del volumen de datos:
+      # si queda vacía se usa journal.key, que vive junto a la base. Ver app/migrar_clave.py.
+      JOURNAL_SECRET_KEY: ${JOURNAL_SECRET_KEY:-}
       # Las cuentas de Bitunix. La primera sin sufijo, las siguientes con
       # _2, _3, _4. Van enumeradas UNA POR UNA a propósito, igual que el
       # resto: `environment` no hereda nada del entorno del host, así que

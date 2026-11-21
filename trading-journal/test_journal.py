@@ -891,6 +891,136 @@ def test_trades_del_bot() -> None:
             check("el sync manual también trae lo del bot", "bot" in r.json())
 
 
+def test_migrar_clave() -> None:
+    print("\nMigración de la clave maestra")
+    import hashlib
+    import os
+    with tempfile.TemporaryDirectory() as tmp:
+        os.environ["JOURNAL_DB_PATH"] = str(Path(tmp) / "mig.db")
+        os.environ.pop("JOURNAL_SECRET_KEY", None)
+        for mod in [m for m in list(sys.modules) if m.startswith("app.")]:
+            del sys.modules[mod]
+        try:
+            from app import migrar_clave, secretos  # noqa: PLC0415
+            from app.db import Database  # noqa: PLC0415
+        except ImportError as e:
+            print(f"  (saltado: falta una dependencia del servicio — {e.name})")
+            return
+
+        K = lambda txt: hashlib.sha256(txt.encode()).digest()   # noqa: E731
+        vieja, nueva, otra = K("clave-vieja"), K("clave-nueva"), K("otra-cualquiera")
+
+        def base(nombre, filas):
+            d = Database(str(Path(tmp) / nombre))
+            for label, ak, sk, clave in filas:
+                d.agregar_credencial("BITUNIX", label, secretos.cifrar(ak, clave), secretos.cifrar(sk, clave),
+                                     secretos.enmascarar(ak))
+            return d
+
+        def leer(d, clave):
+            return [(f["label"], secretos.descifrar(f["api_key_enc"], clave), secretos.descifrar(f["secret_enc"], clave))
+                    for f in d.credenciales()]
+
+        # ── el caso real: una credencial bajo la clave vieja ───────────────
+        d = base("a.db", [("Whalesmaker", "AK-ORIGINAL-1234", "SK-ORIGINAL-5678", vieja)])
+        antes = d.credenciales()[0]
+        r = migrar_clave.migrar(d, vieja, nueva, simular=True)
+        check("simular no escribe nada", d.credenciales()[0] == antes and r["simulado"] and r["a_migrar"] == ["Whalesmaker"])
+        r = migrar_clave.migrar(d, vieja, nueva)
+        check("migra la credencial", r["a_migrar"] == ["Whalesmaker"] and r["ya_migradas"] == [])
+        check("con la clave nueva se lee EXACTAMENTE el texto original",
+              leer(d, nueva) == [("Whalesmaker", "AK-ORIGINAL-1234", "SK-ORIGINAL-5678")])
+        check("con la clave vieja ya NO se lee", leer(d, vieja) == [("Whalesmaker", None, None)])
+        check("la máscara pública no cambia", d.credenciales()[0]["api_key_mask"] == secretos.enmascarar("AK-ORIGINAL-1234"))
+        check("el blob cambió (no quedó el cifrado viejo)", d.credenciales()[0]["api_key_enc"] != antes["api_key_enc"])
+        r = migrar_clave.migrar(d, vieja, nueva)
+        check("correrla de nuevo es inofensiva (idempotente)", r["a_migrar"] == [] and r["ya_migradas"] == ["Whalesmaker"] and
+              leer(d, nueva) == [("Whalesmaker", "AK-ORIGINAL-1234", "SK-ORIGINAL-5678")])
+
+        # ── varias, mezcladas ───────────────────────────────────────────────
+        d = base("b.db", [("Vieja1", "AK1-xxxxxxxx", "SK1-xxxxxxxx", vieja), ("YaNueva", "AK2-xxxxxxxx", "SK2-xxxxxxxx", nueva),
+                          ("Vieja3", "AK3-xxxxxxxx", "SK3-xxxxxxxx", vieja)])
+        r = migrar_clave.migrar(d, vieja, nueva)
+        check("mezcla: migra las viejas y deja la que ya estaba migrada",
+              r["a_migrar"] == ["Vieja1", "Vieja3"] and r["ya_migradas"] == ["YaNueva"])
+        check("mezcla: las tres se leen con la nueva y con el texto correcto",
+              leer(d, nueva) == [("Vieja1", "AK1-xxxxxxxx", "SK1-xxxxxxxx"), ("YaNueva", "AK2-xxxxxxxx", "SK2-xxxxxxxx"),
+                                 ("Vieja3", "AK3-xxxxxxxx", "SK3-xxxxxxxx")])
+
+        # ── todo o nada ─────────────────────────────────────────────────────
+        d = base("c.db", [("Buena", "AKb-xxxxxxxx", "SKb-xxxxxxxx", vieja), ("Ajena", "AKx-xxxxxxxx", "SKx-xxxxxxxx", otra)])
+        antes = d.credenciales()
+        try:
+            migrar_clave.migrar(d, vieja, nueva)
+            fallo = False
+        except migrar_clave.MigracionError as e:
+            fallo = "Ajena" in str(e) and "no se escribió nada" in str(e)
+        check("si UNA credencial no se lee con ninguna clave, aborta y lo dice", fallo)
+        check("y no escribió NADA (ni siquiera la que sí podía)", d.credenciales() == antes)
+
+        d = base("d.db", [("X", "AKx-xxxxxxxx", "SKx-xxxxxxxx", vieja)])
+        for clave_mala in (otra, None):
+            antes = d.credenciales()
+            try:
+                migrar_clave.migrar(d, clave_mala, nueva)
+                fallo = False
+            except migrar_clave.MigracionError:
+                fallo = True
+            check(f"clave vieja equivocada ({'ninguna' if clave_mala is None else 'otra'}): aborta sin tocar nada",
+                  fallo and d.credenciales() == antes)
+        try:
+            migrar_clave.migrar(d, vieja, vieja)
+            fallo = False
+        except migrar_clave.MigracionError:
+            fallo = True
+        check("clave vieja = nueva: se rechaza", fallo)
+
+        # ── la verificación deshace si lo escrito no coincide ───────────────
+        d = base("e.db", [("V", "AKv-xxxxxxxx", "SKv-xxxxxxxx", vieja)])
+        antes = d.credenciales()
+        original = migrar_clave.cifrar
+        migrar_clave.cifrar = lambda texto, clave: secretos.cifrar(texto + "CORRUPTO", clave)   # cifrado defectuoso
+        try:
+            migrar_clave.migrar(d, vieja, nueva)
+            fallo = False
+        except migrar_clave.MigracionError as e:
+            fallo = "verificación" in str(e)
+        finally:
+            migrar_clave.cifrar = original
+        check("si la verificación detecta una diferencia, deshace todo", fallo and d.credenciales() == antes)
+        check("tras deshacer, la credencial sigue legible con la clave vieja", leer(d, vieja) == [("V", "AKv-xxxxxxxx", "SKv-xxxxxxxx")])
+
+        # ── sin credenciales y claves del entorno / archivo ─────────────────
+        check("sin credenciales no hay nada que migrar", migrar_clave.migrar(Database(str(Path(tmp) / "f.db")), vieja, nueva)["total"] == 0)
+        os.environ["JOURNAL_SECRET_KEY"] = "mi-clave-de-entorno"
+        check("la clave nueva sale del entorno (sha256 del texto)", migrar_clave.clave_del_entorno() == K("mi-clave-de-entorno"))
+        del os.environ["JOURNAL_SECRET_KEY"]
+        check("sin variable no hay clave nueva", migrar_clave.clave_del_entorno() is None)
+        ruta_key = Path(tmp) / "journal.key"
+        check("sin journal.key no hay clave vieja y NO se crea una", migrar_clave.clave_del_archivo(str(Path(tmp) / "x.db")) is None
+              and not ruta_key.exists())
+        ruta_key.write_bytes(b"\x01\x02bytes-crudos")
+        check("la clave vieja es la del archivo (sha256 de sus bytes)",
+              migrar_clave.clave_del_archivo(str(Path(tmp) / "x.db")) == hashlib.sha256(b"\x01\x02bytes-crudos").digest())
+
+        # ── de punta a punta con secretos.clave_maestra, como en producción ─
+        os.environ.pop("JOURNAL_SECRET_KEY", None)
+        db_path = str(Path(tmp) / "g.db")
+        d = Database(db_path)
+        clave_archivo = secretos.clave_maestra(db_path)           # crea journal.key como en la primera carga
+        d.agregar_credencial("BITUNIX", "Real", secretos.cifrar("AKreal-1234", clave_archivo),
+                             secretos.cifrar("SKreal-5678", clave_archivo), secretos.enmascarar("AKreal-1234"))
+        os.environ["JOURNAL_SECRET_KEY"] = "clave-del-entorno-larga-y-segura"
+        migrar_clave.migrar(d, migrar_clave.clave_del_archivo(db_path), migrar_clave.clave_del_entorno())
+        clave_ahora = secretos.clave_maestra(db_path)             # con el entorno definido, manda el entorno
+        f = d.credenciales()[0]
+        check("de punta a punta: el servicio, con el entorno puesto, lee la credencial migrada",
+              secretos.descifrar(f["api_key_enc"], clave_ahora) == "AKreal-1234" and
+              secretos.descifrar(f["secret_enc"], clave_ahora) == "SKreal-5678")
+        del os.environ["JOURNAL_SECRET_KEY"]
+        check("y journal.key sigue ahí (respaldo, no se borra)", Path(db_path).parent.joinpath("journal.key").exists())
+
+
 if __name__ == "__main__":
     test_firma()
     test_normalizacion()
@@ -907,6 +1037,7 @@ if __name__ == "__main__":
     test_alta_de_cuenta()
     test_solo_mismo_origen()
     test_trades_del_bot()
+    test_migrar_clave()
 
     print()
     if fallos:

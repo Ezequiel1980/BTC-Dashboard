@@ -141,6 +141,22 @@ riesgo). Mezclarlos mentiría sobre qué pasó de verdad.
 - El stop y el objetivo del bot se muestran como plan del trade, pero no cuentan como "revisado": el trade sigue
   pendiente hasta que lo anotes.
 
+## La clave que cifra las credenciales
+
+Las credenciales cargadas desde la pantalla de Cuentas se guardan cifradas. La clave maestra es `JOURNAL_SECRET_KEY`,
+que vive en el `.env` del host (`~/trading-journal/.env`, permisos 600), **fuera del volumen de datos**: quien se lleve el
+volumen o un backup de la base no se lleva la clave.
+
+- **Si se pierde esa variable** (o cambia), las credenciales de la base quedan ilegibles: la pantalla de Cuentas lo
+  marca y hay que volver a cargarlas. **Guardá una copia de la clave fuera de la VM** (administrador de contraseñas).
+  Sin variable definida, el servicio cae a `journal.key`, el archivo viejo del volumen, que ya no abre nada nuevo.
+- **Migración (2026-11-21):** `python -m app.migrar_clave` re-cifró las credenciales de `journal.key` a la variable, todo o
+  nada y verificado, y NO borró `journal.key` (los backups de antes de esa fecha sólo se leen con ella). `--simular`
+  muestra qué haría sin escribir.
+- **Para cambiar la clave a futuro:** poner la nueva en el `.env`, detener el servicio y correr
+  `docker compose run --rm --no-deps trading-journal python -m app.migrar_clave` con la clave VIEJA disponible en
+  `journal.key` (si ya no está, hay que volver a cargar las credenciales).
+
 ## Configuración
 
 | Variable | Default | Para qué |

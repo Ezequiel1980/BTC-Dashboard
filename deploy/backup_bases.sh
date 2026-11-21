@@ -7,9 +7,11 @@
 #   * Tracker (archivo de posiciones): los .jsonl.gz que escribe el tracker antes de purgar su base. Son la única copia
 #     (la API no devuelve ese historial) y se escriben una sola vez: se copian sin rotar, nunca se borran.
 #
-# NO se copia journal.key (la clave que cifra las credenciales de Bitunix): un backup con la base y la clave juntas
-# dejaría las credenciales legibles. Sin la clave, las credenciales cifradas no se pueden leer y hay que volver a
-# cargarlas; las anotaciones sí se recuperan.
+# NO se copia la clave que cifra las credenciales de Bitunix: un backup con la base y la clave juntas dejaría las
+# credenciales legibles. Desde el 2026-11-21 esa clave es JOURNAL_SECRET_KEY, en ~/trading-journal/.env (fuera del volumen).
+# Sin ella las credenciales cifradas no se pueden leer y hay que volver a cargarlas; las anotaciones sí se recuperan.
+# Ojo: un backup hecho ANTES de esa fecha sólo se lee con la clave vieja (journal.key, respaldada aparte en
+# ~/journal-clave-backup-*/).
 #
 # NO se copia la base de fills del tracker (>2 GB, se reconstruye de la API): sí lo que ya salió de ella.
 #
