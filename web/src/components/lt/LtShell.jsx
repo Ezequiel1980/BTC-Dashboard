@@ -16,6 +16,7 @@ const ICONOS = {
   '/contexto/': 'link',
   '/smart-money/': 'coins',
   '/journal/': 'target',
+  '/repeticion/': 'clock',
   '/bot/': 'bot',
   '/investigacion/': 'flask',
 };

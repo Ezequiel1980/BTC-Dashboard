@@ -148,6 +148,8 @@ export default defineConfig(() => {
         input: {
           main: fileURLToPath(new URL('./index.html', import.meta.url)),
           journal: fileURLToPath(new URL('./journal/index.html', import.meta.url)),
+          // Repetición (replay) del mapa de largo plazo 1D: cómo estaba el mapa al cierre de cada día.
+          repeticion: fileURLToPath(new URL('./repeticion/index.html', import.meta.url)),
           // Páginas fusionadas: /whales/ + /whale-tracker/ -> /smart-money/,
           // /cycle/ + /informe/ -> /contexto/. Las viejas siguen existiendo
           // como redirect (ver nginx) para no romper links guardados.

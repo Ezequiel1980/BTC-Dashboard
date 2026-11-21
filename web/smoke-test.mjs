@@ -67,6 +67,13 @@ const PAGES = [
       '/api/journal/trades': 'dev-data/journal-trades.json',
       '/api/journal/filters': 'dev-data/journal-filters.json',
     } },
+  { entry: 'src/main-repeticion.jsx', label: 'Repetición del mapa', debeContener: 'Estado al cierre', fixtures: {
+      '/api/liq-levels.json': 'dev-data/liq-levels.json',
+      '/api/informe.json': 'dev-data/informe-data.json',
+      '/api/ciclo.json': 'dev-data/cycle-data.json',
+      '/api/liq-eventos-BTCUSDTLARGO.json': 'dev-data/liq-eventos-BTCUSDTLARGO.json',
+      '/api/velas-BTCUSDT-1d.json': 'dev-data/velas-BTCUSDT-1d.json',
+    } },
   { entry: 'src/main-smart-money.jsx', label: 'Smart Money', fixtures: {
       '/api/liq-levels.json': 'dev-data/liq-levels.json',
       '/api/informe.json': 'dev-data/informe-data.json',

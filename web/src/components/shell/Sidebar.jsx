@@ -20,6 +20,7 @@ export const MODULES = [
     icon: 'liquidity',
     items: [
       { label: 'Mapa de liquidaciones', href: '/' },
+      { label: 'Repetición del mapa', href: '/repeticion/' },
     ],
   },
   {
