@@ -518,13 +518,18 @@ $SSH "mkdir -p /home/${VM_USER}/mapa-largo-cache"
 MAPALARGO_CRON="40 3 * * * flock -n /tmp/liq-mapa_largo.lock -c \"cd ${COLLECTOR_DIR} && MAPA_LARGO_CACHE=/home/${VM_USER}/mapa-largo-cache nice -n 19 ./venv/bin/python3 mapa_largo_cron.py >> ${COLLECTOR_DIR}/mapa_largo.log 2>&1\""
 $SSH "crontab -l 2>/dev/null | grep -v 'mapa_largo_cron.py' > /tmp/cml.txt || true; echo '${MAPALARGO_CRON}' >> /tmp/cml.txt; crontab /tmp/cml.txt && rm -f /tmp/cml.txt"
 echo "      mapa largo (1D de 365 días) en cron (03:40 UTC, un símbolo por proceso)"
-for f in backup_sombras.sh escanear_secretos.py; do
+for f in backup_sombras.sh backup_bases.sh escanear_secretos.py; do
     sed 's/\r$//' "${REPO_DIR}/deploy/${f}" | $SSH "cat > ${COLLECTOR_DIR}/${f}"
 done
 $SSH "chmod +x ${COLLECTOR_DIR}/backup_sombras.sh"
 BACKUP_CRON="5 5 * * * flock -n /tmp/liq-backup_sombras.lock -c \"${COLLECTOR_DIR}/backup_sombras.sh >> ${COLLECTOR_DIR}/backup_sombras.log 2>&1\""
 $SSH "crontab -l 2>/dev/null | grep -v 'backup_sombras.sh' > /tmp/cb.txt || true; echo '${BACKUP_CRON}' >> /tmp/cb.txt; crontab /tmp/cb.txt && rm -f /tmp/cb.txt"
 echo "      backup diario de las sombras en cron (05:05 UTC)"
+# Copias locales con rotación del journal.db (anotaciones) y del archivo de posiciones del tracker. Ver el encabezado del script.
+$SSH "chmod +x ${COLLECTOR_DIR}/backup_bases.sh"
+BASES_CRON="17 4 * * * flock -n /tmp/liq-backup_bases.lock -c \"${COLLECTOR_DIR}/backup_bases.sh >> ${COLLECTOR_DIR}/backup_bases.log 2>&1\""
+$SSH "crontab -l 2>/dev/null | grep -v 'backup_bases.sh' > /tmp/cbb.txt || true; echo '${BASES_CRON}' >> /tmp/cbb.txt; crontab /tmp/cbb.txt && rm -f /tmp/cbb.txt"
+echo "      backup diario de journal.db y archivo del tracker en cron (04:17 UTC)"
 for f in signal_scorecard.py signal_tracker.py; do
     scp -q "${REPO_DIR}/${f}" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/${f}"
 done
