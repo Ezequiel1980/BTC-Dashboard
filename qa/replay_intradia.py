@@ -17,7 +17,8 @@ QUÉ ES Y QUÉ NO ES
     resto difiere <3% por revisiones). Cada cuadro dice de dónde salió.
   * Es ayuda visual: no mide ninguna estrategia.
 
-USO (en la máquina de desarrollo, NO en la VM: cada instante pica ~1,9 GB y la VM tiene 3,9 GB con el ciclo de producción corriendo)
+USO (en la máquina de desarrollo, NO en la VM: cada instante pica ~1,9 GB y el ciclo de producción usa `flock -n`: un job largo allá lo haría saltear ciclos del mapa vivo y del bot;
+además compite por RAM con el modelo, que llega a 1,4 GB. La VM tiene hoy ~8 GB y 4 CPU, medido el 2026-11-22)
     python qa/replay_intradia.py generar --symbol BTCUSDT --desde 2026-11-15T00:00 --hasta 2026-11-21T00:00 --paso 4h --salida replay_frames
     python qa/replay_intradia.py subir   --symbol BTCUSDT --salida replay_frames        # scp a ~/liq-archivo/replay/ de la VM
 """

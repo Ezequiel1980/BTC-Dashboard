@@ -52,6 +52,7 @@
   ["vm/liq-collector/liq_listener.py", "liq", "liq_listener.py"],
   ["liq_pools_eventos.py", "liq", "liq_pools_eventos.py"],
   ["liq_pools_eventos_render.py", "liq", "liq_pools_eventos_render.py"],
+  ["vm/liq-collector/liquidaciones_real_listener.py", "liq", "liquidaciones_real_listener.py"],
   ["mae_estudio.py", "liq", "mae_estudio.py"],
   ["mapa_largo_cron.py", "liq", "mapa_largo_cron.py"],
   ["mapa_largo_generar.py", "liq", "mapa_largo_generar.py"],

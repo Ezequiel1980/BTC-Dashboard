@@ -317,6 +317,44 @@ EOF
     fi
 fi
 
+# --- 3a1. liquidaciones reales (OKX y Bybit): daemon systemd --user, mismo patrón que whale-listener ----------------------
+# Archiva cada liquidación real tal cual llega en ~/liq-archivo/liquidaciones/<exchange>/AAAA-MM-DD.jsonl[.gz]. Sólo lee feeds públicos: no manda mensajes
+# (nada de Telegram), no toca el modelo ni el bot. Un restart en cada deploy perdería unos segundos de eventos: igual que los otros listeners, queda a mano.
+if [ "${SKIP_NGINX}" -eq 0 ]; then
+    echo ""
+    echo "[3a1/5] liquidaciones reales (OKX y Bybit)..."
+    $SSH "mkdir -p /home/${VM_USER}/liq-archivo/liquidaciones"
+    scp -q "$(fuente liquidaciones_real_listener.py)" "${VM_USER}@${VM_HOST}:${COLLECTOR_DIR}/"
+    LIQREAL_UNIT_EXISTS=$($SSH "test -f ~/.config/systemd/user/liq-liquidaciones-real.service && echo yes || echo no")
+    $SSH "mkdir -p ~/.config/systemd/user && cat > ~/.config/systemd/user/liq-liquidaciones-real.service" <<EOF
+[Unit]
+Description=Liquidaciones reales de OKX y Bybit (archivo de eventos)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=${COLLECTOR_DIR}
+Environment=LIQ_DATA_DIR=${COLLECTOR_DIR}
+ExecStart=${COLLECTOR_DIR}/venv/bin/python3 ${COLLECTOR_DIR}/liquidaciones_real_listener.py
+Restart=always
+RestartSec=10
+Nice=10
+StandardOutput=append:${COLLECTOR_DIR}/liquidaciones_real.log
+StandardError=inherit
+
+[Install]
+WantedBy=default.target
+EOF
+    $SSH "systemctl --user daemon-reload && systemctl --user enable liq-liquidaciones-real.service"
+    if [ "${LIQREAL_UNIT_EXISTS}" = "no" ]; then
+        $SSH "systemctl --user restart liq-liquidaciones-real.service"
+        echo "      instalado y arrancado"
+    else
+        echo "      ya estaba instalado (no reiniciado: si cambió el código, correr a mano:"
+        echo "      ssh ${VM_USER}@${VM_HOST} 'systemctl --user restart liq-liquidaciones-real.service')"
+    fi
+fi
+
 # --- 3a2. bot-control: el servidor del botón "Reanudar el bot" del panel ----------------------
 # Servicio de usuario de systemd, igual que los listeners. A diferencia de ellos no guarda estado en
 # memoria que valga la pena conservar (sólo el contador de intentos fallidos), así que se reinicia en
