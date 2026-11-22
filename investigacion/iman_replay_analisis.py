@@ -4,6 +4,14 @@ iman_replay_analisis.py — Paso 3 del plan del imán: ¿un imán hecho sólo co
 
 ═══════════════════════════════════ PRE-REGISTRO (fijado y commiteado ANTES de generar datos) ═══════════════════════════════════
 
+ENMIENDA 2026-11-22 (ANTES de generar una sola fila y de mirar ningún contraste; motivo: decisión de alcance de Ezequiel, "sólo BTC, ningún
+otro activo"; no responde a ningún resultado). Versión original: BTC, ETH y SOL promediados. Cambios, y sólo estos:
+  * Símbolo único: BTCUSDT. No hay promedio entre símbolos; el nulo (desplazamiento circular) y el bootstrap de bloques se aplican a la serie de BTC.
+  * Estabilidad: la condición "Δ24 > 0 en >= 2 de los 3 símbolos" se reemplaza por "Δ24 > 0 en las dos mitades del año" (se mantiene "en >= 3 de 4 trimestres").
+  * Todo lo demás queda igual: instantes, horizontes, controles, placebo, Holm, MDE, umbrales, puertas y la evaluación prospectiva del 2027-03-23 (con BTC).
+  * Costo declarado: menos potencia (una serie en vez de tres, aunque muy correlacionadas): el MDE va a subir y (iii) es más probable. Un resultado a
+    favor valdría sólo para BTC. La puerta P2 ya pasó (6/6, BTC y ETH) antes de esta enmienda; lo de ETH deja de ser necesario.
+
 PREGUNTA ÚNICA. Δ = ρp(B5) − ρp(A60): ¿el imán con zonas relevantes (B5) anticipa el retorno mejor que el imán de producción (A60),
 una vez descontado lo que explica el propio recorrido del precio?
 
@@ -13,7 +21,7 @@ habría anotado (`_anotar_iman`, iman_v 3):
   A60   score de la columna 1h (gravedad d0=2% sobre `acumulados_ancho`, hasta ±60%) = imán de producción v2
   B5    `ext.b5` (gravedad sobre zonas relevantes de ±5%: ventana 0,5%, >= 35% de la mayor) = la noción nueva
   A20   iman(acumulados) de 1h (±20%) = producción v1, sólo como sensibilidad y para la puerta de fidelidad
-Símbolos: BTCUSDT, ETHUSDT, SOLUSDT (elegidos antes de mirar nada). Instantes: cada 8 h (00/08/16 UTC) de 2025-11-01T00:00 a
+Símbolo: BTCUSDT (ver ENMIENDA; el original era BTC, ETH y SOL). Instantes: cada 8 h (00/08/16 UTC) de 2025-11-01T00:00 a
 2026-10-25T16:00 (t + 72 h termina antes del 2026-10-29, primer día usado en los pasos 0-1: fuera de muestra). El OI de todo el período
 sale de Binance Vision.
 
@@ -26,10 +34,10 @@ IMÁN PLACEBO de cada predictor: el mismo cálculo (A60 para A60, B5 para B5) so
 cruzados o a los 28 días). Contiene la mecánica de lo barrido sin información de interés abierto.
 
 ESTADÍSTICO. Por símbolo: todo a rangos; predictor y retorno se residualizan por MCO contra los controles (Frisch-Waugh); ρp = correlación
-de los residuos. Se promedia entre los 3 símbolos. Δh = ρp(B5) − ρp(A60), cada uno con sus propios controles.
-NULO: desplazamiento circular común a los 3 símbolos de los predictores residualizados (los dos a la vez para Δ), desplazamientos de
->= max(48 h, 2h) (6 instantes a 24 h, 18 a 72 h), enumeración completa. IC95: bootstrap de bloques de 7 días (21 instantes) común a los
-símbolos, 2000 réplicas, semilla 20261123. Holm sobre los dos contrastes Δ24 y Δ72. MDE = 2,8 × desvío del nulo de Δ.
+de los residuos (un solo símbolo: no hay promedio). Δh = ρp(B5) − ρp(A60), cada uno con sus propios controles.
+NULO: desplazamiento circular de los predictores residualizados (los dos a la vez para Δ), desplazamientos de
+>= max(48 h, 2h) (6 instantes a 24 h, 18 a 72 h), enumeración completa. IC95: bootstrap de bloques de 7 días (21 instantes),
+2000 réplicas, semilla 20261123. Holm sobre los dos contrastes Δ24 y Δ72. MDE = 2,8 × desvío del nulo de Δ.
 
 PUERTAS (antes de mirar el resultado; si alguna falla, NO se lee el contraste y la decisión es (iii)):
   P1 sin anticipación: alterar todo lo posterior a t no cambia la fila (test sintético + una verificación con datos reales).
@@ -41,7 +49,7 @@ PUERTAS (antes de mirar el resultado; si alguna falla, NO se lee el contraste y 
 
 REGLA DE DECISIÓN (se evalúa en este orden):
   (i)  ADOPTAR la relevancia en el imán si se cumplen TODAS: Δ24 >= +0,03 con IC95 que excluye 0; Δ72 > 0; p de Holm < 0,05 en Δ24 y Δ72;
-       ρp(B5) a 24 h > 0 con p < 0,05; signo de Δ24 positivo en >= 3 de los 4 trimestres y en >= 2 de los 3 símbolos; puertas P1-P2 pasadas.
+       ρp(B5) a 24 h > 0 con p < 0,05; signo de Δ24 positivo en >= 3 de los 4 trimestres y en las 2 mitades del año; puertas P1-P2 pasadas.
   (ii) DEJARLO COMO ESTÁ y cerrar la familia `iman_relevancia` si: Δ24 <= 0; o IC95(Δ24) incluye 0 y MDE <= 0,03; o ni ρp(A60) ni ρp(B5)
        tienen p < 0,05 a 24 h (el imán no aporta nada más allá del recorrido del precio).
   (iii) SEGUIR ESPERANDO (evaluación prospectiva única el 2027-03-23 con las mismas reglas sobre la bitácora v3) si una puerta falla o si
@@ -71,7 +79,7 @@ RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ))
 sys.path.insert(0, str(RAIZ / "investigacion"))
 
-SIMBOLOS = ("BTCUSDT", "ETHUSDT", "SOLUSDT")
+SIMBOLOS = ("BTCUSDT",)          # enmienda 2026-11-22: sólo BTC (originalmente BTC, ETH y SOL)
 DESDE = "2025-11-01T00:00:00Z"
 HASTA = "2026-10-25T16:00:00Z"
 PASO_H = 8
@@ -238,6 +246,7 @@ def contraste(B: Tuple, A: Tuple, h: int, rng) -> Dict:
         "ic95": [round(float(np.percentile(boot, 2.5)), 4), round(float(np.percentile(boot, 97.5)), 4)],
         "mde": round(2.8 * float(np.nanstd(nul_d)), 4),
         "delta_por_trimestre": [round(rho_medio(RXb, RYb, c) - rho_medio(RXa, RYa, c), 4) for c in cuartos],
+        "delta_por_mitad": [round(rho_medio(RXb, RYb, c) - rho_medio(RXa, RYa, c), 4) for c in np.array_split(np.arange(K), 2)],
         "delta_por_simbolo": [round(rho_medio(RXb[i:i + 1], RYb[i:i + 1]) - rho_medio(RXa[i:i + 1], RYa[i:i + 1]), 4) for i in range(RXb.shape[0])],
     }
 
@@ -255,7 +264,7 @@ def decidir(c24: Dict, c72: Dict, puertas_ok: bool) -> Tuple[str, str]:
     """Aplica la regla pre-registrada en su orden. Devuelve (código, explicación)."""
     h24, h72 = c24["p_holm"], c72["p_holm"]
     ic_sin_cero = c24["ic95"][0] > 0 or c24["ic95"][1] < 0
-    estable = sum(d > 0 for d in c24["delta_por_trimestre"]) >= 3 and sum(d > 0 for d in c24["delta_por_simbolo"]) >= 2
+    estable = sum(d > 0 for d in c24["delta_por_trimestre"]) >= 3 and all(d > 0 for d in c24["delta_por_mitad"])
     if (puertas_ok and c24["delta"] >= 0.03 and c24["ic95"][0] > 0 and c72["delta"] > 0 and h24 < 0.05 and h72 < 0.05
             and c24["rho_B5"] > 0 and c24["p_B5"] < 0.05 and estable):
         return "i", "adoptar la relevancia en el imán"
@@ -337,7 +346,7 @@ def main(argv=None) -> int:
     import liq_pools_eventos_render as R
     try:
         from validacion import registrar_intento
-        registrar_intento("iman_relevancia", "paso 3: replay as-of 2025-11..2026-10 BTC/ETH/SOL, Δ=ρp(B5)−ρp(A60) a 24 y 72 h", n_configs=2,
+        registrar_intento("iman_relevancia", "paso 3: replay as-of 2025-11..2026-10 solo BTC (enmienda 2026-11-22), Δ=ρp(B5)−ρp(A60) a 24 y 72 h", n_configs=2,
                           fuente="iman_replay_analisis.py")
     except Exception as e:  # noqa: BLE001
         print("no se pudo registrar el intento:", e)

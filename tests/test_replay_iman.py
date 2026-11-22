@@ -144,9 +144,21 @@ def test_el_contraste_ve_una_mejora_plantada_y_no_inventa_una_en_ruido():
     assert abs(r["delta"]) < 0.1 and r["ic95"][0] < 0 < r["ic95"][1]
 
 
-def _c(delta, ic, p_holm, rho_b=0.1, p_b=0.01, rho_a=0.05, p_a=0.01, trim=(1, 1, 1, 1), sim=(1, 1, 1), mde=0.02):
+def _c(delta, ic, p_holm, rho_b=0.1, p_b=0.01, rho_a=0.05, p_a=0.01, trim=(1, 1, 1, 1), mitad=(1, 1), mde=0.02):
     return {"delta": delta, "ic95": list(ic), "p_holm": p_holm, "rho_B5": rho_b, "p_B5": p_b, "rho_A60": rho_a, "p_A60": p_a,
-            "delta_por_trimestre": list(trim), "delta_por_simbolo": list(sim), "mde": mde}
+            "delta_por_trimestre": list(trim), "delta_por_mitad": list(mitad), "mde": mde}
+
+
+def test_solo_btc_el_contraste_funciona_con_un_simbolo():
+    assert AN.SIMBOLOS == ("BTCUSDT",)
+    rng = np.random.default_rng(3)
+    y, xb, xa = _mats(7, efecto_b=0.6, efecto_a=0.1)
+    y, xb, xa = y[:1], xb[:1], xa[:1]
+    B = (np.array([AN.residuos(xb[0], y[0], [])[0]]), np.array([AN.residuos(xb[0], y[0], [])[1]]))
+    A = (np.array([AN.residuos(xa[0], y[0], [])[0]]), np.array([AN.residuos(xa[0], y[0], [])[1]]))
+    c = AN.contraste(B, A, 24, rng)
+    assert c["delta"] > 0.2 and len(c["delta_por_mitad"]) == 2 and len(c["delta_por_simbolo"]) == 1
+    assert all(d > 0 for d in c["delta_por_mitad"]) and len(c["delta_por_trimestre"]) == 4
 
 
 def test_la_regla_de_decision_sigue_el_preregistro():
@@ -155,6 +167,7 @@ def test_la_regla_de_decision_sigue_el_preregistro():
     assert AN.decidir(bueno24, bueno72, False)[0] == "iii"                                  # puerta caída: no se lee
     assert AN.decidir(_c(0.02, (0.005, 0.04), 0.01), bueno72, True)[0] != "i"               # Δ24 < 0,03
     assert AN.decidir(_c(0.05, (0.01, 0.09), 0.01, trim=(1, 1, -1, -1)), bueno72, True)[0] != "i"   # inestable por trimestre
+    assert AN.decidir(_c(0.05, (0.01, 0.09), 0.01, mitad=(1, -1)), bueno72, True)[0] != "i"          # inestable por mitad del año
     assert AN.decidir(_c(-0.01, (-0.05, 0.03), 0.5), bueno72, True)[0] == "ii"              # Δ24 <= 0
     assert AN.decidir(_c(0.01, (-0.01, 0.03), 0.4, mde=0.02), bueno72, True)[0] == "ii"     # sin efecto y con potencia
     assert AN.decidir(_c(0.02, (-0.02, 0.06), 0.4, mde=0.08, p_b=0.01), bueno72, True)[0] == "iii"   # sin potencia
