@@ -96,3 +96,67 @@ export function mayorPool(filas, precio, banda = 0.05, ancho = 0.003) {
   }
   return mejor;
 }
+
+/**
+ * Las zonas de liquidez de un lado: ventanas de `ancho` (fracción del precio) que no se
+ * pisan, de mayor a menor liquidez. Un muro de varias filas contiguas es UNA zona.
+ * Sólo cuenta lo vivo (long debajo del precio, short encima) dentro de `banda`.
+ *
+ * @returns {Array<{lado, desde, hasta, borde, notional, niveles:string[]}>}
+ */
+export function zonasDeLiquidez(filas, precio, { banda = 0.05, ancho = 0.005 } = {}) {
+  if (!precio) return [];
+  const out = [];
+  for (const lado of ['short', 'long']) {
+    let resto = (filas || [])
+      .filter((n) => n.lado === lado && n.valor > 0 && sigueVivo(n, precio)
+        && Math.abs(n.precio - precio) / precio <= banda)
+      .sort((a, b) => a.precio - b.precio);
+    while (resto.length) {
+      let mejor = null;
+      let j = 0;
+      let suma = 0;
+      for (let i = 0; i < resto.length; i += 1) {
+        suma += resto[i].valor;
+        while (resto[i].precio - resto[j].precio > ancho * precio) { suma -= resto[j].valor; j += 1; }
+        if (!mejor || suma > mejor.suma) mejor = { suma, a: j, b: i };
+      }
+      const seg = resto.slice(mejor.a, mejor.b + 1);
+      const desde = seg[0].precio;
+      const hasta = seg[seg.length - 1].precio;
+      const porTier = {};
+      for (const n of seg) for (const [t, v] of Object.entries(n.porTier || {})) porTier[t] = (porTier[t] || 0) + v;
+      const niveles = Object.entries(porTier).sort((x, y) => y[1] - x[1]).slice(0, 2).map(([t]) => t);
+      out.push({ lado, desde, hasta, borde: lado === 'short' ? desde : hasta, notional: mejor.suma, niveles });
+      resto = resto.filter((n) => n.precio < desde || n.precio > hasta);
+    }
+  }
+  return out;
+}
+
+/** Qué fracción de la mayor zona de ±5% tiene que tener una zona para ser "relevante". */
+export const FRAC_RELEVANTE = 0.35;
+
+/**
+ * La pared cercana RELEVANTE: la zona más próxima al precio que importa de verdad.
+ *
+ * No alcanza con estar cerca: una zona a 0,3% con 1M no mueve nada si a 1,4% hay 17M.
+ * Relevante = su liquidez es al menos `frac` de la de la MAYOR zona dentro de ±`banda`
+ * (la misma referencia de la tarjeta "Mayor pool ±5%"). Entre las relevantes gana la
+ * más cercana al precio, de cualquiera de los dos lados, medida por su borde cercano
+ * (donde el precio la encuentra primero). Sin zonas devuelve null.
+ */
+export function paredRelevante(filas, precio, { frac = FRAC_RELEVANTE, banda = 0.05, ancho = 0.005 } = {}) {
+  const zonas = zonasDeLiquidez(filas, precio, { banda, ancho });
+  if (!zonas.length) return null;
+  const mayor = Math.max(...zonas.map((z) => z.notional));
+  if (!(mayor > 0)) return null;
+  const relevantes = zonas.filter((z) => z.notional >= frac * mayor);
+  relevantes.sort((a, b) => Math.abs(a.borde - precio) - Math.abs(b.borde - precio));
+  const z = relevantes[0];
+  return {
+    precio: z.borde, desde: z.desde, hasta: z.hasta, notional: z.notional,
+    niveles: z.niveles, esPared: true, arriba: z.lado === 'short', lado: z.lado,
+    fraccionDelMayor: z.notional / mayor,
+  };
+}

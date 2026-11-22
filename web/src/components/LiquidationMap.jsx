@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import LiquidationChart from './LiquidationChart.jsx';
 import { totalesVivos } from '../lib/denseHeatmap.js';
-import { paredMasFuerte, resumenTier, mayorPool } from '../lib/nivelesVivos.js';
+import { paredMasFuerte, paredRelevante, resumenTier, mayorPool } from '../lib/nivelesVivos.js';
 import StrategyPanel from './StrategyPanel.jsx';
 import MapaSimple from './MapaSimple.jsx';
 import { fmtPrecio } from '../lib/fmtPrecio.js';
@@ -665,8 +665,16 @@ function StatStrip({ data, pools, price, resumenEventos = null, isPrimary, symbo
   // La pared se elige contra el precio vivo (`price`), no contra el del
   // render: entre ciclos el precio puede cruzarla. Sin precio vivo queda la
   // elegida en el render.
-  const pared = ev ? (price ? paredMasFuerte(ev.paredes, price) : ev.cercano) : null;
+  //
+  // La pared cercana es la zona RELEVANTE más próxima (>= 35% de la mayor zona de ±5%, de
+  // cualquiera de los dos lados): ver `paredRelevante`. Sólo si no hay zonas se cae a la
+  // pared de mayor peso por gravedad que detecta el servidor.
   const precioRef = price ?? ev?.precio;
+  const pared = ev
+    ? (precioRef
+      ? (paredRelevante(ev.filas, precioRef) ?? (price ? paredMasFuerte(ev.paredes, price) : ev.cercano))
+      : ev.cercano)
+    : null;
   const mayor = ev && precioRef ? mayorPool(ev.filas, precioRef) : null;
   const fmtCorto = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(0)}k` : n.toFixed(0));
   const evStats = ev ? {
@@ -747,7 +755,7 @@ function StatStrip({ data, pools, price, resumenEventos = null, isPrimary, symbo
       hint: S.nearest && precioRef
         ? `${S.nearest.lev} · ${(
             (Math.abs(S.nearest.price - precioRef) / precioRef) * 100
-          ).toFixed(1)}%`
+          ).toFixed(1)}%${pared?.notional ? ` · $${fmtCorto(pared.notional)}` : ''}`
         : null,
     },
     ...(mayor ? [{

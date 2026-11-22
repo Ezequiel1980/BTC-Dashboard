@@ -1571,7 +1571,8 @@ export default function LiquidationChart({
       paredes: candidatos,
       // Filas con su liquidez total, para el "mayor pool" del panel (se
       // calcula contra el precio vivo, ver lib/nivelesVivos.js).
-      filas: (perfilTodo?.niveles || []).map((n) => ({ precio: n.precio, lado: n.lado, valor: n.total })),
+      // `porTier` para que la pared cercana diga de qué apalancamientos está hecha.
+      filas: (perfilTodo?.niveles || []).map((n) => ({ precio: n.precio, lado: n.lado, valor: n.total, porTier: n.porTier })),
       magnet,
       longShare,
       porTier,
