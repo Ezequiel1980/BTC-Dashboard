@@ -1,5 +1,6 @@
 import { carrilPerfil } from './layoutDerecha.js';
 import { columnaMinimaPorEdad } from './eventosMapa.js';
+import { bordesFila } from './bordesFila.js';
 
 /**
  * PerfilEventosPrimitive — el perfil del modelo por eventos, como el de
@@ -110,11 +111,7 @@ class PerfilEventosRenderer {
       // banda. En el borde, `priceToCoordinate` clampea y devuelve el mismo
       // valor para dos precios distintos — el bug que dejó el heatmap sin
       // dibujar durante varias iteraciones.
-      const medio = niveles[Math.floor(niveles.length / 2)];
-      const yA = series.priceToCoordinate(medio.precio);
-      const yB = series.priceToCoordinate(medio.precio + bucket);
-      if (yA === null || yB === null) { ctx.restore(); return; }
-      const altoBarra = Math.max(Math.abs(yA - yB), MIN_ALTO_BARRA);
+      // (Desde la escala logarítmica el alto se mide por barra: ver bordesFila.)
 
       // La escala sale del MÁXIMO visible, no de un percentil.
       //
@@ -134,11 +131,12 @@ class PerfilEventosRenderer {
       // ES la lectura — suavizarla es borrar el dato, no mejorarlo.
       const visibles = [];
       for (const n of niveles) {
-        const y = series.priceToCoordinate(n.precio);
-        if (y === null) continue;
-        const yTop = y - altoBarra / 2;
+        const borde = bordesFila(series, n.precio, bucket);
+        if (borde === null) continue;
+        const altoBarra = Math.max(borde[1] - borde[0], MIN_ALTO_BARRA);
+        const yTop = borde[0];
         if (yTop + altoBarra < 0 || yTop > H) continue;
-        visibles.push({ n, yTop });
+        visibles.push({ n, yTop, altoBarra });
       }
       if (!visibles.length) { ctx.restore(); return; }
 
@@ -153,7 +151,7 @@ class PerfilEventosRenderer {
       // cada tramo por separado, la suma de los tramos no daría el largo
       // del total y la barra mediría cualquier cosa.
       const cajas = [];
-      for (const { n, yTop } of visibles) {
+      for (const { n, yTop, altoBarra } of visibles) {
         const largo = (n.total / maxNivel) * anchoBarras;
         let x = xAncla;
         for (const tier of ORDEN_TIER) {

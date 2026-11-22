@@ -4,6 +4,7 @@ import {
   createChart,
   createSeriesMarkers,
   LineStyle,
+  PriceScaleMode,
 } from 'lightweight-charts';
 import { HeatmapPrimitive } from '../lib/heatmapPrimitive.js';
 import { ProfilePrimitive } from '../lib/profilePrimitive.js';
@@ -1214,6 +1215,51 @@ export default function LiquidationChart({
     seriesRef.current.priceScale().applyOptions({ autoScale: true });
   }, [alcanceEv, timeframe, modelo, largo1d, rangoDatosEv]);
 
+  // --- Botones del rincón del eje, como TradingView: A (centrar) y L (logarítmico) ---
+  //
+  // A: vuelve a encuadrar todo — el eje de precios sigue al precio (autoScale) y el tiempo
+  // cubre la ventana del mapa. Arrastrar o hacer zoom sobre el eje de precios apaga el
+  // autoScale y el mapa queda "estirado" hasta la próxima carga: este botón lo devuelve.
+  const [autoEscala, setAutoEscala] = useState(true);
+  // L: escala logarítmica. Sólo en el modelo por eventos (las capas de cohortes miden el
+  // alto de celda con un valor único y en log se desarmarían).
+  const [escalaLog, setEscalaLog] = useState(() => {
+    try { return localStorage.getItem('liq.escalaLog') === '1'; } catch { return false; }
+  });
+  const logActivo = escalaLog && modelo === 'eventos';
+
+  function centrar() {
+    const ch = chartRef.current;
+    if (!ch) return;
+    ch.priceScale('right').applyOptions({ autoScale: true });
+    frameToHeatmap();
+    setAutoEscala(true);
+  }
+
+  useEffect(() => {
+    chartRef.current?.priceScale('right').applyOptions({
+      mode: logActivo ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal,
+    });
+  }, [logActivo]);
+
+  // El estado de A refleja la realidad: si el usuario tocó el eje, deja de estar activo.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return undefined;
+    const leer = () => requestAnimationFrame(() => {
+      const ch = chartRef.current;
+      if (ch) setAutoEscala(ch.priceScale('right').options().autoScale !== false);
+    });
+    el.addEventListener('mouseup', leer);
+    el.addEventListener('wheel', leer, { passive: true });
+    el.addEventListener('dblclick', leer);
+    return () => {
+      el.removeEventListener('mouseup', leer);
+      el.removeEventListener('wheel', leer);
+      el.removeEventListener('dblclick', leer);
+    };
+  }, []);
+
   // El fondo sigue al modelo: negro en eventos, el de siempre en cohortes.
   useEffect(() => {
     chartRef.current?.applyOptions({
@@ -2075,6 +2121,37 @@ export default function LiquidationChart({
           ref={containerRef}
           className="liq-chart h-[560px] w-full overflow-hidden rounded border border-[#272b38]"
         />
+
+        {/* A / L en el rincón entre los dos ejes, como TradingView. */}
+        <div className="absolute bottom-[4px] right-[6px] z-20 flex gap-1">
+          <button
+            type="button"
+            onClick={centrar}
+            title="Centrar: el eje sigue al precio y el tiempo cubre el mapa (adapta los datos a la pantalla)"
+            className={`h-[20px] w-[20px] rounded border text-[11px] font-semibold leading-none ${
+              autoEscala
+                ? 'border-[#3b4256] bg-[#2a3040] text-gray-100'
+                : 'border-[#2a2f3e] bg-[#12151c] text-gray-400 hover:text-gray-100'}`}
+          >
+            A
+          </button>
+          <button
+            type="button"
+            disabled={modelo !== 'eventos'}
+            onClick={() => {
+              const nuevo = !escalaLog;
+              setEscalaLog(nuevo);
+              try { localStorage.setItem('liq.escalaLog', nuevo ? '1' : '0'); } catch { /* sin storage */ }
+            }}
+            title={modelo === 'eventos' ? 'Escala logarítmica' : 'La escala logarítmica sólo está en el modelo por eventos'}
+            className={`h-[20px] w-[20px] rounded border text-[11px] font-semibold leading-none disabled:opacity-40 ${
+              logActivo
+                ? 'border-[#3b4256] bg-[#2a3040] text-gray-100'
+                : 'border-[#2a2f3e] bg-[#12151c] text-gray-400 hover:text-gray-100'}`}
+          >
+            L
+          </button>
+        </div>
 
         {/* Cursor sobre los dibujos. lightweight-charts fija su propio cursor
             en los canvas hijos, por eso va con !important y por data-attr. */}

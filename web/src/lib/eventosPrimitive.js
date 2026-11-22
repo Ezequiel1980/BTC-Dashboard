@@ -1,6 +1,7 @@
 import {
   limiteMapa, zonaExtension,
 } from './layoutDerecha.js';
+import { bordesFila } from './bordesFila.js';
 
 /**
  * EventosPrimitive — el mapa de pools por eventos, como bloques sólidos.
@@ -460,7 +461,7 @@ class EventosRenderer {
           const yc = series.priceToCoordinate(cel.precio);
           if (yc === null) continue;
           const y = yc - altoCelda / 2;
-          if (y + altoCelda < 0 || y > H) continue;
+          if (y + altoCelda < -8 || y > H + 8) continue;   // con margen: en log el alto de la fila varía
 
           lista.push(cel);
           if (!curva) (global ? muestras.todos : muestras[lev]).push(cel.v);
@@ -576,13 +577,15 @@ class EventosRenderer {
       // promedio correcto; redondear haría ganar a una fila al azar.
       const afilar = altoCelda >= 2;
       for (let f = 0; f < nRows; f++) {
-        const yc = series.priceToCoordinate(data.prices[f]);
-        if (yc === null) continue;
-        let y = yc - altoCelda / 2;
-        let altoFila = alto;
+        // Los bordes de ESTA fila (no un alto único): en escala logarítmica cada
+        // fila mide distinto.
+        const borde = bordesFila(series, data.prices[f], bucket);
+        if (borde === null) continue;
+        let y = borde[0];
+        let altoFila = Math.max(borde[1] - borde[0] - separacion, 0.75);
         if (afilar) {
-          const ya = Math.round(yc - altoCelda / 2);
-          const yb = Math.round(yc + altoCelda / 2);
+          const ya = Math.round(borde[0]);
+          const yb = Math.round(borde[1]);
           y = ya;
           altoFila = Math.max(yb - ya, 1);
         }
