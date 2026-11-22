@@ -55,25 +55,67 @@ BPS = 1e4
 
 # --- Carga ------------------------------------------------------------------
 
+# El filtro de "perpetuos" (sin spot ni pares @/): compartido con retencion.py, que guarda las MISMAS sumas para los días ya archivados.
+PERP = "dir NOT IN ('Buy', 'Sell') AND coin NOT LIKE '@%' AND coin NOT LIKE '%/%'"
+
+
+def _corte_agregados(conn: sqlite3.Connection) -> int:
+    """Frontera de la retención (epoch ms): antes de ella mandan las tablas rhwt_agg_*, desde ella rhwt_fills. 0 = retención sin usar: todo sale de rhwt_fills."""
+    try:
+        r = conn.execute("SELECT corte FROM rhwt_agg_meta WHERE id = 1").fetchone()
+    except sqlite3.OperationalError:       # base sin las tablas nuevas
+        return 0
+    return int(r[0]) if r and r[0] else 0
+
+
 def cargar(conn: sqlite3.Connection, direcciones: Sequence[str]) -> Dict:
-    """Las cuatro tablas que necesita el cálculo, agregadas en SQL (son millones de fills)."""
+    """
+    Las cuatro tablas que necesita el cálculo, agregadas en SQL (son millones de fills). Con retención activa se leen los fills crudos DESDE el corte y, para lo
+    anterior, los agregados que guardó retencion.py (mismas sumas, mismos filtros): el resultado es el mismo que si todos los fills siguieran en la tabla.
+    Un fill crudo anterior al corte se IGNORA aunque exista (ya está sumado en los agregados): así nunca se cuenta dos veces.
+    """
     q = f"fill_time / {BUCKET_MS}"
-    perp = "dir NOT IN ('Buy', 'Sell') AND coin NOT LIKE '@%' AND coin NOT LIKE '%/%'"
+    perp = PERP
+    corte = _corte_agregados(conn)
+    desde = " AND fill_time >= ?" if corte else ""
+    pd = [corte] if corte else []
     precios = conn.execute(
-        f"SELECT coin, {q} b, SUM(px * sz) / SUM(sz) FROM rhwt_fills WHERE {perp} AND sz > 0 GROUP BY coin, b"
+        f"SELECT coin, {q} b, SUM(px * sz) / SUM(sz) FROM rhwt_fills WHERE {perp} AND sz > 0{desde} GROUP BY coin, b", pd
     ).fetchall()
     marcas = ",".join("?" * len(direcciones))
     entradas = conn.execute(
         f"SELECT wallet, coin, dir, {q} b, SUM(px * sz), SUM(sz) FROM rhwt_fills "
-        f"WHERE wallet IN ({marcas}) AND dir IN ('Open Long', 'Open Short') AND sz > 0 GROUP BY wallet, coin, dir, b",
-        list(direcciones)).fetchall()
+        f"WHERE wallet IN ({marcas}) AND dir IN ('Open Long', 'Open Short') AND sz > 0{desde} GROUP BY wallet, coin, dir, b",
+        list(direcciones) + pd).fetchall()
     cierres = conn.execute(
         f"SELECT wallet, coin, {q} b, SUM(closed_pnl) FROM rhwt_fills "
-        f"WHERE wallet IN ({marcas}) AND dir LIKE 'Close%' GROUP BY wallet, coin, b",
-        list(direcciones)).fetchall()
+        f"WHERE wallet IN ({marcas}) AND dir LIKE 'Close%'{desde} GROUP BY wallet, coin, b",
+        list(direcciones) + pd).fetchall()
     resultado = conn.execute(
         f"SELECT wallet, SUM(COALESCE(closed_pnl, 0)), SUM(COALESCE(fee, 0)) FROM rhwt_fills "
-        f"WHERE wallet IN ({marcas}) AND {perp} GROUP BY wallet", list(direcciones)).fetchall()
+        f"WHERE wallet IN ({marcas}) AND {perp}{desde} GROUP BY wallet", list(direcciones) + pd).fetchall()
+    if corte:
+        # Los tramos de 15 min nunca quedan partidos por el corte (es medianoche UTC): lo viejo y lo nuevo son claves distintas y sólo se unen y se ordenan como
+        # las ordenaría el GROUP BY. Los totales por wallet sí se suman (agregado + crudo).
+        precios = sorted(
+            [tuple(r) for r in conn.execute("SELECT coin, b, sum_pxsz / sum_sz FROM rhwt_agg_precios WHERE sum_sz > 0")] + [tuple(r) for r in precios],
+            key=lambda r: (r[0], r[1]))
+        entradas = sorted(
+            [tuple(r) for r in conn.execute(
+                f"SELECT wallet, coin, dir, b, sum_pxsz, sum_sz FROM rhwt_agg_entradas WHERE wallet IN ({marcas})", list(direcciones))] + [tuple(r) for r in entradas],
+            key=lambda r: (r[0], r[1], r[2], r[3]))
+        cierres = sorted(
+            [tuple(r) for r in conn.execute(
+                f"SELECT wallet, coin, b, sum_pnl FROM rhwt_agg_cierres WHERE wallet IN ({marcas})", list(direcciones))] + [tuple(r) for r in cierres],
+            key=lambda r: (r[0], r[1], r[2]))
+        total: Dict[str, List[float]] = {}
+        for w, p, f in conn.execute(f"SELECT wallet, sum_pnl, sum_fee FROM rhwt_agg_resultado WHERE wallet IN ({marcas})", list(direcciones)):
+            total[w] = [p, f]
+        for w, p, f in resultado:
+            acum = total.setdefault(w, [0.0, 0.0])
+            acum[0] += p or 0.0
+            acum[1] += f or 0.0
+        resultado = [(w, p, f) for w, (p, f) in sorted(total.items())]
     inicio: Dict[str, int] = {}
     try:        # desde cuándo se la sigue: lo anterior es historial de una wallet ya elegida por haber ganado
         for addr, added in conn.execute(

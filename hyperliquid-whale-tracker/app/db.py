@@ -79,6 +79,14 @@ CREATE TABLE IF NOT EXISTS rhwt_fills (
 
 CREATE INDEX IF NOT EXISTS idx_fills_wallet_time ON rhwt_fills(wallet, fill_time);
 
+-- AGREGADOS DEL RANKING (ver retencion.py). Las mismas sumas por tramo de 15 minutos que calcula ranking.cargar sobre rhwt_fills, para los días que ya
+-- se archivaron y se borraron de rhwt_fills. rhwt_agg_meta.corte (epoch ms, medianoche UTC) es la frontera: antes de ella manda esto, desde ella manda rhwt_fills.
+CREATE TABLE IF NOT EXISTS rhwt_agg_meta (id INTEGER PRIMARY KEY CHECK (id = 1), corte INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS rhwt_agg_precios (coin TEXT NOT NULL, b INTEGER NOT NULL, sum_pxsz REAL NOT NULL, sum_sz REAL NOT NULL, PRIMARY KEY (coin, b));
+CREATE TABLE IF NOT EXISTS rhwt_agg_entradas (wallet TEXT NOT NULL, coin TEXT NOT NULL, dir TEXT NOT NULL, b INTEGER NOT NULL, sum_pxsz REAL NOT NULL, sum_sz REAL NOT NULL, PRIMARY KEY (wallet, coin, dir, b));
+CREATE TABLE IF NOT EXISTS rhwt_agg_cierres (wallet TEXT NOT NULL, coin TEXT NOT NULL, b INTEGER NOT NULL, sum_pnl REAL, PRIMARY KEY (wallet, coin, b));
+CREATE TABLE IF NOT EXISTS rhwt_agg_resultado (wallet TEXT PRIMARY KEY, sum_pnl REAL NOT NULL, sum_fee REAL NOT NULL);
+
 -- Bitácora de alertas enviadas — para debug/health, el dedup real ya lo
 -- garantiza el UNIQUE de rhwt_fills (sólo se evalúa alerta sobre un fill
 -- recién insertado, nunca sobre uno ya visto).

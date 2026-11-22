@@ -39,6 +39,8 @@ services:
       HLWT_MIN_NOTIONAL_USD: ${HLWT_MIN_NOTIONAL_USD:-500000}
       HLWT_MIN_NOTIONAL_PCT_OF_ACCOUNT: ${HLWT_MIN_NOTIONAL_PCT_OF_ACCOUNT:-0.05}
       HLWT_RUN_ON_START: ${HLWT_RUN_ON_START:-1}
+      # Días de fills crudos que se conservan; lo anterior pasa a agregados + archivo (app/retencion.py). 0 = retención apagada.
+      HLWT_FILLS_RETENCION_DIAS: ${HLWT_FILLS_RETENCION_DIAS:-0}
       TZ: ${TZ:-UTC}
       # Bot de Telegram reusado de OpenClaw — credenciales en el .env PROPIO
       # de este servicio, nunca se monta el config.json de OpenClaw.

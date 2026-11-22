@@ -39,6 +39,8 @@ class Settings:
     # mapa de liquidación real. No generan alertas, no entran al ranking ni al consenso y no se les piden fills. 0 = apagada (comportamiento
     # de siempre). Se usa el mismo piso de cuenta y de volumen del mes que el resto, y se excluyen los bots de alta frecuencia.
     muestra_n: int = _i("HLWT_MUESTRA_N", 0)
+    # RETENCIÓN de fills: cuántos días de fills CRUDOS dejar en la base; lo anterior pasa a agregados (el ranking sale igual) + archivo comprimido. 0 = apagada.
+    fills_retention_days: int = _i("HLWT_FILLS_RETENCION_DIAS", 0)
     leaderboard_refresh_hours: int = _i("HLWT_LEADERBOARD_REFRESH_HOURS", 6)
 
     # Cuotas de selección: "criterio:cantidad,..." con criterios alltime, month_pnl, week_pnl y month_roi.

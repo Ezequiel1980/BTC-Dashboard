@@ -19,12 +19,15 @@ from fastapi import FastAPI, Query
 
 from pathlib import Path
 
-from . import alerts, collector, leaderboard, positions, ranking
+from datetime import datetime, timezone
+
+from . import alerts, collector, leaderboard, positions, ranking, retencion
 from .config import settings
 from .db import Database
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger(__name__)
+TS_FORMAT = "%Y-%m-%d %H:%M:%S"
 
 # httpx en INFO loguea la URL completa de cada request — para las llamadas a
 # Telegram eso significa el bot token en texto plano en `docker logs`. Mismo
@@ -72,6 +75,21 @@ def _calcular_ranking() -> None:
     ranking.guardar(ranking.calcular(datos), RANKING_PATH)
 
 
+async def _retencion_job() -> None:
+    """Una vez por día: archiva y agrega los fills anteriores a la ventana de crudos. Apagado con HLWT_FILLS_RETENCION_DIAS=0."""
+    if settings.fills_retention_days < 1:
+        return
+    ahora = datetime.now(timezone.utc).strftime(TS_FORMAT)
+    try:
+        r = await asyncio.to_thread(retencion.retener, db, settings.fills_retention_days, settings.archive_dir)
+        db.record_run(ahora, "fills_retention", ok=r["ok"],
+                      detail=f"{r['dias']} día(s), {r['filas']} fills archivados y agregados" + (f", {r['tardios']} tardíos" if r["tardios"] else ""),
+                      error="; ".join(r.get("errores") or []) or None)
+    except Exception as e:  # noqa: BLE001 — nunca tira el scheduler
+        logging.getLogger(__name__).exception("retención de fills falló")
+        db.record_run(ahora, "fills_retention", ok=False, detail=None, error=str(e))
+
+
 async def _ranking_job() -> None:
     try:
         await asyncio.to_thread(_calcular_ranking)
@@ -104,6 +122,10 @@ async def lifespan(app: FastAPI):
     scheduler.add_job(
         _ranking_job, CronTrigger(minute=25),
         id="hlwt_ranking", max_instances=1, coalesce=True, misfire_grace_time=900,
+    )
+    scheduler.add_job(
+        _retencion_job, CronTrigger(hour=3, minute=40),                       # una vez por día; sin efecto si HLWT_FILLS_RETENCION_DIAS=0
+        id="hlwt_retencion", max_instances=1, coalesce=True, misfire_grace_time=3600,
     )
     scheduler.start()
     logger.info(
