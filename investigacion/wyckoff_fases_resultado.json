@@ -1,0 +1,178 @@
+{
+  "1h": {
+    "embudo": {
+      "BTCUSDT": {
+        "acumulacion": {
+          "SC": 783,
+          "AR": 412,
+          "ST": 138,
+          "SPRING": 22,
+          "SOS": 2,
+          "LPS": 0
+        },
+        "distribucion": {
+          "SC": 836,
+          "AR": 391,
+          "ST": 134,
+          "SPRING": 30,
+          "SOS": 3,
+          "LPS": 0
+        }
+      },
+      "ETHUSDT": {
+        "acumulacion": {
+          "SC": 734,
+          "AR": 381,
+          "ST": 119,
+          "SPRING": 28,
+          "SOS": 4,
+          "LPS": 2
+        },
+        "distribucion": {
+          "SC": 758,
+          "AR": 345,
+          "ST": 110,
+          "SPRING": 21,
+          "SOS": 5,
+          "LPS": 1
+        }
+      }
+    },
+    "H1_volumen": {
+      "D": -0.029426419666377667,
+      "p": 1.0,
+      "n1": 2,
+      "n0": 1,
+      "por_simbolo": {
+        "BTCUSDT": NaN,
+        "ETHUSDT": -0.029426419666377667
+      },
+      "mitades": [
+        NaN,
+        NaN
+      ],
+      "veredicto": "SIN POTENCIA"
+    },
+    "H2_volumen_delta": {
+      "D": NaN,
+      "p": NaN,
+      "n1": 0,
+      "n0": 1,
+      "por_simbolo": {
+        "BTCUSDT": NaN,
+        "ETHUSDT": NaN
+      },
+      "mitades": [
+        NaN,
+        NaN
+      ],
+      "veredicto": "SIN POTENCIA"
+    },
+    "info_sin_volumen": {
+      "D": 0.015215610638060529,
+      "p": 0.21897810218978103,
+      "n1": 16,
+      "n0": 26,
+      "por_simbolo": {
+        "BTCUSDT": 0.00873755850309497,
+        "ETHUSDT": 0.020869720152868552
+      },
+      "mitades": [
+        0.013156311633430652,
+        0.017274909642690406
+      ]
+    },
+    "eventos": [
+      {
+        "sym": "ETHUSDT",
+        "tipo": "LPSY",
+        "ts": 1613012400.0,
+        "ret": 0.025244771609333607,
+        "delta_ok": true
+      },
+      {
+        "sym": "ETHUSDT",
+        "tipo": "LPS",
+        "ts": 1629460800.0,
+        "ret": 0.013898895645167076,
+        "delta_ok": false
+      },
+      {
+        "sym": "ETHUSDT",
+        "tipo": "LPS",
+        "ts": 1788487200.0,
+        "ret": -0.022262191759255198,
+        "delta_ok": false
+      }
+    ]
+  },
+  "4h": {
+    "embudo": {
+      "BTCUSDT": {
+        "acumulacion": {
+          "SC": 180,
+          "AR": 88,
+          "ST": 31,
+          "SPRING": 3,
+          "SOS": 2,
+          "LPS": 0
+        },
+        "distribucion": {
+          "SC": 185,
+          "AR": 77,
+          "ST": 34,
+          "SPRING": 8,
+          "SOS": 0,
+          "LPS": 0
+        }
+      },
+      "ETHUSDT": {
+        "acumulacion": {
+          "SC": 161,
+          "AR": 76,
+          "ST": 33,
+          "SPRING": 3,
+          "SOS": 0,
+          "LPS": 0
+        },
+        "distribucion": {
+          "SC": 165,
+          "AR": 63,
+          "ST": 27,
+          "SPRING": 8,
+          "SOS": 3,
+          "LPS": 0
+        }
+      }
+    },
+    "H1_volumen": {
+      "n1": 0,
+      "n0": 0,
+      "D": NaN,
+      "p": NaN,
+      "veredicto": "SIN POTENCIA"
+    },
+    "H2_volumen_delta": {
+      "n1": 0,
+      "n0": 0,
+      "D": NaN,
+      "p": NaN,
+      "veredicto": "SIN POTENCIA"
+    },
+    "info_sin_volumen": {
+      "D": -0.09488609792578345,
+      "p": 1.0,
+      "n1": 3,
+      "n0": 5,
+      "por_simbolo": {
+        "BTCUSDT": -0.09036246834132267,
+        "ETHUSDT": -0.08743015808837576
+      },
+      "mitades": [
+        -0.13137510702394545,
+        -0.05760142238647454
+      ]
+    },
+    "eventos": []
+  }
+}

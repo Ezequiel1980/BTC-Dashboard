@@ -47,7 +47,14 @@ def bajar_taker(symbol: str, tf: str) -> np.ndarray:
         ahora = time.time() * 1000
         while True:
             u = f"https://fapi.binance.com/fapi/v1/klines?symbol={symbol}&interval={tf}&startTime={cur}&limit=1500"
-            k = json.load(urllib.request.urlopen(u, timeout=30))
+            for intento in range(6):
+                try:
+                    k = json.load(urllib.request.urlopen(u, timeout=30))
+                    break
+                except OSError:
+                    if intento == 5:
+                        raise
+                    time.sleep(3 * (intento + 1))
             if not k:
                 break
             out += [[x[0] / 1000, float(x[1]), float(x[2]), float(x[3]), float(x[4]), float(x[5]), float(x[9])]

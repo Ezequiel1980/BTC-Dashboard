@@ -2668,6 +2668,26 @@ RECHAZO de VAH/VAL, como el spring/upthrust (Fase 10) y el barrido (Fase 17), no
 
 **Expectativa honesta, escrita antes de medir:** baja. Las piezas (clímax, spring) ya dieron lo contrario de lo que dice el libro (el precio siguió al clímax). Lo que puede cambiar el resultado es que el LPS es **una entrada en la dirección de la ruptura** (SOS), es decir, una continuación, y la continuación es lo único que mostró algo (Fase 21 ACEPTA: +0,20 %, sin pagar costos). Esa intuición viene de datos ya vistos: por eso no tiene trato especial.
 
+#### Resultado de la Fase 22: sin potencia: la secuencia completa casi no existe (2026-11-22)
+
+Corrido una vez con `wyckoff_fases_estudio.py` (7 tests: acumulación de libro, espejo, volumen y delta exigidos, y cortes en la vela de cada evento sin cambio). La primera corrida se cortó por un reset de conexión durante la descarga, antes de calcular nada; se agregaron reintentos a la descarga y se corrió de nuevo.
+
+    Embudo 7 años, BTC + ETH, acumulación + distribución:
+                  SC     AR     ST   Spring   SOS   LPS
+    1h          3111   1529    501     101     14     3
+    4h           691    304    125      22      5     0
+
+    1h  H1 volumen     LPS 2 / LPSY 1   → SIN POTENCIA
+        H2 vol+delta   LPS 0 / LPSY 1   → SIN POTENCIA
+    4h  H1 y H2        0 / 0            → SIN POTENCIA
+    Informativo (misma máquina sin volumen):  1h LPS 16 / LPSY 26, D = +1,52 %, p = 0,22 · 4h 3 / 5
+
+**0 hipótesis evaluables.** La respuesta no es "no predice" sino algo más básico: **con las reglas del libro escritas de forma precisa, la estructura completa con volumen aparece 3 veces en 7 años y 2 símbolos** (~0,2 por año y símbolo). No es una operativa. El cuello de botella es **Spring → SOS** (101 → 14): después del spring el precio casi nunca rompe la resistencia del AR con volumen en las 30 velas siguientes.
+
+**Lo que esto dice del método.** Los ejemplos de los libros salen de etiquetar a mano, con flexibilidad para decidir qué fue el AR, el ST o el spring **después** de ver el final. Al fijar las definiciones antes, la secuencia se deshace. El resultado sin volumen (+1,52 %, p = 0,22, n = 42) **no decide nada** y queda contaminado: ya fue visto.
+
+**Qué se hace:** no se aflojan umbrales sobre BTC/ETH (sería ajustar a datos vistos). Una versión más permisiva sólo podría probarse **preregistrada y sobre símbolos que nunca se miraron con Wyckoff** (fuera de muestra).
+
 ## 5. Lo que este plan NO promete
 
 - **No** promete que haya edge. Siete cosas medidas dieron nulo y una sola dio
