@@ -2623,6 +2623,51 @@ RECHAZO de VAH/VAL, como el spring/upthrust (Fase 10) y el barrido (Fase 17), no
 
 **Qué se hace:** según la tabla, se anota. No se invierte ninguna señal, no se prueban otros parámetros (70 %, casillero, horizonte, 30 min en vez de 1h) sobre estos datos. Sigue la Fase 22 (máquina de fases de Wyckoff) con su propio preregistro, si se decide.
 
+### Fase 22 — Máquina de fases de Wyckoff con volumen y delta (PREREGISTRO, 2026-11-22, ANTES de bajar un dato ni detectar una estructura)
+
+**Pedido:** "la máquina de fases, pero que también se evalúe con el volumen operado, no sólo por velas". Segunda de las tres pruebas de Wyckoff 2.0 (Fase 21 = perfil de volumen, 0/3). **No toca el bot, el motor, las sombras ni el imán.** Si algo pasa, no se implementa: preregistro nuevo de reglas de operación y sombra.
+
+**Lo nuevo respecto de las Fases 10 y 17:** allí se midieron piezas sueltas (spring, upthrust, clímax). Acá se exige la **secuencia completa** SC → AR → ST → Spring → SOS → LPS (y su espejo de distribución), con **condiciones de volumen en cada fase** y, en una segunda hipótesis, además **delta** (volumen comprador agresivo menos vendedor agresivo).
+
+#### Datos
+
+- BTC y ETH perpetuos de Binance, velas de **1h y 4h desde 2019-09**, bajadas de `/fapi/v1/klines` con el campo *taker buy base volume*. Se guardan en `investigacion/cache/klines_taker_<SIM>_<tf>.json`.
+- **Volumen relativo** `vr[i] = v[i] / media(v[i-40..i-1])` (sólo pasado). **Delta relativo** `dr[i] = (2·taker_buy[i] − v[i]) / v[i]` ∈ [−1, 1]. ATR(14) como en `wyckoff_smc.py`. Pivote = 3 velas a cada lado; se conoce 3 velas después.
+
+#### La máquina de acumulación (velas cerradas; la distribución es el espejo exacto: precios invertidos y delta con signo cambiado)
+
+| Paso | Condición (fija) | Si falla |
+|---|---|---|
+| **SC** clímax de venta | Vela bajista con el mínimo de las últimas 40, `c[i] < c[i-40]` (venía cayendo), rango ≥ 1,5 ATR(previo) y **vr ≥ 2,0** | — (se sigue buscando) |
+| **AR** rebote automático | Primer pivote alto en las 20 velas siguientes con `máximo − mínimo_SC ≥ 2 ATR_SC`. R = ese máximo, H = R − mínimo_SC | Cierre < mínimo_SC − 0,5 ATR o 20 velas sin AR → se descarta |
+| **ST** prueba secundaria | Pivote bajo en las 40 velas siguientes con mínimo en [mínimo_SC − 0,5 ATR, mínimo_SC + H/3] y **volumen ≤ 0,7 × volumen del SC**. S = min(mínimo_SC, mínimo_ST) | Cierre > R, cierre < S − 1 ATR o 40 velas → se descarta |
+| **Spring** (fase C) | Vela con mínimo ≤ S − 0,1 ATR, **cierre > S** y **vr ≤ 1,0** (sin oferta); al menos 10 velas después del SC | Cierre > R, cierre < S − 1 ATR o 120 velas desde el SC → se descarta |
+| **SOS** (fase D) | El **primer cierre > R** dentro de las 30 velas posteriores al spring, con **vr ≥ 1,5** y rango ≥ 1 ATR | Si ese primer cierre no cumple el volumen, cierre < mínimo del spring o 30 velas → se descarta |
+| **LPS** (entrada) | Primer pivote bajo en las 20 velas posteriores al SOS con mínimo ≥ S + H/2 y **vr medio del retroceso (SOS+1..pivote) ≤ 1,0** | Si no cumple, o 20 velas → se descarta |
+
+**ATR usado:** las invalidaciones ("− 0,5 ATR", "− 1 ATR") y la altura mínima del AR usan el ATR(previo) **del SC**, fijo para toda la estructura; la perforación del spring y el rango del SOS usan el ATR(previo) de **esa** vela. Pivote: la vela es el máximo (mínimo) de las 7 centradas en ella, empates incluidos.
+
+**Evento:** `LPS` (alcista) / `LPSY` (bajista) al cierre de la vela que confirma el pivote. Sólo una estructura activa por lado; al terminar (evento o descarte) se vuelve a buscar SC desde la vela siguiente.
+
+**Variante con delta (H2):** los mismos eventos, sólo los que además cumplen **dr del SOS > 0** (agresión compradora en la ruptura) **y suma de dr·v del retroceso > −(dr·v del SOS)** (el retroceso no deshace la compra del SOS). Espejo para distribución.
+
+#### Hipótesis (cuatro: H1 y H2 en 1h y en 4h)
+
+**H:** el log-retorno a **24 velas** tras `LPS` es mayor que tras `LPSY`. D = media(LPS) − media(LPSY), sin firmar. BTC y ETH juntos. **Nulo:** etiquetas barajadas dentro de (símbolo, trimestre), 10.000 veces, p unilateral, semilla **20261123**.
+
+**Se cumple si pasa las cuatro:** D > 0 con p < **0,0125** (0,05 / 4); D ≥ **+0,30 %**; D > 0 en BTC y en ETH; D > 0 en las dos mitades. Con menos de **30** eventos de un lado: **"sin potencia"** (no cuenta). Es probable que pase en 4h y en H2: la secuencia completa es rara, y eso es una respuesta en sí (una operativa con dos señales por año no es una operativa).
+
+**Se informa, no decide:** (1) el **embudo**: cuántas estructuras llegan a cada paso; (2) **la misma máquina sin ninguna condición de volumen** (para ver si el volumen agrega algo; no es una hipótesis); (3) retorno medio por lado, símbolo y mitad.
+
+**Intentos:** familia `wyckoff/fases`, N = 4.
+
+| Resultado | Acción |
+|---|---|
+| Alguna se cumple | Preregistro de reglas de operación (stop bajo el spring, objetivo por altura del rango, costos 7,5 pb, tres puertas) y sombra. Nada en producción. |
+| Ninguna | Se anota. Sin variantes de umbrales sobre estos datos. Sigue la Fase 23 (confirmación fractal) si se decide. |
+
+**Expectativa honesta, escrita antes de medir:** baja. Las piezas (clímax, spring) ya dieron lo contrario de lo que dice el libro (el precio siguió al clímax). Lo que puede cambiar el resultado es que el LPS es **una entrada en la dirección de la ruptura** (SOS), es decir, una continuación, y la continuación es lo único que mostró algo (Fase 21 ACEPTA: +0,20 %, sin pagar costos). Esa intuición viene de datos ya vistos: por eso no tiene trato especial.
+
 ## 5. Lo que este plan NO promete
 
 - **No** promete que haya edge. Siete cosas medidas dieron nulo y una sola dio
