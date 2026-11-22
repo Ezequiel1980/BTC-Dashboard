@@ -20,6 +20,8 @@ const pct = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(v * 100).toFixed(1)}%`;
  */
 export default function PerfilHyperliquid({ data }) {
   const wallets = data?.wallets ?? [];
+  const nMuestra = wallets.filter((w) => w.origen === 'muestra').length;      // sólo viene con /muestra-posiciones
+  const nCuradas = wallets.length - nMuestra;
   const activos = useMemo(() => activosDisponibles(wallets), [wallets]);
   const [coin, setCoin] = useState(null);
   const [carry, setCarry] = useState(false);
@@ -138,6 +140,7 @@ export default function PerfilHyperliquid({ data }) {
               <p className="mt-3 text-[10px] text-faint">
                 Son las posiciones abiertas de las wallets que sigue el tracker, con el precio de liquidación que informa Hyperliquid: una muestra,
                 no todo el exchange; no se compara en magnitud con el mapa inferido de Binance.
+                {nMuestra > 0 && ` La muestra suma ${nCuradas} wallets curadas y ${nMuestra} cuentas grandes seguidas sólo por sus posiciones (elegidas por tamaño, no por desempeño).`}
                 {perfil.excluidas.carry.n > 0 && ` Fuera por ser carry (cortos cubiertos con spot): ${perfil.excluidas.carry.n} posiciones, ${usd(perfil.excluidas.carry.usd)}.`}
                 {perfil.excluidas.sinLiq.n > 0 && ` Sin precio de liquidación informado: ${perfil.excluidas.sinLiq.n}, ${usd(perfil.excluidas.sinLiq.usd)}.`}
                 {perfil.excluidas.fueraRango.n > 0 && ` Fuera del rango elegido: ${perfil.excluidas.fueraRango.n}, ${usd(perfil.excluidas.fueraRango.usd)}.`}

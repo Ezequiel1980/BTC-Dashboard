@@ -6,7 +6,7 @@ classify_trading_style), sin red.
 
 import sys
 
-from app.leaderboard import classify_trading_style, select_top_wallets
+from app.leaderboard import classify_trading_style, select_muestra, select_top_wallets
 
 fails = []
 
@@ -140,6 +140,27 @@ check("sin repetidas", len(dirs) == len(set(dirs)))
 check("rank secuencial", [w["rank"] for w in sel] == list(range(1, len(sel) + 1)))
 sel2 = select_by_quotas(filas, {"alltime": 1, "month_pnl": 1}, 1_000_000, 50.0)
 check("si una wallet ya entró por otro criterio, la cuota sigue con la siguiente", len(sel2) == 2, str(sel2))
+
+
+# ── select_muestra: la muestra ampliada se elige por TAMAÑO, no por desempeño ───────────────────────────────────────────────────────────
+print("\nselect_muestra")
+filas = [
+    row("0xGRANDE", 5, 90_000_000, month_vlm=10_000_000),         # la más grande
+    row("0xMEDIA", 999, 20_000_000, month_vlm=1_000_000),          # mejor PnL histórico pero menor cuenta
+    row("0xCURADA", 500, 80_000_000, month_vlm=5_000_000),         # ya está en excluir
+    row("0xBOT", 10, 70_000_000, month_vlm=70_000_000 * 60),       # turnover 60x: market maker
+    row("0xINACTIVA", 100, 60_000_000, month_vlm=0),               # no operó perps este mes
+    row("0xCHICA", 100, 500_000, month_vlm=100_000),               # bajo el piso de cuenta
+    row("0xOTRA", 1, 30_000_000, month_vlm=2_000_000),
+]
+m = select_muestra(filas, 10, {"0xcurada"}, 1_000_000, 50.0)
+check("ordena por tamaño de cuenta (no por PnL)", [c["address"] for c in m] == ["0xgrande", "0xotra", "0xmedia"], str([c["address"] for c in m]))
+check("excluye a las curadas, los bots, las que no operaron y las bajo el piso", not ({"0xcurada", "0xbot", "0xinactiva", "0xchica"} & {c["address"] for c in m}))
+check("rank 1..n según el orden", [c["rank"] for c in m] == [1, 2, 3])
+check("n limita", [c["address"] for c in select_muestra(filas, 1, set(), 1_000_000, 50.0)] == ["0xgrande"])
+check("n=0 o negativo no devuelve nada", select_muestra(filas, 0, set(), 1_000_000, 50.0) == [] and select_muestra(filas, -3, set(), 1_000_000, 50.0) == [])
+check("sin filas no rompe", select_muestra([], 5, set(), 1_000_000, 50.0) == [])
+check("las direcciones salen en minúsculas (como el resto del tracker)", all(c["address"] == c["address"].lower() for c in m))
 
 print()
 if fails:

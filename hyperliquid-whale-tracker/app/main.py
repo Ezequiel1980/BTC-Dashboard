@@ -139,6 +139,7 @@ def health():
         "ok": True,
         "recent_runs": runs,
         "wallets": counts,
+        "muestra_posiciones": db.contar_muestra(),
         "last_fills": recent_fills,
         "config": {
             "top_n": settings.top_n,
@@ -161,6 +162,15 @@ def wallets():
 def posiciones_de_ballenas():
     """Las ballenas que operan de verdad (sin market makers) y sus posiciones abiertas ahora."""
     return db.whale_positions()
+
+
+@app.get("/api/muestra-posiciones")
+def muestra_de_posiciones():
+    """
+    Las posiciones abiertas de las wallets que se siguen MÁS la muestra ampliada (cuentas grandes seguidas sólo por sus posiciones), para el
+    mapa de liquidación real. Cada wallet trae `origen` ('curada' o 'muestra'). /api/positions no cambia.
+    """
+    return db.whale_positions(incluir_muestra=True)
 
 
 @app.get("/api/ranking")

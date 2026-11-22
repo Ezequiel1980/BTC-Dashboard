@@ -124,6 +124,86 @@ check("un activo con una sola wallet tiene top_wallet_share=1.0", abs(sol["top_w
 
 check("sin libros no rompe", aggregate_consensus([]) == [])
 
+
+# ── El ciclo de posiciones con la muestra ampliada (cliente HTTP falso, sin red) ───────────────────────────────────────────────────────
+print("\nrun_positions_cycle con muestra ampliada")
+import tempfile  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+import app.positions as _pos  # noqa: E402
+from app.db import Database  # noqa: E402
+
+
+class _Resp:
+    def __init__(self, codigo, cuerpo=None):
+        self.status_code, self._c = codigo, cuerpo or {}
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise RuntimeError(f"HTTP {self.status_code}")
+
+    def json(self):
+        return self._c
+
+
+def _estado(valor, px_liq):
+    return {"marginSummary": {"accountValue": "5000000"}, "assetPositions": [
+        {"position": {"coin": "BTC", "szi": "-10", "positionValue": str(valor), "entryPx": "70000", "unrealizedPnl": "0",
+                      "leverage": {"value": 5}, "liquidationPx": str(px_liq), "cumFunding": {"allTime": "0"}}}]}
+
+
+class _Cliente:
+    def __init__(self, guion):
+        self.guion, self.llamadas = guion, []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def post(self, url, json=None, timeout=None):
+        wallet = json["user"]
+        self.llamadas.append(wallet)
+        cola = self.guion[wallet]
+        return cola.pop(0) if len(cola) > 1 else cola[0]
+
+
+def _correr(guion, dormir):
+    d = Database(Path(tempfile.mkdtemp()) / "c.db")
+    d.sync_tracked_wallets([{"address": "0xcur", "rank": 1, "pnl_alltime": 1.0, "account_value": 9e6, "month_turnover": 1.0, "trading_style": "normal"}], "2026-11-21 00:00:00")
+    d.sync_muestra([{"address": "0xm1", "rank": 1, "account_value": 8e6, "month_turnover": 1.0, "trading_style": "normal"},
+                    {"address": "0xm2", "rank": 2, "account_value": 7e6, "month_turnover": 1.0, "trading_style": "normal"}], "2026-11-21 00:00:00")
+    cli = _Cliente(guion)
+    viejo_cliente, viejo_sleep = _pos.httpx.Client, _pos.time.sleep
+    _pos.httpx.Client = lambda *a, **k: cli
+    _pos.time.sleep = lambda s: dormir.append(s)
+    try:
+        res = _pos.run_positions_cycle(d)
+    finally:
+        _pos.httpx.Client, _pos.time.sleep = viejo_cliente, viejo_sleep
+    return d, cli, res
+
+
+dormidas = []
+ok200 = lambda v, liq: [_Resp(200, _estado(v, liq))]  # noqa: E731
+d, cli, res = _correr({"0xcur": ok200(1e6, 90000), "0xm1": ok200(5e7, 100000), "0xm2": ok200(2e6, 80000)}, dormidas)
+check("sondea la curada Y la muestra", cli.llamadas == ["0xcur", "0xm1", "0xm2"], str(cli.llamadas))
+check("guarda el snapshot de las tres", {w["wallet"] for w in d.whale_positions(incluir_muestra=True)["wallets"]} == {"0xcur", "0xm1", "0xm2"})
+check("la vista de siempre sólo ve a la curada", [w["wallet"] for w in d.whale_positions()["wallets"]] == ["0xcur"])
+check("hay una pausa entre wallets (no ráfaga contra la API)", dormidas == [_pos.PAUSA_ENTRE_WALLETS_S] * 2, str(dormidas))
+check("el resultado cuenta las tres", res["wallets_polled"] == 3 and res["with_positions"] == 3 and res["ok"])
+
+dormidas = []
+d, cli, res = _correr({"0xcur": ok200(1e6, 90000), "0xm1": [_Resp(429), _Resp(200, _estado(5e7, 100000))], "0xm2": ok200(2e6, 80000)}, dormidas)
+check("ante un 429 espera y reintenta UNA vez, y la wallet entra", cli.llamadas.count("0xm1") == 2 and _pos.PAUSA_429_S in dormidas)
+check("... sin perder las demás", {w["wallet"] for w in d.whale_positions(incluir_muestra=True)["wallets"]} == {"0xcur", "0xm1", "0xm2"} and res["ok"])
+
+dormidas = []
+d, cli, res = _correr({"0xcur": ok200(1e6, 90000), "0xm1": [_Resp(429)], "0xm2": ok200(2e6, 80000)}, dormidas)
+check("un 429 persistente NO hace un lazo: un solo reintento", cli.llamadas.count("0xm1") == 2)
+check("... y una wallet caída no frena al resto", {w["wallet"] for w in d.whale_positions(incluir_muestra=True)["wallets"]} == {"0xcur", "0xm2"} and not res["ok"] and "0xm1" in res["errors"])
+
 print()
 if fails:
     print("%d PRUEBA(S) FALLARON: %s" % (len(fails), fails))

@@ -111,6 +111,28 @@ def select_top_wallets(
     return top
 
 
+def select_muestra(
+    rows: list[dict],
+    n: int,
+    excluir: set[str],
+    min_account_value_usd: float,
+    algo_turnover_threshold: float,
+    min_month_volume_usd: float = 0.0,
+) -> list[dict]:
+    """
+    Pura, sin red. La muestra ampliada para el mapa de liquidación real: las `n` cuentas MÁS GRANDES (por accountValue) que operaron perps este mes,
+    que no son bots de alta frecuencia y que no están ya en `excluir` (las curadas y las fijas). Se ordena por tamaño y no por desempeño a propósito:
+    para saber dónde se liquidaría el dinero importa cuánto hay y a qué precio, no qué tan bien opera quien lo tiene.
+    """
+    todas = select_top_wallets(rows, 10 ** 9, min_account_value_usd, algo_turnover_threshold, min_month_volume_usd)
+    candidatas = [c for c in todas if c["trading_style"] == "normal" and c["address"] not in excluir]
+    candidatas.sort(key=lambda c: c["account_value"], reverse=True)
+    elegidas = candidatas[: max(0, n)]
+    for i, c in enumerate(elegidas):
+        c["rank"] = i + 1
+    return elegidas
+
+
 CRITERIOS = ("alltime", "month_pnl", "week_pnl", "month_roi")
 
 
@@ -230,6 +252,13 @@ def refresh_tracked_wallets(db: Database) -> dict:
     fijas = parse_fijas(settings.fijas)
     if fijas:
         result["fijas"] = db.set_pinned(fijas, now)
+    if settings.muestra_n > 0:
+        # Aparte de todo lo anterior: no cambia a quién se sigue, sólo suma wallets que se miran por sus posiciones.
+        muestra = select_muestra(
+            rows, settings.muestra_n, {w["address"] for w in top} | set(fijas),
+            settings.min_account_value_usd, settings.algo_turnover_threshold, settings.min_month_volume_usd,
+        )
+        result["muestra"] = db.sync_muestra(muestra, now)
     n_hft = sum(1 for w in top if w["trading_style"] == "high_frequency")
     db.record_run(
         now, "leaderboard_refresh", ok=True,

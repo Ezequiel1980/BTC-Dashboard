@@ -1,0 +1,36 @@
+{
+ "snapshot_at": "2026-11-13 00:15:00",
+ "wallets": [
+  {
+   "wallet": "0x5b5d51203a0f9079f8aeb098a6523a13f298c060",
+   "perps_account_value": 21500000.0,
+   "long_usd": 38000000.0,
+   "short_usd": 4000000.0,
+   "n_positions": 2,
+   "unrealized_pnl": 1250000.0,
+   "book_style": "directional",
+   "rank": 1,
+   "pnl_alltime": 132141688.94,
+   "positions": [
+    {
+     "coin": "BTC",
+     "szi": 520.0,
+     "position_value_usd": 38000000.0,
+     "entry_px": 68000.0,
+     "unrealized_pnl": 1500000.0,
+     "leverage": 5.0,
+     "liquidation_px": 55000.0
+    },
+    {
+     "coin": "ETH",
+     "szi": -1200.0,
+     "position_value_usd": 4000000.0,
+     "entry_px": 3300.0,
+     "unrealized_pnl": -250000.0,
+     "leverage": 3.0,
+     "liquidation_px": 4100.0
+    }
+   ]
+  }
+ ]
+}

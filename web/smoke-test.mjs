@@ -85,6 +85,7 @@ const PAGES = [
       '/api/hlwhale/fills': 'dev-data/hlwhale-fills.json',
       '/api/hlwhale/consensus': 'dev-data/hlwhale-consensus.json',
       '/api/hlwhale/positions': 'dev-data/hlwhale-positions.json',
+      '/api/hlwhale/muestra-posiciones': 'dev-data/hlwhale-muestra-posiciones.json',
       '/api/hlwhale/ranking': 'dev-data/hlwhale-ranking.json',
       '/api/flujos.json': 'dev-data/flujos.json',
       '/api/capitalizaciones.json': 'dev-data/capitalizaciones.json',

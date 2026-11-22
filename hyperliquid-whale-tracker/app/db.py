@@ -47,7 +47,11 @@ CREATE TABLE IF NOT EXISTS rhwt_tracked_wallets (
     -- Wallet FIJA: nunca se desactiva por salir del top del leaderboard. La selección por cuotas rota las wallets, y rotar
     -- destruye justo lo que se quiere medir (si el desempeño de entradas posteriores a `added_at` persiste): una wallet
     -- que sale deja de acumular días. Las fijas conservan su `added_at` y su cursor de fills.
-    pinned           INTEGER NOT NULL DEFAULT 0
+    pinned           INTEGER NOT NULL DEFAULT 0,
+    -- MUESTRA AMPLIADA (sólo posiciones): wallets grandes que se siguen únicamente para el mapa de liquidación real de Hyperliquid.
+    -- Quedan con tracking_active=0, así que NINGUNA consulta de fills, alertas, ranking ni consenso las ve: sólo las lee el ciclo de
+    -- posiciones (wallets_muestra) y /api/muestra-posiciones.
+    solo_posiciones  INTEGER NOT NULL DEFAULT 0
 );
 
 -- Fills ya vistos. UNIQUE por (tx_hash, wallet, coin): un mismo fill nunca
@@ -162,6 +166,7 @@ class Database:
         with self.connect() as conn:
             self._migrate_add_trading_style(conn)
             self._migrate_add_pinned(conn)
+            self._migrate_add_solo_posiciones(conn)
             self._migrate_runs_con_id(conn)
             conn.executescript(SCHEMA)
 
@@ -183,6 +188,14 @@ class Database:
         if not cols or "pinned" in cols:
             return  # tabla nueva (SCHEMA ya la trae) o ya migrada
         conn.execute("ALTER TABLE rhwt_tracked_wallets ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
+
+    @staticmethod
+    def _migrate_add_solo_posiciones(conn: sqlite3.Connection) -> None:
+        """`solo_posiciones` es una columna nueva: ADD COLUMN no destructivo. Todas las existentes quedan en 0 (siguen como antes)."""
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(rhwt_tracked_wallets)")}
+        if not cols or "solo_posiciones" in cols:
+            return  # tabla nueva (SCHEMA ya la trae) o ya migrada
+        conn.execute("ALTER TABLE rhwt_tracked_wallets ADD COLUMN solo_posiciones INTEGER NOT NULL DEFAULT 0")
 
     @staticmethod
     def _migrate_runs_con_id(conn: sqlite3.Connection) -> None:
@@ -227,7 +240,12 @@ class Database:
                     "VALUES (?,?,?,?,?,?,1,?) "
                     "ON CONFLICT(address) DO UPDATE SET rank=excluded.rank, pnl_alltime=excluded.pnl_alltime, "
                     "account_value=excluded.account_value, month_turnover=excluded.month_turnover, "
-                    "trading_style=excluded.trading_style, tracking_active=1, deactivated_at=NULL",
+                    "trading_style=excluded.trading_style, tracking_active=1, deactivated_at=NULL, "
+                    # Si venía de la muestra de sólo-posiciones, recién ahora se la SIGUE: el ranking sólo cuenta entradas posteriores a
+                    # `added_at` (medir antes sería medir con sesgo de selección), así que se reinicia a este momento.
+                    "added_at=CASE WHEN rhwt_tracked_wallets.solo_posiciones=1 AND rhwt_tracked_wallets.last_fill_time IS NULL "
+                    "THEN excluded.added_at ELSE rhwt_tracked_wallets.added_at END, "
+                    "solo_posiciones=0",
                     (
                         w["address"], w["rank"], w["pnl_alltime"], w["account_value"],
                         w.get("month_turnover"), w.get("trading_style"), now_ts,
@@ -240,6 +258,45 @@ class Database:
                 "WHERE pinned=1 AND tracking_active=0"
             )
         return {"active": len(wallets), "deactivated": len(to_deactivate)}
+
+    def sync_muestra(self, wallets: list[dict], now_ts: str) -> dict:
+        """
+        La muestra ampliada (sólo posiciones). `wallets`: [{address, rank, pnl_alltime, account_value, month_turnover, trading_style}].
+        Entran con tracking_active=0 + solo_posiciones=1; las que dejan de venir en la lista salen de la muestra (nunca se borran: conservan sus
+        snapshots). NUNCA toca una wallet que ya está activa (curada o fija): esa sigue siendo lo que era.
+        """
+        with self.connect() as conn:
+            activas = {r["address"] for r in conn.execute("SELECT address FROM rhwt_tracked_wallets WHERE tracking_active=1")}
+            nuevas = [w for w in wallets if w["address"] not in activas]
+            vienen = {w["address"] for w in nuevas}
+            actuales = {r["address"] for r in conn.execute("SELECT address FROM rhwt_tracked_wallets WHERE solo_posiciones=1")}
+            salen = actuales - vienen
+            for addr in salen:
+                conn.execute("UPDATE rhwt_tracked_wallets SET solo_posiciones=0, deactivated_at=COALESCE(deactivated_at, ?) WHERE address=?", (now_ts, addr))
+            for w in nuevas:
+                conn.execute(
+                    "INSERT INTO rhwt_tracked_wallets "
+                    "(address, rank, pnl_alltime, account_value, month_turnover, trading_style, tracking_active, added_at, solo_posiciones) "
+                    "VALUES (?,?,?,?,?,?,0,?,1) "
+                    "ON CONFLICT(address) DO UPDATE SET rank=excluded.rank, pnl_alltime=excluded.pnl_alltime, "
+                    "account_value=excluded.account_value, month_turnover=excluded.month_turnover, "
+                    "trading_style=excluded.trading_style, solo_posiciones=1 "
+                    "WHERE rhwt_tracked_wallets.tracking_active=0",
+                    (w["address"], w["rank"], w.get("pnl_alltime"), w["account_value"], w.get("month_turnover"),
+                     w.get("trading_style"), now_ts),
+                )
+        return {"en_muestra": len(nuevas), "salieron": len(salen)}
+
+    def wallets_muestra(self) -> list[dict]:
+        """Las wallets de la muestra ampliada que hoy se sondean sólo por posiciones."""
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM rhwt_tracked_wallets WHERE solo_posiciones=1 AND tracking_active=0 ORDER BY rank").fetchall()
+        return [dict(r) for r in rows]
+
+    def wallets_para_posiciones(self) -> list[dict]:
+        """Las del polling de siempre MÁS la muestra ampliada: el ciclo de posiciones es el único que las junta."""
+        return self.active_wallets_for_polling() + self.wallets_muestra()
 
     def set_pinned(self, addresses: list[str], now_ts: str) -> dict:
         """Fija wallets: quedan activas y no se desactivan al salir del top. Si la dirección no estaba trackeada se agrega
@@ -259,8 +316,9 @@ class Database:
                     if not fila["tracking_active"]:
                         reactivadas += 1
                     conn.execute(
-                        "UPDATE rhwt_tracked_wallets SET pinned=1, tracking_active=1, deactivated_at=NULL WHERE address=?",
-                        (addr,))
+                        "UPDATE rhwt_tracked_wallets SET pinned=1, tracking_active=1, deactivated_at=NULL, "
+                        "added_at=CASE WHEN solo_posiciones=1 AND last_fill_time IS NULL THEN ? ELSE added_at END, solo_posiciones=0 WHERE address=?",
+                        (now_ts, addr))
         return {"nuevas": nuevas, "reactivadas": reactivadas}
 
     def pin_all_active(self) -> list[str]:
@@ -307,9 +365,14 @@ class Database:
             row = conn.execute(
                 "SELECT COUNT(*) n, SUM(tracking_active) active, "
                 "SUM(CASE WHEN tracking_active=1 AND trading_style='high_frequency' THEN 1 ELSE 0 END) high_frequency "
-                "FROM rhwt_tracked_wallets"
+                "FROM rhwt_tracked_wallets WHERE solo_posiciones=0 OR last_fill_time IS NOT NULL"
             ).fetchone()
         return {"total": row["n"] or 0, "active": row["active"] or 0, "high_frequency_excluded": row["high_frequency"] or 0}
+
+    def contar_muestra(self) -> int:
+        """Cuántas wallets hay hoy en la muestra ampliada (aparte de counts(): su forma no cambia)."""
+        with self.connect() as conn:
+            return conn.execute("SELECT COUNT(*) n FROM rhwt_tracked_wallets WHERE solo_posiciones=1").fetchone()["n"] or 0
 
     # ── Fills ────────────────────────────────────────────────────────────────
 
@@ -417,19 +480,33 @@ class Database:
                 )
 
     def latest_positions_snapshot_at(self) -> Optional[str]:
+        """
+        El snapshot de posiciones más reciente que está COMPLETO. Un ciclo va guardando wallet por wallet y recién al final escribe su registro de
+        corrida (`positions_poll`, con el mismo `ts` que el snapshot): mientras no esté ese registro el ciclo sigue a medias y mostrarlo daría una lista
+        parcial (con ~200 wallets y pausas, un ciclo dura 1-2 minutos cada 15). Si todavía no hay ningún ciclo con registro (base vieja o recién creada)
+        se cae al más reciente, que es lo que se hacía antes.
+        """
         with self.connect() as conn:
-            row = conn.execute("SELECT MAX(snapshot_at) ts FROM rhwt_wallet_snapshots").fetchone()
+            row = conn.execute(
+                "SELECT MAX(s.snapshot_at) ts FROM rhwt_wallet_snapshots s "
+                "WHERE EXISTS (SELECT 1 FROM rhwt_runs r WHERE r.job='positions_poll' AND r.ts = s.snapshot_at)"
+            ).fetchone()
+            if not row or not row["ts"]:
+                row = conn.execute("SELECT MAX(snapshot_at) ts FROM rhwt_wallet_snapshots").fetchone()
         return row["ts"] if row and row["ts"] else None
 
     def wallet_books_at(self, snapshot_at: str) -> list[dict]:
         """Libros completos (resumen + posiciones) de un snapshot, en la forma
         que espera `positions.aggregate_consensus`."""
         with self.connect() as conn:
+            # El consenso es de las wallets que SE SIGUEN: la muestra de sólo-posiciones no entra (cambiaría lo que el consenso significa).
             summaries = conn.execute(
-                "SELECT * FROM rhwt_wallet_snapshots WHERE snapshot_at = ?", (snapshot_at,)
+                "SELECT * FROM rhwt_wallet_snapshots WHERE snapshot_at = ? AND wallet NOT IN "
+                "(SELECT address FROM rhwt_tracked_wallets WHERE solo_posiciones=1)", (snapshot_at,)
             ).fetchall()
             positions = conn.execute(
-                "SELECT * FROM rhwt_positions WHERE snapshot_at = ?", (snapshot_at,)
+                "SELECT * FROM rhwt_positions WHERE snapshot_at = ? AND wallet NOT IN "
+                "(SELECT address FROM rhwt_tracked_wallets WHERE solo_posiciones=1)", (snapshot_at,)
             ).fetchall()
 
         by_wallet: dict[str, list[dict]] = {}
@@ -450,7 +527,7 @@ class Database:
             for s in summaries
         ]
 
-    def whale_positions(self) -> dict:
+    def whale_positions(self, incluir_muestra: bool = False) -> dict:
         """
         Las ballenas que operan (no market makers) con sus posiciones abiertas, del último snapshot.
         Ordenadas por exposición. Las que no tienen nada abierto no se listan.
@@ -458,14 +535,17 @@ class Database:
         snapshot_at = self.latest_positions_snapshot_at()
         if not snapshot_at:
             return {"snapshot_at": None, "wallets": []}
+        # Las que se siguen (como siempre) y, sólo si se pide, la muestra ampliada de sólo-posiciones.
+        cond = "(t.tracking_active = 1 AND (t.trading_style IS NULL OR t.trading_style != 'high_frequency'))"
+        if incluir_muestra:
+            cond = f"({cond} OR t.solo_posiciones = 1)"
         with self.connect() as conn:
             rows = conn.execute(
                 "SELECT s.wallet, s.perps_account_value, s.long_usd, s.short_usd, s.n_positions, "
-                "       s.unrealized_pnl, s.book_style, t.rank, t.pnl_alltime "
+                "       s.unrealized_pnl, s.book_style, t.rank, t.pnl_alltime, t.solo_posiciones "
                 "FROM rhwt_wallet_snapshots s "
                 "JOIN rhwt_tracked_wallets t ON t.address = s.wallet "
-                "WHERE s.snapshot_at = ? AND t.tracking_active = 1 "
-                "  AND (t.trading_style IS NULL OR t.trading_style != 'high_frequency') "
+                f"WHERE s.snapshot_at = ? AND {cond} "
                 "  AND s.n_positions > 0",
                 (snapshot_at,),
             ).fetchall()
@@ -481,6 +561,9 @@ class Database:
         out = []
         for r in rows:
             d = dict(r)
+            muestra = d.pop("solo_posiciones", 0)
+            if incluir_muestra:
+                d["origen"] = "muestra" if muestra else "curada"       # sin pedirlo, la forma de /api/positions no cambia
             d["positions"] = por_wallet.get(r["wallet"], [])
             out.append(d)
         out.sort(key=lambda w: (w["long_usd"] or 0) + (w["short_usd"] or 0), reverse=True)

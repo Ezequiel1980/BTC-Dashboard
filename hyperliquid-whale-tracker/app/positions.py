@@ -33,6 +33,7 @@ libro es inventario, ni carry ni dirección.
 from __future__ import annotations
 
 import logging
+import time
 from collections import defaultdict
 from datetime import datetime, timezone
 
@@ -150,6 +151,11 @@ def aggregate_consensus(wallet_books: list[dict]) -> list[dict]:
 
 # ── Orquestación con I/O ─────────────────────────────────────────────────────
 
+# Entre wallets: con la muestra ampliada son ~200 pedidos por ciclo y comparten el límite por IP con el polling de fills.
+PAUSA_ENTRE_WALLETS_S = 0.15
+PAUSA_429_S = 3.0
+
+
 def _normalize(raw: dict) -> dict:
     p = raw["position"]
     return {
@@ -166,6 +172,10 @@ def _normalize(raw: dict) -> dict:
 
 def fetch_positions(client: httpx.Client, wallet: str) -> tuple[float, list[dict]]:
     r = client.post(INFO_URL, json={"type": "clearinghouseState", "user": wallet}, timeout=20.0)
+    if r.status_code == 429:
+        # El límite de la API es por IP y se comparte con el polling de fills: una espera corta y UN reintento, no un lazo.
+        time.sleep(PAUSA_429_S)
+        r = client.post(INFO_URL, json={"type": "clearinghouseState", "user": wallet}, timeout=20.0)
     r.raise_for_status()
     d = r.json()
     perps_av = float((d.get("marginSummary") or {}).get("accountValue") or 0)
@@ -177,7 +187,8 @@ def run_positions_cycle(db: Database) -> dict:
     # Mismas wallets que el polling de fills: las de alta frecuencia quedan
     # afuera porque su libro es inventario de market making, ni carry ni
     # dirección — mezclarlo con cualquiera de los dos grupos sería ruido.
-    wallets = db.active_wallets_for_polling()
+    # MÁS la muestra ampliada (sólo posiciones): sólo este ciclo las junta; ni los fills ni las alertas las ven.
+    wallets = db.wallets_para_posiciones()
     if not wallets:
         db.record_run(now, "positions_poll", ok=True, detail="sin wallets activas todavía", error=None)
         return {"ok": True, "note": "sin wallets activas todavía"}
@@ -185,8 +196,10 @@ def run_positions_cycle(db: Database) -> dict:
     n_with_positions = 0
     errors: dict[str, str] = {}
     with httpx.Client() as client:
-        for w in wallets:
+        for i, w in enumerate(wallets):
             addr = w["address"]
+            if i:
+                time.sleep(PAUSA_ENTRE_WALLETS_S)
             try:
                 perps_av, positions = fetch_positions(client, addr)
                 summary = summarize_positions(positions)

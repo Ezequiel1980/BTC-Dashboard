@@ -98,6 +98,7 @@ export function WhaleTrackerContent({ vista } = {}) {
   const [fillsData, setFillsData] = useState(null);
   const [consensusData, setConsensusData] = useState(null);
   const [positionsData, setPositionsData] = useState(null);
+  const [muestraData, setMuestraData] = useState(null);
   const [rankingData, setRankingData] = useState(null);
   const [flujos, setFlujos] = useState(null);
   const [err, setErr] = useState(null);
@@ -107,7 +108,7 @@ export function WhaleTrackerContent({ vista } = {}) {
 
   const load = useCallback(async () => {
     try {
-      const [h, w, a, f, c, p, rk, fl] = await Promise.all([
+      const [h, w, a, f, c, p, rk, fl, mu] = await Promise.all([
         fetch(`${API}/health`).then((r) => {
           if (!r.ok) throw new Error(`HTTP ${r.status}`);
           return r.json();
@@ -119,6 +120,8 @@ export function WhaleTrackerContent({ vista } = {}) {
         fetch(`${API}/positions`).then((r) => (r.ok ? r.json() : null)),
         fetch(`${API}/ranking`).then((r) => (r.ok ? r.json() : null)),
         fetch('/api/flujos.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        // Curadas + muestra ampliada (cuentas grandes seguidas sólo por sus posiciones): alimenta el mapa de liquidación real. Si falta, se usa /positions.
+        fetch(`${API}/muestra-posiciones`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
       ]);
       setHealth(h);
       setWalletsData(w);
@@ -126,6 +129,7 @@ export function WhaleTrackerContent({ vista } = {}) {
       setFillsData(f);
       setConsensusData(c);
       setPositionsData(p);
+      setMuestraData(mu);
       setRankingData(rk);
       setFlujos(fl);
       setErr(null);
@@ -180,7 +184,7 @@ export function WhaleTrackerContent({ vista } = {}) {
 
       {ver('ballenas') && <RankingCard data={rankingData} />}
 
-      {ver('ballenas') && <PerfilHyperliquid data={positionsData} />}
+      {ver('ballenas') && <PerfilHyperliquid data={muestraData?.wallets?.length ? muestraData : positionsData} />}
 
       {ver('ballenas') && <PosicionesCard data={positionsData} />}
 

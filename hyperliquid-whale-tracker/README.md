@@ -270,3 +270,8 @@ docker exec -w /srv hyperliquid-whale-tracker python3 test_positions.py
 | `POST /api/refresh-leaderboard` | Dispara un refresh del leaderboard a mano |
 | `POST /api/positions-now` | Dispara un snapshot de posiciones a mano |
 | `POST /api/poll-now` | Dispara un ciclo de polling de fills a mano |
+
+## Muestra ampliada (sólo posiciones)
+
+`HLWT_MUESTRA_N` (0 = apagada) suma las N cuentas más grandes que operaron perps este mes, no son bots de alta frecuencia y no están ya seguidas. Se miran únicamente por sus posiciones abiertas (`clearinghouseState` cada 15 min): no se les piden fills, no generan alertas, no entran al ranking ni al consenso. Alimentan `GET /api/muestra-posiciones` (cada wallet trae `origen`: `curada` o `muestra`), que usa el mapa de liquidación real de Smart Money. `GET /api/positions` y el consenso no cambian.
+Interna: columna `solo_posiciones` en `rhwt_tracked_wallets` (migración no destructiva) y `tracking_active=0` para que ninguna consulta previa las vea.

@@ -35,6 +35,10 @@ class Settings:
     # trader consistente — mismo criterio de "tasa base" que el resto del repo.
     top_n: int = _i("HLWT_TOP_N", 30)
     min_account_value_usd: float = _f("HLWT_MIN_ACCOUNT_VALUE_USD", 1_000_000)
+    # MUESTRA AMPLIADA, sólo posiciones: cuántas wallets grandes MÁS (por tamaño de cuenta, no por desempeño) se sondean únicamente para el
+    # mapa de liquidación real. No generan alertas, no entran al ranking ni al consenso y no se les piden fills. 0 = apagada (comportamiento
+    # de siempre). Se usa el mismo piso de cuenta y de volumen del mes que el resto, y se excluyen los bots de alta frecuencia.
+    muestra_n: int = _i("HLWT_MUESTRA_N", 0)
     leaderboard_refresh_hours: int = _i("HLWT_LEADERBOARD_REFRESH_HOURS", 6)
 
     # Cuotas de selección: "criterio:cantidad,..." con criterios alltime, month_pnl, week_pnl y month_roi.

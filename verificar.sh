@@ -24,8 +24,13 @@ fi
 paso "Trading Journal (python test_journal.py)"
 ( cd trading-journal && "$PY" test_journal.py ) || falla "trading-journal"
 
-paso "Whale Tracker (python test_db.py)"
-( cd hyperliquid-whale-tracker && "$PY" test_db.py ) || falla "hyperliquid-whale-tracker"
+paso "Whale Tracker (cada test_*.py en su propio proceso: son scripts independientes)"
+for t in hyperliquid-whale-tracker/test_*.py; do
+    nombre="$(basename "$t")"
+    salida="$( cd hyperliquid-whale-tracker && "$PY" "$nombre" 2>&1 )"; rc=$?
+    echo "${nombre}: $(echo "$salida" | tail -1)"
+    [ "$rc" -eq 0 ] || falla "hyperliquid-whale-tracker/${nombre}"
+done
 
 paso "Front: pruebas de lib + build"
 ( cd web && npm run test:lib && npm run build ) || falla "web"

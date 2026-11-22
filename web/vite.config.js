@@ -117,6 +117,7 @@ function devApi() {
       serveDevDataFile(server, '/api/hlpaper/significance', 'hlpaper-significance.json', 'Copialo de la VM: curl http://127.0.0.1:8089/api/significance');
       // hyperliquid-whale-tracker corre en su propio contenedor Docker
       // aislado; en producción nginx proxea /api/hlwhale/* a 127.0.0.1:8090/api/*.
+      serveDevDataFile(server, '/api/hlwhale/muestra-posiciones', 'hlwhale-muestra-posiciones.json', 'Copialo de la VM: curl http://127.0.0.1:8090/api/muestra-posiciones');
       serveDevDataFile(server, '/api/hlwhale/health', 'hlwhale-health.json', 'Copialo de la VM: curl http://127.0.0.1:8090/api/health');
       serveDevDataFile(server, '/api/hlwhale/wallets', 'hlwhale-wallets.json', 'Copialo de la VM: curl http://127.0.0.1:8090/api/wallets');
       serveDevDataFile(server, '/api/hlwhale/alerts', 'hlwhale-alerts.json', 'Copialo de la VM: curl http://127.0.0.1:8090/api/alerts');
