@@ -1,0 +1,717 @@
+{
+ "simbolos": [
+  "AAVEUSDT",
+  "ARBUSDT",
+  "BNBUSDT",
+  "BTCUSDT",
+  "ETHUSDT",
+  "HYPEUSDT",
+  "NEARUSDT",
+  "RUNEUSDT",
+  "SOLUSDT",
+  "XAUTUSDT",
+  "XRPUSDT",
+  "ZECUSDT"
+ ],
+ "horas": 432,
+ "desde": "2026-11-01T16:00:00+00:00",
+ "hasta": "2026-11-19T15:00:00+00:00",
+ "generado": {
+  "AAVEUSDT": "2026-11-22T15:13:01Z",
+  "ARBUSDT": "2026-11-22T15:13:16Z",
+  "BNBUSDT": "2026-11-22T15:12:29Z",
+  "BTCUSDT": "2026-11-22T15:12:14Z",
+  "ETHUSDT": "2026-11-22T15:12:14Z",
+  "HYPEUSDT": "2026-11-22T15:13:00Z",
+  "NEARUSDT": "2026-11-22T15:12:44Z",
+  "RUNEUSDT": "2026-11-22T15:13:30Z",
+  "SOLUSDT": "2026-11-22T15:12:29Z",
+  "XAUTUSDT": "2026-11-22T15:13:15Z",
+  "XRPUSDT": "2026-11-22T15:12:44Z",
+  "ZECUSDT": "2026-11-22T15:13:29Z"
+ },
+ "fidelidad_vs_bitacora": {
+  "n": 4880,
+  "correlacion": 0.636900240174215,
+  "diferencia_abs_media": 0.2745857313807744,
+  "sesgo_medio": -0.179933080391992
+ },
+ "predictores": {
+  "A20": {
+   "fraccion_positivo": 0.235,
+   "validos": 5184,
+   "por_horizonte": {
+    "4": {
+     "rho_medio": -0.116,
+     "p_nulo": 0.0297,
+     "nulo_sd": 0.0523,
+     "mitad1": -0.1399,
+     "mitad2": -0.1685,
+     "por_simbolo": {
+      "AAVEUSDT": -0.11,
+      "ARBUSDT": -0.018,
+      "BNBUSDT": -0.276,
+      "BTCUSDT": -0.194,
+      "ETHUSDT": -0.232,
+      "HYPEUSDT": -0.16,
+      "NEARUSDT": -0.224,
+      "RUNEUSDT": 0.038,
+      "SOLUSDT": -0.149,
+      "XAUTUSDT": 0.077,
+      "XRPUSDT": -0.018,
+      "ZECUSDT": -0.125
+     }
+    },
+    "24": {
+     "rho_medio": 0.2885,
+     "p_nulo": 0.003,
+     "nulo_sd": 0.1049,
+     "mitad1": 0.2718,
+     "mitad2": 0.2227,
+     "por_simbolo": {
+      "AAVEUSDT": 0.398,
+      "ARBUSDT": 0.443,
+      "BNBUSDT": -0.116,
+      "BTCUSDT": 0.007,
+      "ETHUSDT": 0.168,
+      "HYPEUSDT": 0.166,
+      "NEARUSDT": 0.188,
+      "RUNEUSDT": 0.502,
+      "SOLUSDT": 0.328,
+      "XAUTUSDT": 0.507,
+      "XRPUSDT": 0.487,
+      "ZECUSDT": 0.382
+     }
+    },
+    "72": {
+     "rho_medio": 0.2626,
+     "p_nulo": 0.003,
+     "nulo_sd": 0.1339,
+     "mitad1": 0.2565,
+     "mitad2": 0.2517,
+     "por_simbolo": {
+      "AAVEUSDT": 0.259,
+      "ARBUSDT": 0.384,
+      "BNBUSDT": -0.035,
+      "BTCUSDT": 0.05,
+      "ETHUSDT": 0.311,
+      "HYPEUSDT": -0.008,
+      "NEARUSDT": -0.011,
+      "RUNEUSDT": 0.373,
+      "SOLUSDT": 0.321,
+      "XAUTUSDT": 0.487,
+      "XRPUSDT": 0.517,
+      "ZECUSDT": 0.505
+     }
+    }
+   }
+  },
+  "A60": {
+   "fraccion_positivo": 0.2481,
+   "validos": 5184,
+   "por_horizonte": {
+    "4": {
+     "rho_medio": -0.1096,
+     "p_nulo": 0.0356,
+     "nulo_sd": 0.0532,
+     "mitad1": -0.1389,
+     "mitad2": -0.1574,
+     "por_simbolo": {
+      "AAVEUSDT": -0.107,
+      "ARBUSDT": -0.014,
+      "BNBUSDT": -0.264,
+      "BTCUSDT": -0.186,
+      "ETHUSDT": -0.223,
+      "HYPEUSDT": -0.149,
+      "NEARUSDT": -0.209,
+      "RUNEUSDT": 0.042,
+      "SOLUSDT": -0.142,
+      "XAUTUSDT": 0.077,
+      "XRPUSDT": -0.016,
+      "ZECUSDT": -0.125
+     }
+    },
+    "24": {
+     "rho_medio": 0.2929,
+     "p_nulo": 0.003,
+     "nulo_sd": 0.1079,
+     "mitad1": 0.2746,
+     "mitad2": 0.238,
+     "por_simbolo": {
+      "AAVEUSDT": 0.398,
+      "ARBUSDT": 0.442,
+      "BNBUSDT": -0.106,
+      "BTCUSDT": 0.008,
+      "ETHUSDT": 0.176,
+      "HYPEUSDT": 0.177,
+      "NEARUSDT": 0.205,
+      "RUNEUSDT": 0.507,
+      "SOLUSDT": 0.329,
+      "XAUTUSDT": 0.507,
+      "XRPUSDT": 0.49,
+      "ZECUSDT": 0.382
+     }
+    },
+    "72": {
+     "rho_medio": 0.2685,
+     "p_nulo": 0.003,
+     "nulo_sd": 0.1361,
+     "mitad1": 0.2612,
+     "mitad2": 0.2785,
+     "por_simbolo": {
+      "AAVEUSDT": 0.264,
+      "ARBUSDT": 0.374,
+      "BNBUSDT": -0.032,
+      "BTCUSDT": 0.05,
+      "ETHUSDT": 0.318,
+      "HYPEUSDT": 0.01,
+      "NEARUSDT": 0.01,
+      "RUNEUSDT": 0.383,
+      "SOLUSDT": 0.325,
+      "XAUTUSDT": 0.486,
+      "XRPUSDT": 0.527,
+      "ZECUSDT": 0.508
+     }
+    }
+   }
+  },
+  "A5": {
+   "fraccion_positivo": 0.2674,
+   "validos": 5184,
+   "por_horizonte": {
+    "4": {
+     "rho_medio": -0.2323,
+     "p_nulo": 0.003,
+     "nulo_sd": 0.045,
+     "mitad1": -0.2615,
+     "mitad2": -0.2648,
+     "por_simbolo": {
+      "AAVEUSDT": -0.205,
+      "ARBUSDT": -0.226,
+      "BNBUSDT": -0.291,
+      "BTCUSDT": -0.214,
+      "ETHUSDT": -0.317,
+      "HYPEUSDT": -0.302,
+      "NEARUSDT": -0.407,
+      "RUNEUSDT": -0.188,
+      "SOLUSDT": -0.222,
+      "XAUTUSDT": 0.076,
+      "XRPUSDT": -0.108,
+      "ZECUSDT": -0.383
+     }
+    },
+    "24": {
+     "rho_medio": 0.1461,
+     "p_nulo": 0.1424,
+     "nulo_sd": 0.0825,
+     "mitad1": 0.1019,
+     "mitad2": 0.0958,
+     "por_simbolo": {
+      "AAVEUSDT": 0.266,
+      "ARBUSDT": 0.212,
+      "BNBUSDT": -0.124,
+      "BTCUSDT": -0.031,
+      "ETHUSDT": 0.064,
+      "HYPEUSDT": 0.012,
+      "NEARUSDT": -0.028,
+      "RUNEUSDT": 0.258,
+      "SOLUSDT": 0.229,
+      "XAUTUSDT": 0.486,
+      "XRPUSDT": 0.36,
+      "ZECUSDT": 0.049
+     }
+    },
+    "72": {
+     "rho_medio": 0.1511,
+     "p_nulo": 0.2315,
+     "nulo_sd": 0.1124,
+     "mitad1": 0.1051,
+     "mitad2": 0.1202,
+     "por_simbolo": {
+      "AAVEUSDT": 0.159,
+      "ARBUSDT": 0.16,
+      "BNBUSDT": 0.026,
+      "BTCUSDT": 0.041,
+      "ETHUSDT": 0.205,
+      "HYPEUSDT": -0.103,
+      "NEARUSDT": -0.124,
+      "RUNEUSDT": 0.154,
+      "SOLUSDT": 0.246,
+      "XAUTUSDT": 0.501,
+      "XRPUSDT": 0.341,
+      "ZECUSDT": 0.209
+     }
+    }
+   }
+  },
+  "B5": {
+   "fraccion_positivo": 0.2492,
+   "validos": 5184,
+   "por_horizonte": {
+    "4": {
+     "rho_medio": 0.0089,
+     "p_nulo": 0.8516,
+     "nulo_sd": 0.0445,
+     "mitad1": -0.0365,
+     "mitad2": 0.0117,
+     "por_simbolo": {
+      "AAVEUSDT": 0.086,
+      "ARBUSDT": 0.029,
+      "BNBUSDT": -0.023,
+      "BTCUSDT": -0.006,
+      "ETHUSDT": -0.068,
+      "HYPEUSDT": -0.052,
+      "NEARUSDT": -0.129,
+      "RUNEUSDT": 0.111,
+      "SOLUSDT": 0.055,
+      "XAUTUSDT": 0.106,
+      "XRPUSDT": 0.065,
+      "ZECUSDT": -0.065
+     }
+    },
+    "24": {
+     "rho_medio": 0.2577,
+     "p_nulo": 0.003,
+     "nulo_sd": 0.0884,
+     "mitad1": 0.1725,
+     "mitad2": 0.2141,
+     "por_simbolo": {
+      "AAVEUSDT": 0.428,
+      "ARBUSDT": 0.371,
+      "BNBUSDT": 0.123,
+      "BTCUSDT": 0.105,
+      "ETHUSDT": 0.203,
+      "HYPEUSDT": -0.035,
+      "NEARUSDT": 0.05,
+      "RUNEUSDT": 0.492,
+      "SOLUSDT": 0.34,
+      "XAUTUSDT": 0.33,
+      "XRPUSDT": 0.502,
+      "ZECUSDT": 0.185
+     }
+    },
+    "72": {
+     "rho_medio": 0.2331,
+     "p_nulo": 0.1039,
+     "nulo_sd": 0.1298,
+     "mitad1": 0.1631,
+     "mitad2": 0.1917,
+     "por_simbolo": {
+      "AAVEUSDT": 0.17,
+      "ARBUSDT": 0.299,
+      "BNBUSDT": 0.273,
+      "BTCUSDT": 0.21,
+      "ETHUSDT": 0.339,
+      "HYPEUSDT": -0.036,
+      "NEARUSDT": -0.128,
+      "RUNEUSDT": 0.231,
+      "SOLUSDT": 0.367,
+      "XAUTUSDT": 0.45,
+      "XRPUSDT": 0.366,
+      "ZECUSDT": 0.257
+     }
+    }
+   }
+  },
+  "NAIVE": {
+   "fraccion_positivo": 0.2529,
+   "validos": 5184,
+   "por_horizonte": {
+    "4": {
+     "rho_medio": -0.0924,
+     "p_nulo": 0.0712,
+     "nulo_sd": 0.0489,
+     "mitad1": -0.1266,
+     "mitad2": -0.1141,
+     "por_simbolo": {
+      "AAVEUSDT": -0.024,
+      "ARBUSDT": -0.049,
+      "BNBUSDT": -0.155,
+      "BTCUSDT": -0.083,
+      "ETHUSDT": -0.186,
+      "HYPEUSDT": -0.135,
+      "NEARUSDT": -0.254,
+      "RUNEUSDT": -0.025,
+      "SOLUSDT": -0.099,
+      "XAUTUSDT": 0.12,
+      "XRPUSDT": 0.002,
+      "ZECUSDT": -0.22
+     }
+    },
+    "24": {
+     "rho_medio": 0.2397,
+     "p_nulo": 0.0148,
+     "nulo_sd": 0.1012,
+     "mitad1": 0.195,
+     "mitad2": 0.2153,
+     "por_simbolo": {
+      "AAVEUSDT": 0.418,
+      "ARBUSDT": 0.359,
+      "BNBUSDT": -0.019,
+      "BTCUSDT": 0.059,
+      "ETHUSDT": 0.105,
+      "HYPEUSDT": 0.121,
+      "NEARUSDT": 0.063,
+      "RUNEUSDT": 0.412,
+      "SOLUSDT": 0.269,
+      "XAUTUSDT": 0.522,
+      "XRPUSDT": 0.408,
+      "ZECUSDT": 0.159
+     }
+    },
+    "72": {
+     "rho_medio": 0.2119,
+     "p_nulo": 0.1513,
+     "nulo_sd": 0.141,
+     "mitad1": 0.1787,
+     "mitad2": 0.1759,
+     "por_simbolo": {
+      "AAVEUSDT": 0.233,
+      "ARBUSDT": 0.303,
+      "BNBUSDT": 0.091,
+      "BTCUSDT": 0.041,
+      "ETHUSDT": 0.27,
+      "HYPEUSDT": -0.089,
+      "NEARUSDT": -0.096,
+      "RUNEUSDT": 0.24,
+      "SOLUSDT": 0.301,
+      "XAUTUSDT": 0.519,
+      "XRPUSDT": 0.424,
+      "ZECUSDT": 0.306
+     }
+    }
+   }
+  },
+  "Bnear": {
+   "fraccion_positivo": 0.2816,
+   "validos": 5184,
+   "por_horizonte": {
+    "4": {
+     "rho_medio": -0.1056,
+     "p_nulo": 0.0148,
+     "nulo_sd": 0.0381,
+     "mitad1": -0.1185,
+     "mitad2": -0.1235,
+     "por_simbolo": {
+      "AAVEUSDT": -0.078,
+      "ARBUSDT": -0.064,
+      "BNBUSDT": -0.055,
+      "BTCUSDT": -0.114,
+      "ETHUSDT": -0.203,
+      "HYPEUSDT": -0.178,
+      "NEARUSDT": -0.231,
+      "RUNEUSDT": 0.009,
+      "SOLUSDT": -0.062,
+      "XAUTUSDT": -0.007,
+      "XRPUSDT": -0.11,
+      "ZECUSDT": -0.173
+     }
+    },
+    "24": {
+     "rho_medio": 0.1139,
+     "p_nulo": 0.1484,
+     "nulo_sd": 0.0611,
+     "mitad1": 0.1143,
+     "mitad2": 0.0519,
+     "por_simbolo": {
+      "AAVEUSDT": 0.31,
+      "ARBUSDT": 0.186,
+      "BNBUSDT": -0.05,
+      "BTCUSDT": 0.046,
+      "ETHUSDT": 0.026,
+      "HYPEUSDT": -0.187,
+      "NEARUSDT": -0.067,
+      "RUNEUSDT": 0.316,
+      "SOLUSDT": 0.211,
+      "XAUTUSDT": 0.264,
+      "XRPUSDT": 0.261,
+      "ZECUSDT": 0.05
+     }
+    },
+    "72": {
+     "rho_medio": 0.1072,
+     "p_nulo": 0.2433,
+     "nulo_sd": 0.0826,
+     "mitad1": 0.034,
+     "mitad2": 0.0959,
+     "por_simbolo": {
+      "AAVEUSDT": 0.168,
+      "ARBUSDT": 0.074,
+      "BNBUSDT": 0.045,
+      "BTCUSDT": 0.158,
+      "ETHUSDT": 0.133,
+      "HYPEUSDT": -0.046,
+      "NEARUSDT": -0.129,
+      "RUNEUSDT": 0.133,
+      "SOLUSDT": 0.184,
+      "XAUTUSDT": 0.3,
+      "XRPUSDT": 0.098,
+      "ZECUSDT": 0.167
+     }
+    }
+   }
+  },
+  "Dnear": {
+   "fraccion_positivo": 0.5276,
+   "validos": 5184,
+   "por_horizonte": {
+    "4": {
+     "rho_medio": -0.5331,
+     "p_nulo": 0.003,
+     "nulo_sd": 0.0359,
+     "mitad1": -0.5185,
+     "mitad2": -0.5508,
+     "por_simbolo": {
+      "AAVEUSDT": -0.549,
+      "ARBUSDT": -0.525,
+      "BNBUSDT": -0.516,
+      "BTCUSDT": -0.526,
+      "ETHUSDT": -0.536,
+      "HYPEUSDT": -0.577,
+      "NEARUSDT": -0.583,
+      "RUNEUSDT": -0.546,
+      "SOLUSDT": -0.545,
+      "XAUTUSDT": -0.402,
+      "XRPUSDT": -0.521,
+      "ZECUSDT": -0.571
+     }
+    },
+    "24": {
+     "rho_medio": -0.1642,
+     "p_nulo": 0.003,
+     "nulo_sd": 0.0338,
+     "mitad1": -0.1281,
+     "mitad2": -0.2198,
+     "por_simbolo": {
+      "AAVEUSDT": -0.193,
+      "ARBUSDT": -0.173,
+      "BNBUSDT": -0.171,
+      "BTCUSDT": -0.154,
+      "ETHUSDT": -0.118,
+      "HYPEUSDT": -0.2,
+      "NEARUSDT": -0.147,
+      "RUNEUSDT": -0.227,
+      "SOLUSDT": -0.146,
+      "XAUTUSDT": -0.097,
+      "XRPUSDT": -0.126,
+      "ZECUSDT": -0.219
+     }
+    },
+    "72": {
+     "rho_medio": -0.0618,
+     "p_nulo": 0.1573,
+     "nulo_sd": 0.0412,
+     "mitad1": -0.0394,
+     "mitad2": -0.1076,
+     "por_simbolo": {
+      "AAVEUSDT": -0.049,
+      "ARBUSDT": -0.14,
+      "BNBUSDT": -0.04,
+      "BTCUSDT": -0.034,
+      "ETHUSDT": -0.025,
+      "HYPEUSDT": -0.118,
+      "NEARUSDT": -0.079,
+      "RUNEUSDT": -0.136,
+      "SOLUSDT": -0.001,
+      "XAUTUSDT": -0.036,
+      "XRPUSDT": -0.017,
+      "ZECUSDT": -0.068
+     }
+    }
+   }
+  }
+ },
+ "contrastes": [
+  {
+   "nuevo": "B5",
+   "base": "A5",
+   "horizonte_h": 4,
+   "primario": false,
+   "diferencia_rho": 0.2412,
+   "ic95_bloques": [
+    0.1747,
+    0.3481
+   ],
+   "p_nulo": 0.003,
+   "diferencia_minima_detectable": 0.0538,
+   "mitad1": 0.225,
+   "mitad2": 0.2765
+  },
+  {
+   "nuevo": "B5",
+   "base": "A5",
+   "horizonte_h": 24,
+   "primario": true,
+   "diferencia_rho": 0.1117,
+   "ic95_bloques": [
+    0.0449,
+    0.1783
+   ],
+   "p_nulo": 0.003,
+   "diferencia_minima_detectable": 0.0703,
+   "mitad1": 0.0706,
+   "mitad2": 0.1183,
+   "p_holm": 0.012
+  },
+  {
+   "nuevo": "B5",
+   "base": "A5",
+   "horizonte_h": 72,
+   "primario": true,
+   "diferencia_rho": 0.0821,
+   "ic95_bloques": [
+    0.0043,
+    0.1495
+   ],
+   "p_nulo": 0.0119,
+   "diferencia_minima_detectable": 0.0969,
+   "mitad1": 0.058,
+   "mitad2": 0.0715,
+   "p_holm": 0.0238
+  },
+  {
+   "nuevo": "Bnear",
+   "base": "Dnear",
+   "horizonte_h": 4,
+   "primario": false,
+   "diferencia_rho": 0.4275,
+   "ic95_bloques": [
+    0.3267,
+    0.51
+   ],
+   "p_nulo": 0.003,
+   "diferencia_minima_detectable": 0.1399,
+   "mitad1": 0.4,
+   "mitad2": 0.4273
+  },
+  {
+   "nuevo": "Bnear",
+   "base": "Dnear",
+   "horizonte_h": 24,
+   "primario": true,
+   "diferencia_rho": 0.2781,
+   "ic95_bloques": [
+    0.1308,
+    0.4151
+   ],
+   "p_nulo": 0.003,
+   "diferencia_minima_detectable": 0.2296,
+   "mitad1": 0.2424,
+   "mitad2": 0.2717,
+   "p_holm": 0.012
+  },
+  {
+   "nuevo": "Bnear",
+   "base": "Dnear",
+   "horizonte_h": 72,
+   "primario": true,
+   "diferencia_rho": 0.169,
+   "ic95_bloques": [
+    -0.0079,
+    0.3134
+   ],
+   "p_nulo": 0.1899,
+   "diferencia_minima_detectable": 0.32,
+   "mitad1": 0.0734,
+   "mitad2": 0.2035,
+   "p_holm": 0.1899
+  },
+  {
+   "nuevo": "B5",
+   "base": "A20",
+   "horizonte_h": 4,
+   "primario": false,
+   "diferencia_rho": 0.1248,
+   "ic95_bloques": [
+    0.0552,
+    0.249
+   ],
+   "p_nulo": 0.003,
+   "diferencia_minima_detectable": 0.0678,
+   "mitad1": 0.1034,
+   "mitad2": 0.1802
+  },
+  {
+   "nuevo": "B5",
+   "base": "A20",
+   "horizonte_h": 24,
+   "primario": false,
+   "diferencia_rho": -0.0307,
+   "ic95_bloques": [
+    -0.1178,
+    0.0691
+   ],
+   "p_nulo": 0.73,
+   "diferencia_minima_detectable": 0.1423,
+   "mitad1": -0.0992,
+   "mitad2": -0.0086
+  },
+  {
+   "nuevo": "B5",
+   "base": "A20",
+   "horizonte_h": 72,
+   "primario": false,
+   "diferencia_rho": -0.0294,
+   "ic95_bloques": [
+    -0.1161,
+    0.0173
+   ],
+   "p_nulo": 0.7567,
+   "diferencia_minima_detectable": 0.1876,
+   "mitad1": -0.0933,
+   "mitad2": -0.06
+  },
+  {
+   "nuevo": "B5",
+   "base": "NAIVE",
+   "horizonte_h": 4,
+   "primario": false,
+   "diferencia_rho": 0.1013,
+   "ic95_bloques": [
+    0.0498,
+    0.2055
+   ],
+   "p_nulo": 0.003,
+   "diferencia_minima_detectable": 0.0496,
+   "mitad1": 0.0901,
+   "mitad2": 0.1258
+  },
+  {
+   "nuevo": "B5",
+   "base": "NAIVE",
+   "horizonte_h": 24,
+   "primario": false,
+   "diferencia_rho": 0.018,
+   "ic95_bloques": [
+    -0.0202,
+    0.1005
+   ],
+   "p_nulo": 0.6617,
+   "diferencia_minima_detectable": 0.0913,
+   "mitad1": -0.0225,
+   "mitad2": -0.0012
+  },
+  {
+   "nuevo": "B5",
+   "base": "NAIVE",
+   "horizonte_h": 72,
+   "primario": false,
+   "diferencia_rho": 0.0213,
+   "ic95_bloques": [
+    -0.0405,
+    0.0807
+   ],
+   "p_nulo": 0.8249,
+   "diferencia_minima_detectable": 0.1074,
+   "mitad1": -0.0156,
+   "mitad2": 0.0158
+  }
+ ],
+ "nulo_sd": {},
+ "decision": {
+  "B5_vs_A5_cumple": true,
+  "Bnear_vs_Dnear_cumple": false,
+  "B5_rho_positivo_y_p<0.05": false,
+  "adoptar_relevancia_en_el_iman": false
+ }
+}
