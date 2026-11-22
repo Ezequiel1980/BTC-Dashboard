@@ -240,6 +240,13 @@ const VENTANA_TEXTO = {
   '1d': 'últimos 28 días',
 };
 
+// La ventana la dice el JSON (`ventanas_h`): 1h pasó de 5 a 20 días el 2026-11-22 y un texto fijo mentiría.
+function textoVentana(timeframe, eventos) {
+  const h = eventos?.ventanas_h?.[timeframe];
+  if (!Number.isFinite(h) || h <= 0) return VENTANA_TEXTO[timeframe] ?? '';
+  return h >= 48 ? `últimos ${Math.round(h / 24)} días` : `últimas ${h} h`;
+}
+
 /**
  * Un grupo de botones con su etiqueta.
  *
@@ -1748,7 +1755,7 @@ export default function LiquidationChart({
 
           <span className="text-[11px] text-gray-400">
             {modelo === 'eventos'
-              ? `${(largo1d && timeframe === '1d') ? `últimos ${(eventos.timeframes['1d'].times.length - 1)} días${textoEdadLargo(eventos.largo_generado_at)}` : (VENTANA_TEXTO[timeframe] ?? '')} · ±${textoRango} · sólo OI medido${edadHoras > 0 ? ` · nacidos en las últimas ${edadHoras} h` : ''}`
+              ? `${(largo1d && timeframe === '1d') ? `últimos ${(eventos.timeframes['1d'].times.length - 1)} días${textoEdadLargo(eventos.largo_generado_at)}` : textoVentana(timeframe, eventos)} · ±${textoRango} · sólo OI medido${edadHoras > 0 ? ` · nacidos en las últimas ${edadHoras} h` : ''}`
               : (denseTf
                   ? `celdas de ${timeframe}` +
                     (soloReal

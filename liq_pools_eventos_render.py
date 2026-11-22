@@ -71,7 +71,9 @@ MODEL_VERSION = "eventos-render-1"
 
 # Ventana por timeframe, en horas. Son las que pidió Ezequiel: cada una
 # muestra el tramo donde los pools de ese timeframe todavía dicen algo.
-VENTANAS_H = {"5m": 12, "15m": 36, "1h": 120, "4h": 480,
+VENTANA_1H_H = int(os.environ.get("LIQ_EVENTOS_VENTANA_1H_H", "480"))
+# 2026-11-22: 1h pasó de 120 h (5 días) a 480 h (20 días, igual que 4h). Es sólo lo que se DIBUJA: ver VENTANA_1H_BASE_H.
+VENTANAS_H = {"5m": 12, "15m": 36, "1h": VENTANA_1H_H, "4h": 480,
               # 1D (2026-11-18): 28 días, el máximo que da el OI de Binance (el modelo guarda 28). Una columna por día.
               "1d": 672}
 
@@ -264,7 +266,11 @@ ESCALA_QS = ([round(0.025 * i, 3) for i in range(1, 37)]
 # construccion, y lo que quede de diferencia es forma — que es
 # informacion: un tramo con mas cola que lo habitual TIENE que verse mas
 # caliente.
-VENTANAS_H_ESCALA = dict(VENTANAS_H)
+# La ventana de 1h que se DIBUJA se puede ampliar (LIQ_EVENTOS_VENTANA_1H_H), pero el
+# NIVEL de la escala de color sigue tomándose de las 120 h de siempre: así los colores
+# de lo que ya se veía no cambian al mostrar más historia hacia atrás.
+VENTANA_1H_BASE_H = 120
+VENTANAS_H_ESCALA = {**VENTANAS_H, "1h": VENTANA_1H_BASE_H}
 
 # LA CALIBRACIÓN MIDE LA MISMA REGIÓN QUE SE DIBUJA
 # -------------------------------------------------
@@ -947,7 +953,8 @@ def escala_absoluta(symbol: str, d: Dict, pools: List[Tuple]) -> Dict:
 
 def construir(symbol: str, timeframe: str,
               d: Optional[Dict] = None,
-              pools: Optional[List[Tuple]] = None) -> Optional[Dict]:
+              pools: Optional[List[Tuple]] = None,
+              ventana_h: Optional[int] = None) -> Optional[Dict]:
     """
     El mapa de un timeframe: precios, tiempos y segmentos por lado.
 
@@ -976,7 +983,7 @@ def construir(symbol: str, timeframe: str,
     ratio_largos = d.get("ratio_largos")
 
     paso_ms = PASO_MIN[timeframe] * 60 * 1000
-    ventana_ms = VENTANAS_H[timeframe] * 3600 * 1000
+    ventana_ms = (ventana_h or VENTANAS_H[timeframe]) * 3600 * 1000
 
     ahora = datetime.now(timezone.utc)
     # Las columnas se alinean al paso del timeframe para que coincidan con las
@@ -1333,6 +1340,15 @@ def correr(symbol: str) -> Optional[Dict]:
     for tf in VENTANAS_H:
         try:
             m = construir(symbol, tf, d=d, pools=pools)
+            if m and tf == "1h" and VENTANAS_H["1h"] != VENTANA_1H_BASE_H:
+                # Ventana ancha SÓLO para dibujar: lo que se mide (acumulados,
+                # paredes, imán de la bitácora) sigue saliendo de la ventana de
+                # siempre, así la serie no cambia ni un centavo al mostrar más
+                # historia hacia atrás.
+                base = construir(symbol, tf, d=d, pools=pools, ventana_h=VENTANA_1H_BASE_H)
+                if base:
+                    m["acumulados"] = base["acumulados"]
+                    m["paredes"] = base["paredes"]
         except Exception as e:  # noqa: BLE001
             logger.error(f"{symbol} {tf}: {e!r}")
             m = None

@@ -35,3 +35,58 @@ def test_la_bitacora_del_iman_sigue_con_los_cuatro_de_siempre(tmp_path, monkeypa
     import json
     fila = json.loads((tmp_path / "iman.jsonl").read_text().splitlines()[0])
     assert "1d" not in fila and all(tf in fila for tf in R.TF_BITACORA)
+
+
+# --- Ventana ancha de 1h (2026-11-22): se dibuja más historia, lo que se mide no cambia ---
+
+def test_1h_dibuja_20_dias_pero_la_escala_de_color_sigue_en_120_h():
+    assert R.VENTANAS_H["1h"] == 480 == R.VENTANAS_H["4h"]
+    assert R.VENTANAS_H_ESCALA["1h"] == R.VENTANA_1H_BASE_H == 120
+    assert R.VENTANAS_H_ESCALA["4h"] == 480 and R.VENTANAS_H_ESCALA["5m"] == 12
+
+
+def test_con_ventana_ancha_acumulados_y_paredes_salen_de_la_ventana_base(tmp_path, monkeypatch):
+    llamadas = []
+
+    def falso_construir(symbol, tf, d=None, pools=None, ventana_h=None):
+        llamadas.append((tf, ventana_h))
+        ancho = ventana_h is None
+        return {"times": ["ancha"] if ancho else ["base"], "acumulados": {"de": "ancha" if ancho else "base"},
+                "paredes": {"arriba": [], "abajo": [], "de": "ancha" if ancho else "base"},
+                "segments": {}, "pools_en_ventana": 0}
+
+    monkeypatch.setattr(R, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(R, "BITACORA_IMAN", tmp_path / "iman.jsonl")
+    monkeypatch.setattr(R, "_cargar", lambda s: {"precio": 100.0, "metricas": {}})
+    monkeypatch.setattr(R, "_pools_con_vida", lambda d: [])
+    monkeypatch.setattr(R, "escala_absoluta", lambda *a, **k: {})
+    monkeypatch.setattr(R, "construir", falso_construir)
+    monkeypatch.setattr(R, "VENTANAS_H", {**R.VENTANAS_H, "1h": 480})
+
+    out = R.correr("BTCUSDT")
+    h1 = out["timeframes"]["1h"]
+    assert h1["times"] == ["ancha"]                       # se dibuja con la ventana ancha
+    assert h1["acumulados"] == {"de": "base"}              # lo medido, con la de siempre
+    assert h1["paredes"]["de"] == "base"
+    assert ("1h", R.VENTANA_1H_BASE_H) in llamadas
+    # los demás timeframes no hacen pasada extra
+    assert [t for t, v in llamadas if v is not None] == ["1h"]
+
+
+def test_sin_ventana_ancha_no_hay_pasada_extra(tmp_path, monkeypatch):
+    llamadas = []
+
+    def falso_construir(symbol, tf, d=None, pools=None, ventana_h=None):
+        llamadas.append((tf, ventana_h))
+        return {"times": [], "acumulados": {}, "paredes": {"arriba": [], "abajo": []}, "segments": {},
+                "pools_en_ventana": 0}
+
+    monkeypatch.setattr(R, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(R, "BITACORA_IMAN", tmp_path / "iman.jsonl")
+    monkeypatch.setattr(R, "_cargar", lambda s: {"precio": 100.0, "metricas": {}})
+    monkeypatch.setattr(R, "_pools_con_vida", lambda d: [])
+    monkeypatch.setattr(R, "escala_absoluta", lambda *a, **k: {})
+    monkeypatch.setattr(R, "construir", falso_construir)
+    monkeypatch.setattr(R, "VENTANAS_H", {**R.VENTANAS_H, "1h": 120})
+    R.correr("BTCUSDT")
+    assert all(v is None for _, v in llamadas)
