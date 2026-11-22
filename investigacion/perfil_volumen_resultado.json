@@ -1,0 +1,79 @@
+{
+  "R80": {
+    "D": -0.0006667451381385816,
+    "p": 0.5782421757824218,
+    "n1": 585,
+    "n0": 670,
+    "por_simbolo": {
+      "BTCUSDT": -0.00011974599029028856,
+      "ETHUSDT": -0.0012083223915865572
+    },
+    "mitades": [
+      -0.001881349432499005,
+      0.0005109888037817148
+    ],
+    "condiciones": {
+      "1_D>0_y_p<alfa": false,
+      "2_D>=0.30%": false,
+      "3_D>0_en_BTC_y_ETH": false,
+      "4_D>0_en_ambas_mitades": false
+    },
+    "veredicto": "no se cumple"
+  },
+  "RECHAZO": {
+    "D": -0.0011887369720270456,
+    "p": 0.8954104589541045,
+    "n1": 1427,
+    "n0": 1282,
+    "por_simbolo": {
+      "BTCUSDT": -0.0006258564762256969,
+      "ETHUSDT": -0.001761771797995673
+    },
+    "mitades": [
+      -0.0014637114933848169,
+      -0.0009957406687411245
+    ],
+    "condiciones": {
+      "1_D>0_y_p<alfa": false,
+      "2_D>=0.30%": false,
+      "3_D>0_en_BTC_y_ETH": false,
+      "4_D>0_en_ambas_mitades": false
+    },
+    "veredicto": "no se cumple"
+  },
+  "ACEPTA": {
+    "D": 0.001986553593124381,
+    "p": 0.04789521047895211,
+    "n1": 1349,
+    "n0": 1287,
+    "por_simbolo": {
+      "BTCUSDT": 0.0014877495023948818,
+      "ETHUSDT": 0.002509045037250132
+    },
+    "mitades": [
+      0.0024432978097571317,
+      0.001564774089102274
+    ],
+    "condiciones": {
+      "1_D>0_y_p<alfa": false,
+      "2_D>=0.30%": false,
+      "3_D>0_en_BTC_y_ETH": true,
+      "4_D>0_en_ambas_mitades": true
+    },
+    "veredicto": "no se cumple"
+  },
+  "R80_toque_vs_placebo": {
+    "R80_UP": {
+      "n": 585,
+      "toca": 0.452991452991453,
+      "n_placebo": 11698,
+      "toca_placebo": 0.4372542314925628
+    },
+    "R80_DN": {
+      "n": 670,
+      "toca": 0.44925373134328356,
+      "n_placebo": 13396,
+      "toca_placebo": 0.46558674231113767
+    }
+  }
+}

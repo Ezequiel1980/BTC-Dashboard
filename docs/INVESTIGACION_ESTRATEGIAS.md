@@ -2607,6 +2607,22 @@ en los promedios de las Fases 20, 20b y 20c. No se miró M15 por separado sobre 
 
 **Expectativa honesta, escrita antes de medir:** baja para RECHAZO (es la misma idea "un extremo fue rechazado" que ya falló en las Fases 10 y 17, sólo que con otro nivel). Algo mayor para ACEPTA, **pero con una advertencia:** las Fases 10 y 17 mostraron post hoc que "el precio sigue más de lo que vuelve", y ACEPTA es una continuación; esa intuición está contaminada por datos ya vistos, por eso pasa por el mismo umbral que las otras y no tiene trato especial. R80: sin opinión previa fuerte.
 
+#### Resultado de la Fase 21: ninguna de las tres se cumple (2026-11-22)
+
+Corrido una sola vez con `perfil_volumen_estudio.py` (10 tests de perfil y detectores, incluidos cortar/alterar el futuro y el control negativo), semilla 20261122, 10.000 permutaciones, alfa 0,0167.
+
+    R80      R80_UP 585 / R80_DN 670       D = −0,07%   p = 0,58   BTC −0,01% · ETH −0,12%   mitades −0,19% / +0,05%
+    RECHAZO  REJ_VAL 1427 / REJ_VAH 1282   D = −0,12%   p = 0,90   BTC −0,06% · ETH −0,18%   mitades −0,15% / −0,10%
+    ACEPTA   ACC_UP 1349 / ACC_DN 1287     D = +0,20%   p = 0,048  BTC +0,15% · ETH +0,25%   mitades +0,24% / +0,16%
+
+**0 de 3.** ACEPTA (continuación tras aceptación fuera del valor) es la única con el signo del libro: pasa "BTC y ETH" y "ambas mitades", pero **no el p corregido (0,048 > 0,0167) ni el tamaño (0,20 % < 0,30 %)**: aun si fuera real, no paga dos veces el costo. Es coherente con "el precio sigue más de lo que vuelve", que ya se sabía; no agrega una ventaja operable.
+
+**La "regla del 80 %" es la tasa base.** Tras volver al valor, el precio tocó el borde opuesto en el día el **45 %** de las veces (UP 45,3 %, DN 44,9 %); los placebos a la misma hora y distancia lo tocan el **44–47 %**. El 80 % de los libros no aparece y lo que aparece es lo que da el azar.
+
+RECHAZO de VAH/VAL, como el spring/upthrust (Fase 10) y el barrido (Fase 17), no predice reversión.
+
+**Qué se hace:** según la tabla, se anota. No se invierte ninguna señal, no se prueban otros parámetros (70 %, casillero, horizonte, 30 min en vez de 1h) sobre estos datos. Sigue la Fase 22 (máquina de fases de Wyckoff) con su propio preregistro, si se decide.
+
 ## 5. Lo que este plan NO promete
 
 - **No** promete que haya edge. Siete cosas medidas dieron nulo y una sola dio
