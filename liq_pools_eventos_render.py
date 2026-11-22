@@ -1322,11 +1322,17 @@ def _anotar_iman(symbol: str, precio: float, tfs: Dict) -> None:
             "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "precio": precio,
             "model_version": MODEL_VERSION,
+            "iman_v": 2,
         }
+        alcance = {}
         for tf, m in tfs.items():
             if tf not in TF_BITACORA:
                 continue
-            fila[tf] = iman(m.get("acumulados") or {}, precio)
+            # Versión 2 (2026-11-22): el imán de 1h y 4h incluye los pools hasta ±60% del precio
+            # (`acumulados_ancho`). Las filas anteriores no tienen `iman_v` = versión 1, ±20%.
+            fila[tf] = iman(m.get("acumulados_ancho") or m.get("acumulados") or {}, precio)
+            alcance[tf] = m.get("rango_pct")
+        fila["iman_rango_pct"] = alcance
         with BITACORA_IMAN.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(fila, ensure_ascii=False) + "\n")
     except Exception as e:  # noqa: BLE001
@@ -1359,6 +1365,10 @@ def correr(symbol: str) -> Optional[Dict]:
                 # y más lejos del precio.
                 base = construir(symbol, tf, d=d, pools=pools, ventana_h=vent_base, rango_pct=RANGO_PCT)
                 if base:
+                    # El imán SÍ incluye los pools lejanos (2026-11-22, a pedido): las
+                    # acumulaciones anchas viajan aparte y alimentan el imán. El resto de lo
+                    # medido sigue saliendo de la pasada de siempre.
+                    m["acumulados_ancho"] = m["acumulados"]
                     for k in ("acumulados", "paredes", "totales_lado_nivel"):
                         m[k] = base[k]
         except Exception as e:  # noqa: BLE001

@@ -99,3 +99,42 @@ def test_1h_y_4h_se_dibujan_hasta_60_por_ciento_y_el_resto_sigue_en_20():
     assert R.RANGO_PCT == 0.20
     assert R.RANGO_PCT_POR_TF == {"5m": 0.20, "15m": 0.20, "1h": 0.60, "4h": 0.60, "1d": 0.20}
     assert set(R.RANGO_PCT_POR_TF) == set(R.VENTANAS_H)
+
+
+# --- El imán incluye los pools lejanos (2026-11-22) ---
+
+def test_la_bitacora_del_iman_usa_las_acumulaciones_anchas_y_se_etiqueta_v2(tmp_path, monkeypatch):
+    import json
+    monkeypatch.setattr(R, "BITACORA_IMAN", tmp_path / "iman.jsonl")
+    cerca = {"short": [{"precio": 101.0, "notional": 10.0, "acumulado": 10.0}], "long": []}
+    lejos = {"short": [{"precio": 101.0, "notional": 10.0, "acumulado": 10.0},
+                       {"precio": 140.0, "notional": 1000.0, "acumulado": 1010.0}], "long": []}
+    tfs = {tf: {"acumulados": cerca, "rango_pct": 20.0} for tf in R.VENTANAS_H}
+    tfs["1h"] = {"acumulados": cerca, "acumulados_ancho": lejos, "rango_pct": 60.0}
+    R._anotar_iman("BTCUSDT", 100.0, tfs)
+    fila = json.loads((tmp_path / "iman.jsonl").read_text().splitlines()[0])
+    assert fila["iman_v"] == 2
+    assert fila["iman_rango_pct"]["1h"] == 60.0 and fila["iman_rango_pct"]["5m"] == 20.0
+    # el pool lejano sube el pull_up de 1h; 5m (sin acumulados_ancho) no cambia
+    assert fila["1h"]["pull_up"] > fila["5m"]["pull_up"]
+    assert fila["5m"]["pull_up"] == R.iman(cerca, 100.0)["pull_up"]
+    assert fila["1h"]["pull_up"] == R.iman(lejos, 100.0)["pull_up"]
+
+
+def test_con_ventana_ancha_el_json_trae_acumulados_ancho_y_los_medidos_siguen_en_base(tmp_path, monkeypatch):
+    def falso_construir(symbol, tf, d=None, pools=None, ventana_h=None, rango_pct=None):
+        ancha = ventana_h is None
+        return {"times": [], "acumulados": {"de": "ancha" if ancha else "base"},
+                "paredes": {"arriba": [], "abajo": []}, "totales_lado_nivel": {}, "segments": {},
+                "pools_en_ventana": 0}
+
+    monkeypatch.setattr(R, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(R, "BITACORA_IMAN", tmp_path / "iman.jsonl")
+    monkeypatch.setattr(R, "_cargar", lambda s: {"precio": 100.0, "metricas": {}})
+    monkeypatch.setattr(R, "_pools_con_vida", lambda d: [])
+    monkeypatch.setattr(R, "escala_absoluta", lambda *a, **k: {})
+    monkeypatch.setattr(R, "construir", falso_construir)
+    out = R.correr("BTCUSDT")
+    h1, m5 = out["timeframes"]["1h"], out["timeframes"]["5m"]
+    assert h1["acumulados"] == {"de": "base"} and h1["acumulados_ancho"] == {"de": "ancha"}
+    assert "acumulados_ancho" not in m5

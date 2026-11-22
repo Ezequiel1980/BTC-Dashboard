@@ -1521,7 +1521,11 @@ export default function LiquidationChart({
     // fórmula.
     let pullUp = 0;
     let pullDown = 0;
-    for (const n of [...(tf.acumulados?.short || []), ...(tf.acumulados?.long || [])]) {
+    // Con los pools LEJANOS incluidos (2026-11-22): en 1h y 4h el render trae
+    // `acumulados_ancho` (hasta ±60% del precio); en el resto no hay datos más allá de ±20%
+    // y se usa `acumulados`. El peso por distancia ya los atenúa (a 30% pesan 1/256).
+    const acumIman = tf.acumulados_ancho || tf.acumulados;
+    for (const n of [...(acumIman?.short || []), ...(acumIman?.long || [])]) {
       const d = Math.abs(n.precio - tf.price) / tf.price;
       const w = (n.notional || 0) / (1 + d / D0) ** 2;
       if (n.precio > tf.price) pullUp += w; else pullDown += w;
