@@ -1,0 +1,198 @@
+{
+ "simbolos": [
+  "AAVEUSDT",
+  "ARBUSDT",
+  "BNBUSDT",
+  "BTCUSDT",
+  "ETHUSDT",
+  "HYPEUSDT",
+  "NEARUSDT",
+  "RUNEUSDT",
+  "SOLUSDT",
+  "XAUTUSDT",
+  "XRPUSDT",
+  "ZECUSDT"
+ ],
+ "horas": 587,
+ "desde": "2026-10-29T04:00:00+00:00",
+ "hasta": "2026-11-22T14:00:00+00:00",
+ "lecturas_validas": 6644,
+ "fraccion_positivo": 0.3551,
+ "correlacion_vivo_vs_placebo": 0.8933,
+ "resultados": {
+  "crudo": {
+   "4": {
+    "rho_parcial": 0.0223,
+    "p_nulo": 0.5759,
+    "ic95": [
+     -0.0649,
+     0.0666
+    ],
+    "sd_nulo": 0.0382
+   },
+   "24": {
+    "rho_parcial": 0.0713,
+    "p_nulo": 0.3394,
+    "ic95": [
+     -0.0828,
+     0.1159
+    ],
+    "sd_nulo": 0.068
+   },
+   "72": {
+    "rho_parcial": -0.019,
+    "p_nulo": 0.8433,
+    "ic95": [
+     -0.1839,
+     0.1274
+    ],
+    "sd_nulo": 0.0844
+   }
+  },
+  "parcial_sin_placebo": {
+   "4": {
+    "rho_parcial": 0.0632,
+    "p_nulo": 0.0463,
+    "ic95": [
+     0.0579,
+     0.1125
+    ],
+    "sd_nulo": 0.0309
+   },
+   "24": {
+    "rho_parcial": 0.1668,
+    "p_nulo": 0.002,
+    "ic95": [
+     0.0839,
+     0.1947
+    ],
+    "sd_nulo": 0.0443
+   },
+   "72": {
+    "rho_parcial": 0.0689,
+    "p_nulo": 0.4,
+    "ic95": [
+     0.0172,
+     0.1489
+    ],
+    "sd_nulo": 0.0689
+   }
+  },
+  "parcial_con_placebo": {
+   "4": {
+    "rho_parcial": 0.0561,
+    "p_nulo": 0.0389,
+    "ic95": [
+     0.0309,
+     0.1224
+    ],
+    "sd_nulo": 0.0275
+   },
+   "24": {
+    "rho_parcial": 0.1718,
+    "p_nulo": 0.002,
+    "ic95": [
+     0.0539,
+     0.228
+    ],
+    "sd_nulo": 0.0426
+   },
+   "72": {
+    "rho_parcial": 0.1668,
+    "p_nulo": 0.0033,
+    "ic95": [
+     0.021,
+     0.2517
+    ],
+    "sd_nulo": 0.0394
+   }
+  },
+  "neutral_parcial_con_placebo": {
+   "4": {
+    "rho_parcial": 0.0042,
+    "p_nulo": 0.8574,
+    "ic95": [
+     -0.0814,
+     0.0274
+    ],
+    "sd_nulo": 0.0215
+   },
+   "24": {
+    "rho_parcial": 0.0196,
+    "p_nulo": 0.5427,
+    "ic95": [
+     -0.1005,
+     0.0416
+    ],
+    "sd_nulo": 0.0286
+   },
+   "72": {
+    "rho_parcial": 0.0015,
+    "p_nulo": 0.9767,
+    "ic95": [
+     -0.1351,
+     0.0276
+    ],
+    "sd_nulo": 0.0292
+   }
+  },
+  "placebo_crudo": {
+   "4": {
+    "rho_parcial": 0.005,
+    "p_nulo": 0.9167,
+    "ic95": [
+     -0.0829,
+     0.0585
+    ],
+    "sd_nulo": 0.0366
+   },
+   "24": {
+    "rho_parcial": 0.0268,
+    "p_nulo": 0.7561,
+    "ic95": [
+     -0.1809,
+     0.1455
+    ],
+    "sd_nulo": 0.0706
+   },
+   "72": {
+    "rho_parcial": -0.0954,
+    "p_nulo": 0.38,
+    "ic95": [
+     -0.3167,
+     0.1152
+    ],
+    "sd_nulo": 0.0961
+   }
+  },
+  "placebo_parcial": {
+   "4": {
+    "rho_parcial": 0.0222,
+    "p_nulo": 0.4389,
+    "ic95": [
+     -0.0101,
+     0.073
+    ],
+    "sd_nulo": 0.0296
+   },
+   "24": {
+    "rho_parcial": 0.0638,
+    "p_nulo": 0.1565,
+    "ic95": [
+     -0.0359,
+     0.1497
+    ],
+    "sd_nulo": 0.0455
+   },
+   "72": {
+    "rho_parcial": -0.0598,
+    "p_nulo": 0.46,
+    "ic95": [
+     -0.1358,
+     0.0707
+    ],
+    "sd_nulo": 0.0665
+   }
+  }
+ }
+}

@@ -1299,7 +1299,106 @@ def iman(acumulados: Dict, precio: float, d0: float = IMAN_D0) -> Dict:
     }
 
 
-def _anotar_iman(symbol: str, precio: float, tfs: Dict) -> None:
+# ── Variantes del imán registradas HACIA ADELANTE (2026-11-22, paso 2 del plan del imán) ─────────────────────────────────────────
+#
+# Se anotan junto al score de siempre, SIN tocarlo, para tener la única fuente "as-of" limpia con los 12 símbolos y la definición
+# exacta: reconstruir el pasado desde la salida del modelo tiene anticipación (notional final y muertes cuantizadas; ver
+# investigacion/iman_sesgo_snapshots.py). Se evalúan una sola vez, el 2027-03-23 (plan en memoria: iman-relevancia-estudio).
+#
+#   a5      gravedad (d0=2%) sobre TODOS los pools vivos hasta ±5%
+#   b5      la misma gravedad sólo sobre ZONAS RELEVANTES de ±5% (ventana de 0,5%, >= 35% de la mayor zona), por su borde cercano
+#   naive   (shorts − longs) / total sin ponderar, ±5%
+#   bnear   +1/-1: lado de la zona relevante más cercana (arriba/abajo);  dnear: lo mismo con cualquier zona >= 1% de la mayor
+#   ref     liquidez de la mayor zona de ±5%;  bnear_dist / bnear_notional: dónde está y cuánto pesa la relevante más cercana
+#
+# Debe coincidir con `predictores_en` de investigacion/iman_relevancia.py (lo verifica tests/test_iman_relevancia_registro.py).
+ZONA_BANDA = 0.05
+ZONA_BIN = 0.0004
+ZONA_ANCHO = 0.005
+ZONA_FRAC_RELEVANTE = 0.35
+ZONA_FRAC_CUALQUIERA = 0.01
+
+
+def _zonas_de_un_lado(h: List[float], ventana: int, maximo: int = 40) -> List[Tuple[float, int]]:
+    """Zonas de un lado de mayor a menor, sin pisarse. h = liquidez por bin desde el precio hacia afuera. [(liquidez, bin del borde cercano)]."""
+    h = list(h)
+    out: List[Tuple[float, int]] = []
+    for _ in range(maximo):
+        mejor, i_mejor = 0.0, -1
+        for i in range(len(h)):
+            w = sum(h[i:i + ventana])
+            if w > mejor:
+                mejor, i_mejor = w, i
+        if i_mejor < 0:
+            break
+        borde = next(i for i in range(i_mejor, min(len(h), i_mejor + ventana)) if h[i] > 0)
+        out.append((mejor, borde))
+        for i in range(i_mejor, min(len(h), i_mejor + ventana)):
+            h[i] = 0.0
+    return out
+
+
+def variantes_iman(pools: List[Tuple], precio: float, d0: float = IMAN_D0) -> Dict:
+    """a5 / b5 / naive / bnear / dnear (ver el bloque de arriba) sobre los pools VIVOS (`muere` None) de `_pools_con_vida`."""
+    cortos: List[Tuple[float, float]] = []      # (distancia relativa, notional)
+    largos: List[Tuple[float, float]] = []
+    for p in pools:
+        if p[P_MUERE] is not None:
+            continue
+        px, lado, nt = p[P_PRECIO], p[P_LADO], p[P_NOTIONAL]
+        if not nt or not precio:
+            continue
+        d = abs(px - precio) / precio
+        if d > ZONA_BANDA:
+            continue
+        if lado == "short" and px > precio:
+            cortos.append((d, nt))
+        elif lado == "long" and px < precio:
+            largos.append((d, nt))
+    vacio = {"a5": None, "b5": None, "naive": None, "bnear": None, "dnear": None, "ref": 0.0, "bnear_dist": None, "bnear_notional": None}
+    if not cortos and not largos:
+        return vacio
+    up = sum(nt / (1 + d / d0) ** 2 for d, nt in cortos)
+    dn = sum(nt / (1 + d / d0) ** 2 for d, nt in largos)
+    sc, sl = sum(nt for _, nt in cortos), sum(nt for _, nt in largos)
+    res = dict(vacio)
+    res["a5"] = (up - dn) / (up + dn) if up + dn > 0 else None
+    res["naive"] = (sc - sl) / (sc + sl) if sc + sl > 0 else None
+
+    nb = int(ZONA_BANDA / ZONA_BIN) + 1
+    ventana = max(1, int(round(ZONA_ANCHO / ZONA_BIN)))
+    zonas: List[Tuple[float, float, bool]] = []         # (liquidez, distancia del borde, es_short)
+    for es_short, lista in ((True, cortos), (False, largos)):
+        h = [0.0] * nb
+        for d, nt in lista:
+            h[min(int(d // ZONA_BIN), nb - 1)] += nt
+        for liq, borde in _zonas_de_un_lado(h, ventana):
+            zonas.append((liq, borde * ZONA_BIN + ZONA_BIN / 2, es_short))
+    if not zonas:
+        return res
+    ref = max(z[0] for z in zonas)
+    rel = [z for z in zonas if z[0] >= ZONA_FRAC_RELEVANTE * ref]
+    cua = [z for z in zonas if z[0] >= ZONA_FRAC_CUALQUIERA * ref]
+
+    def _grav(lista):
+        u = sum(z[0] / (1 + z[1] / d0) ** 2 for z in lista if z[2])
+        v = sum(z[0] / (1 + z[1] / d0) ** 2 for z in lista if not z[2])
+        return (u - v) / (u + v) if u + v > 0 else None
+
+    cerca = min(rel, key=lambda z: z[1])
+    res["b5"] = _grav(rel)
+    res["bnear"] = 1 if cerca[2] else -1
+    res["dnear"] = 1 if min(cua, key=lambda z: z[1])[2] else -1
+    res["ref"] = round(ref, 2)
+    res["bnear_dist"] = round(cerca[1] * 100, 3)
+    res["bnear_notional"] = round(cerca[0], 2)
+    for k in ("a5", "b5", "naive"):
+        if res[k] is not None:
+            res[k] = round(res[k], 4)
+    return res
+
+
+def _anotar_iman(symbol: str, precio: float, tfs: Dict, pools: Optional[List[Tuple]] = None) -> None:
     """
     Deja la lectura del imán en la bitácora, con el precio del momento.
 
@@ -1322,7 +1421,8 @@ def _anotar_iman(symbol: str, precio: float, tfs: Dict) -> None:
             "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "precio": precio,
             "model_version": MODEL_VERSION,
-            "iman_v": 2,
+            # v2 = el score incluye los pools lejanos en 1h/4h; v3 = v2 + `ext` (variantes de relevancia, sólo registro: no tocan el score).
+            "iman_v": 3 if pools is not None else 2,
         }
         alcance = {}
         for tf, m in tfs.items():
@@ -1333,6 +1433,12 @@ def _anotar_iman(symbol: str, precio: float, tfs: Dict) -> None:
             fila[tf] = iman(m.get("acumulados_ancho") or m.get("acumulados") or {}, precio)
             alcance[tf] = m.get("rango_pct")
         fila["iman_rango_pct"] = alcance
+        if pools is not None:
+            try:
+                fila["ext"] = variantes_iman(pools, precio)
+            except Exception as e:  # noqa: BLE001  el registro adicional nunca debe costar la fila ni el render
+                fila["iman_v"] = 2
+                logger.warning(f"{symbol}: no se pudieron anotar las variantes del imán: {e}")
         with BITACORA_IMAN.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(fila, ensure_ascii=False) + "\n")
     except Exception as e:  # noqa: BLE001
@@ -1387,7 +1493,7 @@ def correr(symbol: str) -> Optional[Dict]:
     if not tfs:
         return None
 
-    _anotar_iman(symbol, d.get("precio"), tfs)
+    _anotar_iman(symbol, d.get("precio"), tfs, pools=pools)
 
     salida = {
         "symbol": symbol,
