@@ -101,6 +101,18 @@ export function limiteDibujo(width) {
 }
 
 /**
+ * La x hasta donde llega el mapa POR EVENTOS: hasta el eje de precios.
+ *
+ * Desde 2026-11-22 el perfil de eventos es una capa superpuesta (ver
+ * perfilEventos.js): sin fondo de carril, con barras opacas. El mapa pasa por
+ * debajo y se ve entre barra y barra. Las demás capas (burbujas, estructura,
+ * dibujos y el mapa de cohortes) siguen cortando en `limiteDibujo`.
+ */
+export function limiteMapa(width) {
+  return width;
+}
+
+/**
  * La zona de extensión de los pools: desde la última vela, N columnas.
  *
  * Se recorta contra el carril del perfil menos la separación. Devuelve
@@ -110,8 +122,9 @@ export function limiteDibujo(width) {
 export function zonaExtension(width, xUltimaVela, barSpacing, {
   columnas = COLUMNAS_EXTENSION,
   separacion = COLUMNAS_SEPARACION,
+  limite: limiteFijo = null,
 } = {}) {
-  const limite = limiteDibujo(width);
+  const limite = limiteFijo === null ? limiteDibujo(width) : limiteFijo;
   const paso = Number.isFinite(barSpacing) && barSpacing > 0 ? barSpacing : 6;
 
   const desde = xUltimaVela;

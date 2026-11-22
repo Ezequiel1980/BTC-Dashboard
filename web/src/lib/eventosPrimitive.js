@@ -1,5 +1,5 @@
 import {
-  COLUMNAS_EXTENSION_EVENTOS, limiteDibujo, zonaExtension,
+  limiteMapa, zonaExtension,
 } from './layoutDerecha.js';
 
 /**
@@ -367,7 +367,7 @@ class EventosRenderer {
     if (!altoCelda) return;
 
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
-      const W = limiteDibujo(mediaSize.width);
+      const W = limiteMapa(mediaSize.width);
       const H = mediaSize.height;
 
       ctx.save();
@@ -394,8 +394,10 @@ class EventosRenderer {
 
       // La extensión de los pools vivos más allá de la última vela.
       const ultima = times.length - 1;
+      // Los pools vivos siguen hasta el eje de precios: el perfil va encima y
+      // el mapa se ve entre sus barras.
       const zona = zonaExtension(mediaSize.width, xs[ultima] || W, anchoCol, {
-        columnas: COLUMNAS_EXTENSION_EVENTOS,
+        columnas: Infinity, separacion: 0, limite: W,
       });
 
       // --- Intensidad por apalancamiento -------------------------------

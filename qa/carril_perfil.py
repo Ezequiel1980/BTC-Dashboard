@@ -1,5 +1,14 @@
 """
-En el carril del perfil NO puede haber mapa.
+Sonda del carril del perfil.
+
+CAMBIO 2026-11-22: en el modelo por EVENTOS el perfil va ENCIMA del mapa (sin
+fondo de carril, barras opacas) y el mapa llega hasta el eje, asi que ya no
+se exige "cero celdas en el carril": el deploy corre esta sonda solo con
+--min-barras (que se vea el perfil). `--max-celdas` sigue existiendo para el
+mapa de cohortes, que conserva el carril exclusivo. Lo que sigue describe
+ese diseño anterior.
+
+En el carril del perfil NO puede haber mapa (diseño anterior / cohortes).
 
 EL PROBLEMA QUE MIDE
 --------------------

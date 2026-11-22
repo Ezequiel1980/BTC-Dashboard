@@ -38,9 +38,13 @@ import { columnaMinimaPorEdad } from './eventosMapa.js';
 // funciona porque no compite con el rojo y el verde de las velas ni con la
 // rampa del heatmap: el perfil se lee como una capa aparte.
 //
-// OPACO, SOBRE FONDO OSCURO
-// -------------------------
-// Se probó translúcido —alfa 0,45 con el mapa llegando hasta el eje— para
+// OPACO, ENCIMA DEL MAPA (desde 2026-11-22)
+// -----------------------------------------
+// Las barras son opacas y el perfil no tiene fondo de carril: se ve el mapa
+// entre barra y barra, igual que en Trading Different, y nunca una mezcla.
+// Antes el carril era exclusivo y el mapa se cortaba antes del eje.
+//
+// Historia: se probó translúcido —alfa 0,45 con el mapa llegando hasta el eje— para
 // no perder el 15% derecho del gráfico. En vivo no funciona: el violeta
 // sobre una celda amarilla da beige y sobre una roja da rosa sucio, y se
 // arruinan las dos lecturas. No se sabe si una barra es grande o si abajo
@@ -72,13 +76,6 @@ const COLOR_ACUM_ABAJO = 'rgb(34,197,94)';    // longs, hacia abajo
  */
 const RATIO_BARRA_MAX = 0.90;
 
-/**
- * El fondo del carril. El mismo `THEME.bg` del gráfico, opaco: el carril
- * tiene que leerse como una continuación del panel y no como una caja
- * pegada encima.
- */
-const FONDO_CARRIL = '#12141c';
-
 const MIN_ALTO_BARRA = 1.5;
 
 class PerfilEventosRenderer {
@@ -104,14 +101,10 @@ class PerfilEventosRenderer {
 
       ctx.save();
 
-      // Fondo opaco del carril y su frontera. Opaco y no un velo: debajo
-      // ya no hay mapa —el heatmap se corta en `limiteDibujo()`— y un
-      // fondo propio hace que las barras se lean contra algo parejo en vez
-      // de contra lo que haya quedado.
-      ctx.fillStyle = FONDO_CARRIL;
-      ctx.fillRect(carril.inicio, 0, carril.ancho, H);
-      ctx.fillStyle = 'rgba(255,255,255,0.10)';
-      ctx.fillRect(carril.inicio, 0, 1, H);
+      // SIN fondo ni frontera de carril (2026-11-22): el perfil va encima del
+      // gráfico y sólo se ven sus barras y sus curvas. El mapa pasa por
+      // debajo hasta el eje. Las barras son opacas, así que no se mezclan
+      // con el color de abajo (que era el problema de la versión con alfa).
 
       // Alto de una barra: el bucket en pixeles, medido en el CENTRO de la
       // banda. En el borde, `priceToCoordinate` clampea y devuelve el mismo
@@ -220,9 +213,14 @@ class PerfilEventosRenderer {
         // Opacas y encima de las barras: son la lectura principal del
         // carril. El borde oscuro que llevaban cuando cruzaban el mapa ya
         // no hace falta — el fondo del carril es parejo.
+        // Contorno oscuro debajo: sin fondo de carril la curva cruza el mapa
+        // y un rojo sobre una celda roja desaparece.
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = 'rgba(8,10,16,0.75)';
+        ctx.lineWidth = 3.5;
+        ctx.stroke();
         ctx.strokeStyle = color;
         ctx.lineWidth = 1.5;
-        ctx.globalAlpha = 1;
         ctx.stroke();
       };
 
@@ -341,4 +339,71 @@ export function perfilDesde(tf, { niveles: filtro = null,
   }
 
   return { niveles: lista, acumulados, bucket: tf.bucket, precio };
+}
+
+
+/** 1.234.567 → "1,23M", 12.345 → "12,3k". */
+export function fmtCompacto(v) {
+  if (!Number.isFinite(v)) return '—';
+  const a = Math.abs(v);
+  if (a >= 1e9) return `${(v / 1e9).toFixed(2).replace('.', ',')}B`;
+  if (a >= 1e6) return `${(v / 1e6).toFixed(2).replace('.', ',')}M`;
+  if (a >= 1e3) return `${(v / 1e3).toFixed(1).replace('.', ',')}k`;
+  return v.toFixed(0);
+}
+
+/**
+ * Qué dice el perfil a un precio dado (para el tooltip del carril).
+ *
+ *   distPct     distancia al precio actual, con signo
+ *   lado        'short' si el precio está arriba del spot, 'long' si abajo
+ *   acumulado   lo que se liquida si el precio llega hasta ahí (curva)
+ *   nivel       lo que hay EN ese nivel ({ total, porTier }) o null
+ */
+export function lecturaEnPrecio(data, precio) {
+  if (!data || !Number.isFinite(precio) || !Number.isFinite(data.precio) || !data.precio) return null;
+  const ref = data.precio;
+  const arriba = precio >= ref;
+  const lista = (arriba ? data.acumulados?.short : data.acumulados?.long) || [];
+  let acumulado = 0;
+  if (arriba) {
+    // ascendente: el último punto con precio <= el pedido
+    for (const p of lista) { if (p.precio <= precio) acumulado = p.acumulado; else break; }
+  } else {
+    // descendente (del spot hacia abajo): el último punto con precio >= el pedido
+    for (const p of lista) { if (p.precio >= precio) acumulado = p.acumulado; else break; }
+  }
+  const mitad = (data.bucket || 0) / 2;
+  let total = 0;
+  const porTier = {};
+  for (const n of data.niveles || []) {
+    if (Math.abs(n.precio - precio) > mitad) continue;
+    total += n.total;
+    for (const [t, v] of Object.entries(n.porTier || {})) porTier[t] = (porTier[t] || 0) + v;
+  }
+  return {
+    precio,
+    distPct: (precio / ref - 1) * 100,
+    lado: arriba ? 'short' : 'long',
+    acumulado,
+    nivel: total > 0 ? { total, porTier } : null,
+  };
+}
+
+/**
+ * Los pools más grandes, para marcarlos con una línea y su etiqueta en el eje.
+ * Se eligen de mayor a menor y a más de `sepPct` entre sí: un muro de varias
+ * filas contiguas es UN nivel, no cinco líneas apiladas.
+ */
+export function nivelesClave(data, { n = 5, sepPct = 0.01 } = {}) {
+  if (!data?.niveles?.length || !data.precio) return [];
+  const orden = [...data.niveles].sort((a, b) => b.total - a.total);
+  const elegidos = [];
+  for (const nv of orden) {
+    if (elegidos.length >= n) break;
+    if (!(nv.total > 0)) break;
+    if (elegidos.some((e) => Math.abs(e.precio - nv.precio) / data.precio < sepPct)) continue;
+    elegidos.push({ precio: nv.precio, total: nv.total, lado: nv.precio >= data.precio ? 'short' : 'long' });
+  }
+  return elegidos;
 }

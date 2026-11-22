@@ -10,7 +10,7 @@ import { ProfilePrimitive } from '../lib/profilePrimitive.js';
 import { carrilPerfil, offsetDerechoSugerido } from '../lib/layoutDerecha.js';
 import { EventosPrimitive } from '../lib/eventosPrimitive.js';
 import { expandirEventos } from '../lib/eventosMapa.js';
-import { PerfilEventosPrimitive, perfilDesde } from '../lib/perfilEventos.js';
+import { PerfilEventosPrimitive, perfilDesde, lecturaEnPrecio, nivelesClave, fmtCompacto } from '../lib/perfilEventos.js';
 import { paredMasFuerte } from '../lib/nivelesVivos.js';
 import { BurbujasPrimitive } from '../lib/burbujasPrimitive.js';
 import { EstructuraPrimitive } from '../lib/estructuraPrimitive.js';
@@ -414,6 +414,10 @@ export default function LiquidationChart({
   // El perfil se puede ocultar: en pantallas angostas el carril se come un
   // 25% del ancho, y a veces lo que se quiere mirar es el mapa.
   const [mostrarPerfil, setMostrarPerfil] = useState(true);
+  // Líneas con etiqueta en el eje para los pools más grandes (modelo por eventos).
+  const [mostrarNiveles, setMostrarNiveles] = useState(true);
+  const [tipEv, setTipEv] = useState(null);
+  const nivelesLineasRef = useRef([]);
   // Capa de estructura y Wyckoff (ayuda visual, sin ventaja medida: Fase 10).
   const [mostrarEstructura, setMostrarEstructura] = useState(false);
   const [mostrarWyckoff, setMostrarWyckoff] = useState(false);
@@ -738,8 +742,25 @@ export default function LiquidationChart({
       });
     };
 
-    const onLeave = () => setTipPerfil(null);
+    // Tooltip del perfil de EVENTOS: precio, distancia al spot, acumulado de la
+    // curva y lo que hay en ese nivel. Se lee del precio bajo el cursor, no de
+    // una barra: la curva se puede leer también donde no hay barra.
+    const onMoveEv = (ev) => {
+      const carrilEv = perfilEv._carril;
+      const datos = perfilEv._data;
+      if (!carrilEv || !datos) { setTipEv(null); return; }
+      const rect = ev.currentTarget.getBoundingClientRect();
+      const x = ev.clientX - rect.left;
+      const y = ev.clientY - rect.top;
+      if (x < carrilEv.inicio) { setTipEv(null); return; }
+      const precio = series.coordinateToPrice(y);
+      const lectura = precio === null ? null : lecturaEnPrecio(datos, precio);
+      setTipEv(lectura ? { ...lectura, y } : null);
+    };
+
+    const onLeave = () => { setTipPerfil(null); setTipEv(null); };
     container.addEventListener('mousemove', onMove);
+    container.addEventListener('mousemove', onMoveEv);
     container.addEventListener('mouseleave', onLeave);
 
     chartRef.current = chart;
@@ -768,6 +789,7 @@ export default function LiquidationChart({
 
     return () => {
       container.removeEventListener('mousemove', onMove);
+      container.removeEventListener('mousemove', onMoveEv);
       container.removeEventListener('mouseleave', onLeave);
       chart.remove();
       chartRef.current = null;
@@ -1293,6 +1315,25 @@ export default function LiquidationChart({
     // que limpie sus cajas, no se omite la llamada.
     perfilEvPrimRef.current?.setData(mostrarPerfil ? perfilEventos : null);
   }, [perfilEventos, mostrarPerfil]);
+
+  // Los pools más grandes, con línea y etiqueta en el eje de precios.
+  useEffect(() => {
+    const series = seriesRef.current;
+    if (!series) return;
+    for (const l of nivelesLineasRef.current) { try { series.removePriceLine(l); } catch { /* ya no existe */ } }
+    nivelesLineasRef.current = [];
+    if (!mostrarNiveles || !perfilEventos) return;
+    for (const nv of nivelesClave(perfilEventos)) {
+      nivelesLineasRef.current.push(series.createPriceLine({
+        price: nv.precio,
+        color: nv.lado === 'short' ? '#ef4444' : '#22c55e',
+        lineWidth: 1,
+        lineStyle: LineStyle.Dashed,
+        axisLabelVisible: true,
+        title: fmtCompacto(nv.total),
+      }));
+    }
+  }, [perfilEventos, mostrarNiveles]);
 
   // El rango vertical ±5% lo impone `autoscaleInfoProvider`, donde se crea
   // la serie. Acá no hay nada que hacer, pero sí algo que NO hacer: apagar
@@ -1943,6 +1984,14 @@ export default function LiquidationChart({
             </Boton>
 
             <Boton
+              activo={mostrarNiveles}
+              onClick={() => setMostrarNiveles((v) => !v)}
+              titulo="los 5 pools más grandes, con su línea y su monto en el eje de precios (modelo por eventos)"
+            >
+              Niveles
+            </Boton>
+
+            <Boton
               activo={mostrarEstructura}
               onClick={() => setMostrarEstructura((v) => !v)}
               titulo="BOS / CHoCH y huecos de valor (FVG) sin cubrir. Ayuda visual: no predijo nada en 7 años de BTC y ETH"
@@ -2122,6 +2171,32 @@ export default function LiquidationChart({
               </span>
             </div>
           ))}
+        </div>
+      )}
+
+      {tipEv && mostrarPerfil && modelo === 'eventos' && (
+        <div
+          className="pointer-events-none absolute z-10 rounded border border-[#2a2f3e] bg-[#12151c]/95 px-2 py-1.5 text-[11px] shadow-lg"
+          style={{ right: 200, top: Math.max(4, tipEv.y - 30) }}
+        >
+          <div className="font-medium text-gray-200">
+            Precio {tipEv.precio.toLocaleString('es-AR', { maximumFractionDigits: 1 })}{' '}
+            <span className="text-gray-400">
+              ({tipEv.distPct >= 0 ? '+' : ''}{tipEv.distPct.toFixed(2).replace('.', ',')}%)
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span style={{ color: tipEv.lado === 'short' ? '#ef4444' : '#22c55e' }}>
+              Acumulado {tipEv.lado === 'short' ? 'shorts ↑' : 'longs ↓'}
+            </span>
+            <span className="ml-auto font-mono text-gray-100">{fmtCompacto(tipEv.acumulado)}</span>
+          </div>
+          {tipEv.nivel && (
+            <div className="flex items-center gap-2 text-gray-400">
+              <span>En este nivel</span>
+              <span className="ml-auto font-mono text-gray-200">{fmtCompacto(tipEv.nivel.total)}</span>
+            </div>
+          )}
         </div>
       )}
 

@@ -116,7 +116,7 @@ verificar_pixeles() {
     # la misma corrida.
     echo ""
     echo "      ¿el carril es sólo del perfil?"
-    $SSH "cd ${COLLECTOR_DIR} && python3 qa/carril_perfil.py qa/deploy-${VM_SIMBOLO:-BTCUSDT}-5m.png qa/deploy-${VM_SIMBOLO:-BTCUSDT}-4H.png --max-celdas 0.1 --min-barras 1 2>&1 | grep -E 'celdas del|barras del|OK:|FALLA|SIN VERIFICAR'"         | sed 's/^/      /'         || echo "      ⚠ la sonda del carril no pudo correr"
+    $SSH "cd ${COLLECTOR_DIR} && python3 qa/carril_perfil.py qa/deploy-${VM_SIMBOLO:-BTCUSDT}-5m.png qa/deploy-${VM_SIMBOLO:-BTCUSDT}-4H.png --min-barras 1 2>&1 | grep -E 'celdas del|barras del|OK:|FALLA|SIN VERIFICAR'"         | sed 's/^/      /'         || echo "      ⚠ la sonda del carril no pudo correr"
 }
 
 echo ""
