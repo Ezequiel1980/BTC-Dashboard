@@ -149,6 +149,10 @@ function rangoVertical(timeframe, modelo, alcance, largo1d = false, rangoDatos =
 /** Segundos por vela, para que la Regla pueda decir "N velas" y no sólo tiempo. */
 const TF_SEGUNDOS = { '5m': 300, '15m': 900, '1h': 3600, '4h': 14400, '1d': 86400 };
 
+// Fondo negro SÓLO en el modelo por eventos (como Trading Different): el negro es lo que separa las
+// zonas del mapa. Cohortes y el resto del chart siguen con `THEME.bg`.
+const BG_EVENTOS = '#000000';
+
 const THEME = {
   bg: '#12141c',
   grid: '#1e222d',
@@ -1209,6 +1213,13 @@ export default function LiquidationChart({
     rangoRef.current = rangoVertical(timeframe, modelo, alcanceEv, largo1d, rangoDatosEv);
     seriesRef.current.priceScale().applyOptions({ autoScale: true });
   }, [alcanceEv, timeframe, modelo, largo1d, rangoDatosEv]);
+
+  // El fondo sigue al modelo: negro en eventos, el de siempre en cohortes.
+  useEffect(() => {
+    chartRef.current?.applyOptions({
+      layout: { background: { color: modelo === 'eventos' ? BG_EVENTOS : THEME.bg } },
+    });
+  }, [modelo]);
 
   // --- Perfil de liquidez lateral -------------------------------------------
   // Del mapa denso cuando hay (misma resolución y mismos datos que el heatmap);
