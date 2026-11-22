@@ -21,6 +21,7 @@ export const MODULES = [
     items: [
       { label: 'Mapa de liquidaciones', href: '/' },
       { label: 'Repetición del mapa', href: '/repeticion/' },
+      { label: 'Mapa avanzado', href: '/mapa-avanzado/' },
     ],
   },
   {

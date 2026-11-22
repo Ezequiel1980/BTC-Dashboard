@@ -17,6 +17,7 @@ const ICONOS = {
   '/smart-money/': 'coins',
   '/journal/': 'target',
   '/repeticion/': 'clock',
+  '/mapa-avanzado/': 'waves',
   '/bot/': 'bot',
   '/investigacion/': 'flask',
 };

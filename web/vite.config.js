@@ -161,6 +161,8 @@ export default defineConfig(() => {
           journal: fileURLToPath(new URL('./journal/index.html', import.meta.url)),
           // Repetición (replay) del mapa de largo plazo 1D: cómo estaba el mapa al cierre de cada día.
           repeticion: fileURLToPath(new URL('./repeticion/index.html', import.meta.url)),
+          // Mapa avanzado: Mapa Simple completo (rango arbitrario, exportar) y mapa de calor con controles persistentes.
+          'mapa-avanzado': fileURLToPath(new URL('./mapa-avanzado/index.html', import.meta.url)),
           // Páginas fusionadas: /whales/ + /whale-tracker/ -> /smart-money/,
           // /cycle/ + /informe/ -> /contexto/. Las viejas siguen existiendo
           // como redirect (ver nginx) para no romper links guardados.

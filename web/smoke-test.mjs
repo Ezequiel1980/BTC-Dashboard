@@ -113,6 +113,14 @@ const bot = PAGES.find((p) => p.entry === 'src/main-bot.jsx');
 PAGES.push({ ...bot, label: 'LIQ-Bot · Análisis', hash: '#analisis' },
            // Investigación vive en su propia página; reusa los JSON del bot (el shell pide los mismos).
            { entry: 'src/main-investigacion.jsx', label: 'Investigación', fixtures: bot.fixtures });
+// Mapa avanzado: la pestaña "calor" viaja en el hash; la de por defecto (simple) no ejercita el código de la otra.
+const fx = (extra) => ({
+  '/api/liq-levels.json': 'dev-data/liq-levels.json', '/api/informe.json': 'dev-data/informe-data.json', '/api/ciclo.json': 'dev-data/cycle-data.json',
+  '/api/liq-eventos-BTCUSDT.json': 'dev-data/liq-eventos-BTCUSDT.json', ...extra,
+});
+PAGES.push({ entry: 'src/main-mapa-avanzado.jsx', label: 'Mapa avanzado · Simple', debeContener: 'Mapa de liquidaciones simple', fixtures: fx({}) },
+           { entry: 'src/main-mapa-avanzado.jsx', label: 'Mapa avanzado · Calor', hash: '#calor', debeContener: 'Disposiciones guardadas',
+             fixtures: fx({ '/api/velas-BTCUSDT-1h.json': 'dev-data/velas-BTCUSDT-1h.json' }) });
 // Repetición: la pestaña intradía viaja en el hash. Sin cuadros publicados tiene que montar igual y decirlo (el índice vacío es el estado inicial real).
 const repeticion = PAGES.find((p) => p.entry === 'src/main-repeticion.jsx');
 PAGES.push({ ...repeticion, label: 'Repetición · Intradía', hash: '#intradia', debeContener: 'Todavía no hay cuadros intradía',
