@@ -2736,6 +2736,28 @@ Corrido una vez con `wyckoff_fases_estudio.py` (7 tests: acumulación de libro, 
 
 **Expectativa honesta, escrita antes de medir:** incierta. A favor: es la primera vez que se combina contexto + ruptura con volumen + retroceso sin volumen, y la entrada sigue la dirección de la ruptura (lo único que mostró algo, Fases 17 y 21). En contra: BTC en 2019-2024 ya se miró en 1h/4h, y el stop de 1m va a quedar seguido en el piso de 0,375 %, donde el costo pesa ~0,2R.
 
+#### Resultado de la Fase 23: no se cumple; la cascada pierde 0,54R por operación (2026-11-22)
+
+Corrido una vez sobre el desarrollo con `wyckoff_cascada_estudio.py` (13 tests: agregación, pivotes, spring, salidas, espejo, placebo y alterar/cortar el futuro con la cascada completa). **La reserva (2025+) no se abrió.**
+
+    Embudo 2019-09 → 2026-11 (largos / cortos):  SOS 369 / 225 → LPS válido 62 / 55 → gatillo 1m 51 / 42 → opera 48 / 40
+    DESARROLLO (antes de 2025):  n = 68 (38 largos, 30 cortos)
+        R neto medio  −0,54R   ·  total −36,5R  ·  acierto 12 %  ·  salidas: 59 stop, 5 objetivo, 4 tiempo
+        stop mediano 0,65 %  ·  19 % con el piso de 0,375 %  ·  mitades −0,72R / −0,35R  ·  con costos x2 −0,66R
+        Condiciones: 1 ✗  2 ✗  3 ✗  4 ✗
+
+    Informativo (desarrollo):            n     R medio   acierto
+        sin contexto semanal/diario      200   −0,31R    15 %
+        sin volumen ni delta             280   −0,01R    24 %
+        entrada en 15m (sin gatillo 1m)   86   −0,64R     9 %
+        objetivo 2R (no altura)           72   −0,10R    35 %
+
+**Lectura.** La cascada completa pierde más que cualquiera de sus versiones recortadas: **cada filtro de Wyckoff que se agrega empeora el resultado**. Sacar las condiciones de volumen y delta lo lleva a ~0 (el costo), y el gatillo de 1m no salva la entrada. El 87 % de las operaciones termina en el stop del mínimo del LPS: el "último punto de apoyo" no es apoyo.
+
+**Una falla de diseño del placebo, dicha tal cual.** El placebo preregistrado (minutos al azar del **mismo día**) dio +0,69R. Control: en **días al azar** da −0,14R (largos) y −0,25R (cortos), así que el código está bien. La causa es que el placebo **toma minutos anteriores a la señal**, y esos días tienen una ruptura fuerte: mira el futuro. Con minutos posteriores a la entrada real da **−0,32R / −0,12R**. La vara quedó demasiado alta, **pero no cambia nada**: la estrategia falla las condiciones 1, 3 y 4 por sí sola. Lección para el próximo preregistro: el placebo sólo puede usar instantes posteriores a la señal. **No se saca ninguna conclusión de "momentum del día"**: era un artefacto.
+
+**Qué se hace:** se anota. Ni la reserva ni variantes sobre estos datos. Con las Fases 10, 17, 21, 22 y 23, **Wyckoff en BTC queda medido en las piezas, el perfil de volumen, las fases completas y la cascada de cinco temporalidades, sin ventaja en ninguna**.
+
 ## 5. Lo que este plan NO promete
 
 - **No** promete que haya edge. Siete cosas medidas dieron nulo y una sola dio
