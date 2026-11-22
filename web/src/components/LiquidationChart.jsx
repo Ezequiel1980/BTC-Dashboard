@@ -97,8 +97,13 @@ const MAX_MARKERS = 40;
  * cinco minutos: si los datos vinieran recortados al encuadre, un movimiento
  * del 1% dejaría el borde del mapa sin nada que dibujar.
  */
-const FUSION_FILAS = { '5m': 3, '15m': 2 };
-const RANGO_VISTA = { '5m': 0.015, '15m': 0.03, '1h': 0.05, '4h': 0.05, '1d': 0.10 };
+// 1h: con el encuadre a ±15% (2026-11-22) una fila de 0,08% mide ~1,5 px y los bordes salen
+// borrosos; fusionadas de a 2 miden ~3 px.
+const FUSION_FILAS = { '5m': 3, '15m': 2, '1h': 2 };
+// 1h y 4h pasaron de ±5% a ±15% (2026-11-22): a ±5% el mapa se veía "hinchado" —muy cerca,
+// con las velas altísimas— y no se leía la estructura. ±15% es el encuadre de la captura
+// ideal que marcó Ezequiel; "Amplio" y "Máximo" siguen mostrando más.
+const RANGO_VISTA = { '5m': 0.015, '15m': 0.03, '1h': 0.15, '4h': 0.15, '1d': 0.10 };
 
 /**
  * El 1D es el mapa de LARGO plazo: 365 columnas diarias que arma una vez al día

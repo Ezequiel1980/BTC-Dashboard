@@ -116,17 +116,19 @@ import { bordesFila } from './bordesFila.js';
 // de celdas de la banda visible son mas chicos, porque la mitad de las
 // celdas no llega al umbral y otro tanto esta vacio.
 //
-// CONTRASTE (2026-11-22): los escalones bajos eran azules apagados y translúcidos
-// (marino al 55%) y quedaban a unos pocos puntos del fondo: el mapa se leía
-// "lavado" al lado de Trading Different, que usa tonos saturados y casi opacos.
-// Mismos cortes y mismos seis escalones; sólo más saturación y más alfa.
+// COLORES MEDIDOS DE TRADING DIFFERENT (2026-11-22)
+// Primero se subió el brillo "a ojo" (cian 0,198,198) y quedó fluorescente. Se midieron
+// los colores de una captura de TD (cuantizada): son saturados en tono pero OSCUROS —
+// cian dominante 0,145,145 (valor 0,57), marino 0,0,97, verde 0,194,0, amarillo
+// 230,228,63, rojo 225,64,69 (amarillo y rojo con saturación 0,72). Mismos cortes y
+// mismos seis escalones; con fondo negro los escalones altos van opacos.
 const PALETA = [
-  { hasta: 0.635, color: '40,56,172', alfa: 0.78 },  // azul marino, el fondo del mapa
-  { hasta: 0.76, color: '30,112,224', alfa: 0.86 },  // azul
-  { hasta: 0.885, color: '0,198,198', alfa: 0.93 },  // cian
-  { hasta: 0.96, color: '54,216,46', alfa: 1.00 },   // verde
-  { hasta: 0.99, color: '255,238,40', alfa: 1.00 },  // amarillo
-  { hasta: 1.01, color: '240,30,36', alfa: 1.00 },   // rojo
+  { hasta: 0.635, color: '12,20,108', alfa: 0.95 },  // azul marino, el fondo del mapa
+  { hasta: 0.76, color: '30,84,178', alfa: 0.92 },   // azul
+  { hasta: 0.885, color: '0,145,145', alfa: 1.00 },  // cian oscuro (el dominante en TD)
+  { hasta: 0.96, color: '0,190,20', alfa: 1.00 },    // verde
+  { hasta: 0.99, color: '230,228,63', alfa: 1.00 },  // amarillo
+  { hasta: 1.01, color: '225,64,69', alfa: 1.00 },   // rojo
 ];
 
 /**
