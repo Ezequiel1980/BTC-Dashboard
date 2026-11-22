@@ -533,6 +533,11 @@ echo "      mapa largo (1D de 365 días) en cron (03:40 UTC, un símbolo por pro
 ARCHIVOMAPA_CRON="30 4 * * * flock -n /tmp/liq-archivar_mapa_largo.lock -c \"cd ${COLLECTOR_DIR} && ./venv/bin/python3 archivar_mapa_largo.py >> ${COLLECTOR_DIR}/archivar_mapa_largo.log 2>&1\""
 $SSH "mkdir -p /home/${VM_USER}/liq-archivo/mapa_largo; crontab -l 2>/dev/null | grep -v 'archivar_mapa_largo.py' > /tmp/cam.txt || true; echo '${ARCHIVOMAPA_CRON}' >> /tmp/cam.txt; crontab /tmp/cam.txt && rm -f /tmp/cam.txt"
 echo "      archivo diario del mapa largo en cron (04:30 UTC)"
+# Foto horaria del mapa por eventos de BTC y ETH (el ciclo lo reescribe cada 5 min): ~/liq-archivo/mapa_ciclo/<SIM>/AAAAMMDDTHHMMZ.json.xz, rotación a 60 días.
+# Sólo lee; la subida del script la hace deploy/desplegar.py. Set de validación del replay intradía.
+ARCHIVOCICLO_CRON="31 * * * * flock -n /tmp/liq-archivar_mapa_ciclo.lock -c \"cd ${COLLECTOR_DIR} && ./venv/bin/python3 archivar_mapa_ciclo.py >> ${COLLECTOR_DIR}/archivar_mapa_ciclo.log 2>&1\""
+$SSH "mkdir -p /home/${VM_USER}/liq-archivo/mapa_ciclo; crontab -l 2>/dev/null | grep -v 'archivar_mapa_ciclo.py' > /tmp/cac.txt || true; echo '${ARCHIVOCICLO_CRON}' >> /tmp/cac.txt; crontab /tmp/cac.txt && rm -f /tmp/cac.txt"
+echo "      foto horaria del mapa del ciclo en cron (minuto 31)"
 # Contexto macro con historia (liquidez neta de la Fed, SOFR-IORB, curva, COT de la CFTC) para /contexto/: sólo lee APIs públicas y escribe
 # macro_contexto.json (nginx: /api/macro-contexto.json). Dos veces al día (FRED publica los jueves de noche, la CFTC los viernes). Es contexto, no señal.
 sed 's/\r$//' "$(fuente contexto_macro.py)" | $SSH "cat > ${COLLECTOR_DIR}/contexto_macro.py.new && mv ${COLLECTOR_DIR}/contexto_macro.py.new ${COLLECTOR_DIR}/contexto_macro.py"

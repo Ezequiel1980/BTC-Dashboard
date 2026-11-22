@@ -45,3 +45,4 @@
 17 4 * * * flock -n /tmp/liq-backup_bases.lock -c "/home/ubuntu/liq-collector/backup_bases.sh >> /home/ubuntu/liq-collector/backup_bases.log 2>&1"
 30 4 * * * flock -n /tmp/liq-archivar_mapa_largo.lock -c "cd /home/ubuntu/liq-collector && ./venv/bin/python3 archivar_mapa_largo.py >> /home/ubuntu/liq-collector/archivar_mapa_largo.log 2>&1"
 23 6,22 * * * flock -n /tmp/liq-contexto_macro.lock -c "cd /home/ubuntu/liq-collector && ./venv/bin/python3 contexto_macro.py >> /home/ubuntu/liq-collector/contexto_macro.log 2>&1"
+31 * * * * flock -n /tmp/liq-archivar_mapa_ciclo.lock -c "cd /home/ubuntu/liq-collector && ./venv/bin/python3 archivar_mapa_ciclo.py >> /home/ubuntu/liq-collector/archivar_mapa_ciclo.log 2>&1"

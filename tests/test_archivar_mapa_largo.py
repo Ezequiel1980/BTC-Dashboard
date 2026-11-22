@@ -61,8 +61,9 @@ def test_sin_archivo_e_ilegible(dirs):
 def test_copia_que_no_verifica_no_queda(dirs, monkeypatch):
     datos, arch = dirs
     _mapa(datos)
-    monkeypatch.setattr(A.gzip, "compress", lambda *a, **k: gzip.compress(b"otra cosa"))
-    with pytest.raises(RuntimeError):
+    real = gzip.compress                               # la real, ANTES de parchear (si no, el parche se llama a sí mismo y revienta por recursión)
+    monkeypatch.setattr(A.gzip, "compress", lambda *a, **k: real(b"otra cosa"))
+    with pytest.raises(RuntimeError, match="no coincide"):
         A.archivar_uno("BTCUSDT", {}, AHORA)
     assert not list(arch.rglob("*.gz")) and not list(arch.rglob("*.tmp"))
 
