@@ -2560,6 +2560,53 @@ Es la prueba independiente de esta misma hipótesis; no hace falta abrir otra.
 **Contaminación a descontar en enero (dicho por honestidad):** **23 de las 199 señales (12 %), las del 13 al 16 de noviembre, están dentro de la ventana de la Fase 9**, que dice "antes sólo se miran conteos: ningún resultado". Esas señales entraron
 en los promedios de las Fases 20, 20b y 20c. No se miró M15 por separado sobre ellas, pero **el resultado de la Fase 9 sobre M15 debería reportarse también excluyendo esas 23 señales**.
 
+### Fase 21 — Perfil de volumen (Villahermosa / Dalton): área de valor del día anterior (PREREGISTRO, 2026-11-22, ANTES de detectar un solo evento)
+
+**Pedido:** probar "con pruebas sinceras" la operativa Wyckoff 2.0 (Villahermosa) empezando por lo más concreto y medible: el perfil de volumen. Después vendrán, cada una con su propio preregistro, la máquina de fases completa y la confirmación fractal entre temporalidades. **Es un estudio de eventos aparte: no toca el bot, el motor, las sombras ni el imán** (congelamiento del 16/11). Si algo pasa, **no se implementa**: se abre un estudio nuevo y preregistrado de reglas de operación (entrada, stop, objetivo, costos), y nada en producción antes del primer veredicto pendiente.
+
+**Lo ya medido y no se repite:** Fase 10 (spring/upthrust sobre rango, BOS, CHoCH), Fase 17 (barrido, order block, clímax), Setups C/S. Este estudio usa niveles que nunca se midieron: **VAH, VAL y VPOC del perfil de volumen**.
+
+#### Datos y perfil (fijo, sin tunear)
+
+- BTC y ETH perpetuos de Binance, velas de 5 min desde 2019-09 (`investigacion/cache/*_5m_full.npy`, sin huecos). Las velas de 1h se arman sumando 12 de 5m.
+- **Perfil del día anterior (UTC):** con las 288 velas de 5m del día D−1, el volumen de cada vela se reparte **uniforme** entre su mínimo y su máximo, en casilleros de ancho **0,05 % del cierre de D−1**. Aproximación conocida: sin datos tick a tick, el reparto dentro de la vela es supuesto.
+- **VPOC** = casillero de mayor volumen. **Área de valor (70 %)**: desde el VPOC se agrega, de a un casillero, el vecino (arriba o abajo) con más volumen (empate: arriba) hasta juntar el 70 % del volumen del día. VAH/VAL = bordes superior/inferior del área.
+- El perfil de D−1 se conoce al cerrar D−1: todo lo que se evalúa el día D usa sólo velas de 1h **cerradas** del día D.
+
+#### Las tres hipótesis (velas de 1h del día D; a lo sumo un evento por familia, símbolo y día: el primero)
+
+| Familia | Evento "alcista" / "bajista" | Definición |
+|---|---|---|
+| **R80** (regla del 80 %, Dalton) | `R80_UP` / `R80_DN` | El día **abre** (open de la primera vela de 1h) **debajo de VAL** (arriba de VAH) y después **dos velas de 1h consecutivas cierran dentro del área de valor**. Evento al cierre de la segunda. Principio: "si vuelve al valor, lo recorre hasta el borde opuesto" (alcista desde abajo, bajista desde arriba). Dalton usa dos períodos de 30 min; acá son dos de 1h. |
+| **RECHAZO** (borde de valor como rango) | `REJ_VAL` / `REJ_VAH` | El día **abre dentro** del área de valor; una vela de 1h tiene el mínimo **debajo de VAL** (máximo arriba de VAH) y **cierra de vuelta dentro**. Evento al cierre. Principio: "los bordes del valor actúan como soporte/resistencia mientras se está en equilibrio". |
+| **ACEPTA** (aceptación fuera del valor) | `ACC_UP` / `ACC_DN` | El día **abre dentro** del área de valor y después **dos velas de 1h consecutivas cierran arriba de VAH** (debajo de VAL). Evento al cierre de la segunda. Principio: "la aceptación fuera del valor busca el próximo nodo de volumen" (continuación). |
+
+**H (por familia):** el log-retorno a **12 velas de 1h** tras el evento alcista es mayor que tras el bajista. D = media(alcista) − media(bajista), sin firmar (la deriva común se cancela). BTC y ETH juntos.
+
+**Nulo:** etiquetas barajadas dentro de (símbolo, trimestre), 10.000 veces, p unilateral, semilla **20261122**.
+
+**Una hipótesis se cumple si pasa las cuatro:**
+
+1. D > 0 con p < **0,0167** (0,05 entre tres, Bonferroni);
+2. D ≥ **+0,30 %** (el doble del costo de ida y vuelta);
+3. D > 0 en BTC y en ETH por separado;
+4. D > 0 en las dos mitades de la muestra.
+
+**Muestra mínima:** con menos de 30 eventos de algún lado, "sin potencia" (no cuenta ni a favor ni en contra).
+
+**Se informa, no decide:** para R80, la proporción de eventos que **toca el borde opuesto del área de valor** antes del fin del día UTC **comparada con la misma proporción en placebos** (por cada evento, 20 placebos: la misma hora del día en otros días al azar del mismo símbolo y trimestre, con un objetivo a la misma distancia porcentual y en la misma dirección; "toca" = alguna vela de 5m posterior del mismo día UTC llega al nivel): el "80 %" de los libros no dice nada sin esa tasa base. Retorno medio por lado, por símbolo y por mitad.
+
+**Intentos:** familia `vp/perfil-volumen`, N = 3.
+
+#### Qué se hace con el resultado
+
+| Resultado | Acción |
+|---|---|
+| Alguna se cumple | Preregistro nuevo de reglas de operación (entrada, stop, objetivo en el borde opuesto o próximo nodo, costos de 7,5 pb, tres puertas de `validacion.py`) y, si pasa, sombra hacia adelante. Nada en producción. |
+| Ninguna se cumple | Se anota. **No se invierte la señal** ni se prueban variantes de parámetros (70 %/ancho de casillero/horizonte) sobre estos datos. Sigue la Fase 22 (máquina de fases) con su propio preregistro. |
+
+**Expectativa honesta, escrita antes de medir:** baja para RECHAZO (es la misma idea "un extremo fue rechazado" que ya falló en las Fases 10 y 17, sólo que con otro nivel). Algo mayor para ACEPTA, **pero con una advertencia:** las Fases 10 y 17 mostraron post hoc que "el precio sigue más de lo que vuelve", y ACEPTA es una continuación; esa intuición está contaminada por datos ya vistos, por eso pasa por el mismo umbral que las otras y no tiene trato especial. R80: sin opinión previa fuerte.
+
 ## 5. Lo que este plan NO promete
 
 - **No** promete que haya edge. Siete cosas medidas dieron nulo y una sola dio
