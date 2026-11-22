@@ -145,6 +145,14 @@ CELDA_PCT = CELDA_PCT_POR_TF["5m"]
 # encontrar nada.
 RANGO_PCT = float(os.environ.get("LIQ_EVENTOS_RANGO_PCT", "0.20"))
 
+# 2026-11-22: 1h y 4h se DIBUJAN hasta ±60% del precio (el resto sigue en ±20%).
+# Medido sobre el modelo vivo de BTC: ~670M de shorts vivos entre +20% y +60%,
+# más que los ~430M que hay entre +10% y +20%. Con el corte en ±20% el mapa
+# escondía cerca de la mitad de la liquidez de arriba. Trading Different llega a +50%.
+# Lo que se MIDE (acumulados, paredes, imán) sigue saliendo de la pasada de ±20%.
+RANGO_PCT_ANCHO = float(os.environ.get("LIQ_EVENTOS_RANGO_PCT_ANCHO", "0.60"))
+RANGO_PCT_POR_TF = {"5m": RANGO_PCT, "15m": RANGO_PCT, "1h": RANGO_PCT_ANCHO, "4h": RANGO_PCT_ANCHO, "1d": RANGO_PCT}
+
 # Columnas que se proyecta un pool vivo más allá del presente. Mismo valor
 # que COLUMNAS_EXTENSION_EVENTOS en layoutDerecha.js.
 COLUMNAS_EXTENSION = 3
@@ -954,7 +962,8 @@ def escala_absoluta(symbol: str, d: Dict, pools: List[Tuple]) -> Dict:
 def construir(symbol: str, timeframe: str,
               d: Optional[Dict] = None,
               pools: Optional[List[Tuple]] = None,
-              ventana_h: Optional[int] = None) -> Optional[Dict]:
+              ventana_h: Optional[int] = None,
+              rango_pct: Optional[float] = None) -> Optional[Dict]:
     """
     El mapa de un timeframe: precios, tiempos y segmentos por lado.
 
@@ -995,8 +1004,9 @@ def construir(symbol: str, timeframe: str,
     # Filas de precio: celdas del alto que le toca a este timeframe.
     celda_pct = CELDA_PCT_POR_TF.get(timeframe, CELDA_PCT)
     alto_celda = precio * celda_pct
-    piso = precio * (1 - RANGO_PCT)
-    techo = precio * (1 + RANGO_PCT)
+    rango = rango_pct if rango_pct is not None else RANGO_PCT_POR_TF.get(timeframe, RANGO_PCT)
+    piso = precio * (1 - rango)
+    techo = precio * (1 + rango)
     n_rows = max(int((techo - piso) / alto_celda) + 1, 2)
     prices = [round(piso + i * alto_celda, 8) for i in range(n_rows)]
 
@@ -1224,7 +1234,7 @@ def construir(symbol: str, timeframe: str,
         # mismo dato que usa la tarjeta "Longs" de BTC, pero por este
         # pipeline llega a los doce símbolos del núcleo, no sólo a BTC.
         "ratio_largos": ratio_largos,
-        "rango_pct": RANGO_PCT * 100,
+        "rango_pct": rango * 100,
         "segments": segments,
         "pools_en_ventana": dentro,
         # Los percentiles viajan calculados para que el front tenga un punto
@@ -1340,15 +1350,17 @@ def correr(symbol: str) -> Optional[Dict]:
     for tf in VENTANAS_H:
         try:
             m = construir(symbol, tf, d=d, pools=pools)
-            if m and tf == "1h" and VENTANAS_H["1h"] != VENTANA_1H_BASE_H:
-                # Ventana ancha SÓLO para dibujar: lo que se mide (acumulados,
-                # paredes, imán de la bitácora) sigue saliendo de la ventana de
-                # siempre, así la serie no cambia ni un centavo al mostrar más
-                # historia hacia atrás.
-                base = construir(symbol, tf, d=d, pools=pools, ventana_h=VENTANA_1H_BASE_H)
+            vent_base = VENTANA_1H_BASE_H if tf == "1h" else VENTANAS_H[tf]
+            if m and (VENTANAS_H[tf] != vent_base or RANGO_PCT_POR_TF[tf] != RANGO_PCT):
+                # Ventana y rango anchos SÓLO para dibujar: lo que se mide
+                # (acumulados, paredes, totales por lado, imán de la bitácora)
+                # sigue saliendo de la ventana y el rango de siempre, así la
+                # serie no cambia ni un centavo al mostrar más hacia atrás
+                # y más lejos del precio.
+                base = construir(symbol, tf, d=d, pools=pools, ventana_h=vent_base, rango_pct=RANGO_PCT)
                 if base:
-                    m["acumulados"] = base["acumulados"]
-                    m["paredes"] = base["paredes"]
+                    for k in ("acumulados", "paredes", "totales_lado_nivel"):
+                        m[k] = base[k]
         except Exception as e:  # noqa: BLE001
             logger.error(f"{symbol} {tf}: {e!r}")
             m = None

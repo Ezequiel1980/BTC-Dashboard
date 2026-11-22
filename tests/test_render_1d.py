@@ -48,11 +48,12 @@ def test_1h_dibuja_20_dias_pero_la_escala_de_color_sigue_en_120_h():
 def test_con_ventana_ancha_acumulados_y_paredes_salen_de_la_ventana_base(tmp_path, monkeypatch):
     llamadas = []
 
-    def falso_construir(symbol, tf, d=None, pools=None, ventana_h=None):
-        llamadas.append((tf, ventana_h))
+    def falso_construir(symbol, tf, d=None, pools=None, ventana_h=None, rango_pct=None):
+        llamadas.append((tf, ventana_h, rango_pct))
         ancho = ventana_h is None
         return {"times": ["ancha"] if ancho else ["base"], "acumulados": {"de": "ancha" if ancho else "base"},
                 "paredes": {"arriba": [], "abajo": [], "de": "ancha" if ancho else "base"},
+                "totales_lado_nivel": {"de": "ancha" if ancho else "base"},
                 "segments": {}, "pools_en_ventana": 0}
 
     monkeypatch.setattr(R, "DATA_DIR", tmp_path)
@@ -68,15 +69,16 @@ def test_con_ventana_ancha_acumulados_y_paredes_salen_de_la_ventana_base(tmp_pat
     assert h1["times"] == ["ancha"]                       # se dibuja con la ventana ancha
     assert h1["acumulados"] == {"de": "base"}              # lo medido, con la de siempre
     assert h1["paredes"]["de"] == "base"
-    assert ("1h", R.VENTANA_1H_BASE_H) in llamadas
-    # los demás timeframes no hacen pasada extra
-    assert [t for t, v in llamadas if v is not None] == ["1h"]
+    assert h1["totales_lado_nivel"] == {"de": "base"}
+    assert ("1h", R.VENTANA_1H_BASE_H, R.RANGO_PCT) in llamadas
+    # 1h y 4h hacen la pasada base (ventana y/o rango ancho); 5m, 15m y 1d no
+    assert sorted(t for t, v, r in llamadas if v is not None) == ["1h", "4h"]
 
 
 def test_sin_ventana_ancha_no_hay_pasada_extra(tmp_path, monkeypatch):
     llamadas = []
 
-    def falso_construir(symbol, tf, d=None, pools=None, ventana_h=None):
+    def falso_construir(symbol, tf, d=None, pools=None, ventana_h=None, rango_pct=None):
         llamadas.append((tf, ventana_h))
         return {"times": [], "acumulados": {}, "paredes": {"arriba": [], "abajo": []}, "segments": {},
                 "pools_en_ventana": 0}
@@ -88,5 +90,12 @@ def test_sin_ventana_ancha_no_hay_pasada_extra(tmp_path, monkeypatch):
     monkeypatch.setattr(R, "escala_absoluta", lambda *a, **k: {})
     monkeypatch.setattr(R, "construir", falso_construir)
     monkeypatch.setattr(R, "VENTANAS_H", {**R.VENTANAS_H, "1h": 120})
+    monkeypatch.setattr(R, "RANGO_PCT_POR_TF", {tf: R.RANGO_PCT for tf in R.VENTANAS_H})
     R.correr("BTCUSDT")
     assert all(v is None for _, v in llamadas)
+
+
+def test_1h_y_4h_se_dibujan_hasta_60_por_ciento_y_el_resto_sigue_en_20():
+    assert R.RANGO_PCT == 0.20
+    assert R.RANGO_PCT_POR_TF == {"5m": 0.20, "15m": 0.20, "1h": 0.60, "4h": 0.60, "1d": 0.20}
+    assert set(R.RANGO_PCT_POR_TF) == set(R.VENTANAS_H)

@@ -123,18 +123,26 @@ const RANGO_VISTA_DEFECTO = 0.05;
  * liq_pools_eventos_render.py, ahora ±20%) no cambiaría nada en pantalla:
  * los datos de más estarían ahí pero el eje seguiría cortando en ±5%.
  *
- * 'maximo' = 0.20 porque es el tope real del archivo (ver RANGO_PCT): pedir
- * más que eso mostraría un hueco vacío, no más pools.
+ * 'maximo' es el tope real del archivo (`rango_pct` del JSON: ±20% en 5m/15m y
+ * ±60% en 1h/4h desde 2026-11-22): pedir más mostraría un hueco vacío, no más
+ * pools. 'amplio' es ±10% cuando el archivo llega a ±20% y ±25% cuando llega
+ * mucho más lejos.
  */
 const ALCANCE_EV = { auto: null, amplio: 0.10, maximo: 0.20 };
 
+function alcanceEvDe(alcance, rangoDatos) {
+  if (alcance === 'maximo') return rangoDatos;
+  if (alcance === 'amplio') return rangoDatos > 0.3 ? 0.25 : ALCANCE_EV.amplio;
+  return null;
+}
+
 /** El rango vertical a forzar: el alcance manual pisa el default del tf,
  *  pero sólo en Eventos — Cohortes no tiene este control. */
-function rangoVertical(timeframe, modelo, alcance, largo1d = false) {
+function rangoVertical(timeframe, modelo, alcance, largo1d = false, rangoDatos = ALCANCE_EV.maximo) {
   if (largo1d && timeframe === '1d' && modelo === 'eventos') return ALCANCE_LARGO[alcance] ?? RANGO_VISTA_LARGO;
   const base = RANGO_VISTA[timeframe] ?? RANGO_VISTA_DEFECTO;
   if (modelo !== 'eventos') return base;
-  const forzado = ALCANCE_EV[alcance];
+  const forzado = alcanceEvDe(alcance, rangoDatos);
   return forzado ?? base;
 }
 
@@ -551,7 +559,12 @@ export default function LiquidationChart({
   // nada — el que lee la pantalla no tiene cómo saber que miente. Pasa por
   // `rangoVertical` y no por `RANGO_VISTA` directo para que el "Alcance"
   // manual (Amplio/Máximo) también se refleje acá.
-  const textoRango = `${(rangoVertical(timeframe, modelo, alcanceEv, largo1d) * 100)
+  // Hasta dónde llegan los datos de este timeframe (el JSON lo dice en `rango_pct`).
+  const rangoDatosEv = Number.isFinite(eventos?.timeframes?.[timeframe]?.rango_pct)
+    ? eventos.timeframes[timeframe].rango_pct / 100 : ALCANCE_EV.maximo;
+  const rangoDatosRef = useRef(rangoDatosEv);
+  rangoDatosRef.current = rangoDatosEv;
+  const textoRango = `${(rangoVertical(timeframe, modelo, alcanceEv, largo1d, rangoDatosEv) * 100)
     .toFixed(1).replace('.0', '').replace('.', ',')}%`;
   const [candleError, setCandleError] = useState(null);
 
@@ -1161,7 +1174,7 @@ export default function LiquidationChart({
         if (cancelled || !seriesRef.current) return;
         seriesRef.current.setData(candles);
         const cierre = candles[candles.length - 1]?.close;
-        rangoRef.current = rangoVertical(timeframe, modelo, alcanceEv, largo1d);
+        rangoRef.current = rangoVertical(timeframe, modelo, alcanceEv, largo1d, rangoDatosRef.current);
         if (Number.isFinite(cierre)) {
           anclaRef.current = cierre;
           // El provider ya está puesto, pero sólo se consulta cuando la
@@ -1193,9 +1206,9 @@ export default function LiquidationChart({
   // aparte del de arriba y no agregado a sus dependencias.
   useEffect(() => {
     if (!seriesRef.current || !Number.isFinite(anclaRef.current)) return;
-    rangoRef.current = rangoVertical(timeframe, modelo, alcanceEv, largo1d);
+    rangoRef.current = rangoVertical(timeframe, modelo, alcanceEv, largo1d, rangoDatosEv);
     seriesRef.current.priceScale().applyOptions({ autoScale: true });
-  }, [alcanceEv, timeframe, modelo, largo1d]);
+  }, [alcanceEv, timeframe, modelo, largo1d, rangoDatosEv]);
 
   // --- Perfil de liquidez lateral -------------------------------------------
   // Del mapa denso cuando hay (misma resolución y mismos datos que el heatmap);
@@ -1887,14 +1900,14 @@ export default function LiquidationChart({
               <Boton
                 activo={alcanceEv === 'amplio'}
                 onClick={() => setAlcanceEv('amplio')}
-                titulo={largo1d && timeframe === '1d' ? '±45% del precio' : '±10% del precio'}
+                titulo={largo1d && timeframe === '1d' ? '±45% del precio' : `±${(alcanceEvDe('amplio', rangoDatosEv) * 100).toFixed(0)}% del precio`}
               >
                 Amplio
               </Boton>
               <Boton
                 activo={alcanceEv === 'maximo'}
                 onClick={() => setAlcanceEv('maximo')}
-                titulo={largo1d && timeframe === '1d' ? '±60%, el límite del mapa largo — más que esto no hay dato' : '±20%, el límite de lo que calcula el modelo — más que esto no hay dato'}
+                titulo={largo1d && timeframe === '1d' ? '±60%, el límite del mapa largo — más que esto no hay dato' : `±${(rangoDatosEv * 100).toFixed(0)}%, el límite de lo que dibuja el mapa — más que esto no hay dato`}
               >
                 Máximo
               </Boton>
