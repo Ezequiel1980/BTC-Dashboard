@@ -2688,6 +2688,54 @@ Corrido una vez con `wyckoff_fases_estudio.py` (7 tests: acumulación de libro, 
 
 **Qué se hace:** no se aflojan umbrales sobre BTC/ETH (sería ajustar a datos vistos). Una versión más permisiva sólo podría probarse **preregistrada y sobre símbolos que nunca se miraron con Wyckoff** (fuera de muestra).
 
+### Fase 23 — Cascada de temporalidades de Wyckoff en BTC: semanal → diaria → 1h → 15m → 1m (PREREGISTRO, 2026-11-22, ANTES de correr una sola regla sobre los datos)
+
+**Pedido:** "los análisis se hacen en muchas temporalidades: semanal, diaria, 1h, 15 minutos y 1 minuto para las entradas"; **sólo BTC**; contexto por **pivotes**; objetivo por **altura del rango**. **No toca el bot, el motor, las sombras ni el imán.**
+
+**Diferencia con las Fases 21 y 22:** cada temporalidad tiene un papel distinto (no se exige el esquema completo en cada una), y lo que se mide es **la operación completa en R neto**, no la dirección.
+
+#### Datos y división en el tiempo
+
+- BTCUSDT perpetuo, velas de **1 minuto** con volumen y *taker buy* (`bajar_1m_vision.py`: Binance Vision + API), 2019-09-08 → 2026-11-22, un hueco de 2 min. Las de 15m, 1h, diaria y semanal (lunes 00:00 UTC) se arman sumando 1m; sólo cubos completos.
+- **Desarrollo:** entradas antes de **2025-01-01**. **Reserva:** entradas desde 2025-01-01, **sin mirar**; se abre **una sola vez y sólo si el desarrollo pasa**. Si el desarrollo no pasa, la reserva queda cerrada para otra hipótesis.
+- `vr` = volumen / media de las 40 velas previas de la misma temporalidad; `dr` = (2·taker − v) / v. ATR(14) como en `wyckoff_smc.py`.
+
+#### La cascada (largos; los cortos son el espejo exacto: precios invertidos, delta con signo cambiado)
+
+| Temporalidad | Papel | Regla fija |
+|---|---|---|
+| **Semanal** | Fondo | Pivotes de 2 velas a cada lado (confirmados 2 semanas después). Con los dos últimos pivotes altos y bajos confirmados: máximos y mínimos crecientes = **alcista**, decrecientes = **bajista**, lo demás = **rango**. Largos prohibidos si es bajista. |
+| **Diaria** | Fase | Igual que el semanal. Largos sólo si el diario es **alcista**, o **rango con un spring** en los últimos 10 días (mínimo debajo del último pivote bajo confirmado y cierre por encima de él). |
+| **1h** | SOS | Cierre por encima del máximo de las 48 velas previas, con **vr ≥ 1,5** y rango ≥ 1 ATR, y contexto que permita largos (con velas diarias y semanales **ya cerradas**). Rango de la estructura: techo = máximo de las 48 previas, piso = su mínimo, **H = techo − piso**. |
+| **15m** | LPS | Primer pivote bajo de 15m (3 velas a cada lado) en las 48 velas de 15m después del SOS. Vale si su mínimo ≥ **techo − H/2**, el **vr medio** del retroceso ≤ 1,0, y la suma de dr·v del retroceso > −(dr·v de la vela del SOS): el retroceso no deshace la compra. Si no cumple, se descarta. |
+| **1m** | Entrada | Dentro de las 4 h posteriores a la confirmación del LPS: **primer cierre de 1m por encima del máximo de la vela de 15m del LPS**. Si antes un cierre de 1m queda debajo del mínimo del LPS, se descarta. |
+
+**Gestión (fija):** entrada al cierre de esa vela de 1m. **Stop** en el mínimo del LPS, con piso de distancia de **0,375 %**. **Objetivo = techo + H** (altura del rango proyectada desde la ruptura). Si el objetivo está a menos de 1R, no se opera. Salida en stop u objetivo con velas de 1m; si ambos tocan en la misma vela, cuenta el stop. Si no toca ninguno, se sale al cierre a las **48 h**. **Costo:** 7,5 pb ida y vuelta, en R = 0,00075·entrada / distancia al stop. Una operación a la vez por lado.
+
+#### Hipótesis principal (una)
+
+**H:** las operaciones del desarrollo tienen R neto medio positivo, **mejor que el azar**.
+
+**Placebo:** por cada operación, 50 entradas en minutos al azar del **mismo día UTC**, misma dirección, mismo stop y mismo objetivo en %, misma salida a 48 h. p = proporción de 10.000 remuestreos (un placebo por operación) cuya media ≥ la media real. Semilla **20261124**.
+
+**Se cumple si pasa todo:**
+
+1. R neto medio ≥ **+0,10R**;
+2. le gana al placebo con **p < 0,05**;
+3. R neto medio > 0 en las **dos mitades** del desarrollo (por cantidad de operaciones);
+4. con **costos x2** (`validacion.estres`) el R medio sigue > 0;
+5. **n ≥ 30** operaciones. Con menos: **"sin potencia"**.
+
+**PBO no aplica:** hay una sola configuración preregistrada, sin barrido.
+
+**Si pasa, la reserva confirma si:** R neto medio > 0 **y** mayor que la media de su placebo, con n ≥ 15. Si confirma: preregistro de sombra hacia adelante. Nada en producción.
+
+**Se informa, no decide (sólo desarrollo):** (i) sin contexto semanal/diario; (ii) sin condiciones de volumen ni delta; (iii) entrada al cierre de la confirmación del LPS en 15m en vez del gatillo de 1m; (iv) objetivo 2R en vez de la altura del rango; (v) distancia del stop (mediana, % con el piso de 0,375 % aplicado), acierto, embudo por paso, largos vs cortos.
+
+**Intentos:** familia `wyckoff/cascada`, N = 5 (la principal + 4 variantes informativas, que también se miran).
+
+**Expectativa honesta, escrita antes de medir:** incierta. A favor: es la primera vez que se combina contexto + ruptura con volumen + retroceso sin volumen, y la entrada sigue la dirección de la ruptura (lo único que mostró algo, Fases 17 y 21). En contra: BTC en 2019-2024 ya se miró en 1h/4h, y el stop de 1m va a quedar seguido en el piso de 0,375 %, donde el costo pesa ~0,2R.
+
 ## 5. Lo que este plan NO promete
 
 - **No** promete que haya edge. Siete cosas medidas dieron nulo y una sola dio
