@@ -114,13 +114,18 @@ import {
 // Los porcentajes son del AREA PINTADA, no de la pantalla: sobre el total
 // de celdas de la banda visible son mas chicos, porque la mitad de las
 // celdas no llega al umbral y otro tanto esta vacio.
+//
+// CONTRASTE (2026-11-22): los escalones bajos eran azules apagados y translúcidos
+// (marino al 55%) y quedaban a unos pocos puntos del fondo: el mapa se leía
+// "lavado" al lado de Trading Different, que usa tonos saturados y casi opacos.
+// Mismos cortes y mismos seis escalones; sólo más saturación y más alfa.
 const PALETA = [
-  { hasta: 0.635, color: '30,38,120', alfa: 0.55 },  // azul marino, el fondo del mapa
-  { hasta: 0.76, color: '28,78,158', alfa: 0.68 },   // azul
-  { hasta: 0.885, color: '26,163,163', alfa: 0.80 }, // teal
-  { hasta: 0.96, color: '34,195,34', alfa: 0.90 },   // verde
-  { hasta: 0.99, color: '242,229,42', alfa: 1.00 },  // amarillo
-  { hasta: 1.01, color: '227,23,27', alfa: 1.00 },   // rojo
+  { hasta: 0.635, color: '40,56,172', alfa: 0.78 },  // azul marino, el fondo del mapa
+  { hasta: 0.76, color: '30,112,224', alfa: 0.86 },  // azul
+  { hasta: 0.885, color: '0,198,198', alfa: 0.93 },  // cian
+  { hasta: 0.96, color: '54,216,46', alfa: 1.00 },   // verde
+  { hasta: 0.99, color: '255,238,40', alfa: 1.00 },  // amarillo
+  { hasta: 1.01, color: '240,30,36', alfa: 1.00 },   // rojo
 ];
 
 /**
@@ -564,11 +569,24 @@ class EventosRenderer {
       const alto = Math.max(altoCelda - separacion, 0.75);
       const ultimaX = Number.isNaN(xs[ultima]) ? W : xs[ultima];
 
+      // NITIDEZ: con filas de 2 px o más, los bordes se redondean al píxel. Con
+      // bordes fraccionarios cada fila se mezcla con la vecina (antialiasing) y
+      // las bandas salen borrosas. Por debajo de 2 px se deja fraccionario a
+      // propósito: ahí varias filas caben en un píxel y la mezcla es el
+      // promedio correcto; redondear haría ganar a una fila al azar.
+      const afilar = altoCelda >= 2;
       for (let f = 0; f < nRows; f++) {
         const yc = series.priceToCoordinate(data.prices[f]);
         if (yc === null) continue;
-        const y = yc - altoCelda / 2;
-        if (y + alto < 0 || y > H) continue;
+        let y = yc - altoCelda / 2;
+        let altoFila = alto;
+        if (afilar) {
+          const ya = Math.round(yc - altoCelda / 2);
+          const yb = Math.round(yc + altoCelda / 2);
+          y = ya;
+          altoFila = Math.max(yb - ya, 1);
+        }
+        if (y + altoFila < 0 || y > H) continue;
 
         const base = f * nCols;
         let c = 0;
@@ -589,11 +607,12 @@ class EventosRenderer {
 
           // Ancho completo: la trama vertical la pinta la pasada de rayas
           // de más abajo, no el recorte del rectángulo.
-          const xa = Math.max(x0, 0);
-          const xb = Math.min(x1, W);
+          let xa = Math.max(x0, 0);
+          let xb = Math.min(x1, W);
+          if (anchoCol >= 3) { xa = Math.round(xa); xb = Math.round(xb); }   // mismo criterio que las filas
           if (xb > xa) {
             ctx.fillStyle = colorDe(t, opacidad);
-            ctx.fillRect(xa, y, xb - xa, alto);
+            ctx.fillRect(xa, y, xb - xa, altoFila);
           }
           c = c1 + 1;
         }
@@ -613,7 +632,7 @@ class EventosRenderer {
         for (let c = 0; c < nCols; c++) {
           const x = xs[c];
           if (Number.isNaN(x) || x < 0 || x > W) continue;
-          ctx.fillRect(x, 0, 1, H);
+          ctx.fillRect(Math.round(x), 0, 1, H);
         }
       }
 
