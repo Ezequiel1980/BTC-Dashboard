@@ -395,15 +395,19 @@ export function lecturaEnPrecio(data, precio) {
  * Se eligen de mayor a menor y a más de `sepPct` entre sí: un muro de varias
  * filas contiguas es UN nivel, no cinco líneas apiladas.
  */
-export function nivelesClave(data, { n = 5, sepPct = 0.01 } = {}) {
+export function nivelesClave(data, { n = 5, sepPct = 0.01, porLado = Infinity } = {}) {
   if (!data?.niveles?.length || !data.precio) return [];
   const orden = [...data.niveles].sort((a, b) => b.total - a.total);
   const elegidos = [];
+  const porLadoN = { short: 0, long: 0 };
   for (const nv of orden) {
     if (elegidos.length >= n) break;
     if (!(nv.total > 0)) break;
+    if (porLadoN[nv.precio >= data.precio ? 'short' : 'long'] >= porLado) continue;
     if (elegidos.some((e) => Math.abs(e.precio - nv.precio) / data.precio < sepPct)) continue;
-    elegidos.push({ precio: nv.precio, total: nv.total, lado: nv.precio >= data.precio ? 'short' : 'long' });
+    const lado = nv.precio >= data.precio ? 'short' : 'long';
+    porLadoN[lado]++;
+    elegidos.push({ precio: nv.precio, total: nv.total, lado });
   }
   return elegidos;
 }

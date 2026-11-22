@@ -394,10 +394,11 @@ class EventosRenderer {
 
       // La extensión de los pools vivos más allá de la última vela.
       const ultima = times.length - 1;
-      // Los pools vivos siguen hasta el eje de precios: el perfil va encima y
-      // el mapa se ve entre sus barras.
+      // Los pools terminan en la ÚLTIMA VELA (sin extensión): lo que está a la
+      // derecha es del perfil, y que un pool "naciera" del perfil confundía.
+      // El mapa sí puede dibujar hasta el eje (`W`), por si hay datos ahí.
       const zona = zonaExtension(mediaSize.width, xs[ultima] || W, anchoCol, {
-        columnas: Infinity, separacion: 0, limite: W,
+        columnas: 0, separacion: 0, limite: W,
       });
 
       // --- Intensidad por apalancamiento -------------------------------

@@ -42,6 +42,9 @@ assert.equal(k[0].lado, 'short'); assert.equal(k[2].lado, 'long');
 // 102 y 103 están a 1% (no menor): con sepPct 0,02 el 102 queda fuera por el 103
 k = nivelesClave(data, { n: 5, sepPct: 0.02 });
 assert.ok(!k.some((x) => x.precio === 102));
+// uno por lado: el mayor de arriba (110) y el mayor de abajo (95)
+k = nivelesClave(data, { n: 2, porLado: 1 });
+assert.deepEqual(k.map((x) => x.precio).sort((a, b) => a - b), [95, 110]);
 assert.deepEqual(nivelesClave(null), []);
 
 assert.equal(fmtCompacto(1234567), '1,23M');

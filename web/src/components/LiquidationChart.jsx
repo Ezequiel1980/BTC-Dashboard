@@ -1323,12 +1323,14 @@ export default function LiquidationChart({
     for (const l of nivelesLineasRef.current) { try { series.removePriceLine(l); } catch { /* ya no existe */ } }
     nivelesLineasRef.current = [];
     if (!mostrarNiveles || !perfilEventos) return;
-    for (const nv of nivelesClave(perfilEventos)) {
+    // Uno por lado (el mayor de arriba y el mayor de abajo), en gris neutro: con
+    // cinco en rojo parecían alertas de precio y ensuciaban el eje.
+    for (const nv of nivelesClave(perfilEventos, { n: 2, porLado: 1 })) {
       nivelesLineasRef.current.push(series.createPriceLine({
         price: nv.precio,
-        color: nv.lado === 'short' ? '#ef4444' : '#22c55e',
+        color: '#9ca3af',
         lineWidth: 1,
-        lineStyle: LineStyle.Dashed,
+        lineStyle: LineStyle.Dotted,
         axisLabelVisible: true,
         title: fmtCompacto(nv.total),
       }));
@@ -1986,7 +1988,7 @@ export default function LiquidationChart({
             <Boton
               activo={mostrarNiveles}
               onClick={() => setMostrarNiveles((v) => !v)}
-              titulo="los 5 pools más grandes, con su línea y su monto en el eje de precios (modelo por eventos)"
+              titulo="el pool más grande de arriba y el de abajo, con su monto en el eje de precios (modelo por eventos)"
             >
               Niveles
             </Boton>
