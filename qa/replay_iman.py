@@ -243,7 +243,8 @@ def puertas(datos_dir: Path, salida: Path, snapshots: Path, bitacora: Path) -> D
         return cache[(sim, t)]
 
     for sim in ("BTCUSDT", "ETHUSDT"):
-        datos = cargar_datos_que_cubren(datos_dir, sim, d0 - 28 * 86_400_000, d1)
+        # el nombre de la captura lleva el PRIMER INSTANTE reconstruible (la captura ya incluye los 28 días previos que pide el modelo)
+        datos = cargar_datos_que_cubren(datos_dir, sim, d0, d1)
         # snapshots: [precio, lado(0/1), nivel, notional, nacido_en] dentro de ±5%, con el notional vigente
         snaps = []
         for f in sorted((snapshots / sim).glob("*.json.gz")):
