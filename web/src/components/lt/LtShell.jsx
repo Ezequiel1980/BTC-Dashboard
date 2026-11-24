@@ -18,6 +18,7 @@ const ICONOS = {
   '/journal/': 'target',
   '/repeticion/': 'clock',
   '/mapa-avanzado/': 'waves',
+  '/mapa-pro/': 'waves',
   '/bot/': 'bot',
   '/investigacion/': 'flask',
 };

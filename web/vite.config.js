@@ -163,6 +163,8 @@ export default defineConfig(() => {
           repeticion: fileURLToPath(new URL('./repeticion/index.html', import.meta.url)),
           // Mapa avanzado: Mapa Simple completo (rango arbitrario, exportar) y mapa de calor con controles persistentes.
           'mapa-avanzado': fileURLToPath(new URL('./mapa-avanzado/index.html', import.meta.url)),
+          // Mapa Pro: el mismo mapa por eventos dibujado con ECharts (prueba, página aparte).
+          'mapa-pro': fileURLToPath(new URL('./mapa-pro/index.html', import.meta.url)),
           // Páginas fusionadas: /whales/ + /whale-tracker/ -> /smart-money/,
           // /cycle/ + /informe/ -> /contexto/. Las viejas siguen existiendo
           // como redirect (ver nginx) para no romper links guardados.

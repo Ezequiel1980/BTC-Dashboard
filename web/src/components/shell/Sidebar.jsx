@@ -22,6 +22,7 @@ export const MODULES = [
       { label: 'Mapa de liquidaciones', href: '/' },
       { label: 'Repetición del mapa', href: '/repeticion/' },
       { label: 'Mapa avanzado', href: '/mapa-avanzado/' },
+      { label: 'Mapa Pro (prueba)', href: '/mapa-pro/' },
     ],
   },
   {

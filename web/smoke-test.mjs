@@ -121,6 +121,9 @@ const fx = (extra) => ({
 PAGES.push({ entry: 'src/main-mapa-avanzado.jsx', label: 'Mapa avanzado · Simple', debeContener: 'Mapa de liquidaciones simple', fixtures: fx({}) },
            { entry: 'src/main-mapa-avanzado.jsx', label: 'Mapa avanzado · Calor', hash: '#calor', debeContener: 'Disposiciones guardadas',
              fixtures: fx({ '/api/velas-BTCUSDT-1h.json': 'dev-data/velas-BTCUSDT-1h.json' }) });
+// Mapa Pro: gráfico de ECharts + capas de canvas + panel de lecturas. Las velas de Binance (externas) fallan en el test y entra el plan B (archivo de velas de la VM).
+PAGES.push({ entry: 'src/main-mapa-pro.jsx', label: 'Mapa Pro', debeContener: 'Combustible por distancia',
+             fixtures: fx({ '/api/velas-BTCUSDT-1h.json': 'dev-data/velas-BTCUSDT-1h.json' }) });
 // Repetición: la pestaña intradía viaja en el hash. Sin cuadros publicados tiene que montar igual y decirlo (el índice vacío es el estado inicial real).
 const repeticion = PAGES.find((p) => p.entry === 'src/main-repeticion.jsx');
 PAGES.push({ ...repeticion, label: 'Repetición · Intradía', hash: '#intradia', debeContener: 'Todavía no hay cuadros intradía',
@@ -242,6 +245,9 @@ async function testPage({ entry, label, fixtures, hash = '', clic = null, debeCo
     fill() {}, fillRect() {}, arc() {}, fillText() {}, measureText: () => ({ width: 10 }),
     save() {}, restore() {}, translate() {}, setTransform() {}, closePath() {},
     createLinearGradient: () => ({ addColorStop() {} }), rect() {}, clip() {},
+    // Mapa Pro (imagen del mapa de calor y capas de ECharts)
+    createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }), putImageData() {}, drawImage() {}, setLineDash() {},
+    getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), createPattern: () => ({}), strokeRect() {}, bezierCurveTo() {}, quadraticCurveTo() {}, transform() {}, rotate() {},
   });
   window.matchMedia = () => ({
     matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
