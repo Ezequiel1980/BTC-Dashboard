@@ -44,5 +44,6 @@
 2-57/5 * * * * flock -n /tmp/liq-journal_feed.lock -c "cd /home/ubuntu/liq-collector && ./venv/bin/python3 journal_feed_bot.py >> /home/ubuntu/liq-collector/journal_feed_bot.log 2>&1"
 17 4 * * * flock -n /tmp/liq-backup_bases.lock -c "/home/ubuntu/liq-collector/backup_bases.sh >> /home/ubuntu/liq-collector/backup_bases.log 2>&1"
 30 4 * * * flock -n /tmp/liq-archivar_mapa_largo.lock -c "cd /home/ubuntu/liq-collector && ./venv/bin/python3 archivar_mapa_largo.py >> /home/ubuntu/liq-collector/archivar_mapa_largo.log 2>&1"
+50 23 17-23 * * flock -n /tmp/liq-analisis_macro.lock -c "cd /home/ubuntu/liq-collector && ./venv/bin/python3 analisis_macro_mensual.py >> /home/ubuntu/liq-collector/analisis_macro.log 2>&1"
 23 6,22 * * * flock -n /tmp/liq-contexto_macro.lock -c "cd /home/ubuntu/liq-collector && ./venv/bin/python3 contexto_macro.py >> /home/ubuntu/liq-collector/contexto_macro.log 2>&1"
 31 * * * * flock -n /tmp/liq-archivar_mapa_ciclo.lock -c "cd /home/ubuntu/liq-collector && ./venv/bin/python3 archivar_mapa_ciclo.py >> /home/ubuntu/liq-collector/archivar_mapa_ciclo.log 2>&1"

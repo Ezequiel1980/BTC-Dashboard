@@ -582,6 +582,14 @@ sed 's/\r$//' "$(fuente contexto_macro.py)" | $SSH "cat > ${COLLECTOR_DIR}/conte
 MACRO_CRON="23 6,22 * * * flock -n /tmp/liq-contexto_macro.lock -c \"cd ${COLLECTOR_DIR} && ./venv/bin/python3 contexto_macro.py >> ${COLLECTOR_DIR}/contexto_macro.log 2>&1\""
 $SSH "crontab -l 2>/dev/null | grep -v 'contexto_macro.py' > /tmp/cmc.txt || true; echo '${MACRO_CRON}' >> /tmp/cmc.txt; crontab /tmp/cmc.txt && rm -f /tmp/cmc.txt"
 echo "      contexto macro en cron (06:23 y 22:23 UTC)"
+# Análisis mensual del contexto macro con un modelo de Claude: el primer SÁBADO desde el día 17 (el cron corre del 17 al 23 y el script sólo actúa ese día; con día
+# del mes y día de la semana juntos, cron los interpreta como "o"). Necesita ANTHROPIC_API_KEY en ~/btc-cycle-collector/.env, que carga Ezequiel a mano: este deploy
+# NO la toca. Sin clave el script lo anota en analisis_macro.json y la pantalla lo dice. Nada va a Telegram.
+sed 's/\r$//' "$(fuente analisis_macro_mensual.py)" | $SSH "cat > ${COLLECTOR_DIR}/analisis_macro_mensual.py.new && mv ${COLLECTOR_DIR}/analisis_macro_mensual.py.new ${COLLECTOR_DIR}/analisis_macro_mensual.py"
+$SSH "${COLLECTOR_DIR}/venv/bin/python3 -c 'import anthropic' 2>/dev/null || ${COLLECTOR_DIR}/venv/bin/pip install -q anthropic"
+ANALISISMACRO_CRON="50 23 17-23 * * flock -n /tmp/liq-analisis_macro.lock -c \"cd ${COLLECTOR_DIR} && ./venv/bin/python3 analisis_macro_mensual.py >> ${COLLECTOR_DIR}/analisis_macro.log 2>&1\""
+$SSH "crontab -l 2>/dev/null | grep -v 'analisis_macro_mensual.py' > /tmp/cam2.txt || true; echo '${ANALISISMACRO_CRON}' >> /tmp/cam2.txt; crontab /tmp/cam2.txt && rm -f /tmp/cam2.txt"
+echo "      análisis mensual del contexto macro en cron (23:50 UTC, días 17-23; actúa el primer sábado)"
 for f in backup_sombras.sh backup_bases.sh escanear_secretos.py; do
     sed 's/\r$//' "${REPO_DIR}/deploy/${f}" | $SSH "cat > ${COLLECTOR_DIR}/${f}"
 done
