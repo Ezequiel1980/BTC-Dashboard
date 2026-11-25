@@ -15,6 +15,8 @@
   ["informe/newsflow.py", "informe", "newsflow.py"],
   ["alertas_niveles.py", "liq", "alertas_niveles.py"],
   ["vm/liq-collector/archivar_mapa_ciclo.py", "liq", "archivar_mapa_ciclo.py"],
+  ["vm/liq-collector/exportar_niveles_tp.py", "liq", "exportar_niveles_tp.py"],
+  ["vm/liq-collector/subir_blob_tp.py", "liq", "subir_blob_tp.py"],
   ["vm/liq-collector/archivar_mapa_largo.py", "liq", "archivar_mapa_largo.py"],
   ["backtest.py", "liq", "backtest.py"],
   ["backtest_cs.py", "liq", "backtest_cs.py"],

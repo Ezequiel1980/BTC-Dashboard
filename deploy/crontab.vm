@@ -47,3 +47,5 @@
 50 23 17-23 * * flock -n /tmp/liq-analisis_macro.lock -c "cd /home/ubuntu/liq-collector && ./venv/bin/python3 analisis_macro_mensual.py >> /home/ubuntu/liq-collector/analisis_macro.log 2>&1"
 23 6,22 * * * flock -n /tmp/liq-contexto_macro.lock -c "cd /home/ubuntu/liq-collector && ./venv/bin/python3 contexto_macro.py >> /home/ubuntu/liq-collector/contexto_macro.log 2>&1"
 31 * * * * flock -n /tmp/liq-archivar_mapa_ciclo.lock -c "cd /home/ubuntu/liq-collector && ./venv/bin/python3 archivar_mapa_ciclo.py >> /home/ubuntu/liq-collector/archivar_mapa_ciclo.log 2>&1"
+# --- niveles del mapa para TakeProfit: CSV de BTC/ETH y subida al Blob publico (minuto 33, tras el archivo del minuto 31) ---
+33 * * * * flock -n /tmp/liq-niveles_tp.lock -c "cd /home/ubuntu/liq-collector && ./venv/bin/python3 exportar_niveles_tp.py >> /home/ubuntu/liq-collector/niveles_tp.log 2>&1 && ./venv/bin/python3 subir_blob_tp.py >> /home/ubuntu/liq-collector/niveles_tp.log 2>&1"
