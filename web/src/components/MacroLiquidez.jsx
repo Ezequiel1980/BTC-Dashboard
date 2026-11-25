@@ -3,7 +3,9 @@ import { createChart, LineSeries } from 'lightweight-charts';
 import { Card } from './shell/AppShell.jsx';
 import Badge from './ui/Badge.jsx';
 import KpiCard, { KpiGrid } from './ui/KpiCard.jsx';
-import { resumenCot, tramo } from '../lib/macroContexto.js';
+import { percentil, resumenCot, tramo } from '../lib/macroContexto.js';
+import { ESTADOS, EXPLICACIONES, balance, escenariosLiquidez, senales } from '../lib/macroSenales.js';
+import { edadDias, mesesDisponibles, nombreMes } from '../lib/analisisMacro.js';
 
 /**
  * Macro y liquidez: liquidez neta de la Fed, presión de efectivo en el mercado de fondeo, curva de tasas y posiciones de la CFTC en los
@@ -105,11 +107,354 @@ function CotTabla({ mercado, simbolo }) {
   );
 }
 
+
+const PUNTO = { favorable: 'bg-bull', neutral: 'bg-warn', adverso: 'bg-bear', 'sin-dato': 'bg-faint' };
+const TEXTO = { favorable: 'text-bull', neutral: 'text-warn', adverso: 'text-bear', 'sin-dato': 'text-faint' };
+
+/** Desplegable "¿Cómo funciona?" con qué es, cómo se lee y qué cuidado tener. */
+function Explica({ tema, titulo = '¿Cómo funciona y cómo se lee?' }) {
+  const e = EXPLICACIONES[tema];
+  if (!e) return null;
+  return (
+    <details className="mt-3 rounded-lg border border-line-soft px-3 py-2 text-xs text-dim" data-testid={`explica-${tema}`}>
+      <summary className="cursor-pointer font-semibold text-gray-300">{titulo}</summary>
+      <p className="mt-2"><b className="text-gray-200">Qué es. </b>{e.que}</p>
+      <p className="mt-1.5"><b className="text-gray-200">Cómo leerlo. </b>{e.como}</p>
+      <p className="mt-1.5"><b className="text-gray-200">Ojo. </b>{e.ojo}</p>
+    </details>
+  );
+}
+
+/** Línea mínima de una serie [[fecha, valor], ...]. `col` elige la columna de valor (para series con varias). */
+function Spark({ serie, col = 1, alto = 64, cero = false, etiqueta }) {
+  const pts = (serie ?? []).map((x) => x[col]).filter((v) => Number.isFinite(v));
+  if (pts.length < 2) return null;
+  const w = 320;
+  const lo = Math.min(cero ? 0 : Infinity, ...pts);
+  const hi = Math.max(cero ? 0 : -Infinity, ...pts);
+  const y = (v) => alto - ((v - lo) / (hi - lo || 1)) * (alto - 8) - 4;
+  const d = pts.map((v, i) => `${i ? 'L' : 'M'}${((i / (pts.length - 1)) * w).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+  return (
+    <svg viewBox={`0 0 ${w} ${alto}`} preserveAspectRatio="none" role="img" aria-label={etiqueta} style={{ width: '100%', height: alto }}>
+      {cero && <line x1="0" x2={w} y1={y(0)} y2={y(0)} stroke={THEME.grid} strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />}
+      <path d={d} fill="none" stroke={THEME.linea} strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+}
+
+function LecturaConjunto({ d }) {
+  const ls = senales(d);
+  const b = balance(ls);
+  const grupos = [...new Set(ls.map((l) => l.grupo))];
+  return (
+    <Card title="Lectura de conjunto" icon="regime">
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        <span className="font-semibold text-gray-100" data-testid="macro-balance-texto">{b.texto}</span>
+        <span className="flex items-center gap-3 text-xs text-dim">
+          <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-bull" />{b.favorable} favorables</span>
+          <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-warn" />{b.neutral} neutrales</span>
+          <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-bear" />{b.adverso} adversas</span>
+        </span>
+      </div>
+      <p className="mt-2 text-[11px] text-faint">
+        Cada fila convierte un dato en un estado con una regla fija y visible (umbrales de uso común, no calibrados contra BTC). Describen cómo está hoy el clima
+        de liquidez y de riesgo; no predicen el precio. Tocá una fila para ver la regla y cómo se lee el dato.
+      </p>
+      <div className="mt-3 flex flex-col gap-4">
+        {grupos.map((g) => (
+          <div key={g}>
+            <h3 className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-faint">{g}</h3>
+            <div className="flex flex-col divide-y divide-line-soft rounded-lg border border-line-soft">
+              {ls.filter((l) => l.grupo === g).map((l) => {
+                const e = EXPLICACIONES[l.tema];
+                return (
+                  <details key={l.id} className="group px-3 py-2" data-testid={`lectura-${l.id}`}>
+                    <summary className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                      <span className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${PUNTO[l.estado]}`} />
+                      <span className="min-w-[200px] font-semibold text-gray-200">{l.titulo}</span>
+                      <span className="tabular text-dim">{l.valor}</span>
+                      <span className={`ml-auto font-semibold ${TEXTO[l.estado]}`}>{ESTADOS[l.estado]}</span>
+                    </summary>
+                    <div className="mt-2 text-xs text-dim">
+                      <p className="text-gray-300">{l.lectura}</p>
+                      {l.regla && <p className="mt-1"><b className="text-gray-200">Regla. </b>{l.regla}</p>}
+                      {l.percentil != null && <p className="mt-1"><b className="text-gray-200">Contra su historia. </b>percentil {l.percentil.toFixed(0)} (el {l.percentil.toFixed(0)} % de las observaciones fue igual o menor).</p>}
+                      {e && (
+                        <>
+                          <p className="mt-1.5"><b className="text-gray-200">Qué es. </b>{e.que}</p>
+                          <p className="mt-1.5"><b className="text-gray-200">Cómo leerlo. </b>{e.como}</p>
+                          <p className="mt-1.5"><b className="text-gray-200">Ojo. </b>{e.ojo}</p>
+                        </>
+                      )}
+                    </div>
+                  </details>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+
+const TONO_TEMA = { favorable: 'text-bull', neutral: 'text-warn', adverso: 'text-bear', mixto: 'text-warn', 'sin-dato': 'text-faint' };
+const ETIQUETA_TEMA = { favorable: 'Favorable', neutral: 'Neutral', adverso: 'Adverso', mixto: 'Mixto', 'sin-dato': 'Sin dato' };
+
+/**
+ * Razonamiento mensual sobre el contexto (lo escribe un modelo de IA una vez por mes, el primer sábado desde el 17: analisis_macro_mensual.py).
+ * Es una opinión razonada con cifras citadas; no predice nada ni aconseja comprar o vender. Si falta el archivo o la clave, lo dice.
+ */
+function AnalisisMensual() {
+  const [j, setJ] = useState(undefined);
+  const [mesSel, setMesSel] = useState(null);
+
+  useEffect(() => {
+    let vivo = true;
+    fetch('/api/analisis-macro.json', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null)
+      .then((x) => { if (vivo) setJ(x); });
+    return () => { vivo = false; };
+  }, []);
+
+  if (j === undefined) return null;
+  const r = mesesDisponibles(j);
+  const m = r.meses.find((x) => x.mes === mesSel) ?? r.meses[0];
+  const dias = m ? edadDias(m.generadoAt) : null;
+  const a = m?.analisis;
+
+  return (
+    <Card
+      title="Razonamiento del analista (mensual)"
+      icon="regime"
+      actions={r.meses.length > 1 ? (
+        <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Mes del análisis">
+          {r.meses.map((x) => (
+            <button key={x.mes} type="button" className={`lt-btn${m.mes === x.mes ? ' is-active' : ''}`} aria-pressed={m.mes === x.mes} onClick={() => setMesSel(x.mes)}>{x.mes}</button>
+          ))}
+        </div>
+      ) : null}
+    >
+      <p className="text-[11px] text-faint">
+        Razonamiento sobre el contexto, no una predicción: lo escribe un modelo de IA a partir de los datos de esta pantalla y cita sus cifras. Es una opinión razonada
+        y puede equivocarse; no es asesoramiento financiero. Se genera una vez por mes, el primer sábado desde el día 17, cuando están publicados los datos semanales y
+        el repo está más calmado.
+      </p>
+
+      {!a && (
+        <p className="mt-3 text-sm text-dim" data-testid="analisis-vacio">
+          {r.estado === 'pendiente-clave' ? 'Todavía no hay análisis: falta cargar la clave de la API en la VM. Apenas esté, se genera el próximo sábado que corresponda.'
+            : r.estado === 'error' ? `El último intento falló${r.error?.mensaje ? ` (${r.error.mensaje})` : ''}. Se reintenta el próximo mes o a mano.`
+              : 'Todavía no hay un análisis generado. El primero se crea el primer sábado desde el día 17.'}
+        </p>
+      )}
+
+      {a && (
+        <div className="mt-3 flex flex-col gap-4" data-testid="analisis-contenido">
+          <div>
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-faint">
+              <span className="font-semibold text-gray-200">{nombreMes(m.mes)}</span>
+              <span>· generado el {m.generadoAt ?? '—'}{dias != null ? ` (hace ${dias} ${dias === 1 ? 'día' : 'días'})` : ''}</span>
+              {m.datosHasta && <span>· datos del {m.datosHasta}</span>}
+              {m.modelo && <span>· {m.modelo}</span>}
+              {m.uso?.costo_estimado_usd != null && <span>· ~US$ {m.uso.costo_estimado_usd}</span>}
+            </div>
+            {dias != null && dias > 35 && <p className="mt-1 text-[11px] text-warn">Este análisis tiene más de un mes: las lecturas de arriba se actualizan dos veces por día, éste no.</p>}
+            {r.error && r.estado === 'ok' && r.error.cuando && r.error.cuando > (m.generadoAt ?? '') && (
+              <p className="mt-1 text-[11px] text-warn">El último intento de actualizar falló ({r.error.mensaje}); se muestra el anterior.</p>
+            )}
+            {m.advertencias.length > 0 && (
+              <p className="mt-1 text-[11px] text-warn">Aviso: el texto incluye frases que suenan a pronóstico o consejo ({m.advertencias.join(', ')}). Leelo como opinión, no como predicción.</p>
+            )}
+            <h3 className="mt-2 text-base font-semibold text-gray-100">{a.titulo}</h3>
+            <p className="mt-1 text-sm text-gray-300">{a.resumen}</p>
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-2">
+            {a.temas.map((t) => (
+              <div key={t.nombre} className="rounded-lg border border-line-soft p-3" data-testid="analisis-tema">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-gray-200">{t.nombre}</span>
+                  <span className={`text-[11px] font-semibold ${TONO_TEMA[t.estado]}`}>{ETIQUETA_TEMA[t.estado]}</span>
+                </div>
+                <p className="mt-1 text-xs text-gray-300">{t.lectura}</p>
+                {t.evidencia.length > 0 && <ul className="mt-1.5 list-disc pl-4 text-[11px] text-dim">{t.evidencia.map((e) => <li key={e}>{e}</li>)}</ul>}
+                {t.matiz && <p className="mt-1.5 text-[11px] text-faint">Matiz: {t.matiz}</p>}
+              </div>
+            ))}
+          </div>
+
+          {a.tensiones.length > 0 && (
+            <div>
+              <h4 className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-faint">Tensiones entre indicadores</h4>
+              <ul className="list-disc pl-4 text-xs text-gray-300">{a.tensiones.map((x) => <li key={x}>{x}</li>)}</ul>
+            </div>
+          )}
+          {a.escenarios.length > 0 && (
+            <div>
+              <h4 className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-faint">Escenarios condicionales (si… entonces…, sin decir si van a ocurrir)</h4>
+              <div className="flex flex-col gap-2">
+                {a.escenarios.map((e) => (
+                  <div key={e.condicion} className="rounded-lg border border-line-soft px-3 py-2 text-xs">
+                    <p><b className="text-gray-200">Si </b><span className="text-gray-300">{e.condicion}</span></p>
+                    <p className="mt-0.5"><b className="text-gray-200">entonces </b><span className="text-gray-300">{e.efecto}</span> <span className="text-[10px] text-faint">({e.tipo})</span></p>
+                    {e.limite && <p className="mt-0.5 text-[11px] text-faint">Límite: {e.limite}</p>}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {a.vigilar.length > 0 && (
+            <div>
+              <h4 className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-faint">Qué vigilar</h4>
+              <ul className="flex flex-col gap-1 text-xs text-gray-300">
+                {a.vigilar.map((v) => <li key={v.dato}><b className="text-gray-200">{v.dato}.</b> {v.porQue}{v.umbral ? <span className="text-dim"> Umbral: {v.umbral}.</span> : null}</li>)}
+              </ul>
+            </div>
+          )}
+          {a.limites.length > 0 && (
+            <details className="rounded-lg border border-line-soft px-3 py-2 text-xs text-dim">
+              <summary className="cursor-pointer font-semibold text-gray-300">Límites de los datos</summary>
+              <ul className="mt-2 list-disc pl-4">{a.limites.map((x) => <li key={x}>{x}</li>)}</ul>
+            </details>
+          )}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function Escenarios({ d }) {
+  const e = escenariosLiquidez(d);
+  if (!e) return null;
+  return (
+    <Card title="Escenarios de liquidez (aritmética, no pronóstico)" icon="liquidity">
+      <p className="text-xs text-dim">
+        La liquidez neta es una resta: balance de la Fed − cuenta del Tesoro − reverse repo. Esa cuenta permite responder &quot;¿cuánto valdría si…?&quot; sin adivinar
+        nada: sólo muestra el efecto mecánico de que la cuenta del Tesoro se mueva, dejando lo demás igual.
+      </p>
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full text-xs">
+          <thead>
+            <tr className="text-[9.5px] uppercase tracking-wider text-faint">
+              <th className="px-2 pb-1 text-left font-semibold">Si…</th>
+              <th className="px-2 pb-1 text-right font-semibold">Cuenta del Tesoro</th>
+              <th className="px-2 pb-1 text-right font-semibold">Liquidez neta</th>
+              <th className="px-2 pb-1 text-right font-semibold">Cambio</th>
+            </tr>
+          </thead>
+          <tbody>
+            {e.map((f) => (
+              <tr key={f.id} className="border-t border-line-soft">
+                <td className="px-2 py-1.5 text-gray-200">{f.texto}</td>
+                <td className="tabular px-2 py-1.5 text-right text-dim">{t2(f.tga_t)}</td>
+                <td className="tabular px-2 py-1.5 text-right font-semibold text-gray-100">{t2(f.neta_t)}</td>
+                <td className={`tabular px-2 py-1.5 text-right ${f.delta_t > 0.0005 ? 'text-bull' : f.delta_t < -0.0005 ? 'text-bear' : 'text-dim'}`}>{f.id === 'hoy' ? '—' : `${sgn(f.delta_t, 2)} T`}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-2 text-[11px] text-faint">
+        No sabemos cuál de estos escenarios va a ocurrir, ni cuánto de un cambio de liquidez llega a los precios de los activos: esa relación no está medida acá. Una
+        proyección de precio basada en estos datos sería una opinión, no un cálculo.
+      </p>
+    </Card>
+  );
+}
+
+function CardFondeo({ f }) {
+  const col = (i) => (f.serie ?? []).map((x) => [x[0], x[i]]);
+  return (
+    <Card title="Fricción en el repo (NY Fed)" icon="derivatives">
+      <KpiGrid min={170}>
+        <KpiCard label="SOFR" value={`${f.sofr}%`} status={`IORB ${f.iorb}% · dato del ${f.fecha}`} />
+        <KpiCard label="TGCR (repo con Tesoros)" value={`${f.tgcr}%`} />
+        <KpiCard label="BGCR" value={f.bgcr == null ? '—' : `${f.bgcr}%`} empty={f.bgcr == null} />
+        <KpiCard label="SOFR − IORB" value={`${sgn(f.sofr_iorb_pb, 1)} pb`} info="Cuánto paga el repo por encima de lo que la Fed paga por las reservas." />
+        <KpiCard label="Cola p99 − IORB" value={`${sgn(f.p99_iorb_pb, 1)} pb`} info="El 1 % que más paga en el día. Es lo primero que se mueve cuando falta efectivo." />
+        <KpiCard label="SOFR − TGCR" value={`${sgn(f.sofr_tgcr_pb, 1)} pb`} info="Fricción de colateral: cuánto más caro es el repo general que el garantizado sólo con Tesoros." />
+        <KpiCard label="Abanico p99 − p1" value={`${f.dispersion_pb.toFixed(1)} pb`} info="Ancho del rango de tasas del día: se abre cuando el mercado se fragmenta." />
+        <KpiCard label="Volumen SOFR" value={`${Math.round(f.volumen_sofr_mm).toLocaleString('es-ES')} mM`} status={f.volumen_vs_media60 == null ? undefined : `${pc(f.volumen_vs_media60 - 1, 0)} vs media 60 d`} info="Miles de millones de USD operados en el día." />
+      </KpiGrid>
+      <div className="mt-4 grid gap-4 md:grid-cols-2">
+        <div>
+          <h3 className="mb-1 text-[11px] uppercase tracking-wider text-faint">Cola p99 − IORB, 6 meses (pb)</h3>
+          <Spark serie={col(2)} cero etiqueta="Percentil 99 de SOFR menos IORB, seis meses" />
+        </div>
+        <div>
+          <h3 className="mb-1 text-[11px] uppercase tracking-wider text-faint">SOFR − TGCR, 6 meses (pb)</h3>
+          <Spark serie={col(3)} cero etiqueta="SOFR menos TGCR, seis meses" />
+        </div>
+      </div>
+      <Explica tema="fondeo" />
+      <Explica tema="curva" titulo="¿Y la curva de tasas 10 − 2?" />
+    </Card>
+  );
+}
+
+function CardCredito({ c }) {
+  const [tema, setTema] = useState(null);
+  const fmtU = (it, v) => (it.unidad === 'millones USD' ? Math.round(v).toLocaleString('es-ES') : Math.abs(v) >= 100 ? v.toFixed(1) : v.toFixed(2));
+  return (
+    <Card title="Crédito, volatilidad y dólar" icon="warning">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {c.items.map((it) => {
+          const p = percentil(it.ultimo, it.serie.map((x) => x[1]));
+          return (
+            <div key={it.id} className="rounded-lg border border-line-soft p-3" data-testid={`credito-${it.id}`}>
+              <div className="text-[11px] text-faint">{it.nombre}</div>
+              <div className="tabular mt-1 text-lg font-semibold text-gray-100">{fmtU(it, it.ultimo)} <span className="text-[11px] font-normal text-faint">{it.unidad}</span></div>
+              <div className="tabular text-[11px] text-dim">
+                4 obs. {it.cambio_4 == null ? '—' : sgn(it.cambio_4, Math.abs(it.cambio_4) >= 100 ? 0 : 2)} · {p == null ? 'sin percentil' : `percentil ${p.toFixed(0)}`}
+              </div>
+              <div className="mt-2"><Spark serie={it.serie} alto={44} etiqueta={`${it.nombre}, historia semanal`} /></div>
+              <div className="text-[10px] text-faint">dato del {it.fecha}{it.nota ? ` · ${it.nota}` : ''}</div>
+            </div>
+          );
+        })}
+      </div>
+      {c.fallas && Object.keys(c.fallas).length > 0 && <p className="mt-2 text-[11px] text-warn">No se pudieron actualizar: {Object.keys(c.fallas).join(', ')}.</p>}
+      <p className="mt-2 text-[11px] text-faint">Historia semanal de 5 años (los índices de crédito de FRED sólo traen unos 3). El percentil compara con esa ventana.</p>
+      <div className="mt-1 flex flex-wrap gap-1" role="group" aria-label="Explicaciones">
+        {[['credito', 'Spreads de crédito'], ['volatilidad', 'VIX y MOVE'], ['condiciones', 'NFCI y estrés'], ['dolar', 'Dólar y swaps']].map(([k, t]) => (
+          <button key={k} type="button" className={`lt-btn${tema === k ? ' is-active' : ''}`} aria-pressed={tema === k} onClick={() => setTema(tema === k ? null : k)}>{t}</button>
+        ))}
+      </div>
+      {tema && <Explica tema={tema} titulo="Cómo funciona y cómo se lee" />}
+    </Card>
+  );
+}
+
+function CardMmf({ m }) {
+  const ids = Object.keys(m.series);
+  return (
+    <Card title="Fondos del mercado monetario (OFR)" icon="flows">
+      <KpiGrid min={190}>
+        {ids.map((id) => {
+          const s = m.series[id];
+          return <KpiCard key={id} label={s.nombre} value={t2(s.ultimo_t)} status={s.cambio_3m_t == null ? `mes de ${s.fecha}` : `3 meses ${sgn(s.cambio_3m_t, 2)} T · ${s.fecha}`} statusTone={undefined} />;
+        })}
+      </KpiGrid>
+      {m.series.total && (
+        <>
+          <h3 className="mb-1 mt-4 text-[11px] uppercase tracking-wider text-faint">Activos totales, 5 años (billones de USD, mensual)</h3>
+          <Spark serie={m.series.total.serie} alto={70} etiqueta="Activos totales de fondos monetarios" />
+        </>
+      )}
+      <Explica tema="mmf" />
+    </Card>
+  );
+}
+
 export default function MacroLiquidez() {
   const [d, setD] = useState(null);
   const [error, setError] = useState(null);
   const [cual, setCual] = useState('3y');
   const [mercado, setMercado] = useState('BTC');
+  const [tenor, setTenor] = useState('10Y');
 
   useEffect(() => {
     let vivo = true;
@@ -127,6 +472,7 @@ export default function MacroLiquidez() {
   const res = liq?.resumen;
   const ta = d.tasas;
   const mercados = d.cot?.mercados ?? {};
+  const tenores = d.cot_ust?.mercados ?? {};
   const serie = tramo(liq?.serie ?? [], cual);
   const desact = (s) => s?.desactualizado && <Badge tone="warn" size="sm">desactualizado</Badge>;
 
@@ -134,9 +480,13 @@ export default function MacroLiquidez() {
     <div className="flex flex-col gap-4">
       <Card>
         <p className="text-sm text-gray-300">{d.aviso}</p>
-        <p className="mt-1 text-[11px] text-faint">Generado el {d.generado_at} UTC. Fuentes: FRED (Reserva Federal de St. Louis) y CFTC, series públicas.</p>
+        <p className="mt-1 text-[11px] text-faint">Generado el {d.generado_at} UTC. Fuentes: FRED (Reserva Federal de St. Louis), NY Fed, OFR, CFTC y Yahoo Finance (sólo el MOVE), series públicas.</p>
         {d.errores && <p className="mt-1 text-[11px] text-warn">Algunas fuentes fallaron en la última corrida: {Object.keys(d.errores).join(', ')}.</p>}
       </Card>
+
+      <LecturaConjunto d={d} />
+      <AnalisisMensual />
+      <Escenarios d={d} />
 
       <Card title="Liquidez neta de la Fed" icon="liquidity" actions={desact(liq)}>
         {!res ? <p className="text-sm text-faint">Sin datos.</p> : (
@@ -156,6 +506,7 @@ export default function MacroLiquidez() {
             </div>
             <GraficoLiquidez serie={serie} />
             {!res.en_rango_sano && <p className="mt-2 text-[11px] text-warn">El valor cae fuera del rango esperado (3–9 T): revisar las unidades antes de usarlo.</p>}
+            <Explica tema="liquidez" />
           </>
         )}
       </Card>
@@ -175,6 +526,23 @@ export default function MacroLiquidez() {
         )}
       </Card>
 
+      {d.fondeo && <CardFondeo f={d.fondeo} />}
+      {d.credito && <CardCredito c={d.credito} />}
+      {d.fondos_monetarios && <CardMmf m={d.fondos_monetarios} />}
+
+      {Object.keys(tenores).length > 0 && (
+        <Card
+          title="Bonos del Tesoro: fondos apalancados (CFTC)"
+          icon="warning"
+          actions={<div className="flex items-center gap-2">{desact(d.cot_ust)}{Object.keys(tenores).map((k) => (
+            <button key={k} type="button" className={`lt-btn${tenor === k ? ' is-active' : ''}`} aria-pressed={tenor === k} onClick={() => setTenor(k)}>{k}</button>
+          ))}</div>}
+        >
+          {tenores[tenor] ? <CotTabla mercado={tenores[tenor]} simbolo={`Bono del Tesoro a ${tenor}`} /> : <p className="text-sm text-faint">Sin datos.</p>}
+          <Explica tema="cotUst" />
+        </Card>
+      )}
+
       <Card
         title="Posicionamiento CME (CFTC)"
         icon="flows"
@@ -183,6 +551,7 @@ export default function MacroLiquidez() {
         ))}</div>}
       >
         {mercados[mercado] ? <CotTabla mercado={mercados[mercado]} simbolo={mercado} /> : <p className="text-sm text-faint">Sin datos del COT.</p>}
+        <Explica tema="cotCripto" />
       </Card>
     </div>
   );

@@ -6,6 +6,10 @@ Qué escribe (en LIQ_DATA_DIR, por defecto ~/liq-collector): macro_contexto.json
   * liquidez_neta : liquidez neta de la Fed = WALCL − WTREGEN − RRPONTSYD, semanal (fechas de WALCL), desde 2021.
   * tasas         : SOFR, IORB, bono a 2 y a 10 años; spread SOFR−IORB (presión de efectivo) y curva 10−2, con serie diaria de 1 año.
   * cot           : posiciones de la CFTC (TFF, futuros CME de Bitcoin y Ether) por categoría, 5 años semanales, en contratos.
+  * fondeo        : SOFR, BGCR y TGCR del NY Fed con sus percentiles 1/99 y volúmenes; fricción contra IORB (180 días diarios).
+  * credito       : spreads High Yield/IG, índice MOVE, VIX, condiciones financieras (NFCI, St. Louis), dólar amplio y líneas swap de la Fed (5 años semanales).
+  * fondos_monetarios : fondos del mercado monetario (OFR, mensual): total, en Tesoros y en repos.
+  * cot_ust       : posiciones de la CFTC en futuros de bonos del Tesoro de 2, 5 y 10 años (fondos apalancados: base trade).
 
 ES CONTEXTO, NO UNA SEÑAL. Nada de esto se validó contra el retorno de BTC y no entra al régimen del informe (`classify_regime` no se toca):
 el JSON lleva ese aviso y la pantalla lo repite. Es la versión con historia de lo que `informe/collector.py` calcula sólo para el último día.
@@ -39,7 +43,28 @@ MERCADOS_COT = {"BTC": "BITCOIN - CHICAGO MERCANTILE EXCHANGE", "ETH": "ETHER CA
 DESDE_LIQUIDEZ = "2021-01-01"
 SEMANAS_COT = 260
 DIAS_TASAS = 365
+SECCIONES = ("liquidez_neta", "tasas", "cot", "fondeo", "credito", "fondos_monetarios", "cot_ust")
 RANGO_SANO_T = (3.0, 9.0)                       # billones de USD: fuera de acá algo cambió de unidades
+
+NYFED_URL = "https://markets.newyorkfed.org/api/rates/secured/{tipo}/search.json"
+OFR_URL = "https://data.financialresearch.gov/v1/series/timeseries"
+YAHOO_URL = "https://query1.finance.yahoo.com/v8/finance/chart/%5EMOVE"      # no oficial: el MOVE es de ICE/BofA y no está en FRED
+DIAS_FONDEO = 180
+ANIOS_CREDITO = 5
+MESES_OFR = 60
+FRED_CREDITO = [   # (id, serie FRED, nombre, unidad)
+    ("hy", "BAMLH0A0HYM2", "Spread de crédito High Yield", "%"),
+    ("ig", "BAMLC0A0CM", "Spread de crédito Investment Grade", "%"),
+    ("vix", "VIXCLS", "VIX (volatilidad de acciones)", "pts"),
+    ("nfci", "NFCI", "Condiciones financieras (Chicago Fed, NFCI)", "índice"),
+    ("stlfsi", "STLFSI4", "Estrés financiero (St. Louis Fed)", "índice"),
+    ("dolar", "DTWEXBGS", "Dólar amplio (ponderado por comercio)", "índice"),
+    ("swaps", "SWPT", "Líneas swap de la Fed con otros bancos centrales", "millones USD"),
+]
+OFR_MMF = [("total", "MMF-MMF_TOT-M", "Fondos monetarios: activos totales"),
+           ("tesoros", "MMF-MMF_T_TOT-M", "En letras y bonos del Tesoro"),
+           ("repos", "MMF-MMF_RP_TOT-M", "En repos (prestan efectivo contra colateral)")]
+COT_UST = {"2Y": "UST 2Y NOTE - CHICAGO BOARD OF TRADE", "5Y": "UST 5Y NOTE - CHICAGO BOARD OF TRADE", "10Y": "UST 10Y NOTE - CHICAGO BOARD OF TRADE"}
 
 AVISO = ("Contexto, no señal: estas series no se validaron contra el retorno de BTC ni alimentan el régimen del informe. "
          "Sirven para ubicarse, no para operar.")
@@ -136,6 +161,87 @@ def armar_cot(rows: List[dict]) -> Optional[dict]:
     return {"contrato": rows[0].get("contract_units"), "ultima_fecha": serie[-1]["fecha"], "serie": serie}
 
 
+def muestreo_semanal(serie: List[Tuple[str, float]], maximo: int) -> List[List]:
+    """Una observación por semana ISO (la última de cada una) y sólo las últimas `maximo`: series diarias de 5 años pesan demasiado para el navegador."""
+    por_semana: Dict[Tuple[int, int], Tuple[str, float]] = {}
+    for f, v in sorted(serie):
+        y, w, _ = date.fromisoformat(f).isocalendar()
+        por_semana[(y, w)] = (f, v)
+    return [[f, v] for f, v in sorted(por_semana.values())][-maximo:]
+
+
+def item_serie(id_: str, nombre: str, unidad: str, semanal: List[List], nota: Optional[str] = None) -> Optional[dict]:
+    """Último valor, cambio contra 4 observaciones atrás y la serie. None si no hay datos."""
+    if not semanal:
+        return None
+    u = semanal[-1]
+    c4 = round(u[1] - semanal[-5][1], 4) if len(semanal) >= 5 else None
+    out = {"id": id_, "nombre": nombre, "unidad": unidad, "fecha": u[0], "ultimo": round(u[1], 4), "cambio_4": c4,
+           "serie": [[f, round(v, 4)] for f, v in semanal]}
+    if nota:
+        out["nota"] = nota
+    return out
+
+
+def armar_fondeo(sofr: List[dict], bgcr: List[dict], tgcr: List[dict], iorb: List[Tuple[str, float]], hoy: str) -> Optional[dict]:
+    """
+    Filas crudas del NY Fed (SOFR, BGCR, TGCR) a fricción de fondeo. Todo en puntos básicos salvo tasas (%) y volúmenes (miles de millones de USD).
+      sofr_iorb_pb   : SOFR - IORB (ya estaba en `tasas`; acá va junto al resto).
+      p99_iorb_pb    : percentil 99 de las operaciones de SOFR - IORB: la "cola" de quienes pagan más; es lo primero que se mueve en una escasez.
+      sofr_tgcr_pb   : SOFR - TGCR: cuánto más caro es el repo general frente al repo sólo contra Tesoros (fricción de colateral).
+      dispersion_pb  : p99 - p1 de SOFR: ancho del abanico de tasas del día.
+    """
+    def por_fecha(rows):
+        d = {}
+        for r in rows:
+            if str(r.get("effectiveDate", "")) <= hoy and r.get("percentRate") is not None:
+                d[r["effectiveDate"]] = r                     # si hay revisiones queda la última
+        return d
+
+    S, B, T = por_fecha(sofr), por_fecha(bgcr), por_fecha(tgcr)
+    iorb = [(f, v) for f, v in iorb if f <= hoy]
+    fechas = sorted(f for f in S if f in T)
+    if not fechas or not iorb:
+        return None
+    serie = []
+    for f in fechas[-DIAS_FONDEO:]:
+        i = _vigente(iorb, f)
+        if i is None:
+            continue
+        s_, t_ = S[f], T[f]
+        serie.append([f, round((s_["percentRate"] - i) * 100, 1), round((s_["percentPercentile99"] - i) * 100, 1),
+                      round((s_["percentRate"] - t_["percentRate"]) * 100, 1),
+                      round((s_["percentPercentile99"] - s_["percentPercentile1"]) * 100, 1), s_.get("volumeInBillions")])
+    if not serie:
+        return None
+    f = serie[-1][0]
+    vols = [x[5] for x in serie[-61:-1] if x[5]]
+    vol_hoy = serie[-1][5]
+    return {
+        "fecha": f, "iorb": _vigente(iorb, f), "sofr": S[f]["percentRate"], "tgcr": T[f]["percentRate"],
+        "bgcr": B[f]["percentRate"] if f in B else None,
+        "sofr_iorb_pb": serie[-1][1], "p99_iorb_pb": serie[-1][2], "sofr_tgcr_pb": serie[-1][3], "dispersion_pb": serie[-1][4],
+        "volumen_sofr_mm": vol_hoy, "volumen_bgcr_mm": B[f].get("volumeInBillions") if f in B else None,
+        "volumen_tgcr_mm": T[f].get("volumeInBillions"),
+        "volumen_vs_media60": round(vol_hoy / (sum(vols) / len(vols)), 3) if vol_hoy and vols else None,
+        "columnas": ["fecha", "sofr_iorb_pb", "p99_iorb_pb", "sofr_tgcr_pb", "dispersion_pb", "volumen_sofr_mm"],
+        "serie": serie,
+    }
+
+
+def armar_ofr(series: Dict[str, List[List]]) -> Optional[dict]:
+    """Series mensuales de OFR (en USD) a billones de USD con cambio a 3 meses. Se ignoran las vacías."""
+    out = {}
+    for id_, _mnem, nombre in OFR_MMF:
+        filas = [[f, v / 1e12] for f, v in (series.get(id_) or []) if v is not None][-MESES_OFR:]
+        if not filas:
+            continue
+        c3 = round(filas[-1][1] - filas[-4][1], 4) if len(filas) >= 4 else None
+        out[id_] = {"nombre": nombre, "fecha": filas[-1][0], "ultimo_t": round(filas[-1][1], 4), "cambio_3m_t": c3,
+                    "serie": [[f, round(v, 4)] for f, v in filas]}
+    return {"series": out} if out else None
+
+
 # ───────────────────────────── red ─────────────────────────────
 
 def cargar_clave() -> Optional[str]:
@@ -163,6 +269,27 @@ def cftc_filas(mercado: str, semanas: int) -> List[dict]:
                                        "$limit": semanas}, timeout=40)
     r.raise_for_status()
     return r.json()
+
+
+def nyfed_filas(tipo: str, dias: int) -> List[dict]:
+    desde = (date.today() - timedelta(days=dias)).isoformat()
+    r = requests.get(NYFED_URL.format(tipo=tipo), params={"startDate": desde, "endDate": date.today().isoformat()}, timeout=40)
+    r.raise_for_status()
+    return r.json().get("refRates", [])
+
+
+def ofr_serie(mnemonico: str) -> List[List]:
+    r = requests.get(OFR_URL, params={"mnemonic": mnemonico}, timeout=40, headers={"User-Agent": "Mozilla/5.0"})
+    r.raise_for_status()
+    return r.json()
+
+
+def move_semanal(anios: int) -> List[Tuple[str, float]]:
+    r = requests.get(YAHOO_URL, params={"range": f"{anios}y", "interval": "1wk"}, timeout=30, headers={"User-Agent": "Mozilla/5.0"})
+    r.raise_for_status()
+    res = r.json()["chart"]["result"][0]
+    cierres = res["indicators"]["quote"][0]["close"]
+    return [(datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%d"), c) for t, c in zip(res["timestamp"], cierres) if c is not None]
 
 
 def _previo(ruta: Path) -> dict:
@@ -214,19 +341,68 @@ def main() -> int:
                 mercados[sim] = m
         return {"mercados": mercados} if mercados else None
 
+    def _fondeo():
+        if not clave:
+            raise RuntimeError("falta FRED_API_KEY")
+        desde = (date.today() - timedelta(days=DIAS_FONDEO + 30)).isoformat()
+        return armar_fondeo(nyfed_filas("sofr", DIAS_FONDEO + 30), nyfed_filas("bgcr", DIAS_FONDEO + 30), nyfed_filas("tgcr", DIAS_FONDEO + 30),
+                            fred_obs("IORB", clave, desde), hoy)
+
+    def _credito():
+        if not clave:
+            raise RuntimeError("falta FRED_API_KEY")
+        desde = (date.today() - timedelta(days=365 * ANIOS_CREDITO + 14)).isoformat()
+        items, fallas = [], {}
+        for id_, serie_fred, nombre, unidad in FRED_CREDITO:
+            try:
+                it = item_serie(id_, nombre, unidad, muestreo_semanal(fred_obs(serie_fred, clave, desde), 52 * ANIOS_CREDITO))
+                if it:
+                    items.append(it)
+            except Exception as e:                      # noqa: BLE001
+                fallas[id_] = type(e).__name__
+        try:
+            it = item_serie("move", "MOVE (volatilidad de bonos del Tesoro)", "pts", muestreo_semanal(move_semanal(ANIOS_CREDITO), 52 * ANIOS_CREDITO),
+                            nota="Fuente no oficial (Yahoo Finance): el MOVE es de ICE/BofA y no está en FRED.")
+            if it:
+                items.append(it)
+        except Exception as e:                          # noqa: BLE001
+            fallas["move"] = type(e).__name__
+        return {"items": items, "fallas": fallas} if items else None
+
+    def _ofr():
+        series = {}
+        for id_, mnem, _n in OFR_MMF:
+            try:
+                series[id_] = ofr_serie(mnem)
+            except Exception:                           # noqa: BLE001
+                pass
+        return armar_ofr(series)
+
+    def _cot_ust():
+        mercados = {}
+        for tenor, nombre in COT_UST.items():
+            m = armar_cot(cftc_filas(nombre, SEMANAS_COT))
+            if m:
+                mercados[tenor] = m
+        return {"mercados": mercados} if mercados else None
+
     seccion("liquidez_neta", _liq)
     seccion("tasas", _tasas)
     seccion("cot", _cot)
+    seccion("fondeo", _fondeo)
+    seccion("credito", _credito)
+    seccion("fondos_monetarios", _ofr)
+    seccion("cot_ust", _cot_ust)
     if errores:
         out["errores"] = errores
         for k in errores:
             print(f"{ahora} contexto_macro: {k}: {errores[k]}", flush=True)
-    if not any(k in out for k in ("liquidez_neta", "tasas", "cot")):
+    if not any(k in out for k in SECCIONES):
         return 1                                # nada que escribir: se deja el archivo anterior
     tmp = ruta.with_name(ruta.name + ".tmp")
     tmp.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     os.replace(tmp, ruta)
-    print(f"{ahora} contexto_macro: ok ({', '.join(k for k in ('liquidez_neta', 'tasas', 'cot') if k in out)})"
+    print(f"{ahora} contexto_macro: ok ({', '.join(k for k in SECCIONES if k in out)})"
           f"{' · con errores' if errores else ''}", flush=True)
     return 0 if not errores else 2
 

@@ -6,6 +6,7 @@ import StrategyPanel from './StrategyPanel.jsx';
 import MapaSimple from './MapaSimple.jsx';
 import { fmtPrecio } from '../lib/fmtPrecio.js';
 import { useLiveMarket } from '../hooks/useLiveMarket.js';
+import Tooltip from './ui/Tooltip.jsx';
 
 /**
  * LiquidationMap — dashboard de pools de liquidación BTC/USDT.
@@ -713,7 +714,16 @@ function StatStrip({ data, pools, price, resumenEventos = null, isPrimary, symbo
       label: 'Presión',
       value: `${S.skew > 0 ? '+' : ''}${S.skew.toFixed(0)}%`,
       color: S.skew > 0 ? '#00e676' : '#ff5252',
-      hint: S.skew > 0 ? 'hacia arriba' : 'hacia abajo',
+      hint: S.skew > 0 ? 'más liquidez arriba' : 'más liquidez abajo',
+      info: (
+        <>
+          <b className="text-gray-200">Qué es.</b> Un balance simple de volumen: (shorts arriba − longs abajo) / (la suma de los dos). Positivo: hay más liquidez
+          por encima del precio que por debajo; negativo, al revés.
+          <br /><b className="text-gray-200">Ahora.</b> {fmtBtc(S.above)} {unidad} arriba y {fmtBtc(S.below)} {unidad} abajo.
+          <br /><b className="text-gray-200">Ojo.</b> No mira la distancia: suma todo lo que hay en el rango visible, esté pegado al precio o lejos. Dice dónde está el
+          grueso de la liquidez, no cuál lado se alcanza primero (eso lo muestra el Imán). No es un pronóstico.
+        </>
+      ),
     },
     {
       // Score de imán (M2): pondera cada pool por volumen Y cercanía, no
@@ -734,8 +744,19 @@ function StatStrip({ data, pools, price, resumenEventos = null, isPrimary, symbo
         : '—',
       color: magnetSrc ? (magnetSrc.score >= 0 ? '#00e676' : '#ff5252') : '#d1d5db',
       hint: magnetSrc
-        ? (magnetSrc.score > 0 ? 'liquidez cercana tira arriba' : 'liquidez cercana tira abajo')
+        ? (magnetSrc.score > 0 ? 'más liquidez cercana arriba' : 'más liquidez cercana abajo')
         : null,
+      info: (
+        <>
+          <b className="text-gray-200">Qué es.</b> Pesa cada pool por su monto y por qué tan cerca está del precio: monto / (1 + distancia / 2 %)². Un pool al 2 % pesa
+          la cuarta parte de uno pegado al precio; al 4 %, 1/9; al 10 %, 1/36. El resultado es (peso arriba − peso abajo) / (peso total): positivo, la liquidez
+          cercana está sobre todo arriba; negativo, abajo.
+          <br /><b className="text-gray-200">Si no coincide con la Presión.</b> Hay más liquidez total de un lado, pero la del otro lado está más cerca. Los niveles
+          concretos están en &quot;Pared cercana&quot; y &quot;Mayor pool&quot;.
+          <br /><b className="text-gray-200">Ojo.</b> Describe dónde queda la liquidez más accesible; no se pudo probar que anticipe hacia dónde va el precio. Además
+          el score se mueve solo cuando el precio barre pools (si sube y barre shorts, baja). No es un pronóstico.
+        </>
+      ),
     },
     {
       // El nombre cambia con lo que se está mostrando: con el modelo por
@@ -789,8 +810,9 @@ function StatStrip({ data, pools, price, resumenEventos = null, isPrimary, symbo
     <div className={`mt-3 grid grid-cols-2 gap-px overflow-hidden rounded border border-line bg-line sm:grid-cols-3 ${cells.length > 6 ? 'lg:grid-cols-7' : 'lg:grid-cols-6'}`}>
       {cells.map((c) => (
         <div key={c.label} className="bg-surface px-3 py-2">
-          <div className="text-[10px] uppercase tracking-wider text-gray-600">
-            {c.label}
+          <div className="flex items-center gap-1">
+            <span className="text-[10px] uppercase tracking-wider text-gray-600">{c.label}</span>
+            {c.info && <Tooltip content={c.info} maxWidth={340} />}
           </div>
           <div
             className="font-mono text-sm font-medium tabular-nums"

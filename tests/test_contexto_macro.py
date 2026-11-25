@@ -6,6 +6,15 @@ import pytest
 import contexto_macro as M
 
 
+@pytest.fixture(autouse=True)
+def _sin_red_nueva(monkeypatch):
+    """Los tests de main() no deben tocar la red: NY Fed, OFR y Yahoo fallan como si no hubiera conexión."""
+    def sin_red(*a, **k):
+        raise RuntimeError("sin red")
+    for nombre in ("nyfed_filas", "ofr_serie", "move_semanal"):
+        monkeypatch.setattr(M, nombre, sin_red)
+
+
 def test_liquidez_neta_unidades_y_alineacion():
     # WALCL y WTREGEN en MILLONES; RRPONTSYD en MILES DE MILLONES. 6.741.452 − 916.613 millones = 5,824839 billones; RRP 0,401 mil millones = 0,000401 billones
     walcl = [("2026-11-04", 6_700_000.0), ("2026-11-11", 6_720_000.0), ("2026-11-18", 6_741_452.0)]
@@ -102,3 +111,60 @@ def test_main_sin_nada_no_pisa_el_archivo(tmp_path, monkeypatch):
     monkeypatch.setattr(M, "cftc_filas", lambda m, n: (_ for _ in ()).throw(RuntimeError("sin red")))
     assert M.main() == 1
     assert json.loads((tmp_path / M.SALIDA).read_text(encoding="utf-8")) == {"bueno": True}
+
+
+# ───────────── fondeo, crédito, fondos monetarios ─────────────
+
+def _fila_ny(f, tasa, p1, p99, vol=3000):
+    return {"effectiveDate": f, "percentRate": tasa, "percentPercentile1": p1, "percentPercentile99": p99, "volumeInBillions": vol}
+
+
+def test_muestreo_semanal_una_por_semana_y_tope():
+    # 17/11 (lun) a 23/11 (dom) es una semana ISO: queda la última (21/11); la siguiente tiene una sola
+    s = [("2026-11-17", 1.0), ("2026-11-19", 2.0), ("2026-11-21", 3.0), ("2026-11-24", 4.0)]
+    assert M.muestreo_semanal(s, 10) == [["2026-11-21", 3.0], ["2026-11-24", 4.0]]
+    assert M.muestreo_semanal(s, 1) == [["2026-11-24", 4.0]]                       # el tope se queda con las más nuevas
+    assert M.muestreo_semanal([], 5) == []
+    # desordenadas: se ordenan antes
+    assert M.muestreo_semanal([("2026-11-24", 4.0), ("2026-11-17", 1.0)], 5) == [["2026-11-17", 1.0], ["2026-11-24", 4.0]]
+
+
+def test_item_serie_cambio_a_cuatro_observaciones():
+    sem = [[f"2026-10-{d:02d}", float(d)] for d in (1, 8, 15, 22, 29)]
+    it = M.item_serie("x", "X", "%", sem)
+    assert it["ultimo"] == 29.0 and it["cambio_4"] == 28.0 and it["fecha"] == "2026-10-29"      # 29 - 1
+    assert M.item_serie("x", "X", "%", sem[:4])["cambio_4"] is None                              # con 4 puntos no hay 4 atrás: no se inventa
+    assert M.item_serie("x", "X", "%", []) is None
+    assert M.item_serie("x", "X", "%", sem, nota="n")["nota"] == "n"
+
+
+def test_armar_fondeo_friccion_y_descarte_de_futuro():
+    iorb = [("2026-11-01", 3.90), ("2026-11-25", 3.65)]                              # el 25 es futuro respecto de hoy=2026-11-24
+    sofr = [_fila_ny("2026-11-23", 3.90, 3.82, 3.99, 3100), _fila_ny("2026-11-24", 3.94, 3.87, 4.02, 3158), _fila_ny("2026-11-30", 9.0, 1, 9, 1)]
+    tgcr = [_fila_ny("2026-11-23", 3.90, 3.82, 3.95), _fila_ny("2026-11-24", 3.92, 3.84, 3.95)]
+    bgcr = [_fila_ny("2026-11-24", 3.92, 3.84, 3.98, 1271)]
+    f = M.armar_fondeo(sofr, bgcr, tgcr, iorb, hoy="2026-11-24")
+    assert f["fecha"] == "2026-11-24" and f["iorb"] == 3.90
+    assert f["sofr_iorb_pb"] == 4.0 and f["p99_iorb_pb"] == 12.0                     # (3,94-3,90)*100 ; (4,02-3,90)*100
+    assert f["sofr_tgcr_pb"] == 2.0 and f["dispersion_pb"] == 15.0                  # (3,94-3,92)*100 ; (4,02-3,87)*100
+    assert f["bgcr"] == 3.92 and f["volumen_bgcr_mm"] == 1271
+    assert f["volumen_vs_media60"] == pytest.approx(3158 / 3100, abs=1e-3)           # contra los días ANTERIORES, no contra sí mismo
+    assert len(f["serie"]) == 2 and f["serie"][-1][1] == 4.0
+    assert len(f["serie"][0]) == len(f["columnas"])
+    # un SOFR futuro no se cuela como "último"
+    assert M.armar_fondeo(sofr, bgcr, tgcr, iorb, hoy="2026-11-24")["sofr"] == 3.94
+    # sin IORB o sin días en común: None
+    assert M.armar_fondeo(sofr, bgcr, tgcr, [], hoy="2026-11-24") is None
+    assert M.armar_fondeo(sofr, bgcr, [_fila_ny("2026-10-01", 3.9, 3.8, 4.0)], iorb, hoy="2026-11-24") is None
+    # BGCR faltante: el resto sigue
+    assert M.armar_fondeo(sofr, [], tgcr, iorb, hoy="2026-11-24")["bgcr"] is None
+
+
+def test_armar_ofr_a_billones_y_cambio_trimestral():
+    mmf = [["2026-07-31", 8.0e12], ["2026-08-31", 8.5e12], ["2026-09-30", 8.4e12], ["2026-10-31", 8.6e12]]
+    r = M.armar_ofr({"total": mmf, "tesoros": [], "repos": [["2026-10-31", None]]})
+    assert set(r["series"]) == {"total"}                                              # las vacías o de puros None se ignoran
+    t = r["series"]["total"]
+    assert t["ultimo_t"] == 8.6 and t["cambio_3m_t"] == pytest.approx(0.6) and t["fecha"] == "2026-10-31"
+    assert M.armar_ofr({"total": mmf[:3]})["series"]["total"]["cambio_3m_t"] is None  # con 3 meses no hay 3 atrás
+    assert M.armar_ofr({}) is None

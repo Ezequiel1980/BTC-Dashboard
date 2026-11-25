@@ -1,0 +1,54 @@
+{
+  "aviso": "Razonamiento sobre el contexto, no una predicción: lo escribe un modelo de IA a partir de los datos de esta pantalla, con las cifras que cita. Es una opinión razonada y puede equivocarse; no es asesoramiento financiero.",
+  "estado": "ok",
+  "ultimo_error": null,
+  "actual": {
+    "mes": "2026-11",
+    "generado_at": "2026-11-21T23:50:00Z",
+    "datos_hasta": "2026-11-21T22:25:00Z",
+    "modelo": "claude-opus-5-5",
+    "advertencias": [],
+    "uso": { "entrada_tokens": 3100, "salida_tokens": 3900, "costo_estimado_usd": 0.0904 },
+    "analisis": {
+      "titulo": "EJEMPLO DE DESARROLLO (no es un análisis real): liquidez estable, fondeo holgado y crédito sin tensión",
+      "resumen": "Texto de ejemplo para probar la pantalla. Un análisis real resume en 3 a 5 oraciones el estado del sistema con cifras fechadas: la liquidez neta de la Fed, el fondeo en el repo, el crédito, la volatilidad, el dólar y el apalancamiento.",
+      "temas": [
+        {
+          "nombre": "Liquidez de la Fed",
+          "estado": "neutral",
+          "lectura": "Ejemplo: la liquidez neta casi no cambió en el mes.",
+          "evidencia": ["Liquidez neta 5,82 T (dato del 2026-11-18), +0,02 T en 4 semanas."],
+          "matiz": "Ejemplo: el cambio es chico frente a la variación de la cuenta del Tesoro."
+        },
+        {
+          "nombre": "Fondeo (repo)",
+          "estado": "favorable",
+          "lectura": "Ejemplo: el repo paga apenas por encima de lo que la Fed paga por reservas.",
+          "evidencia": ["SOFR − IORB +4,0 pb (dato del 2026-11-24)."],
+          "matiz": ""
+        },
+        {
+          "nombre": "Crédito y volatilidad",
+          "estado": "mixto",
+          "lectura": "Ejemplo: spreads de crédito contenidos pero volatilidad de acciones alta.",
+          "evidencia": ["HY 3,63 % (2026-11-23).", "VIX 26,6 (2026-11-23)."],
+          "matiz": "Ejemplo: el VIX tuvo un pico de 35,9 días antes."
+        }
+      ],
+      "tensiones": ["Ejemplo: el crédito no refleja el nerviosismo que muestra la volatilidad de acciones."],
+      "escenarios_condicionales": [
+        {
+          "condicion": "Ejemplo: la cuenta del Tesoro sube 0,2 T con el balance de la Fed y el reverse repo constantes",
+          "efecto": "la liquidez neta baja 0,2 T, de 5,82 T a 5,62 T",
+          "tipo": "aritmetico",
+          "limite": "No dice si la cuenta del Tesoro va a subir."
+        }
+      ],
+      "que_vigilar": [
+        { "dato": "Cola p99 − IORB", "por_que": "Ejemplo: es lo primero que se mueve si falta efectivo.", "umbral": "sostenido por encima de +20 pb" }
+      ],
+      "limites_de_los_datos": ["Ejemplo: el índice del dólar se publica con 5 días de atraso.", "Ejemplo: el MOVE es de una fuente no oficial."]
+    }
+  },
+  "anteriores": []
+}
