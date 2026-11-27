@@ -168,9 +168,12 @@ def tabla() -> Dict:
     inflaría las cuatro con la misma muestra vieja.
     """
     trades = _leer_trades()
+    # Las virtuales duplicadas (misma idea registrada en ciclos sucesivos, ver
+    # marcar_virtuales_duplicadas.py) se conservan en el archivo pero no cuentan.
     resueltos = [t for t in trades
                  if t.get("estado") in ESTADOS_RESUELTOS
-                 and t.get("r_multiple") is not None]
+                 and t.get("r_multiple") is not None
+                 and not t.get("duplicada_de")]
 
     por_variante: Dict[str, List[Dict]] = defaultdict(list)
     por_variante_setup: Dict[str, Dict[str, List[Dict]]] = defaultdict(

@@ -103,6 +103,19 @@ def _ya_registrada(order_link_id: str) -> bool:
                for t in _leer_trades().get("trades") or [])
 
 
+ESTADOS_VIVOS = ("pendiente", "colocada", "abierto", "abierto_paper")
+
+
+def virtual_viva(symbol, setup, side) -> Optional[str]:
+    """order_link_id de una virtual todavía sin resolver del mismo símbolo/setup/lado, o None."""
+    for t in _leer_trades().get("trades") or []:
+        if ((t.get("modo") == "VIRTUAL" or t.get("virtual"))
+                and t.get("estado") in ESTADOS_VIVOS
+                and (t.get("symbol"), t.get("setup"), t.get("side")) == (symbol, setup, side)):
+            return t.get("order_link_id")
+    return None
+
+
 def _registro_base(señal: Dict, modo: str, order_link_id: str) -> Dict:
     ctx = señal.get("context") or {}
     tam = ctx.get("tamaño") or {}
@@ -181,6 +194,17 @@ def registrar_virtual(señal: Dict, motivo_rechazo: Optional[str] = None) -> Dic
     if _ya_registrada(olid):
         return {"ok": False, "duplicada": True,
                 "motivo": "ya registrada en esta vela"}
+
+    # UNA VIRTUAL VIVA POR (SÍMBOLO, SETUP, LADO). El id de arriba incluye el
+    # precio de entrada, que se corre unos pesos en cada ciclo mientras el
+    # mismo setup sigue vigente; sin este chequeo cada ciclo de 15 min creaba
+    # una virtual nueva de la MISMA idea (27/11/2026: 23 largos de BTC en 8 h,
+    # un solo episodio contado 23 veces). Es la misma regla que ya frena a las
+    # reales; las virtuales siguen sin ocupar lugar en los límites de exposición.
+    viva = virtual_viva(señal.get("symbol"), señal.get("setup"), señal.get("side"))
+    if viva:
+        return {"ok": False, "duplicada": True,
+                "motivo": f"ya hay una virtual viva del mismo setup ({viva})"}
 
     registro = _registro_base(señal, "VIRTUAL", olid)
     registro["estado"] = "abierto_paper"

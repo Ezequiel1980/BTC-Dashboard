@@ -79,6 +79,7 @@
   ["qa/tonos.py", "liq", "qa/tonos.py"],
   ["qa/verificar_aire.py", "liq", "qa/verificar_aire.py"],
   ["rango_test.py", "liq", "rango_test.py"],
+  ["marcar_virtuales_duplicadas.py", "liq", "marcar_virtuales_duplicadas.py"],
   ["recalcular_r.py", "liq", "recalcular_r.py"],
   ["vm/liq-collector/rescates_colector.py", "liq", "rescates_colector.py"],
   ["scorecard_a_mfe.py", "liq", "scorecard_a_mfe.py"],
