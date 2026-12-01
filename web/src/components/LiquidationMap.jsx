@@ -4,6 +4,7 @@ import { totalesVivos } from '../lib/denseHeatmap.js';
 import { paredMasFuerte, paredRelevante, resumenTier, mayorPool } from '../lib/nivelesVivos.js';
 import StrategyPanel from './StrategyPanel.jsx';
 import MapaSimple from './MapaSimple.jsx';
+import MapaSimpleAbajo from './MapaSimpleAbajo.jsx';
 import { fmtPrecio } from '../lib/fmtPrecio.js';
 import { useLiveMarket } from '../hooks/useLiveMarket.js';
 import Tooltip from './ui/Tooltip.jsx';
@@ -424,6 +425,9 @@ export function LiquidationMap() {
           ))}
         </div>
       )}
+
+      {/* Mapa simple completo (rango y exportar): vivía en /mapa-avanzado/, sacado del menú a pedido (2026-12-01). */}
+      <MapaSimpleAbajo symbol={symbol} />
 
       <RecentLiquidations
         live={live.liquidations}

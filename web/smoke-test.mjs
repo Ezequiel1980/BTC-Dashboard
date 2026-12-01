@@ -129,6 +129,8 @@ PAGES.push({ entry: 'src/main-mapa-pro.jsx', label: 'Mapa Pro', debeContener: 'C
 const repeticion = PAGES.find((p) => p.entry === 'src/main-repeticion.jsx');
 PAGES.push({ ...repeticion, label: 'Repetición · Intradía', hash: '#intradia', debeContener: 'Todavía no hay cuadros intradía',
   fixtures: { ...repeticion.fixtures, '/api/replay/BTCUSDT/indice.json': 'dev-data/replay-indice-vacio.json', '/api/velas-BTCUSDT-4h.json': 'dev-data/velas-BTCUSDT-4h.json' } });
+// Brief matinal: página propia; el JSON de ejemplo de dev-data tiene que dibujar el contenido y las oportunidades condicionales.
+PAGES.push({ entry: 'src/main-brief.jsx', label: 'Reporte matutino', debeContener: 'Oportunidades del día', fixtures: { ...bot.fixtures, '/api/brief-diario.json': 'dev-data/brief-diario.json' } });
 // Contexto: la pestaña "Macro y liquidez" viaja en el hash y se monta aparte (la de por defecto no ejercita su código).
 const contexto = PAGES.find((p) => p.entry === 'src/main-contexto.jsx');
 PAGES.push({ ...contexto, label: 'Contexto · Macro', hash: '#macro', debeContener: 'Liquidez neta de la Fed' });

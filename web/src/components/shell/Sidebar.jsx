@@ -20,8 +20,8 @@ export const MODULES = [
     icon: 'liquidity',
     items: [
       { label: 'Mapa de liquidaciones', href: '/' },
-      { label: 'Repetición del mapa', href: '/repeticion/' },
-      { label: 'Mapa avanzado', href: '/mapa-avanzado/' },
+      // 2026-12-01 (a pedido, para liberar lugar): "Repetición del mapa" no se usa y "Mapa avanzado" se movió debajo del mapa principal (Mapa simple).
+      // Las páginas siguen existiendo (/repeticion/, /mapa-avanzado/#calor), sólo salen del menú.
       { label: 'Mapa Pro (prueba)', href: '/mapa-pro/' },
     ],
   },
@@ -29,7 +29,10 @@ export const MODULES = [
     id: 'contexto',
     label: 'Contexto',
     icon: 'onchain',
-    items: [{ label: 'Informe y ciclo', href: '/contexto/' }],
+    items: [
+      { label: 'Reporte matutino', href: '/brief/' },
+      { label: 'Informe y ciclo', href: '/contexto/' },
+    ],
   },
   {
     // Quinto módulo (antes sexto): es un dominio propio (traders

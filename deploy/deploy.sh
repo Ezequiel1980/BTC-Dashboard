@@ -590,6 +590,10 @@ $SSH "${COLLECTOR_DIR}/venv/bin/python3 -c 'import anthropic' 2>/dev/null || ${C
 ANALISISMACRO_CRON="50 23 17-23 * * flock -n /tmp/liq-analisis_macro.lock -c \"cd ${COLLECTOR_DIR} && ./venv/bin/python3 analisis_macro_mensual.py >> ${COLLECTOR_DIR}/analisis_macro.log 2>&1\""
 $SSH "crontab -l 2>/dev/null | grep -v 'analisis_macro_mensual.py' > /tmp/cam2.txt || true; echo '${ANALISISMACRO_CRON}' >> /tmp/cam2.txt; crontab /tmp/cam2.txt && rm -f /tmp/cam2.txt"
 echo "      análisis mensual del contexto macro en cron (23:50 UTC, días 17-23; actúa el primer sábado)"
+# Brief matinal: lo genera Claude web (artefacto) y se importa a mano con brief_importar.py. NO usa la API de Anthropic ni tiene cron (el uso de la API cuesta y
+# Ezequiel no quiere pagarlo, 2026-12-01).
+sed 's/\r$//' "$(fuente brief_importar.py)" | $SSH "cat > ${COLLECTOR_DIR}/brief_importar.py.new && mv ${COLLECTOR_DIR}/brief_importar.py.new ${COLLECTOR_DIR}/brief_importar.py"
+echo "      brief matinal: importador subido (sin cron, sin API)"
 for f in backup_sombras.sh backup_bases.sh escanear_secretos.py; do
     sed 's/\r$//' "${REPO_DIR}/deploy/${f}" | $SSH "cat > ${COLLECTOR_DIR}/${f}"
 done
