@@ -73,7 +73,11 @@ MODEL_VERSION = "eventos-render-1"
 # muestra el tramo donde los pools de ese timeframe todavía dicen algo.
 VENTANA_1H_H = int(os.environ.get("LIQ_EVENTOS_VENTANA_1H_H", "480"))
 # 2026-11-22: 1h pasó de 120 h (5 días) a 480 h (20 días, igual que 4h). Es sólo lo que se DIBUJA: ver VENTANA_1H_BASE_H.
-VENTANAS_H = {"5m": 12, "15m": 36, "1h": VENTANA_1H_H, "4h": 480,
+# 2026-11-30 (a pedido, varias veces): 5m pasó de 12 h a 72 h (3 días) y 15m de 36 h a 240 h (10 días), para ver el camino y los rastros.
+# Igual que el 1h: es sólo lo que se DIBUJA; lo que se mide sigue saliendo de VENTANAS_H_BASE.
+VENTANA_5M_H = int(os.environ.get("LIQ_EVENTOS_VENTANA_5M_H", "72"))
+VENTANA_15M_H = int(os.environ.get("LIQ_EVENTOS_VENTANA_15M_H", "240"))
+VENTANAS_H = {"5m": VENTANA_5M_H, "15m": VENTANA_15M_H, "1h": VENTANA_1H_H, "4h": 480,
               # 1D (2026-11-18): 28 días, el máximo que da el OI de Binance (el modelo guarda 28). Una columna por día.
               "1d": 672}
 
@@ -151,7 +155,8 @@ RANGO_PCT = float(os.environ.get("LIQ_EVENTOS_RANGO_PCT", "0.20"))
 # escondía cerca de la mitad de la liquidez de arriba. Trading Different llega a +50%.
 # Lo que se MIDE (acumulados, paredes, imán) sigue saliendo de la pasada de ±20%.
 RANGO_PCT_ANCHO = float(os.environ.get("LIQ_EVENTOS_RANGO_PCT_ANCHO", "0.60"))
-RANGO_PCT_POR_TF = {"5m": RANGO_PCT, "15m": RANGO_PCT, "1h": RANGO_PCT_ANCHO, "4h": RANGO_PCT_ANCHO, "1d": RANGO_PCT}
+# 2026-11-30: 5m y 15m también hasta ±60% (más visión arriba y abajo).
+RANGO_PCT_POR_TF = {"5m": RANGO_PCT_ANCHO, "15m": RANGO_PCT_ANCHO, "1h": RANGO_PCT_ANCHO, "4h": RANGO_PCT_ANCHO, "1d": RANGO_PCT}
 
 # Columnas que se proyecta un pool vivo más allá del presente. Mismo valor
 # que COLUMNAS_EXTENSION_EVENTOS en layoutDerecha.js.
@@ -278,7 +283,9 @@ ESCALA_QS = ([round(0.025 * i, 3) for i in range(1, 37)]
 # NIVEL de la escala de color sigue tomándose de las 120 h de siempre: así los colores
 # de lo que ya se veía no cambian al mostrar más historia hacia atrás.
 VENTANA_1H_BASE_H = 120
-VENTANAS_H_ESCALA = {**VENTANAS_H, "1h": VENTANA_1H_BASE_H}
+# Ventanas de siempre, de las que sale todo lo que se MIDE (y el nivel de la escala de color).
+VENTANAS_H_BASE = {"5m": 12, "15m": 36, "1h": VENTANA_1H_BASE_H, "4h": 480, "1d": 672}
+VENTANAS_H_ESCALA = {**VENTANAS_H, **VENTANAS_H_BASE}
 
 # LA CALIBRACIÓN MIDE LA MISMA REGIÓN QUE SE DIBUJA
 # -------------------------------------------------
@@ -1431,7 +1438,8 @@ def _anotar_iman(symbol: str, precio: float, tfs: Dict, pools: Optional[List[Tup
             # Versión 2 (2026-11-22): el imán de 1h y 4h incluye los pools hasta ±60% del precio
             # (`acumulados_ancho`). Las filas anteriores no tienen `iman_v` = versión 1, ±20%.
             fila[tf] = iman(m.get("acumulados_ancho") or m.get("acumulados") or {}, precio)
-            alcance[tf] = m.get("rango_pct")
+            # El alcance de lo MEDIDO: el del archivo sólo si el imán usó las acumulaciones anchas; si no, el de siempre.
+            alcance[tf] = RANGO_PCT * 100 if (tf in ("5m", "15m") and not m.get("acumulados_ancho")) else m.get("rango_pct")
         fila["iman_rango_pct"] = alcance
         if pools is not None:
             try:
@@ -1462,7 +1470,7 @@ def correr(symbol: str) -> Optional[Dict]:
     for tf in VENTANAS_H:
         try:
             m = construir(symbol, tf, d=d, pools=pools)
-            vent_base = VENTANA_1H_BASE_H if tf == "1h" else VENTANAS_H[tf]
+            vent_base = VENTANAS_H_BASE[tf]
             if m and (VENTANAS_H[tf] != vent_base or RANGO_PCT_POR_TF[tf] != RANGO_PCT):
                 # Ventana y rango anchos SÓLO para dibujar: lo que se mide
                 # (acumulados, paredes, totales por lado, imán de la bitácora)
@@ -1474,7 +1482,9 @@ def correr(symbol: str) -> Optional[Dict]:
                     # El imán SÍ incluye los pools lejanos (2026-11-22, a pedido): las
                     # acumulaciones anchas viajan aparte y alimentan el imán. El resto de lo
                     # medido sigue saliendo de la pasada de siempre.
-                    m["acumulados_ancho"] = m["acumulados"]
+                    # 5m y 15m (2026-11-30) se dibujan más anchos pero su imán sigue en ±20%: la serie no cambia.
+                    if tf in ("1h", "4h"):
+                        m["acumulados_ancho"] = m["acumulados"]
                     for k in ("acumulados", "paredes", "totales_lado_nivel"):
                         m[k] = base[k]
         except Exception as e:  # noqa: BLE001

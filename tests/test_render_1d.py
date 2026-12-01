@@ -24,7 +24,7 @@ def test_el_1d_son_28_columnas_diarias_y_celdas_mas_gruesas_que_en_4h():
 
 
 def test_los_timeframes_viejos_no_cambian_de_valor():
-    assert R.VENTANAS_H["5m"] == 12 and R.VENTANAS_H["4h"] == 480
+    assert R.VENTANAS_H_BASE["5m"] == 12 and R.VENTANAS_H["4h"] == 480
     assert R.PASO_MIN["4h"] == 240 and R.CELDA_PCT_POR_TF["4h"] == 0.0015 and R.RANGO_VISTA_POR_TF["4h"] == 0.05
 
 
@@ -42,7 +42,7 @@ def test_la_bitacora_del_iman_sigue_con_los_cuatro_de_siempre(tmp_path, monkeypa
 def test_1h_dibuja_20_dias_pero_la_escala_de_color_sigue_en_120_h():
     assert R.VENTANAS_H["1h"] == 480 == R.VENTANAS_H["4h"]
     assert R.VENTANAS_H_ESCALA["1h"] == R.VENTANA_1H_BASE_H == 120
-    assert R.VENTANAS_H_ESCALA["4h"] == 480 and R.VENTANAS_H_ESCALA["5m"] == 12
+    assert R.VENTANAS_H_ESCALA["4h"] == 480 and R.VENTANAS_H_ESCALA["5m"] == 12 and R.VENTANAS_H_ESCALA["15m"] == 36
 
 
 def test_con_ventana_ancha_acumulados_y_paredes_salen_de_la_ventana_base(tmp_path, monkeypatch):
@@ -72,7 +72,10 @@ def test_con_ventana_ancha_acumulados_y_paredes_salen_de_la_ventana_base(tmp_pat
     assert h1["totales_lado_nivel"] == {"de": "base"}
     assert ("1h", R.VENTANA_1H_BASE_H, R.RANGO_PCT) in llamadas
     # 1h y 4h hacen la pasada base (ventana y/o rango ancho); 5m, 15m y 1d no
-    assert sorted(t for t, v, r in llamadas if v is not None) == ["1h", "4h"]
+    # 5m, 15m, 1h y 4h hacen la pasada base (ventana y/o rango ancho); 1d no
+    assert sorted(t for t, v, r in llamadas if v is not None) == ["15m", "1h", "4h", "5m"]
+    # el imán de 5m y 15m sigue midiéndose con la pasada base (±20%): sin acumulados_ancho
+    assert "acumulados_ancho" not in out["timeframes"]["5m"] and "acumulados_ancho" in out["timeframes"]["1h"]
 
 
 def test_sin_ventana_ancha_no_hay_pasada_extra(tmp_path, monkeypatch):
@@ -89,15 +92,16 @@ def test_sin_ventana_ancha_no_hay_pasada_extra(tmp_path, monkeypatch):
     monkeypatch.setattr(R, "_pools_con_vida", lambda d: [])
     monkeypatch.setattr(R, "escala_absoluta", lambda *a, **k: {})
     monkeypatch.setattr(R, "construir", falso_construir)
-    monkeypatch.setattr(R, "VENTANAS_H", {**R.VENTANAS_H, "1h": 120})
+    monkeypatch.setattr(R, "VENTANAS_H", dict(R.VENTANAS_H_BASE))
     monkeypatch.setattr(R, "RANGO_PCT_POR_TF", {tf: R.RANGO_PCT for tf in R.VENTANAS_H})
     R.correr("BTCUSDT")
     assert all(v is None for _, v in llamadas)
 
 
-def test_1h_y_4h_se_dibujan_hasta_60_por_ciento_y_el_resto_sigue_en_20():
+def test_se_dibuja_hasta_60_por_ciento_salvo_el_1d_que_sigue_en_20():
     assert R.RANGO_PCT == 0.20
-    assert R.RANGO_PCT_POR_TF == {"5m": 0.20, "15m": 0.20, "1h": 0.60, "4h": 0.60, "1d": 0.20}
+    assert R.RANGO_PCT_POR_TF == {"5m": 0.60, "15m": 0.60, "1h": 0.60, "4h": 0.60, "1d": 0.20}
+    assert R.VENTANAS_H["5m"] == 72 and R.VENTANAS_H["15m"] == 240
     assert set(R.RANGO_PCT_POR_TF) == set(R.VENTANAS_H)
 
 
