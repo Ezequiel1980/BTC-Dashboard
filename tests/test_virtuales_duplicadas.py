@@ -50,6 +50,27 @@ def test_resuelta_la_anterior_puede_entrar_otra(mods):
     assert ordenes.registrar_virtual(_señal(61300.0))["ok"]
 
 
+def test_curvas_y_cortes_del_panel_solo_cuentan_trades_reales(mods):
+    _, _, d = mods
+    from execution import reporte
+    importlib.reload(reporte)
+
+    def t(n, modo, r, **extra):
+        x = {"modo": modo, "symbol": "BTCUSDT", "setup": "A", "side": "long", "order_link_id": f"id{n}",
+             "estado": "cerrado", "abierto_at": "2026-11-27T08:00:00Z", "cerrado_at": f"2026-11-27T1{n}:00:00Z",
+             "r_multiple": r, "pnl_usd": r * 100, "variantes": {"V3": True}}
+        x.update(extra)
+        return x
+    trades = [t(1, "LIVE", 1.0), t(2, "LIVE", -0.5),
+              t(3, "VIRTUAL", -5.0, virtual=True),
+              t(4, "VIRTUAL", -3.0, virtual=True, duplicada_de="id3")]
+    (d / "bot_trades.json").write_text(json.dumps({"trades": trades}), encoding="utf-8")
+    s = reporte.series()
+    assert [p["r"] for p in s["curva"]] == [1.0, 0.5]          # las virtuales no mueven la curva
+    assert sum(s["histograma"].values()) == 2
+    assert s["por_setup"]["A"]["n"] == 2 and s["por_variante"]["V3"]["n"] == 2
+
+
 def test_marcado_historico_y_scorecard(mods):
     _, variantes, d = mods
     import marcar_virtuales_duplicadas as m

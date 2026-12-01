@@ -2758,6 +2758,143 @@ Corrido una vez sobre el desarrollo con `wyckoff_cascada_estudio.py` (13 tests: 
 
 **Qué se hace:** se anota. Ni la reserva ni variantes sobre estos datos. Con las Fases 10, 17, 21, 22 y 23, **Wyckoff en BTC queda medido en las piezas, el perfil de volumen, las fases completas y la cascada de cinco temporalidades, sin ventaja en ninguna**.
 
+### Fase 24 — RSI + Spike de volumen ("RSI Sniper"): ¿las señales coinciden con el giro del precio? (PREREGISTRO, 2026-11-25, ANTES de detectar una sola señal)
+
+**Pedido:** backtest del indicador "RSI + Spike de volumen" (creado en TakeProfit el 25/11 a partir del panel "WAR RADAR" de TradingView y del bot de FMZ) para que las señales coincidan con subidas y bajadas "lo más veraces posible y con el mínimo ruido". **Supuesto a confirmar:** "RSI Sniper" = ese indicador. No toca el bot, el motor ni las sombras. Si algo pasa, no se implementa: preregistro nuevo de reglas de operación.
+
+**Definición de la señal (la del indicador, fija):** RSI de Wilder de 7 períodos sobre el cierre. `rank[i]` = (cantidad de las 99 velas previas con volumen ≤ v[i]) / 99 · 100 (la cuenta exacta del bot). **Spike** = `rank ≥ P`. Señal **L** (largo): RSI < 30 y spike. Señal **S** (corto): RSI > 70 y spike. Se evalúa al cierre de la vela. Enfriamiento de 12 velas por lado (el del bot; evita contar dos veces el mismo clúster). **Nota:** con ventana 100 y P = 99, el spike equivale a "volumen ≥ el de las 99 velas previas": el máximo de 100 velas.
+
+**Datos:** BTC y ETH perpetuos, 1h y 4h, `investigacion/cache/`, desde 2019-11. **Desarrollo** hasta 2024-12-31; **reserva** desde 2025-01-01, que se abre **una sola vez** y sólo para la configuración elegida en la Parte B.
+
+#### Parte A — el indicador tal cual (H1: reversión)
+
+**H1:** el log-retorno a **12 velas** tras **L** es mayor que tras **S**. D = media(L) − media(S), sin firmar (la deriva se cancela). BTC y ETH juntos, 1h y 4h por separado. Nulo: etiquetas barajadas dentro de (símbolo, trimestre), 10.000 veces, p unilateral, semilla **20261125**. Config fija: RSI 7, 30/70, P = 99, enfriamiento 12.
+
+**Se cumple si pasa las cuatro:** D > 0 con p < **0,0125** (0,05 / 4, ver Parte C); D ≥ **+0,30 %** (el doble del costo de ida y vuelta); D > 0 en BTC y en ETH; D > 0 en las dos mitades. Con menos de **30** señales de un lado: **"sin potencia"**.
+
+**Se informa, no decide:** (1) **acierto contra tasa base**: % de L seguidas de subida y de S seguidas de baja, contra el % de velas que suben (bajan) a 12 velas en el mismo símbolo y trimestre; (2) **aporte del spike**: la misma señal sin exigir spike (sólo RSI extremo) y el spike sin RSI extremo; (3) retorno medio por lado, símbolo y mitad; (4) cantidad de señales por año (ruido = frecuencia × (1 − acierto sobre base)); (5) si D sale **negativo y significativo** (continuación): se anota y **no se invierte la señal** (sería una hipótesis nueva sobre datos vistos).
+
+#### Parte B — reducir el ruido sin ajustarse a la historia
+
+Grilla fija de **108** configuraciones por temporalidad: longitud RSI {7, 14} × niveles {30/70, 25/75, 20/80} × percentil de spike {90, 95, 99} × enfriamiento {0, 12} × filtro de tendencia {ninguno, a favor de EMA200, en contra de EMA200}. **Se elige sólo con el desarrollo:** la de mayor D con ≥ 30 señales por lado y D > 0 en BTC y en ETH. Se reporta el **p de permutación del máximo** (se baraja en cada una de las 108 y se toma el mayor D; las barajas son independientes entre configuraciones, lo que es conservador).
+
+**Prueba en la reserva (una vez):** D > 0 con p < **0,05**, D ≥ **+0,30 %**, D > 0 en BTC y en ETH, y mejor que la Parte A en la misma reserva. Si la elegida no cumple, la Parte B termina; **no se prueba una segunda candidata**.
+
+#### Parte C — versión scalper (enmienda del 2026-11-25, pedida por el usuario, ANTES de medir)
+
+La configuración fija de la Parte A (RSI 7, 30/70, P = 99, enfriamiento 12) sobre **5m y 15m** (el 15m se arma agregando las 5m de `BTCUSDT_5m_full.npy` / `ETHUSDT_5m_full.npy`), horizonte **12 velas** (1 h y 3 h). Misma permutación, misma semilla, mismo desarrollo/reserva (no se elige nada: no hay búsqueda). **Se cumple si pasa las cuatro** de la Parte A con dos cambios: p < **0,0125** (0,05 / 4: ahora son 4 pruebas fijas, A y C) y D ≥ **+0,15 %** (el doble del costo del bot, 7,5 pb; el 0,30 % de 1h/4h sería injusto para el scalper, pero tampoco se acepta menos). Se informa además el **costo en R** con stop de 1 ATR (Fase 13b: 0,52R a 5m, 0,28R a 15m) y el **retorno neto por señal** tras 7,5 pb. Si D no supera el costo, el scalper queda descartado **aunque D sea significativo**: acertar sin cubrir comisiones no es operable.
+
+Como la Parte A pasa de 2 a 4 pruebas, su umbral baja a p < **0,0125**.
+
+**Intentos:** familia `rsi/sniper`, N = 2 (Parte A) + 2 (Parte C) + 216 (Parte B) = **220**.
+
+| Resultado | Acción |
+|---|---|
+| A se cumple | Preregistro de reglas de operación (stop, objetivo, costos 7,5 pb, tres puertas de `validacion.py`) y sombra. Nada en producción. |
+| Sólo B pasa en la reserva | Igual, pero marcado como hallazgo de búsqueda: exige sombra hacia adelante antes de cualquier regla. |
+| Ninguna | Se anota. El indicador queda como visualización de contexto, no como señal. Sin variantes sobre estos datos. |
+
+**Expectativa honesta, escrita antes de medir:** baja. Los giros extremos de RSI con volumen récord suelen coincidir con liquidaciones en cascada (el precio ya se movió), y las Fases 10, 17 y 21 mostraron que los patrones de clímax no anticipan reversión en BTC/ETH. Puede aparecer lo contrario (continuación), que sería un resultado en sí. Que el indicador "marque" bien en un gráfico es esperable por construcción (se ven los giros después); el backtest mide si se sabía **antes**.
+
+#### Resultado de la Fase 24: ninguna parte pasa (2026-11-25)
+
+Corrido con `rsi_sniper_estudio.py` (6 tests; semilla 20261125; registro `rsi/sniper`, N = 220). La primera corrida se cortó al imprimir una flecha en la consola de Windows (cp1252), después de calcular la reserva, y un p de desarrollo salía con 1 permutación; se corrigieron las dos cosas y se repitió completa. Es determinista, así que la reserva no cambió por repetirla, pero queda escrito que se calculó dos veces.
+
+    Parte A/C (config fija, 12 velas, BTC+ETH, 2019-2026):   señales L / S    D (L−S)    p       acierto L vs azar   acierto S vs azar
+      1h                                                      544 / 429      −0,86 %   1,00     49,4 % vs 52,5 %    40,8 % vs 46,8 %
+      4h                                                      121 /  99      −2,35 %   0,99     45,5 % vs 52,9 %    38,4 % vs 43,6 %
+      5m  (scalper)                                          6666 / 5932     −0,03 %   0,96     55,2 % vs 50,7 %    53,7 % vs 49,2 %
+      15m (scalper)                                          2139 / 1707     −0,10 %   0,95     55,3 % vs 51,4 %    49,6 % vs 48,3 %
+
+- **Parte A: 0/2. Parte C: 0/2.** D es **negativo** en las cuatro: tras el RSI extremo con volumen récord el precio **siguió en la misma dirección** (continuación). Por la regla preregistrada, **no se invierte la señal**: sería una hipótesis nueva sobre datos ya vistos.
+- **En 1h y 4h acierta menos que el azar** (49 % contra 52 % en largos; 41 % contra 47 % en cortos). Es el mismo patrón de las Fases 10, 17 y 21: el clímax de volumen es la cascada, no su final.
+- **En 5m y 15m acierta más veces que el azar (55 % contra 51 %), pero pierde en promedio:** cuando falla, falla grande (cascada), y esas pérdidas pesan más que las ganancias chicas. Neto de 7,5 pb: **−0,08 % (largo en L) y −0,11 % (corto en S) por señal en 5m**. Con costo de 0,52R a 5m (Fase 13b) el scalper queda descartado también por aritmética.
+- **El spike no agrega nada útil:** sólo RSI extremo, sin spike, da D = −0,16 % en 1h y +0,013 % en 5m (p = 0,005, pero ~38.000 señales por lado y un efecto 6 veces menor que el costo: significativo e inoperable). El spike solo, sin RSI extremo, no es significativo en ninguna temporalidad.
+- **Parte B (la búsqueda de "menos ruido"):** sólo 3 de 108 configuraciones en 1h (y 0 en 4h) tenían D > 0 en BTC y ETH en desarrollo. La mejor (RSI 7, 30/70, P99, sin enfriamiento, con tendencia): D = +0,72 %, **p = 0,70**, **p del máximo entre las 108 = 0,975**. En la reserva 2025+ quedó con **24 largos / 5 cortos: sin potencia**. No pasa y por la regla no se prueba otra candidata.
+- **Ruido medido:** unas **130 señales por año en 1h** y 28-40 en 4h; en 5m, unas 1.800 por año. Ninguna de esas cifras se traduce en señales "más veraces": filtrar más reduce la cantidad hasta quedar sin potencia estadística (reserva con 29 señales), no mejora el acierto.
+
+**Qué se hace:** el indicador queda como **visualización de contexto** (dónde hubo volumen récord con RSI extremo), no como señal de entrada. No se prueban más variantes de RSI ni de percentil sobre estos datos. Una versión distinta (otro indicador, otros símbolos nunca mirados) sólo se prueba preregistrada. Los resultados sin spike y con spike solo son informativos: ya fueron vistos.
+
+### Fase 25 — Sniper scalp BTC: estructura en 15m, gatillo en 1m (PREREGISTRO, 2026-11-25, ANTES de detectar una señal)
+
+**Pedido:** un indicador "tipo sniper" para scalp, **sólo BTC**, con la estructura en 5m/15m y el **gatillo de confirmación en 1m** ("señal de entrada o zona de reacción, cualquiera"), y que un agente busque y pruebe con backtesting. **Es un estudio aparte: no toca el bot, el motor, las sombras ni el mapa.** Si algo pasa, no se implementa: sombra hacia adelante con preregistro propio.
+
+**Lo ya medido y NO se repite** (leído antes de elegir): reversión de clímax/barrido/order block (Fase 17: 0/5), Wyckoff completo y su cascada hasta 1m (Fases 10, 22, 23: −0,54R), perfil de volumen (21) y **RSI + spike (24: 0/4; el precio sigue, no revierte)**. Fase 13b: el scalper de 1-5 min es inviable **cuando el stop es del tamaño de la vela** (costo 1,4R/0,52R). Por eso acá el stop es **estructural con piso de 0,375 %** (costo ≈ 0,2R con 7,5 pb) y todas las familias **siguen la dirección del movimiento**, que es lo único que mostró algo en las fases previas.
+
+#### Familias (5, elegidas por no haberse medido y por seguir la dirección) y fuentes
+
+La búsqueda no encontró **ningún backtest publicado en BTC** de estos setups: sólo reglas de scripts de TradingView y blogs (sin nulo ni costos), que **no cuentan como evidencia** y sólo se usaron para fijar definiciones. Referencias: ORB con retest ([QuantInsti](https://www.quantinsti.com/articles/opening-range-breakout-strategy/); su +1.484 % depende de un solo día, y en cripto no hay apertura fija, hay que elegir sesiones UTC), pullback a VWAP/EMA con sesgo en 15m-1h ([TradeZella](https://www.tradezella.com/blog/vwap-trading-strategy)), compresión→expansión (script open-source de ancho de banda < percentil 20 de las 100 previas, 3 cierres, ruptura del rango de 10 velas, sin estadísticas publicadas), flujo agresivo taker ([arXiv 2602.00776](https://arxiv.org/html/2602.00776), [arXiv 2108.09750](https://arxiv.org/pdf/2108.09750): la dirección del flujo agresivo contiene información a corto plazo) y momentum intradía en BTC ([Shen, Urquhart y Wang 2022, *Financial Review*](https://centaur.reading.ac.uk/100181): la dirección del tramo inicial predice la del final).
+
+Todo con **velas cerradas**. Contexto de 15m = la última vela de 15m **ya cerrada antes de abrir** la vela de 1m evaluada. Gatillo = **cierre** de una vela de 1m. Dirección d = +1 (largo) / −1 (corto), espejo exacto.
+
+| Fam. | Contexto (15m) | Gatillo (1m) | Stop estructural (antes del piso) |
+|---|---|---|---|
+| **F1 pullback a tendencia** | Tendencia larga: EMA20 > EMA50 y cierre > EMA50. Referencia `ref` = EMA20 o EMA50 de 15m | El mínimo de 1m tocó `ref` en las últimas 15 velas y la vela cierra > `ref` y > máximo de las 3 velas previas | Mínimo de las últimas 15 velas de 1m |
+| **F2 ruptura de sesión + retesteo** | Rango de la sesión (inicio S ∈ {07:00, 13:30} UTC, largo L ∈ {30, 60} min). Ruptura = **cierre de 15m** fuera del rango. Primera ruptura por sesión; se invalida si un cierre de 15m cruza el lado opuesto antes del retesteo; ventana hasta 4 h desde S | Tras la ruptura, el 1m toca el borde y luego **cierra de nuevo del lado de la ruptura** | Mínimo (máximo) de la vela que retesteó, desde la ruptura |
+| **F3 compresión → expansión** | Ancho de Bollinger(20, 2σ) de 15m < percentil P de los 100 valores previos durante 3 cierres seguidos. Rango congelado = máx./mín. de las últimas 10 velas de 15m. Válido 4 h | Primer cierre de 1m **fuera** del rango (dirección = ruptura) | Punto medio del rango congelado |
+| **F4 flujo taker + tendencia** | Tendencia como en F1 | Delta relativo de 15 velas de 1m, `(2·taker_buy − v)/v`, **cruza** hacia arriba el umbral T (o −T hacia abajo) y la vela cierra en el sentido (c > o) | Mínimo de las últimas 15 velas de 1m |
+| **F5 continuación de vela de impulso** | Vela de 15m con rango ≥ 2 ATR(14) previo, cierre en el 20 % superior (inferior) de su rango y volumen ≥ V × media de las 40 previas. Válido 1 h tras su cierre | Primer cierre de 1m **más allá** del máximo (mínimo) de la vela de impulso | Punto medio de la vela de impulso |
+
+#### Grilla CERRADA (24 configuraciones; N = 24, familia `sniper_scalp`)
+
+F1: `ref` {EMA20, EMA50} × objetivo {1R, 2R} = 4 · F2: S {07:00, 13:30} × L {30, 60} × objetivo {1R, 2R} = 8 · F3: P {20, 10} × objetivo {1R, 2R} = 4 · F4: T {0,15, 0,30} × objetivo {1R, 2R} = 4 · F5: V {2, 3} × objetivo {1R, 2R} = 4. Fijos y no se tocan: ATR 14, EMA 20/50, ventana de 15 velas de 1m, 60 min de límite de tiempo.
+
+#### Gestión fija y costos
+
+Entrada **al cierre de la vela de 1m del gatillo**. Distancia de stop = máx(|entrada − stop estructural|, **0,375 %** de la entrada). Objetivo = entrada ± k·distancia (k = 1 o 2). Se recorren las 60 velas de 1m siguientes: si en una vela se tocan stop y objetivo, **cuenta el stop**; al cabo de 60 min se sale al cierre. **Una posición a la vez** por configuración. Costo **7,5 pb** del nocional en cada operación (el del bot), expresado en R = 0,00075·entrada / distancia; variante optimista de **4 pb** sólo informada. **R neto** = R bruto − costo en R.
+
+#### Particiones
+
+**Desarrollo:** entradas hasta 2024-12-31. **Reserva:** 2025-01-01 → 2026-11-22, **abierta una sola vez**, sólo para las configuraciones que salgan elegidas y pasen el desarrollo.
+
+#### Selección y criterios
+
+1. **Elegida de cada familia** = la de mayor R neto medio en desarrollo con n ≥ 100 operaciones.
+2. **Puerta de desarrollo** (todas): (a) n ≥ 100; (b) R neto medio > 0; (c) **p del placebo < 0,05/5 = 0,01**; (d) R neto medio > 0 en las dos mitades del desarrollo (partido por fecha mediana); (e) **PBO contra ruido** (`validacion.pbo_con_nulo` sobre la matriz diaria de R neto de las 24 configuraciones): el PBO observado debe quedar por debajo del percentil 5 del ruido (si no, la selección entre configuraciones no se distingue de tirar una moneda y **ninguna** familia avanza); (f) **estrés** (`validacion.estres`, R bruto y costo en R medio): con costos ×2 el R medio sigue > 0 y sin el 5 % de mejores operaciones también.
+3. **Reserva** (una vez, sólo las que pasaron): n ≥ 40, R neto medio > 0, p del placebo < 0,05/k (k = cuántas llegaron a reserva) y R neto medio > 0 con costos ×2. **Una configuración sólo "pasa" si cumple todo el desarrollo y la reserva.**
+
+**Nulo (placebo pareado):** para cada operación real se arma una operación con **la misma dirección, el mismo stop en %, el mismo objetivo y las mismas reglas de salida**, pero con entrada en un **minuto al azar de otro día del mismo trimestre**, con el mismo minuto del día ±30 min (conserva sesión y régimen; **no usa minutos anteriores de la misma jornada**, que fue la falla de diseño del placebo de la Fase 23). 1.000 sorteos; el estadístico es el R neto medio; p unilateral. Semilla **20261125**. El placebo no aplica la regla de una posición a la vez (se aclara: es más permisivo con el azar).
+
+**Intervalos:** R neto medio con IC del 95 % (t, y por remuestreo por bloques de `validacion.estres`).
+
+**Se informa, no decide:** acierto, R medio bruto, operaciones por mes, resultado a 4 pb, resultado por mitad, la elegida contra las otras de su familia, y el embudo (contexto → gatillo → operación). **La reserva sólo se calcula para las configuraciones que pasaron el desarrollo**; no se mira para ninguna otra cosa.
+
+**Reglas del usuario respetadas:** no se invierte una señal por un signo negativo (sería hipótesis nueva sobre datos ya vistos); no se agregan variantes después de ver resultados; los intentos se registran con `validacion.registrar_intento` (familia `sniper_scalp`, N = 24).
+
+| Resultado | Acción |
+|---|---|
+| Alguna pasa desarrollo **y** reserva | Borrador local de indicador y **sombra hacia adelante** con preregistro propio. Nada en producción ni en TakeProfit. |
+| Ninguna | Se anota; el scalp de BTC con estas familias queda sin ventaja medida. Sin variantes sobre estos datos. |
+
+**Expectativa honesta, escrita antes de medir:** baja (≈10 % de que alguna llegue a la reserva y ≈3 % de que pase). A favor: las cinco siguen la dirección del movimiento y el stop estructural baja el costo a ≈0,2R. En contra: 24 configuraciones sobre 7 años, costos que se llevan 0,2R de un objetivo de 1R-2R (exige acertar ≈42 %-50 % sólo para cubrirlos), y que ningún setup de la lista tiene evidencia independiente en BTC. Cualquier resultado positivo en desarrollo se leerá primero como producto de la búsqueda.
+
+#### Resultado de la Fase 25: ninguna familia llega a la reserva; las 24 configuraciones pierden (2026-11-25)
+
+Corrido con `sniper_scalp_estudio.py` (12 tests: no mirar adelante en las cinco familias cortando los datos, alineación 15m/1m con velas cerradas, R neto con stop primero / objetivo / tiempo / piso, una posición a la vez y placebo en otro día). Antes de la corrida real hubo una de humo (sólo conteos sobre 2023-Q1, sin reserva). **La reserva (2025+) no se abrió**: ninguna configuración pasó el desarrollo. Registro `sniper_scalp`, N = 24.
+
+    Desarrollo 2019-09 → 2024-12, BTC. La elegida de cada familia (mayor R neto con n ≥ 100):
+
+    Fam.  Elegida            n       R bruto   costo   R neto   IC95 neto          4 pb     acierto  placebo medio / p
+    F1    EMA50, 1R        10.620    −0,000    0,179   −0,179   [−0,194, −0,164]   −0,096   49,6 %   −0,179 / 0,54
+    F2    07:00→13:30      1.230     +0,047    0,192   −0,145   [−0,210, −0,081]   −0,056   41,5 %   −0,185 / 0,11
+    F3    P10, 1R          2.725     +0,013    0,158   −0,145   [−0,173, −0,117]   −0,071   48,0 %   −0,158 / 0,16
+    F4    T0,15, 1R        25.164    +0,001    0,172   −0,171   [−0,181, −0,161]   −0,091   48,0 %   −0,172 / 0,43
+    F5    V3, 1R           1.704     −0,031    0,124   −0,155   [−0,194, −0,116]   −0,097   46,7 %   −0,124 / 0,98
+    (F2 elegida: sesión 13:30 UTC, rango 60 min, objetivo 2R.)
+
+    Puertas de desarrollo: (a) n ≥ 100 ✓ en las 5; (b) R neto > 0 ✗ en las 5; (c) placebo p < 0,01 ✗ en las 5;
+    (d) ambas mitades > 0 ✗ en las 5; (e) PBO contra ruido ✓ (ver nota); (f) estrés ✗ en las 5.
+    0 de 24 configuraciones con R neto > 0 (la mejor: −0,145R). 9 de 24 con R bruto > 0, el máximo +0,047R.
+
+- **La ventaja bruta es cero en las cinco familias.** El R bruto medio ronda 0 (de −0,03 a +0,05) y el costo se come 0,12-0,19R por operación: el resultado neto es, casi exactamente, **menos el costo**. El placebo (mismas salidas con entrada al azar en otro día del mismo trimestre) da lo mismo que la señal (p entre 0,11 y 0,98; **F5 incluso peor que el azar**). El contexto de 15m y el gatillo de 1m **no aportan nada medible** sobre entrar a cualquier hora con la misma dirección.
+- **Con 4 pb (costo optimista) tampoco:** todas siguen negativas (−0,06 a −0,10R). Habría que llegar a costos de ~0 para empatar.
+- **Nota sobre el PBO (puerta e).** Dio 0,001 y "por debajo del ruido", pero **no certifica nada acá**: las 24 configuraciones pierden (Sharpe fuera de muestra medio del elegido = −0,11; probabilidad de pérdida 1,0). El PBO sólo dice que el orden entre configuraciones es estable (pierde menos la de menor costo en R), no que haya ventaja. Es el caso que el módulo advierte: una puerta puede pasar sobre un resultado negativo; las demás puertas lo atrapan.
+- **Operaciones/mes:** F1 ~164, F4 ~389 (con tanta frecuencia el costo domina), F2 ~19, F3 ~42, F5 ~27.
+
+**Lectura.** Es lo mismo que mostraron las Fases 13b y 23, ahora para cinco setups que **siguen** la dirección del movimiento: con stop estructural de 0,375 % y 60 min, el scalp de BTC en 1m con estas reglas tiene expectativa bruta nula y pierde el costo. No hay "indicador sniper" con ventaja medida; lo que se podría dibujar (zonas de ruptura, rangos de sesión, compresiones) sería contexto visual, no señal de entrada.
+
+**Qué se hace:** se anota. **Ni reserva ni variantes sobre estos datos** (no se afloja el piso, no se prueban otros horizontes ni otras sesiones). Si se quiere insistir en scalp, el único camino con lógica es el que la aritmética pide: **costo ~0** (comisión maker/rebate, no es el caso del bot) o una señal con ventaja bruta de al menos 0,25R; las dos cosas se verifican antes de dibujar nada. Los resultados por configuración están en `investigacion/sniper_scalp_resultado.json`.
+
 ## 5. Lo que este plan NO promete
 
 - **No** promete que haya edge. Siete cosas medidas dieron nulo y una sola dio

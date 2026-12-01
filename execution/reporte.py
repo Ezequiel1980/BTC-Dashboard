@@ -483,8 +483,11 @@ def series() -> Dict:
     propio valor de R en USD, así que las dos curvas NO son la misma escalada
     — un trade de stop ancho mueve la de USD mucho más que la de R.
     """
+    # Sólo trades que el bot ejecutó (LIVE, aunque sea en demo, y PAPER). Las virtuales son señales que no
+    # tomó: no mueven la cuenta, y mezcladas daban -39,75 R cuando los trades reales iban en -0,58 R.
+    # Las virtuales se comparan en su propio scorecard (variantes.tabla), que sí las necesita.
     cerrados = [t for t in _trades()
-                if t.get("estado") == "cerrado" and t.get("r_multiple") is not None]
+                if t.get("estado") == "cerrado" and t.get("r_multiple") is not None and _es_real(t)]
     cerrados.sort(key=lambda t: _parsear(t.get("cerrado_at"))
                   or datetime.min.replace(tzinfo=timezone.utc))
 
