@@ -97,6 +97,7 @@ const PAGES = [
       '/api/ciclo.json': 'dev-data/cycle-data.json',
       '/api/macro-contexto.json': 'dev-data/macro-contexto.json',
       '/api/analisis-macro.json': 'dev-data/analisis-macro.json',
+      '/api/analisis-macro-semanal.json': 'dev-data/analisis-macro-semanal.json',
     } },
   { entry: 'src/main-bot.jsx', label: 'LIQ-Bot', fixtures: {
       '/api/liq-levels.json': 'dev-data/liq-levels.json',

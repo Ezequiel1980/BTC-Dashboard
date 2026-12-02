@@ -1,0 +1,197 @@
+{
+ "aviso": "Ejemplo de desarrollo",
+ "estado": "ok",
+ "actual": {
+  "semana": "2026-W49",
+  "generado_at": "2026-12-05T14:00:00Z",
+  "datos_hasta": "2026-12-02T22:23:00Z",
+  "modelo": "qwen2.5:7b (local, redacta; el código decide)",
+  "origen_prosa": "modelo",
+  "analisis": {
+   "titulo": "Contexto financiero · datos al 2026-12-02",
+   "resumen": "Según las reglas de esta pantalla, los temas quedan así: 2 adversos (Crédito y volatilidad, Dólar); 2 mixtos (Fondeo, Apalancamiento); 1 neutral (Fondos monetarios); 1 favorable (Liquidez). La liquidez neta creció +0,084 T en 4 semanas, pero el crédito high yield está en el percentil 94,3 y el VIX en 77,3, mostrando estrés en mercados volátiles. Además, el dólar está en el percentil 85,8, mientras que las líneas swap de la Fed están en 39,2, indicando desacuerdo entre la fortaleza del dólar y la demanda de dólares prestados.",
+   "temas": [
+    {
+     "nombre": "Liquidez",
+     "estado": "favorable",
+     "lectura": "La liquidez neta aumentó a 5,8297 T USD, expandiéndose +0,084 T en las últimas 4 semanas y manteniéndose dentro del rango sano, por lo que el estado es favorable.",
+     "evidencia": [
+      "Liquidez neta: 5,8297 T USD (2026-11-25); hace 4 semanas 5,7457; cambio en 4 semanas +0,084 T.",
+      "Percentil 17,5 de su historia; rango de 52 semanas 5,5961 a 5,9867 T (2026-11-25).",
+      "Componentes (2026-11-25): balance de la Fed 6,732 T, cuenta del Tesoro 0,902 T, reverse repo 0,0003 T."
+     ],
+     "matiz": "La liquidez neta es semanal (balance de la Fed − cuenta del Tesoro − reverse repo). Criterio del estado: Favorable: la liquidez neta se expandió en las últimas 4 semanas y está en rango sano. Neutral: se contrajo pero sigue en rango sano. Adverso: fuera del rango sano."
+    },
+    {
+     "nombre": "Fondeo",
+     "estado": "mixto",
+     "lectura": "El spread SOFR−IORB está en +13 pb, por encima de la mediana de 60 días (-0,5 pb), lo que indica un estado mixto en el fondeo.",
+     "evidencia": [
+      "SOFR 4,03 % e IORB 3,90 % (2026-11-30): spread SOFR−IORB +13 pb; mediana de 60 días −0,5 pb; máximo de 180 días +13 pb.",
+      "Cola del 1 % que más paga (p99−IORB) +20 pb; mediana de 60 días +8 pb (2026-11-30).",
+      "Dispersión 16 pb (mediana 60 días 14); volumen SOFR 3445 millones USD, 1,14 veces su media de 60 días (2026-11-30)."
+     ],
+     "matiz": "La fecha del dato (2026-11-30) cae en fin de mes o cerca del 15, cuando el repo suele tener picos normales: por eso el estado no pasa de mixto. Criterio del estado: Adverso: el spread SOFR−IORB está 10 pb o más sobre su mediana de 60 días. Mixto: 5 pb o más, o cuando la fecha cae en fin de mes o cerca del 15 (picos normales del repo, el estado no pasa de mixto). Neutral: menos de eso."
+    },
+    {
+     "nombre": "Crédito y volatilidad",
+     "estado": "adverso",
+     "lectura": "4 indicadores clave están en el percentil 75 o más, incluyendo el Spread de crédito High Yield y el VIX, ambos por encima del 94% y 77% respectivamente, lo que indica un estado adverso en el crédito y volatilidad.",
+     "evidencia": [
+      "Spread de crédito High Yield: 3,60 % (2026-11-30); hace 4 obs. 3,42; percentil 94,3; rango 52 sem. 2,60 a 3,76.",
+      "Spread de crédito Investment Grade: 0,960 % (2026-11-30); hace 4 obs. 0,930; percentil 84,1; rango 52 sem. 0,73 a 0,98.",
+      "VIX (volatilidad de acciones): 21,96 pts (2026-11-30); hace 4 obs. 25,64; percentil 77,3; rango 52 sem. 13,60 a 35,89.",
+      "Estrés financiero (St. Louis Fed): −0,070 índice (2026-11-20); hace 4 obs. −0,583; percentil 89,6; rango 52 sem. −0,95 a −0,07.",
+      "Condiciones financieras (Chicago Fed, NFCI): −0,444 índice (2026-11-20); hace 4 obs. −0,466; percentil 42,3; rango 52 sem. −0,56 a −0,44.",
+      "MOVE (volatilidad de bonos del Tesoro): 90,55 pts (2026-12-01); hace 4 obs. 92,77; percentil 31,2; rango 52 sem. 56,25 a 111,95.",
+      "Indicadores en el percentil 75 o más: 4 de 4 (Spread de crédito High Yield, Spread de crédito Investment Grade, VIX, Estrés financiero)."
+     ],
+     "matiz": "MOVE (volatilidad de bonos del Tesoro): Fuente no oficial (Yahoo Finance): el MOVE es de ICE/BofA y no está en FRED. Los spreads de crédito (high yield e investment grade) traen unos 3 años de historia por la licencia de ICE: su percentil se calcula sobre esa ventana corta. El índice de condiciones financieras (NFCI) y el de estrés de St. Louis son semanales y llegan con unos 5 días de atraso. Criterio del estado: Cuenta cuántos de estos cuatro indicadores están en el percentil 75 o más de su historia: crédito high yield, crédito investment grade, VIX y estrés de St. Louis. Adverso: 3 o 4. Mixto: 1 o 2. Favorable: ninguno y todos por debajo del percentil 50. Neutral: ninguno pero alguno entre 50 y 75."
+    },
+    {
+     "nombre": "Dólar",
+     "estado": "adverso",
+     "lectura": "El dólar está en el percentil 85,8, por encima del percentil 80, lo que indica un estado adverso. Las líneas swap de la Fed también se redujeron a 145 millones USD, en percentil 39,2, mostrando una tendencia débil en el mercado.",
+     "evidencia": [
+      "Dólar amplio: 123,99 (2026-11-27); hace 4 obs. 121,67; hace 13 obs. 118,75; percentil 85,8; máximo de 52 semanas 123,99.",
+      "Líneas swap de la Fed: 145 millones USD (2026-11-25); hace 4 obs. 156; percentil 39,2."
+     ],
+     "matiz": "El dato del dólar tiene unos 5 días de atraso. Criterio del estado: Convención de esta pantalla: un dólar fuerte aprieta las condiciones financieras fuera de EE. UU. Adverso: percentil 80 o más de su historia. Favorable: percentil 20 o menos. Neutral: en el medio."
+    },
+    {
+     "nombre": "Fondos monetarios",
+     "estado": "neutral",
+     "lectura": "Estado neutral según el criterio de abajo. Total: 8,4734 T USD (2026-10-31).",
+     "evidencia": [
+      "Total: 8,4734 T USD (2026-10-31); cambio en 3 meses +0,0614 T; hace 12 meses 7,9239 T.",
+      "En bonos del Tesoro: 3,6205 T USD (2026-10-31); cambio en 3 meses +0,1679 T; hace 12 meses 3,4060 T.",
+      "En repos: 2,7894 T USD (2026-10-31); cambio en 3 meses −0,1358 T; hace 12 meses 2,7658 T."
+     ],
+     "matiz": "El dato es mensual (OFR), con casi un mes de retraso. Criterio del estado: Neutral: el total de fondos monetarios creció en 3 meses. Mixto: se contrajo. (Es efectivo estacionado: la cifra describe cuánto hay, no hacia dónde va.)"
+    },
+    {
+     "nombre": "Apalancamiento",
+     "estado": "mixto",
+     "lectura": "El apalancamiento muestra un posicionamiento extremo en bonos del Tesoro (+50,54% en percentil 98,4), mientras que en futuros de BTC los fondos apalancados están muy vendidos (-5,64% en percentil 100) y los gestores de activos están muy comprados (+7,22% en percentil 0,4). Esto da un estado mixto.",
+     "evidencia": [
+      "bonos del Tesoro a 2Y, fondos apalancados: neto −27,36 % del interés abierto (2026-11-24); cambio en 4 semanas +2,64 pp; percentil 78,1.",
+      "bonos del Tesoro a 2Y, gestores de activos: neto +38,88 % del interés abierto (2026-11-24); cambio en 4 semanas −1,73 pp; percentil 46,2.",
+      "bonos del Tesoro a 5Y, fondos apalancados: neto −31,76 % del interés abierto (2026-11-24); cambio en 4 semanas −0,20 pp; percentil 60,2.",
+      "bonos del Tesoro a 5Y, gestores de activos: neto +43,98 % del interés abierto (2026-11-24); cambio en 4 semanas −0,65 pp; percentil 60,6.",
+      "bonos del Tesoro a 10Y, fondos apalancados: neto −38,92 % del interés abierto (2026-11-24); cambio en 4 semanas −1,05 pp; percentil 23,1.",
+      "bonos del Tesoro a 10Y, gestores de activos: neto +50,54 % del interés abierto (2026-11-24); cambio en 4 semanas −0,47 pp; percentil 98,4.",
+      "futuros CME de BTC, fondos apalancados: neto −5,64 % del interés abierto (2026-11-24); cambio en 4 semanas +13,50 pp; percentil 100,0.",
+      "futuros CME de BTC, gestores de activos: neto +7,22 % del interés abierto (2026-11-24); cambio en 4 semanas −6,02 pp; percentil 0,4.",
+      "futuros CME de ETH, fondos apalancados: neto −5,57 % del interés abierto (2026-11-24); cambio en 4 semanas +8,77 pp; percentil 91,5.",
+      "futuros CME de ETH, gestores de activos: neto −7,59 % del interés abierto (2026-11-24); cambio en 4 semanas −3,37 pp; percentil 17,3."
+     ],
+     "matiz": "Los fondos apalancados cortos en futuros de bonos suelen ser la 'base trade' y no distinguen una apuesta direccional. El reporte COT es del martes y se publica el viernes. Criterio del estado: Mixto: al menos una serie de posicionamiento está en un extremo de su historia (percentil 95 o más, o 5 o menos). Neutral: ninguna. El posicionamiento describe quién está comprado o vendido, no si eso es bueno o malo."
+    }
+   ],
+   "tensiones": [
+    "La liquidez neta se expandió +0,084 T en 4 semanas (2026-11-25), pero el crédito high yield está en el percentil 94,3 (2026-11-30) y el VIX en el 77,3 (2026-11-30): el estrés no acompaña a la liquidez.",
+    "La volatilidad de acciones está alta (VIX percentil 77,3, 2026-11-30) y la de bonos baja (MOVE percentil 31,2, 2026-12-01): los dos mercados no dicen lo mismo. El MOVE es de fuente no oficial.",
+    "El dólar amplio está en el percentil 85,8 (2026-11-27) pero las líneas swap de la Fed están en el 39,2 (2026-11-25): la fortaleza del dólar no viene con una demanda extra de dólares prestados por otros bancos centrales.",
+    "El fondeo muestra presión (spread SOFR−IORB +13 pb, 2026-11-30) con la liquidez neta en rango sano (2026-11-25): no son lo mismo y conviene no leerlas como una sola señal.",
+    "Posicionamientos en un extremo de su historia: 10Y (gestores de activos, percentil 98,4, 2026-11-24); BTC (fondos apalancados, percentil 100,0, 2026-11-24); BTC (gestores de activos, percentil 0,4, 2026-11-24)."
+   ],
+   "escenarios_condicionales": [
+    {
+     "condicion": "la cuenta del Tesoro (TGA) vuelve a su mediana de 52 semanas (0,8805 T) desde 0,902 T (2026-11-25), con el resto sin cambios",
+     "efecto": "la liquidez neta pasa de 5,8297 T a 5,8512 T (+0,0215 T), porque neta = balance de la Fed − TGA − reverse repo",
+     "tipo": "aritmetico",
+     "limite": "Es una cuenta contable: no dice si la TGA va a moverse."
+    },
+    {
+     "condicion": "el spread SOFR−IORB vuelve a su mediana de 60 días (−0,5 pb) desde +13 pb (2026-11-30)",
+     "efecto": "la diferencia contra su mediana, que hoy es de +13,5 pb, pasa a cero y el tema Fondeo deja de marcar tensión por esta regla",
+     "tipo": "umbral",
+     "limite": "Fin de mes y alrededor del 15 suelen traer picos normales; no se sabe cuánto dura un pico."
+    },
+    {
+     "condicion": "spread de crédito High Yield supera su máximo de las últimas 52 semanas (3,76 %) desde 3,60 (2026-11-30)",
+     "efecto": "el indicador pasa del percentil 94,3 al máximo de su ventana y suma una lectura de estrés más extrema en Crédito y volatilidad",
+     "tipo": "umbral",
+     "limite": "Es un umbral sobre el dato publicado: no dice cuándo ni si se cruza."
+    },
+    {
+     "condicion": "spread de crédito Investment Grade supera su máximo de las últimas 52 semanas (0,98 %) desde 0,96 (2026-11-30)",
+     "efecto": "el indicador pasa del percentil 84,1 al máximo de su ventana y suma una lectura de estrés más extrema en Crédito y volatilidad",
+     "tipo": "umbral",
+     "limite": "Es un umbral sobre el dato publicado: no dice cuándo ni si se cruza."
+    }
+   ],
+   "que_vigilar": [
+    {
+     "dato": "Spread de crédito High Yield",
+     "por_que": "Está en el percentil 94,3 de su historia (2026-11-30), de los más extremos del digest.",
+     "umbral": "su máximo de 52 semanas: 3,76 % (hoy 3,60)"
+    },
+    {
+     "dato": "Estrés financiero (St. Louis Fed)",
+     "por_que": "Está en el percentil 89,6 de su historia (2026-11-20), de los más extremos del digest.",
+     "umbral": "su máximo de 52 semanas: −0,07 índice (hoy −0,07)"
+    },
+    {
+     "dato": "Dólar amplio (ponderado por comercio)",
+     "por_que": "Está en el percentil 85,8 de su historia (2026-11-27), de los más extremos del digest.",
+     "umbral": "su máximo de 52 semanas: 123,99 índice (hoy 123,99)"
+    },
+    {
+     "dato": "Cola del 1 % del repo (p99−IORB)",
+     "por_que": "Hoy +20 pb contra una mediana de 60 días de +8 pb (2026-11-30).",
+     "umbral": "su máximo de 180 días: +20 pb"
+    }
+   ],
+   "limites_de_los_datos": [
+    "La liquidez neta es semanal (balance de la Fed − cuenta del Tesoro − reverse repo).",
+    "La fecha del dato (2026-11-30) cae en fin de mes o cerca del 15, cuando el repo suele tener picos normales: por eso el estado no pasa de mixto.",
+    "MOVE (volatilidad de bonos del Tesoro): Fuente no oficial (Yahoo Finance): el MOVE es de ICE/BofA y no está en FRED.",
+    "Los spreads de crédito (high yield e investment grade) traen unos 3 años de historia por la licencia de ICE: su percentil se calcula sobre esa ventana corta. El índice de condiciones financieras (NFCI) y el de estrés de St. Louis son semanales y llegan con unos 5 días de atraso.",
+    "El dato del dólar tiene unos 5 días de atraso.",
+    "El dato es mensual (OFR), con casi un mes de retraso.",
+    "Los fondos apalancados cortos en futuros de bonos suelen ser la 'base trade' y no distinguen una apuesta direccional.",
+    "El reporte COT es del martes y se publica el viernes.",
+    "Hay datos del 2026-11-25, 7 días antes de generarse este análisis (2026-12-02).",
+    "Hay datos del 2026-11-20, 12 días antes de generarse este análisis (2026-12-02).",
+    "Hay datos del 2026-10-31, 32 días antes de generarse este análisis (2026-12-02).",
+    "Hay datos del 2026-11-24, 8 días antes de generarse este análisis (2026-12-02)."
+   ]
+  },
+  "advertencias": [],
+  "informe": {
+   "temas": {
+    "Liquidez": {
+     "origen": "modelo",
+     "rechazo": null
+    },
+    "Fondeo": {
+     "origen": "modelo",
+     "rechazo": null
+    },
+    "Crédito y volatilidad": {
+     "origen": "modelo",
+     "rechazo": null
+    },
+    "Dólar": {
+     "origen": "modelo",
+     "rechazo": null
+    },
+    "Fondos monetarios": {
+     "origen": "plantilla",
+     "rechazo": "cifra que no está en los hechos: 0.14"
+    },
+    "Apalancamiento": {
+     "origen": "modelo",
+     "rechazo": null
+    }
+   },
+   "resumen": {
+    "origen": "modelo",
+    "rechazo": null
+   }
+  }
+ },
+ "anteriores": [],
+ "ultimo_error": null
+}

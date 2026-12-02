@@ -35,15 +35,21 @@ export function edadDias(iso, ahora = new Date()) {
  * Del JSON completo, qué se muestra: los meses disponibles (el actual primero) y el estado. `estado`: 'ok' | 'pendiente-clave' | 'error' | 'sin-archivo'.
  * Un mes cuyo análisis no pasa `normalizarAnalisis` se descarta.
  */
-export function mesesDisponibles(j) {
+export function mesesDisponibles(j, clave = 'mes') {
   if (!j || typeof j !== 'object' || (!('actual' in j) && !('estado' in j))) return { estado: 'sin-archivo', meses: [], error: null };
-  const crudos = [j.actual, ...lista(j.anteriores)].filter((x) => x && esTexto(x.mes));
+  const crudos = [j.actual, ...lista(j.anteriores)].filter((x) => x && esTexto(x[clave]));
   const meses = crudos.map((x) => ({
-    mes: x.mes, generadoAt: x.generado_at ?? null, datosHasta: x.datos_hasta ?? null, modelo: x.modelo ?? null,
+    mes: x[clave], generadoAt: x.generado_at ?? null, datosHasta: x.datos_hasta ?? null, modelo: x.modelo ?? null,
     advertencias: lista(x.advertencias), uso: x.uso ?? null, analisis: normalizarAnalisis(x.analisis),
   })).filter((x) => x.analisis);
   const err = j.ultimo_error && typeof j.ultimo_error === 'object' ? j.ultimo_error : null;
   return { estado: meses.length ? 'ok' : (err?.estado === 'pendiente-clave' || j.estado === 'pendiente-clave' ? 'pendiente-clave' : 'error'), meses, error: err };
+}
+
+/** "2026-W49" -> "semana 49 de 2026". */
+export function nombreSemana(s) {
+  const m = /^(\d{4})-W(\d{2})$/.exec(s ?? '');
+  return m && Number(m[2]) >= 1 && Number(m[2]) <= 53 ? `semana ${Number(m[2])} de ${m[1]}` : String(s ?? '');
 }
 
 /** "2026-11" -> "noviembre de 2026". */

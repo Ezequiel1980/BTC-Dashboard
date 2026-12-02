@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { edadDias, mesesDisponibles, nombreMes, normalizarAnalisis } from './analisisMacro.js';
+import { edadDias, mesesDisponibles, nombreMes, nombreSemana, normalizarAnalisis } from './analisisMacro.js';
 
 const OK = {
   titulo: 'T', resumen: 'R', temas: [{ nombre: 'Liquidez', estado: 'neutral', lectura: 'L', evidencia: ['e1', '', 3], matiz: 'M' }],
@@ -79,6 +79,18 @@ const OK = {
   assert.equal(nombreMes('2026-00'), '2026-00');
   assert.equal(nombreMes('x'), 'x');
   assert.equal(nombreMes(undefined), '');
+}
+
+// ── semanal: misma forma, otra clave ──
+{
+  const sem = (semana) => ({ semana, generado_at: '2026-12-05T14:00:00Z', modelo: 'qwen2.5:7b', analisis: OK, advertencias: [] });
+  const r = mesesDisponibles({ estado: 'ok', actual: sem('2026-W49'), anteriores: [sem('2026-W48')], ultimo_error: null }, 'semana');
+  assert.deepEqual(r.meses.map((m) => m.mes), ['2026-W49', '2026-W48']);
+  assert.equal(mesesDisponibles({ estado: 'ok', actual: sem('2026-W49'), anteriores: [] }).meses.length, 0, 'con la clave del mensual no ve semanas');
+  assert.equal(nombreSemana('2026-W49'), 'semana 49 de 2026');
+  assert.equal(nombreSemana('2026-W05'), 'semana 5 de 2026');
+  assert.equal(nombreSemana('2026-W99'), '2026-W99');
+  assert.equal(nombreSemana(undefined), '');
 }
 
 console.log('analisisMacro.test.mjs OK');

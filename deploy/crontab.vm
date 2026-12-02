@@ -45,6 +45,8 @@
 17 4 * * * flock -n /tmp/liq-backup_bases.lock -c "/home/ubuntu/liq-collector/backup_bases.sh >> /home/ubuntu/liq-collector/backup_bases.log 2>&1"
 30 4 * * * flock -n /tmp/liq-archivar_mapa_largo.lock -c "cd /home/ubuntu/liq-collector && ./venv/bin/python3 archivar_mapa_largo.py >> /home/ubuntu/liq-collector/archivar_mapa_largo.log 2>&1"
 50 23 17-23 * * flock -n /tmp/liq-analisis_macro.lock -c "cd /home/ubuntu/liq-collector && ./venv/bin/python3 analisis_macro_mensual.py >> /home/ubuntu/liq-collector/analisis_macro.log 2>&1"
+# Lectura semanal del contexto (complemento sin costo, modelo local en la PC): sábado y domingo 14:00 UTC; una vez por semana ISO, rehace si salió sin modelo
+0 14 * * 6,0 flock -n /tmp/liq-analisis_macro_semanal.lock -c "cd /home/ubuntu/liq-collector && ./venv/bin/python3 analisis_macro_semanal.py >> /home/ubuntu/liq-collector/analisis_macro_semanal.log 2>&1"
 23 6,22 * * * flock -n /tmp/liq-contexto_macro.lock -c "cd /home/ubuntu/liq-collector && ./venv/bin/python3 contexto_macro.py >> /home/ubuntu/liq-collector/contexto_macro.log 2>&1"
 31 * * * * flock -n /tmp/liq-archivar_mapa_ciclo.lock -c "cd /home/ubuntu/liq-collector && ./venv/bin/python3 archivar_mapa_ciclo.py >> /home/ubuntu/liq-collector/archivar_mapa_ciclo.log 2>&1"
 # --- niveles del mapa para TakeProfit: CSV de BTC/ETH y subida al Blob publico (minuto 33, tras el archivo del minuto 31) ---

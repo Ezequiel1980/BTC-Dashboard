@@ -5,7 +5,7 @@ import Badge from './ui/Badge.jsx';
 import KpiCard, { KpiGrid } from './ui/KpiCard.jsx';
 import { percentil, resumenCot, tramo } from '../lib/macroContexto.js';
 import { ESTADOS, EXPLICACIONES, balance, escenariosLiquidez, senales } from '../lib/macroSenales.js';
-import { edadDias, mesesDisponibles, nombreMes } from '../lib/analisisMacro.js';
+import { edadDias, mesesDisponibles, nombreMes, nombreSemana } from '../lib/analisisMacro.js';
 
 /**
  * Macro y liquidez: liquidez neta de la Fed, presión de efectivo en el mercado de fondeo, curva de tasas y posiciones de la CFTC en los
@@ -206,28 +206,51 @@ const ETIQUETA_TEMA = { favorable: 'Favorable', neutral: 'Neutral', adverso: 'Ad
  * Razonamiento mensual sobre el contexto (lo escribe un modelo de IA una vez por mes, el primer sábado desde el 17: analisis_macro_mensual.py).
  * Es una opinión razonada con cifras citadas; no predice nada ni aconseja comprar o vender. Si falta el archivo o la clave, lo dice.
  */
-function AnalisisMensual() {
+const CFG_MENSUAL = {
+  id: 'mensual', url: '/api/analisis-macro.json', clave: 'mes', titulo: 'Razonamiento del analista (mensual)', nombre: nombreMes, maxDias: 35,
+  intro: 'Razonamiento sobre el contexto, no una predicción: lo escribe un modelo de IA a partir de los datos de esta pantalla y cita sus cifras. Es una opinión razonada '
+    + 'y puede equivocarse; no es asesoramiento financiero. Se genera una vez por mes, el primer sábado desde el día 17, cuando están publicados los datos semanales y '
+    + 'el repo está más calmado.',
+  vencido: 'Este análisis tiene más de un mes: las lecturas de arriba se actualizan dos veces por día, éste no.',
+  vacioClave: 'Todavía no hay análisis: falta cargar la clave de la API en la VM. Apenas esté, se genera el próximo sábado que corresponda.',
+  vacioError: 'Se reintenta el próximo mes o a mano.', vacioNuevo: 'Todavía no hay un análisis generado. El primero se crea el primer sábado desde el día 17.',
+};
+// Aparte del mensual: otro archivo, otro script, otro modelo. No se mezclan ni comparten estado.
+const CFG_SEMANAL = {
+  id: 'semanal', url: '/api/analisis-macro-semanal.json', clave: 'semana', titulo: 'Lectura semanal del contexto (complemento)', nombre: nombreSemana, maxDias: 9,
+  intro: 'Complemento rápido del razonamiento mensual, sin costo. El código decide los estados, las cifras, las tensiones y los escenarios con reglas escritas (cada tema muestra su '
+    + '«Criterio del estado»); un modelo local (qwen2.5:7b) sólo redacta frases cortas que se validan contra los datos, y si no pasan se usa una frase fija. No predice ni aconseja. '
+    + 'Se genera cada fin de semana si la PC con el modelo está encendida.',
+  vencido: 'Esta lectura tiene más de una semana: la PC con el modelo no estaba disponible o el colector falló.',
+  vacioClave: '', vacioError: 'Se reintenta el próximo fin de semana o a mano.', vacioNuevo: 'Todavía no hay una lectura semanal. La primera se crea el próximo fin de semana.',
+};
+
+function AnalisisMensual() { return <AnalisisCard cfg={CFG_MENSUAL} />; }
+function AnalisisSemanal() { return <AnalisisCard cfg={CFG_SEMANAL} />; }
+
+function AnalisisCard({ cfg }) {
   const [j, setJ] = useState(undefined);
   const [mesSel, setMesSel] = useState(null);
 
   useEffect(() => {
     let vivo = true;
-    fetch('/api/analisis-macro.json', { cache: 'no-store' })
+    fetch(cfg.url, { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .catch(() => null)
       .then((x) => { if (vivo) setJ(x); });
     return () => { vivo = false; };
-  }, []);
+  }, [cfg.url]);
 
   if (j === undefined) return null;
-  const r = mesesDisponibles(j);
+  const r = mesesDisponibles(j, cfg.clave);
+  if (cfg.id === 'semanal' && r.estado === 'sin-archivo') return null;      // sin archivo (aún no desplegado): no se muestra una tarjeta vacía
   const m = r.meses.find((x) => x.mes === mesSel) ?? r.meses[0];
   const dias = m ? edadDias(m.generadoAt) : null;
   const a = m?.analisis;
 
   return (
     <Card
-      title="Razonamiento del analista (mensual)"
+      title={cfg.titulo}
       icon="regime"
       actions={r.meses.length > 1 ? (
         <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Mes del análisis">
@@ -237,17 +260,13 @@ function AnalisisMensual() {
         </div>
       ) : null}
     >
-      <p className="text-[11px] text-faint">
-        Razonamiento sobre el contexto, no una predicción: lo escribe un modelo de IA a partir de los datos de esta pantalla y cita sus cifras. Es una opinión razonada
-        y puede equivocarse; no es asesoramiento financiero. Se genera una vez por mes, el primer sábado desde el día 17, cuando están publicados los datos semanales y
-        el repo está más calmado.
-      </p>
+      <p className="text-[11px] text-faint">{cfg.intro}</p>
 
       {!a && (
         <p className="mt-3 text-sm text-dim" data-testid="analisis-vacio">
-          {r.estado === 'pendiente-clave' ? 'Todavía no hay análisis: falta cargar la clave de la API en la VM. Apenas esté, se genera el próximo sábado que corresponda.'
-            : r.estado === 'error' ? `El último intento falló${r.error?.mensaje ? ` (${r.error.mensaje})` : ''}. Se reintenta el próximo mes o a mano.`
-              : 'Todavía no hay un análisis generado. El primero se crea el primer sábado desde el día 17.'}
+          {r.estado === 'pendiente-clave' && cfg.vacioClave ? cfg.vacioClave
+            : r.estado === 'error' || r.estado === 'pendiente-clave' ? `El último intento falló${r.error?.mensaje ? ` (${r.error.mensaje})` : ''}. ${cfg.vacioError}`
+              : cfg.vacioNuevo}
         </p>
       )}
 
@@ -255,13 +274,13 @@ function AnalisisMensual() {
         <div className="mt-3 flex flex-col gap-4" data-testid="analisis-contenido">
           <div>
             <div className="flex flex-wrap items-center gap-2 text-[11px] text-faint">
-              <span className="font-semibold text-gray-200">{nombreMes(m.mes)}</span>
+              <span className="font-semibold text-gray-200">{cfg.nombre(m.mes)}</span>
               <span>· generado el {m.generadoAt ?? '—'}{dias != null ? ` (hace ${dias} ${dias === 1 ? 'día' : 'días'})` : ''}</span>
               {m.datosHasta && <span>· datos del {m.datosHasta}</span>}
               {m.modelo && <span>· {m.modelo}</span>}
               {m.uso?.costo_estimado_usd != null && <span>· ~US$ {m.uso.costo_estimado_usd}</span>}
             </div>
-            {dias != null && dias > 35 && <p className="mt-1 text-[11px] text-warn">Este análisis tiene más de un mes: las lecturas de arriba se actualizan dos veces por día, éste no.</p>}
+            {dias != null && dias > cfg.maxDias && <p className="mt-1 text-[11px] text-warn">{cfg.vencido}</p>}
             {r.error && r.estado === 'ok' && r.error.cuando && r.error.cuando > (m.generadoAt ?? '') && (
               <p className="mt-1 text-[11px] text-warn">El último intento de actualizar falló ({r.error.mensaje}); se muestra el anterior.</p>
             )}
@@ -485,6 +504,7 @@ export default function MacroLiquidez() {
       </Card>
 
       <LecturaConjunto d={d} />
+      <AnalisisSemanal />
       <AnalisisMensual />
       <Escenarios d={d} />
 

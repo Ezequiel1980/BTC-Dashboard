@@ -50,6 +50,7 @@ function devApi() {
       });
       serveDevDataFile(server, '/api/macro-contexto.json', 'macro-contexto.json', 'Generalo con: python contexto_macro.py (o copialo de la VM)');
       serveDevDataFile(server, '/api/analisis-macro.json', 'analisis-macro.json', 'Ejemplo de desarrollo; el real lo escribe analisis_macro_mensual.py en la VM');
+      serveDevDataFile(server, '/api/analisis-macro-semanal.json', 'analisis-macro-semanal.json', 'Ejemplo de desarrollo; el real lo escribe analisis_macro_semanal.py en la VM');
       serveDevDataFile(server, '/api/brief-diario.json', 'brief-diario.json', 'Ejemplo de desarrollo (datos de muestra); el real lo escribe brief_diario.py en la VM');
       // Mapa denso por símbolo. En producción lo resuelve un location regex de
       // nginx; acá hace falta un middleware porque el nombre es variable.

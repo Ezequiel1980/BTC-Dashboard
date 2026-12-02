@@ -590,6 +590,14 @@ $SSH "${COLLECTOR_DIR}/venv/bin/python3 -c 'import anthropic' 2>/dev/null || ${C
 ANALISISMACRO_CRON="50 23 17-23 * * flock -n /tmp/liq-analisis_macro.lock -c \"cd ${COLLECTOR_DIR} && ./venv/bin/python3 analisis_macro_mensual.py >> ${COLLECTOR_DIR}/analisis_macro.log 2>&1\""
 $SSH "crontab -l 2>/dev/null | grep -v 'analisis_macro_mensual.py' > /tmp/cam2.txt || true; echo '${ANALISISMACRO_CRON}' >> /tmp/cam2.txt; crontab /tmp/cam2.txt && rm -f /tmp/cam2.txt"
 echo "      análisis mensual del contexto macro en cron (23:50 UTC, días 17-23; actúa el primer sábado)"
+# Lectura SEMANAL (complemento aparte, sin costo): el código decide, un modelo local de Ollama en la PC sólo redacta. Escribe analisis_macro_semanal.json (otro archivo que el
+# mensual). Sin Ollama sale igual con frases fijas. No usa la API de Anthropic.
+for f in analisis_macro_plantilla.py analisis_macro_semanal.py; do
+  sed 's/\r$//' "$(fuente $f)" | $SSH "cat > ${COLLECTOR_DIR}/$f.new && mv ${COLLECTOR_DIR}/$f.new ${COLLECTOR_DIR}/$f"
+done
+SEMANAL_CRON="0 14 * * 6,0 flock -n /tmp/liq-analisis_macro_semanal.lock -c \"cd ${COLLECTOR_DIR} && ./venv/bin/python3 analisis_macro_semanal.py >> ${COLLECTOR_DIR}/analisis_macro_semanal.log 2>&1\""
+$SSH "crontab -l 2>/dev/null | grep -v 'analisis_macro_semanal.py' > /tmp/cams.txt || true; echo '${SEMANAL_CRON}' >> /tmp/cams.txt; crontab /tmp/cams.txt && rm -f /tmp/cams.txt"
+echo "      lectura semanal del contexto en cron (sábado y domingo 14:00 UTC)"
 # Brief matinal: lo genera Claude web (artefacto) y se importa a mano con brief_importar.py. NO usa la API de Anthropic ni tiene cron (el uso de la API cuesta y
 # Ezequiel no quiere pagarlo, 2026-12-01).
 sed 's/\r$//' "$(fuente brief_importar.py)" | $SSH "cat > ${COLLECTOR_DIR}/brief_importar.py.new && mv ${COLLECTOR_DIR}/brief_importar.py.new ${COLLECTOR_DIR}/brief_importar.py"
