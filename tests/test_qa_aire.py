@@ -92,3 +92,12 @@ def test_con_20_o_mas_velas_si_se_mide(tmp_path):
     import aire_velas as A
     _grafico(tmp_path / "mucho.png", 25)
     assert A.medir(str(tmp_path / "mucho.png")) == 0.0
+
+
+# --- 2026-12-02: la captura tiene que mostrar el panel entero y cubrir los timeframes ampliados -----------------------
+
+def test_la_captura_muestra_el_panel_entero_y_mide_5m_15m_y_4h():
+    import inspect
+    assert captura.ALTO >= 1100, "con 768 el panel (que arranca ~y=500 y mide 530) queda cortado y la sonda ve pocas velas"
+    assert "5m,15m,4H" in inspect.getsource(captura.main) or "5m,15m,4H" in Path(captura.__file__).read_text(encoding="utf-8")
+    assert '("5m", "15m", "4H")' in Path(V.__file__).read_text(encoding="utf-8")

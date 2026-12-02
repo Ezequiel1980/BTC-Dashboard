@@ -4,7 +4,7 @@ La sonda de aire (¿queda mapa pegado a las velas?) con UN reintento y sin perde
 
     python3 qa/verificar_aire.py [--simbolo BTCUSDT] [--tope 0.15]
 
-Mide las capturas `deploy-<símbolo>-5m/4H.png` que dejó `captura.py`. Si falla:
+Mide las capturas `deploy-<símbolo>-5m/15m/4H.png` que dejó `captura.py`. Si falla:
   1. guarda esas capturas en `qa/fallidas/` con fecha y número de intento (NUNCA sobrescribe: si el nombre existe, agrega un sufijo);
   2. vuelve a capturar (esperando a que el gráfico se estabilice, ver captura.py) y mide de nuevo;
   3. si vuelve a fallar, guarda también esas y sale con 1.
@@ -81,7 +81,7 @@ def main(argv=None):
     sys.path.insert(0, str(QA))
     import aire_velas
 
-    pngs = [QA / f"{args.etiqueta}-{args.simbolo}-{tf}.png" for tf in ("5m", "4H")]
+    pngs = [QA / f"{args.etiqueta}-{args.simbolo}-{tf}.png" for tf in ("5m", "15m", "4H")]
 
     def recapturar():
         subprocess.run([sys.executable, str(QA / "captura.py"), "--etiqueta", args.etiqueta, "--symbol", args.simbolo],
