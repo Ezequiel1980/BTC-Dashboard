@@ -2895,6 +2895,79 @@ Corrido con `sniper_scalp_estudio.py` (12 tests: no mirar adelante en las cinco 
 
 **Qué se hace:** se anota. **Ni reserva ni variantes sobre estos datos** (no se afloja el piso, no se prueban otros horizontes ni otras sesiones). Si se quiere insistir en scalp, el único camino con lógica es el que la aritmética pide: **costo ~0** (comisión maker/rebate, no es el caso del bot) o una señal con ventaja bruta de al menos 0,25R; las dos cosas se verifican antes de dibujar nada. Los resultados por configuración están en `investigacion/sniper_scalp_resultado.json`.
 
+### Fase 27 — ¿Qué niveles del perfil de volumen "sirven"? Toque y respeto contra niveles al azar (PREREGISTRO, 2026-12-02, ANTES de calcular un solo nivel)
+
+**Pedido (Ezequiel, 2026-12-02):** "un backtesting de los que más sirven realmente" entre los niveles que dibuja el indicador de TakeProfit: PDH/PDL, POC/VAH/VAL del día anterior, POC/VAH/VAL de hoy y POC/VAH/VAL de la semana en curso. Es un **estudio de eventos descriptivo, no una estrategia**: no hay entradas ni costos. **No toca el bot, el motor, las sombras ni el imán** (congelamiento del 16/11). Sólo decide qué niveles conviene dejar encendidos en el indicador.
+
+**Lo ya medido y no se repite:** Fase 21 midió si el *área de valor del día anterior* predice la **dirección** (0/3) y que "volver al valor lo recorre" es la tasa base. Esta fase pregunta otra cosa: si el precio **llega** al nivel más de lo que llegaría a un precio cualquiera a la misma distancia (imán) y si, al llegar, **reacciona** (rebota) más que en un precio cualquiera (respeto). El estudio del mapa ya mostró que "la liquidez atrae"; acá no se mezcla.
+
+#### Datos y niveles (fijo, sin tunear)
+
+- BTC y ETH perpetuos de Binance, velas de 5 min (`investigacion/cache/*_5m_full.npy`, 2019-09 a 2026-11-16). Decisión **cada vela de 1h cerrada**; sólo se usan velas de 5 min cerradas hasta ese instante.
+- Perfil como el del indicador: volumen de cada vela repartido uniforme entre mínimo y máximo, casilleros de **0,15 %** del precio, área de valor **70 %**, día **UTC** (00:00 = 21:00 ART), semana desde el **lunes 00:00 UTC**.
+- 11 niveles: `PDH`, `PDL`, `POCa`, `VAHa`, `VALa` (día D−1 completo); `POC`, `VAH`, `VAL` de **hoy en desarrollo** (sólo desde la hora 6 UTC: con menos de 72 velas el área es casi un punto); `POCW`, `VAHW`, `VALW` de la **semana en desarrollo** (sólo desde el martes 00:00 UTC). El nivel que se evalúa es el que existía en la decisión (congelado, como lo dibuja el indicador); lo que pase después con el perfil en desarrollo no se usa.
+- Candidato: distancia al cierre entre **0,3 y 3 ATR** (ATR = media del rango verdadero de las últimas 24 velas de 1h, incluida la actual). Arriba del precio = resistencia, abajo = soporte.
+
+#### Qué se mide (velas de 1h siguientes, ventana de 24)
+
+1. **Toque:** alguna de las 24 velas siguientes llega al nivel (máximo ≥ nivel si está arriba; mínimo ≤ nivel si está abajo).
+2. **Respeto** (sólo si tocó): en las 24 velas siguientes al toque, el precio se aleja **1 ATR** en sentido contrario al nivel **antes** de cruzarlo **1 ATR** (rompe). El rebote se empieza a mirar en la vela posterior a la del toque (no se sabe el orden dentro de la vela); si la vela del toque ya cruza 1 ATR, es "rompe". Misma vela con ambas = ambiguo, se descarta; sin resolver en 24 velas, no cuenta. Respeto = respeta / (respeta + rompe).
+
+**Nulo (placebo):** por cada evento real, **20 precios al azar** a la misma hora: la distancia (en ATR, con signo) se toma de otro evento del **mismo nivel, símbolo y trimestre**. Se miden igual. Es lo que haría "cualquier precio" con la distribución de distancias de ese nivel.
+
+**Estadístico:** Δ = tasa real − tasa de placebos, para toque y para respeto, nivel por nivel (22 hipótesis: 11 niveles × 2). Bootstrap por **día** (símbolo, día UTC; 10.000 remuestreos) para el p unilateral Δ > 0, semilla **20261202**.
+
+**Un nivel "sirve" en una medida si pasa las cuatro:**
+
+1. p < **0,0023** (0,05 entre 22, Bonferroni);
+2. Δ ≥ **+3 puntos porcentuales**;
+3. Δ > 0 en BTC y en ETH por separado;
+4. Δ > 0 antes y después del 2023-04-01.
+
+Muestra mínima: menos de **300** eventos reales en un nivel → "sin potencia". También se informa un Δ < 0 significativo (el precio *evita* el nivel).
+
+**Se informa, no decide:** tasa cruda de toque dentro de 24 h para candidatos a ≤ 1 ATR (la "probabilidad" que se ve en pantalla), por nivel. Es descriptiva: **depende de qué tan cerca esté cada nivel**, no de que sea especial; por eso la decisión es Δ contra el placebo.
+
+**Controles (tests antes de correr):** un nivel calculado con datos recortados en t es idéntico al calculado con todos los datos (nada del futuro); el placebo contra el placebo da Δ ≈ 0; la función de resultado sobre trayectorias sintéticas (toque, rebote, rompe, ambiguo, sin resolver).
+
+**Intentos:** familia `niveles/perfil-toque-respeto`, N = 22.
+
+#### Qué se hace con el resultado
+
+| Resultado | Acción |
+|---|---|
+| Algún nivel sirve | Se lo deja en el indicador y se anota cuál y en qué medida. **No** es una señal de entrada: para eso haría falta otro preregistro con costos (7,5 pb) y las tres puertas de `validacion.py`. |
+| Ninguno sirve | Se anota. No se prueban otros ATR, ventanas ni anchos de casillero sobre estos datos. Los niveles quedan como referencia visual, sin ranking. |
+
+**Expectativa honesta, escrita antes de medir:** el toque de PDH/PDL probablemente supere al placebo (los extremos del día anterior ya fueron visitados y la liquidez los atrae), pero el respeto (rebote) probablemente **no**: las Fases 10, 17 y 21 no encontraron reversión en los bordes. POC/VAH/VAL en desarrollo tienen un sesgo mecánico (el precio de hoy genera el perfil de hoy, que queda "pegado" al precio), así que desconfío de cualquier ventaja ahí.
+
+#### Resultado de la Fase 27: ningún nivel "sirve"; PDH y PDL rompen más que un precio cualquiera (2026-12-02)
+
+Corrido una sola vez con `niveles_toque_estudio.py` (7 tests: sin futuro, función de resultado, placebo contra placebo, veredicto), semilla 20261202, 10.000 remuestreos por día, 20 placebos por evento, alfa 0,0023. BTC 63.028 y ETH 61.119 velas de 1h. Detalle en `investigacion/fase27_niveles_resultado.json`.
+
+    nivel   eventos   toque real/placebo   Δtoque    respeto real/placebo   Δrespeto   toque ≤1 ATR
+    PDH      65.908   58,4 % / 59,4 %      −1,1 pp   42,2 % / 46,4 %        −4,1 pp    82,5 %
+    PDL      59.895   56,6 % / 57,6 %      −1,0 pp   42,8 % / 46,9 %        −4,1 pp    81,7 %
+    POCa     76.181   65,4 % / 64,3 %      +1,1 pp   49,9 % / 48,0 %        +1,9 pp    83,9 %
+    VAHa     77.698   63,2 % / 63,1 %      +0,1 pp   46,7 % / 47,4 %        −0,7 pp    82,8 %
+    VALa     74.435   61,8 % / 62,0 %      −0,2 pp   49,2 % / 48,1 %        +1,1 pp    82,1 %
+    POC      59.504   74,0 % / 73,0 %      +1,1 pp   50,8 % / 49,3 %        +1,5 pp    85,5 %
+    VAH      72.294   71,4 % / 71,8 %      −0,4 pp   47,3 % / 48,4 %        −1,1 pp    83,5 %
+    VAL      72.588   69,8 % / 70,4 %      −0,6 pp   48,2 % / 49,0 %        −0,8 pp    82,5 %
+    POCW     52.819   66,0 % / 64,6 %      +1,4 pp   49,9 % / 48,6 %        +1,3 pp    84,7 %
+    VAHW     51.721   59,5 % / 60,1 %      −0,6 pp   47,3 % / 47,8 %        −0,5 pp    82,1 %
+    VALW     48.850   57,2 % / 58,8 %      −1,7 pp   48,6 % / 48,4 %        +0,2 pp    80,7 %
+
+**0 de 22 "sirven".** Los controles dieron bien: placebo contra placebo ±0,3 pp como máximo.
+
+- **PDH y PDL: el precio los rompe más que a un precio cualquiera.** El respeto es 4 pp menor (IC 95 % de −5,4 a −2,6 pp), con el mismo signo en BTC y ETH y en las dos mitades. Es el único efecto grande y firme de la fase, y va al revés de lo que sugiere el libro ("el máximo de ayer es resistencia"). Es coherente con las Fases 10, 17 y 21 ("el precio sigue más de lo que vuelve"). **No es una señal operable:** rompe el 58 % contra el 54 % del azar, y ese margen no paga el costo de 7,5 pb.
+- **Ninguno atrae.** PDH/PDL se tocan 1 pp *menos* que un precio al azar. La expectativa escrita antes de medir ("el toque de PDH/PDL probablemente supere al placebo") **estaba equivocada**.
+- **Los tres POC (ayer, hoy, semana) son los únicos con signo positivo estable:** +1,1 a +1,4 pp en toque y +1,3 a +1,9 pp en respeto, en BTC y ETH y en ambas mitades. Pasan el p (POC de hoy: 0,0004 en respeto) pero **no el tamaño de +3 pp**, y el POC en desarrollo tiene el sesgo mecánico que se anticipó. Es lo más cercano a "sirve", con una ventaja de ~1 a 2 puntos.
+- **VAH y VAL, de cualquier período: igual o peor que el azar** (de −1,7 a +1,1 pp, ninguno distinto de cero de forma firme).
+- **La "probabilidad" cruda (toque a ≤ 1 ATR) es 81-86 % para todos:** no discrimina. Lo que cambia entre niveles es la distancia, no el nivel.
+
+**Qué se hace:** se anota. No se prueban otros ATR, ventanas ni anchos de casillero sobre estos datos. Los niveles quedan como referencia visual del indicador, sin ranking operable. El POC es el único que merece quedar encendido por defecto; PDH/PDL sirven como mapa de "dónde el precio suele seguir de largo", no de "dónde rebota".
+
 ## 5. Lo que este plan NO promete
 
 - **No** promete que haya edge. Siete cosas medidas dieron nulo y una sola dio
