@@ -8,7 +8,10 @@ import pytest
 import analisis_macro_mensual as M
 import analisis_macro_semanal as S
 
-DIGEST = json.loads((Path(__file__).parent / "fixtures" / "digest_macro_2026-12-02.json").read_text(encoding="utf-8"))
+_FIXTURE = Path(__file__).parent / "fixtures" / "digest_macro_2026-12-02.json"
+if not _FIXTURE.exists():                      # en la VM no se suben las fixtures
+    pytest.skip("falta la fixture del digest", allow_module_level=True)
+DIGEST = json.loads(_FIXTURE.read_text(encoding="utf-8"))
 
 # Tabla de /proc/net/route de la VM: la puerta por defecto 172.26.176.1 es 0x01B01AAC en little endian.
 RUTA = ("Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\tMTU\tWindow\tIRTT\n"

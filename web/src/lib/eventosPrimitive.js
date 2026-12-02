@@ -177,6 +177,23 @@ const RAYA_COLUMNA = 'rgba(0,0,0,0.55)';
 const HALO_BUCKETS = 1;
 
 /**
+ * El aire, medido en PÍXELES y no en unidades del dato.
+ *
+ * Una columna de aire y un escalón de precio miden lo que miden en pantalla: con 121 columnas (4h) son ~7 px, pero con 865 (5m, 72 h) o 961 (15m, 240 h)
+ * son ~1 px, y la vela volvía a quedar pegada al mapa (la sonda de aire dio 1,32 % > 0,15 % el 2026-12-02). Se pide un mínimo de píxeles de aire y se
+ * traduce a columnas y escalones: en 4h da 1 y 1, igual que antes; en 5m/15m, varias columnas.
+ *
+ * @param {number} anchoColPx   ancho de una columna en píxeles
+ * @param {number} altoBucketPx alto de un escalón de precio en píxeles (0 o NaN si no se pudo medir: queda el mínimo)
+ */
+export const AIRE_MIN_PX = 3;
+export function haloEnCeldas(anchoColPx, altoBucketPx, minPx = AIRE_MIN_PX) {
+  const cols = anchoColPx > 0 ? Math.ceil(minPx / anchoColPx) : 1;
+  const buckets = altoBucketPx > 0 ? Math.ceil(minPx / altoBucketPx) : HALO_BUCKETS;
+  return { haloCols: Math.min(8, Math.max(1, cols)), haloBuckets: Math.min(12, Math.max(HALO_BUCKETS, buckets)) };
+}
+
+/**
  * ¿La celda cae dentro del rango que recorrió el precio en esa vela?
  *
  * Si el precio pasó por el nivel, la posición se liquidó y el pool dejó de
@@ -226,7 +243,7 @@ export function tocaLaVela(precio, medio, bajo, alto) {
  * @param {Map<number, [number, number]>|null} velas  tiempo -> [low, high]
  * @param {number} bucket  el alto de una celda, en precio
  */
-export function rangosDeVelas(times, velas, bucket) {
+export function rangosDeVelas(times, velas, bucket, { haloCols = 1, haloBuckets = HALO_BUCKETS } = {}) {
   const nCols = times.length;
   const crudos = new Float64Array(nCols * 2);
   for (let c = 0; c < nCols; c++) {
@@ -238,13 +255,13 @@ export function rangosDeVelas(times, velas, bucket) {
   // Se arma aparte de `crudos` y no in-place: una pasada sobre el mismo
   // array propagaría el ensanche de una columna a la siguiente y el halo
   // crecería a lo largo del mapa.
-  const halo = bucket * HALO_BUCKETS;
+  const halo = bucket * haloBuckets;
   const rangos = new Float64Array(nCols * 2);
   for (let c = 0; c < nCols; c++) {
     let lo = crudos[c * 2];
     let hi = crudos[c * 2 + 1];
-    for (const k of [c - 1, c + 1]) {
-      if (k < 0 || k >= nCols) continue;
+    for (let k = c - haloCols; k <= c + haloCols; k++) {
+      if (k === c || k < 0 || k >= nCols) continue;
       if (crudos[k * 2] < lo) lo = crudos[k * 2];
       if (crudos[k * 2 + 1] > hi) hi = crudos[k * 2 + 1];
     }
@@ -429,7 +446,17 @@ class EventosRenderer {
       // El rango que recorrió el precio en cada columna, para `tocaLaVela`.
       // Infinity / -Infinity donde no hay vela: un rango invertido está
       // vacío y no toca con nada, así que la celda se pinta.
-      const rangos = rangosDeVelas(times, src._velas, bucket);
+      // Alto de un escalón de precio en píxeles, medido sobre las primeras celdas que estén en pantalla.
+      let altoBucketPx = 0;
+      for (const lev0 of Object.keys(data.porNivel)) {
+        for (const cel0 of data.porNivel[lev0].slice(0, 40)) {
+          const ya = series.priceToCoordinate(cel0.precio - bucket / 2);
+          const yb = series.priceToCoordinate(cel0.precio + bucket / 2);
+          if (ya !== null && yb !== null && Math.abs(ya - yb) > 0) { altoBucketPx = Math.abs(ya - yb); break; }
+        }
+        if (altoBucketPx) break;
+      }
+      const rangos = rangosDeVelas(times, src._velas, bucket, haloEnCeldas(anchoCol, altoBucketPx));
       const medioBucket = bucket / 2;
       const porNivelPct = {};
 
