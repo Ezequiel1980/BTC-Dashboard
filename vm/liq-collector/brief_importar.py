@@ -41,6 +41,15 @@ def extraer_brief(texto: str) -> Any:
     try:
         return json.loads(crudo)
     except ValueError as e:
+        if not m and re.search(r"<(!doctype|html|div|body)\b", texto or "", re.I):      # HTML estático de la «Mesa»: se lee con brief_desde_html
+            try:
+                try:
+                    from brief_desde_html import convertir
+                except ImportError:                                                      # ejecutado desde otra carpeta / como paquete
+                    from vm.liq_collector.brief_desde_html import convertir              # type: ignore  # pragma: no cover
+                return convertir(texto)
+            except ImportError:
+                pass
         raise ValueError(f"no hay un JSON de brief válido en la entrada: {e}") from e
 
 

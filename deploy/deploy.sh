@@ -593,7 +593,8 @@ echo "      análisis mensual del contexto macro en cron (23:50 UTC, días 17-23
 # Brief matinal: lo genera Claude web (artefacto) y se importa a mano con brief_importar.py. NO usa la API de Anthropic ni tiene cron (el uso de la API cuesta y
 # Ezequiel no quiere pagarlo, 2026-12-01).
 sed 's/\r$//' "$(fuente brief_importar.py)" | $SSH "cat > ${COLLECTOR_DIR}/brief_importar.py.new && mv ${COLLECTOR_DIR}/brief_importar.py.new ${COLLECTOR_DIR}/brief_importar.py"
-echo "      brief matinal: importador subido (sin cron, sin API)"
+sed 's/\r$//' "$(fuente brief_desde_html.py)" | $SSH "cat > ${COLLECTOR_DIR}/brief_desde_html.py.new && mv ${COLLECTOR_DIR}/brief_desde_html.py.new ${COLLECTOR_DIR}/brief_desde_html.py"
+echo "      brief matinal: importador y lector de la Mesa subidos (sin cron, sin API)"
 for f in backup_sombras.sh backup_bases.sh escanear_secretos.py; do
     sed 's/\r$//' "${REPO_DIR}/deploy/${f}" | $SSH "cat > ${COLLECTOR_DIR}/${f}"
 done

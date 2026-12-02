@@ -39,6 +39,7 @@
   ["collector.py", "liq", "collector.py"],
   ["vm/liq-collector/contexto_macro.py", "liq", "contexto_macro.py"],
   ["vm/liq-collector/brief_importar.py", "liq", "brief_importar.py"],
+  ["vm/liq-collector/brief_desde_html.py", "liq", "brief_desde_html.py"],
   ["correr_bot.sh", "liq", "correr_bot.sh"],
   ["correr_sombra.sh", "liq", "correr_sombra.sh"],
   ["deploy/escanear_secretos.py", "liq", "escanear_secretos.py"],

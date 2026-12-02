@@ -1,0 +1,259 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Mesa 01-Dic-2026</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Condensed:wght@600;700&display=swap">
+<style>
+/* Layout: hoja de mesa de trading — banda de veredicto, setups primero, luego tablero y agenda en grilla */
+:root{
+  --bg:#f3f4f2; --panel:#ffffff; --ink:#15191c; --muted:#5c6670; --line:#d9ddd9;
+  --accent:#b5651d; --up:#1f7a4d; --down:#b23a32; --warn:#9a6b00; --chip:#eceee9;
+  --f-display:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#111417; --panel:#191d21; --ink:#e7eaec; --muted:#97a1aa; --line:#2b3137;
+  --accent:#e0914a; --up:#4cc38a; --down:#ef6b61; --warn:#e3b341; --chip:#23282d; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#111417; --panel:#191d21; --ink:#e7eaec; --muted:#97a1aa; --line:#2b3137;
+  --accent:#e0914a; --up:#4cc38a; --down:#ef6b61; --warn:#e3b341; --chip:#23282d; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.5;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:24px 48px}
+.wrap{max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:28px}
+h1,h2,h3{font-family:var(--f-display);text-wrap:balance;margin:0;letter-spacing:.01em}
+.num,td.n,.lv{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.label{font-size:11px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);font-weight:600}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px;border-bottom:2px solid var(--ink);padding-bottom:12px}
+header h1{font-size:clamp(28px,5vw,40px);line-height:1.05}
+header .meta{color:var(--muted);font-size:13px;text-align:right}
+.verdict{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,2fr);gap:20px;align-items:start}
+.regime{background:var(--ink);color:var(--bg);padding:18px 20px;border-radius:4px}
+.regime .big{font-family:var(--f-display);font-size:30px;line-height:1.1}
+.regime .sub{opacity:.75;font-size:13px;margin-top:6px}
+.bias{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 20px}
+.bias div{border-left:3px solid var(--line);padding-left:10px}
+.bias b{display:block;font-size:13px}
+.bias span{color:var(--muted);font-size:13.5px}
+.bias .neg{border-color:var(--down)} .bias .neu{border-color:var(--warn)}
+h2{font-size:20px;display:flex;align-items:baseline;gap:10px}
+h2 small{font-family:var(--f-body);font-size:12px;color:var(--muted);font-weight:500}
+section{display:flex;flex-direction:column;gap:12px}
+.setups{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
+.setup{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.setup.lead{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
+.setup-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.setup-head h3{font-size:18px}
+.pill{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;padding:2px 8px;border-radius:999px;background:var(--chip);color:var(--muted);white-space:nowrap}
+.pill.short{background:color-mix(in srgb,var(--down) 15%,transparent);color:var(--down)}
+.pill.long{background:color-mix(in srgb,var(--up) 15%,transparent);color:var(--up)}
+.pill.cond{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
+.levels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.levels div{background:var(--chip);border-radius:3px;padding:6px 8px}
+.levels .lv{font-size:15px;font-weight:600;display:block}
+.levels .stop .lv{color:var(--down)} .levels .tp .lv{color:var(--up)}
+.setup p{margin:0;font-size:13.5px;color:var(--muted)}
+.dist{font-size:12.5px;color:var(--ink);display:flex;justify-content:space-between;gap:8px;border-top:1px dashed var(--line);padding-top:8px}
+.ladder{position:relative;height:8px;background:var(--chip);border-radius:4px;margin-top:2px}
+.ladder i{position:absolute;top:-3px;width:2px;height:14px;background:var(--muted)}
+.ladder i.now{background:var(--ink);width:3px}
+.ladder i.e{background:var(--accent)} .ladder i.s{background:var(--down)} .ladder i.t{background:var(--up)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:20px}
+.tbl{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:4px}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+td.n{text-align:right;white-space:nowrap}
+.up{color:var(--up)} .down{color:var(--down)} .mute{color:var(--muted)}
+tr.group td{background:var(--chip);font-size:11px;text-transform:uppercase;letter-spacing:.08em;font-weight:600;color:var(--muted);padding:5px 10px}
+.imp{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle}
+.imp.hi{background:var(--down)} .imp.md{background:var(--warn)}
+tr.today td{font-weight:500}
+ul.news{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+ul.news li{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:10px 12px}
+ul.news b{display:block;font-size:14px}
+ul.news span{font-size:13px;color:var(--muted)}
+ul.news a{color:var(--accent);font-size:12px;text-decoration:none}
+ul.news a:hover,ul.news a:focus-visible{text-decoration:underline}
+.flag{font-size:11px;font-weight:600;color:var(--muted);margin-right:4px}
+.pos{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.pos div{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:12px 14px}
+.pos h3{font-size:15px;margin-bottom:4px}
+.pos p{margin:0;font-size:13.5px;color:var(--muted)}
+.windows{display:flex;flex-wrap:wrap;gap:8px}
+.windows span{font-family:var(--f-mono);font-size:12.5px;background:var(--chip);border-radius:3px;padding:4px 8px}
+ol.tail{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:14px}
+.note{font-size:12.5px;color:var(--muted);border-top:1px solid var(--line);padding-top:12px}
+.note a{color:var(--muted)}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (max-width:640px){.verdict{grid-template-columns:1fr}.bias{grid-template-columns:1fr}header .meta{text-align:left}}
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <div class="label">Brief matinal · resumen del día</div>
+      <h1>Martes 01-DIC-2026</h1>
+    </div>
+    <div class="meta">Precios cripto y futuros: Liquid, 11:00 ART<br>Resto: cierre lun 30-nov y pre-market</div>
+  </header>
+
+  <div class="verdict">
+    <div class="regime">
+      <div class="label" style="color:inherit;opacity:.7">Régimen</div>
+      <div class="big">Risk-OFF táctico</div>
+      <div class="sub">Convicción media · rebote débil dentro de corrección, Fed subiendo tasas</div>
+    </div>
+    <div class="bias">
+      <div class="neu"><b>Acciones EE.UU.</b><span>Neutral-bajista. Rebote angosto, S&amp;P debajo de su media de 200 días.</span></div>
+      <div class="neg"><b>Cripto</b><span>Bajista en diario. Rebote 4h estirado: vender fuerza, no perseguir.</span></div>
+      <div class="neu"><b>Materias primas</b><span>Petróleo bajista estructural con rebotes. Oro neutral.</span></div>
+      <div class="neg"><b>Argentina</b><span>Frágil. Riesgo país en 985 pb amplifica el risk-off global.</span></div>
+    </div>
+  </div>
+
+  <section>
+    <h2>Oportunidades del día <small>órdenes con precio fijo, colocables de antemano</small></h2>
+    <div class="setups">
+      <article class="setup lead">
+        <div class="setup-head"><h3>BTC perpetuo</h3><span><span class="pill short">Short</span> <span class="pill cond">Condicional</span></span></div>
+        <div class="levels">
+          <div><span class="label">Entrada</span><span class="lv">62.300</span></div>
+          <div class="stop"><span class="label">Stop</span><span class="lv">63.200</span></div>
+          <div class="tp"><span class="label">TP1 · 3R</span><span class="lv">59.600</span></div>
+        </div>
+        <div class="ladder" aria-hidden="true">
+          <i class="t" style="left:0%"></i><i class="t" style="left:31%"></i><i class="now" style="left:50%"></i><i class="e" style="left:83%"></i><i class="s" style="left:100%;margin-left:-2px"></i>
+        </div>
+        <p>TP2 57.900 (~4,9R). Sobre Bollinger 4h, RSI 1h 71, EMA200 4h en 66.977. Liquidez reportada sobre 60.500–62.200. Gatillo 15m sin validar: confirmar en TV + pools en TD.</p>
+        <div class="dist"><span>Precio <span class="num">60.583</span></span><span>Falta <span class="num">+2,8%</span> a la entrada</span></div>
+        <div class="dist"><span>Tamaño 1R = $200</span><span class="num">≈ US$12.940 nocional</span></div>
+      </article>
+
+      <article class="setup">
+        <div class="setup-head"><h3>WTI perpetuo</h3><span class="pill short">Short del rebote</span></div>
+        <div class="levels">
+          <div><span class="label">Entrada</span><span class="lv">86,5</span></div>
+          <div class="stop"><span class="label">Stop</span><span class="lv">89,5</span></div>
+          <div class="tp"><span class="label">Objetivo</span><span class="lv">79,5</span></div>
+        </div>
+        <p>OPEP+ sin acuerdo, excedente proyectado. R/R ≈ 2,3. Un titular de Irán/Ormuz invalida.</p>
+        <div class="dist"><span>Precio <span class="num">85,46</span></span><span class="up">A <span class="num">1,2%</span> de la entrada</span></div>
+      </article>
+
+      <article class="setup">
+        <div class="setup-head"><h3>Nasdaq / QQQ</h3><span class="pill short">Short / cobertura</span></div>
+        <div class="levels">
+          <div><span class="label">Entrada</span><span class="lv">663–668</span></div>
+          <div class="stop"><span class="label">Stop</span><span class="lv">684</span></div>
+          <div class="tp"><span class="label">Objetivo</span><span class="lv">627</span></div>
+        </div>
+        <p>QQQ debajo de MM20/50/200, Fed subiendo, riesgo Huang/OpenAI. R/R ≈ 2. Desde AR: reducir CEDEAR QQQ o perpetuo NASDAQ100.</p>
+      </article>
+
+      <article class="setup">
+        <div class="setup-head"><h3>GD35</h3><span class="pill long">Long en estrés</span></div>
+        <div class="levels">
+          <div><span class="label">Gatillo</span><span class="lv">1.050 pb</span></div>
+          <div class="stop"><span class="label">Invalida</span><span class="lv">1.150 pb</span></div>
+          <div class="tp"><span class="label">Objetivo</span><span class="lv">850 pb</span></div>
+        </div>
+        <p>Solo si el riesgo país toca ~1.050. A 985 la asimetría no llega a 2R: hoy no comprar.</p>
+      </article>
+    </div>
+  </section>
+
+  <div class="grid2">
+    <section>
+      <h2>Tablero</h2>
+      <div class="tbl"><table>
+        <thead><tr><th>Activo</th><th style="text-align:right">Nivel</th><th style="text-align:right">Var.</th></tr></thead>
+        <tbody>
+          <tr class="group"><td colspan="3">Cripto · Liquid 11:00</td></tr>
+          <tr><td>BTC</td><td class="n">60.583</td><td class="n up">+2,42%</td></tr>
+          <tr><td>ETH</td><td class="n">1.701</td><td class="n up">+3,78%</td></tr>
+          <tr><td>SOL</td><td class="n">73,24</td><td class="n up">+3,73%</td></tr>
+          <tr><td>ETF BTC spot 30-nov</td><td class="n down">−US$423,5 M</td><td class="n mute">9.º día rojo</td></tr>
+          <tr><td>Fear &amp; Greed</td><td class="n">11</td><td class="n mute">miedo extremo</td></tr>
+          <tr class="group"><td colspan="3">Global</td></tr>
+          <tr><td>S&amp;P 500 (perp)</td><td class="n">7.375</td><td class="n up">+0,77%</td></tr>
+          <tr><td>Nasdaq 100 (perp)</td><td class="n">27.197</td><td class="n up">+1,22%</td></tr>
+          <tr><td>VIX (pre)</td><td class="n">20,78</td><td class="n down">−5,4%</td></tr>
+          <tr><td>UST 10Y</td><td class="n">4,92–4,95%</td><td class="n mute">—</td></tr>
+          <tr><td>DXY (cierre nov.)</td><td class="n">104,37</td><td class="n mute">+2,2% mes</td></tr>
+          <tr><td>USD/JPY</td><td class="n">159,73</td><td class="n mute">+0,05%</td></tr>
+          <tr class="group"><td colspan="3">Materias primas</td></tr>
+          <tr><td>Oro</td><td class="n">3.642</td><td class="n up">+0,39%</td></tr>
+          <tr><td>Plata</td><td class="n">43,74</td><td class="n up">+1,16%</td></tr>
+          <tr><td>WTI</td><td class="n">85,46</td><td class="n up">+1,47%</td></tr>
+          <tr class="group"><td colspan="3">Argentina · cierre 30-nov</td></tr>
+          <tr><td>Riesgo país</td><td class="n down">985 pb</td><td class="n down">+25 pb</td></tr>
+          <tr><td>Merval</td><td class="n mute">s/d</td><td class="n up">+1,5%</td></tr>
+          <tr><td>AL30 · TIR</td><td class="n">$82.520 · 17,4%</td><td class="n up">+0,4%</td></tr>
+          <tr><td>GD30 · TIR</td><td class="n">$85.570 · 19,0%</td><td class="n up">+0,4%</td></tr>
+          <tr><td>Oficial BNA / MEP</td><td class="n">$1.630 / $1.657</td><td class="n mute">+$5</td></tr>
+          <tr><td>Caución ~9 días</td><td class="n">~25% TNA</td><td class="n mute">—</td></tr>
+          <tr><td>Reservas BCRA</td><td class="n">US$48.748 M</td><td class="n mute">prov. 25-nov</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section>
+      <h2>Agenda <small>hora ART</small></h2>
+      <div class="tbl"><table>
+        <thead><tr><th>Cuándo</th><th>Evento</th><th>Consenso</th></tr></thead>
+        <tbody>
+          <tr class="today"><td class="num">Hoy 12:00</td><td><span class="imp hi"></span>ISM Manufacturero</td><td class="num">55,2 (prev 55,5)</td></tr>
+          <tr class="today"><td class="num">Hoy 12:00</td><td><span class="imp md"></span>JOLTS oct.</td><td class="num mute">prev 7,52 M</td></tr>
+          <tr class="today"><td class="num">Hoy cierre</td><td><span class="imp md"></span>Marvell, Okta, MongoDB, NetApp</td><td class="mute">earnings</td></tr>
+          <tr><td class="num">Mié 10:15</td><td><span class="imp md"></span>ADP empleo</td><td class="mute">s/d</td></tr>
+          <tr><td class="num">Mié cierre</td><td><span class="imp md"></span>Salesforce, Snowflake</td><td class="num">CRM ±10,6%</td></tr>
+          <tr><td class="num">Jue 12:00</td><td><span class="imp hi"></span>ISM Servicios · Huang en Senado</td><td class="mute">s/d</td></tr>
+          <tr><td class="num">Vie 10:30</td><td><span class="imp hi"></span>Nóminas (NFP) nov.</td><td class="num">+90k · 4,1%</td></tr>
+          <tr><td class="num">Mié 9</td><td><span class="imp hi"></span>FOMC · Broadcom</td><td class="num">+25 pb (~95%)</td></tr>
+          <tr><td class="num">Mar 15</td><td><span class="imp md"></span>Vencimientos Tesoro AR</td><td class="num">~$35,4 bill.</td></tr>
+        </tbody>
+      </table></div>
+      <p class="note" style="border:0;padding:0">Datos fuertes = más suba de tasas = negativo para riesgo. No abrir trades nuevos:</p>
+      <div class="windows"><span>Hoy 11:30–12:30</span><span>Jue 11:30–12:30</span><span>Vie 10:15–11:00</span><span>17:00–21:00 siempre</span></div>
+    </section>
+  </div>
+
+  <section>
+    <h2>Implicancias para tus posiciones</h2>
+    <div class="pos">
+      <div><h3>Short BTC abierto</h3><p>El macro lo refuerza (Fed, DXY, ETF en salida récord). El 4h recuperó EMA20/50 (59,8k / 60,4k): mantener con stop sobre 63,2–63,5k. La zona 62–62,5k sirve para re-cargar.</p></div>
+      <div><h3>Plan de acumulación</h3><p>No activar hoy. Primer tramo en 50–56k (mayor muro de compras desde julio), solo con capitulación o giro de flujos ETF a positivo.</p></div>
+      <div><h3>Correlaciones</h3><p>DXY y 10Y al alza contra BTC. Riesgo país mueve GD35 y Merval USD con beta alta. Nasdaq y BTC acoplados mientras la IA marque el ánimo.</p></div>
+    </div>
+  </section>
+
+  <div class="grid2">
+    <section>
+      <h2>Noticias que importan</h2>
+      <ul class="news">
+        <li><b><span class="flag">GLOBAL</span>La Fed va a subir tasas el 9-dic</b><span>~95% de +25 pb, algo de chance de +50 pb. Dólar firme, presión sobre BTC y emergentes.</span> <a href="https://kwsn.com/2026/12/01/wall-st-futures-gain-as-ai-stocks-extend-recovery/" target="_blank" rel="noopener">Reuters</a></li>
+        <li><b><span class="flag">GLOBAL</span>Noviembre: S&amp;P −3,1%, Nasdaq −3,8%</b><span>Tercer mes negativo seguido; el rebote del lunes fue angosto.</span> <a href="https://cappnotes.substack.com/p/closing-look-monday-november-30-2026" target="_blank" rel="noopener">CappNotes</a></li>
+        <li><b><span class="flag">CRIPTO</span>Salida récord de ETF de BTC en noviembre</b><span>−US$5.780 M (Farside); BTC −23% en el mes, peor noviembre desde 2018.</span> <a href="https://www.cryptotimes.io/2026/12/01/bitcoin-price-holds-near-60k-as-etfs-lose-423m-binance-shifts-7-5k-btc-from-safu/" target="_blank" rel="noopener">CryptoTimes</a></li>
+        <li><b><span class="flag">PETRÓLEO</span>OPEP+ sin acuerdo, Brent −19% en el mes</b><span>Irak bloqueó la evaluación de capacidad. Hoy rebota.</span> <a href="https://wisevoter.com/world/2026/12/01/brent-crude-falls-november-opec-deadlock" target="_blank" rel="noopener">WiseVoter</a></li>
+        <li><b><span class="flag">AR</span>Riesgo país 985 pb, +22% en noviembre</b><span>Mayorista +4,95% en el mes; BCRA compró US$112 M. Sospecha de intervención vía AL30/GD30.</span> <a href="https://infobae.com/economia/2026/11/30/el-riesgo-pais-volvio-a-acercarse-a-los-1000-puntos-y-subieron-las-acciones-argentinas-en-wall-street" target="_blank" rel="noopener">Infobae</a></li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Riesgos de cola</h2>
+      <ol class="tail">
+        <li><b>Fed +50 pb.</b> Shock de dólar, venta de cripto y emergentes; GD35 con riesgo país sobre 1.100.</li>
+        <li><b>Rebrote Irán/Ormuz.</b> Petróleo de vuelta sobre US$100 (estuvo en 117 a fin de octubre); invalida el short de WTI.</li>
+        <li><b>Argentina deja de defender la brecha.</b> Salto del CCL y riesgo país sobre 1.139 (máximo del 25-nov).</li>
+      </ol>
+      <p class="note">Próximo paso: validar el short BTC 62.300 / 63.200 en TradingView (4h sin cierre sobre 62.500) y en Trading Different antes de las 11:30, y dejar la orden puesta antes del ISM.</p>
+    </section>
+  </div>
+
+  <p class="note">Brief de contexto para decisión propia, no asesoramiento financiero. Setups cripto condicionales: no se pudo ver TradingView ni Trading Different en esta corrida. Fuentes: Liquid, Reuters, Yahoo Finance, CappNotes, Infobae, Canal26, Eco Valores, Farside vía CryptoTimes, TradingEconomics.</p>
+</div>
+
+</body></html>
