@@ -1,0 +1,288 @@
+{
+ "datos_generados_at": "2026-12-02T06:23:01Z",
+ "unidades": {
+  "liquidez": "billones de USD (T)",
+  "tasas": "% anual; spreads en puntos básicos (pb)",
+  "credito_hy_ig": "% (spread sobre el Tesoro)",
+  "dolar": "índice amplio ponderado por comercio",
+  "swaps": "millones de USD",
+  "fondos_monetarios": "billones de USD",
+  "cot": "neto = largos - cortos, como % del interés abierto"
+ },
+ "liquidez_neta": {
+  "resumen": {
+   "fecha": "2026-11-25",
+   "neta_t": 5.8297,
+   "cambio_4s_t": 0.084,
+   "cambio_13s_t": 0.0502,
+   "direccion_4s": "expandiendo",
+   "as_of": "2026-11-25",
+   "en_rango_sano": true,
+   "componentes": {
+    "walcl_t": 6.732,
+    "tga_t": 0.902,
+    "rrp_t": 0.0003
+   }
+  },
+  "neta_t": {
+   "fecha": "2026-11-25",
+   "ultimo": 5.8297,
+   "hace_4_obs": 5.7457,
+   "hace_13_obs": 5.7795,
+   "hace_26_obs": 5.8722,
+   "hace_52_obs": 5.6468,
+   "min_52": 5.5961,
+   "max_52": 5.9867,
+   "percentil": 17.5,
+   "obs_en_ventana": 308
+  },
+  "tga_mediana_52_semanas_t": 0.8805000000000001,
+  "nota": "neta = balance de la Fed - cuenta del Tesoro - reverse repo; semanal"
+ },
+ "tasas": {
+  "fecha": "2026-11-30",
+  "sofr": 4.03,
+  "iorb": 3.9,
+  "spread_sofr_iorb_pb": 13.0,
+  "us2y": 4.74,
+  "us10y": 4.93,
+  "curva_10_2_pb": 19.0
+ },
+ "fondeo": {
+  "fecha": "2026-11-30",
+  "sofr": 4.03,
+  "tgcr": 3.99,
+  "bgcr": 3.99,
+  "iorb": 3.9,
+  "sofr_iorb_pb": 13.0,
+  "p99_iorb_pb": 20.0,
+  "sofr_tgcr_pb": 4.0,
+  "dispersion_pb": 16.0,
+  "volumen_sofr_mm": 3445,
+  "volumen_vs_media60": 1.135,
+  "mediana_ultimos_60_dias": {
+   "sofr_iorb_pb": -0.5,
+   "p99_iorb_pb": 8.0,
+   "sofr_tgcr_pb": 2.0,
+   "dispersion_pb": 14.0
+  },
+  "max_ultimos_180_dias": {
+   "sofr_iorb_pb": 13.0,
+   "p99_iorb_pb": 20.0
+  },
+  "nota": "p99_iorb = cola del 1% que más paga en el repo; fin de mes y alrededor del 15 suelen tener picos normales"
+ },
+ "credito_y_estres": {
+  "hy": {
+   "fecha": "2026-11-30",
+   "ultimo": 3.6,
+   "hace_4_obs": 3.42,
+   "hace_13_obs": 2.68,
+   "min_52": 2.6,
+   "max_52": 3.76,
+   "percentil": 94.3,
+   "obs_en_ventana": 157,
+   "nombre": "Spread de crédito High Yield",
+   "unidad": "%",
+   "nota": null
+  },
+  "ig": {
+   "fecha": "2026-11-30",
+   "ultimo": 0.96,
+   "hace_4_obs": 0.93,
+   "hace_13_obs": 0.81,
+   "min_52": 0.73,
+   "max_52": 0.98,
+   "percentil": 84.1,
+   "obs_en_ventana": 157,
+   "nombre": "Spread de crédito Investment Grade",
+   "unidad": "%",
+   "nota": null
+  },
+  "vix": {
+   "fecha": "2026-11-30",
+   "ultimo": 21.96,
+   "hace_4_obs": 25.64,
+   "hace_13_obs": 14.53,
+   "min_52": 13.6,
+   "max_52": 35.89,
+   "percentil": 77.3,
+   "obs_en_ventana": 260,
+   "nombre": "VIX (volatilidad de acciones)",
+   "unidad": "pts",
+   "nota": null
+  },
+  "nfci": {
+   "fecha": "2026-11-20",
+   "ultimo": -0.444,
+   "hace_4_obs": -0.466,
+   "hace_13_obs": -0.542,
+   "min_52": -0.564,
+   "max_52": -0.444,
+   "percentil": 42.3,
+   "obs_en_ventana": 260,
+   "nombre": "Condiciones financieras (Chicago Fed, NFCI)",
+   "unidad": "índice",
+   "nota": null
+  },
+  "stlfsi": {
+   "fecha": "2026-11-20",
+   "ultimo": -0.0697,
+   "hace_4_obs": -0.5828,
+   "hace_13_obs": -0.8083,
+   "min_52": -0.9465,
+   "max_52": -0.0697,
+   "percentil": 89.6,
+   "obs_en_ventana": 260,
+   "nombre": "Estrés financiero (St. Louis Fed)",
+   "unidad": "índice",
+   "nota": null
+  },
+  "dolar": {
+   "fecha": "2026-11-27",
+   "ultimo": 123.9881,
+   "hace_4_obs": 121.6656,
+   "hace_13_obs": 118.7479,
+   "min_52": 117.5258,
+   "max_52": 123.9881,
+   "percentil": 85.8,
+   "obs_en_ventana": 260,
+   "nombre": "Dólar amplio (ponderado por comercio)",
+   "unidad": "índice",
+   "nota": null
+  },
+  "swaps": {
+   "fecha": "2026-11-25",
+   "ultimo": 145.0,
+   "hace_4_obs": 156.0,
+   "hace_13_obs": 121.0,
+   "min_52": 16.0,
+   "max_52": 481.0,
+   "percentil": 39.2,
+   "obs_en_ventana": 260,
+   "nombre": "Líneas swap de la Fed con otros bancos centrales",
+   "unidad": "millones USD",
+   "nota": null
+  },
+  "move": {
+   "fecha": "2026-12-01",
+   "ultimo": 90.5481,
+   "hace_4_obs": 92.77,
+   "hace_13_obs": 73.1,
+   "min_52": 56.25,
+   "max_52": 111.95,
+   "percentil": 31.2,
+   "obs_en_ventana": 260,
+   "nombre": "MOVE (volatilidad de bonos del Tesoro)",
+   "unidad": "pts",
+   "nota": "Fuente no oficial (Yahoo Finance): el MOVE es de ICE/BofA y no está en FRED."
+  },
+  "_nota": "hy/ig traen ~3 años (licencia ICE); 'hace_4_obs' son semanas; nfci y stlfsi semanales con ~5 días de atraso; dolar con ~5 días de atraso; move es de fuente no oficial (Yahoo)"
+ },
+ "fondos_monetarios_ofr": {
+  "total": {
+   "fecha": "2026-10-31",
+   "ultimo_t": 8.4734,
+   "cambio_3m_t": 0.0614,
+   "hace_12_meses_t": 7.9239
+  },
+  "tesoros": {
+   "fecha": "2026-10-31",
+   "ultimo_t": 3.6205,
+   "cambio_3m_t": 0.1679,
+   "hace_12_meses_t": 3.406
+  },
+  "repos": {
+   "fecha": "2026-10-31",
+   "ultimo_t": 2.7894,
+   "cambio_3m_t": -0.1358,
+   "hace_12_meses_t": 2.7658
+  }
+ },
+ "posicionamiento_bonos_del_tesoro": {
+  "2Y": {
+   "fondos_apalancados": {
+    "fecha": "2026-11-24",
+    "neto_pct_oi": -27.36,
+    "cambio_4s_pp": 2.64,
+    "percentil": 78.1,
+    "semanas": 251
+   },
+   "gestores_de_activos": {
+    "fecha": "2026-11-24",
+    "neto_pct_oi": 38.88,
+    "cambio_4s_pp": -1.73,
+    "percentil": 46.2,
+    "semanas": 251
+   }
+  },
+  "5Y": {
+   "fondos_apalancados": {
+    "fecha": "2026-11-24",
+    "neto_pct_oi": -31.76,
+    "cambio_4s_pp": -0.2,
+    "percentil": 60.2,
+    "semanas": 251
+   },
+   "gestores_de_activos": {
+    "fecha": "2026-11-24",
+    "neto_pct_oi": 43.98,
+    "cambio_4s_pp": -0.65,
+    "percentil": 60.6,
+    "semanas": 251
+   }
+  },
+  "10Y": {
+   "fondos_apalancados": {
+    "fecha": "2026-11-24",
+    "neto_pct_oi": -38.92,
+    "cambio_4s_pp": -1.05,
+    "percentil": 23.1,
+    "semanas": 251
+   },
+   "gestores_de_activos": {
+    "fecha": "2026-11-24",
+    "neto_pct_oi": 50.54,
+    "cambio_4s_pp": -0.47,
+    "percentil": 98.4,
+    "semanas": 251
+   }
+  },
+  "_nota": "fondos apalancados cortos en futuros suelen ser la 'base trade' (largo bono real, corto futuro, financiado en repo); no distingue una apuesta direccional; reporte del martes publicado el viernes; historia desde 2022"
+ },
+ "posicionamiento_cme_cripto": {
+  "BTC": {
+   "fondos_apalancados": {
+    "fecha": "2026-11-24",
+    "neto_pct_oi": -5.64,
+    "cambio_4s_pp": 13.5,
+    "percentil": 100.0,
+    "semanas": 260
+   },
+   "gestores_de_activos": {
+    "fecha": "2026-11-24",
+    "neto_pct_oi": 7.22,
+    "cambio_4s_pp": -6.02,
+    "percentil": 0.4,
+    "semanas": 260
+   }
+  },
+  "ETH": {
+   "fondos_apalancados": {
+    "fecha": "2026-11-24",
+    "neto_pct_oi": -5.57,
+    "cambio_4s_pp": 8.77,
+    "percentil": 91.5,
+    "semanas": 260
+   },
+   "gestores_de_activos": {
+    "fecha": "2026-11-24",
+    "neto_pct_oi": -7.59,
+    "cambio_4s_pp": -3.37,
+    "percentil": 17.3,
+    "semanas": 260
+   }
+  }
+ },
+ "faltantes_o_desactualizado": []
+}
