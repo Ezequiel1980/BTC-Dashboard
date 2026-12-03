@@ -204,6 +204,64 @@ d, cli, res = _correr({"0xcur": ok200(1e6, 90000), "0xm1": [_Resp(429)], "0xm2":
 check("un 429 persistente NO hace un lazo: un solo reintento", cli.llamadas.count("0xm1") == 2)
 check("... y una wallet caída no frena al resto", {w["wallet"] for w in d.whale_positions(incluir_muestra=True)["wallets"]} == {"0xcur", "0xm2"} and not res["ok"] and "0xm1" in res["errors"])
 
+# ── Muestra de sólo BTC: se guarda sólo BTC, el estilo sale del libro entero y los chequeos rotan ───────────────────────────────────────
+print("\nrun_positions_cycle con muestra de sólo BTC")
+import dataclasses  # noqa: E402
+
+
+def _libro(*pos):
+    return {"marginSummary": {"accountValue": "9000000"}, "assetPositions": [
+        {"position": {"coin": c, "szi": str(szi), "positionValue": str(v), "entryPx": "100", "unrealizedPnl": "0",
+                      "leverage": {"value": 5}, "liquidationPx": "50", "cumFunding": {"allTime": "0"}}} for c, szi, v in pos]}
+
+
+def _wb(addr, rank):
+    return {"address": addr, "rank": rank, "account_value": 9e6 - rank, "month_turnover": 1.0, "trading_style": "normal", "solo_btc": True}
+
+
+db_b = Database(Path(tempfile.mkdtemp()) / "b.db")
+db_b.sync_tracked_wallets([], "2026-12-03 00:00:00")
+db_b.sync_muestra([_wb("0xb1", 1), _wb("0xe1", 2), _wb("0xb2", 3)], "2026-12-03 00:00:00")
+guion_b = {"0xb1": [_Resp(200, _libro(("BTC", -5, 5e7), ("ETH", -3, 3e7)))],
+           "0xe1": [_Resp(200, _libro(("ETH", -3, 3e7)))],
+           "0xb2": [_Resp(200, _libro(("BTC", 2, 1e6)))]}
+viejo_settings = _pos.settings
+_pos.settings = dataclasses.replace(viejo_settings, muestra_btc_n=10, btc_revisar_por_ciclo=1)
+
+
+def _ciclo_b():
+    cli = _Cliente(guion_b)
+    vc, vs = _pos.httpx.Client, _pos.time.sleep
+    _pos.httpx.Client = lambda *a, **k: cli
+    _pos.time.sleep = lambda s: None
+    try:
+        res = _pos.run_positions_cycle(db_b)
+    finally:
+        _pos.httpx.Client, _pos.time.sleep = vc, vs
+    return cli, res
+
+
+try:
+    cli1, res1 = _ciclo_b()
+    check("el primer ciclo revisa sólo UNA de las nunca vistas (el tope por ciclo)", cli1.llamadas == ["0xb1"], str(cli1.llamadas))
+    w = {x["wallet"]: x for x in db_b.whale_positions(incluir_muestra=True)["wallets"]}
+    check("de 0xb1 se guarda SÓLO la posición de BTC (nada de ETH)", [p["coin"] for p in w["0xb1"]["positions"]] == ["BTC"], str(w))
+    check("... con los totales de lo guardado", w["0xb1"]["short_usd"] == 5e7 and w["0xb1"]["n_positions"] == 1)
+    cli2, _ = _ciclo_b()
+    check("las que tienen BTC se miran siempre, más una nueva por turno", cli2.llamadas == ["0xb1", "0xe1"], str(cli2.llamadas))
+    check("la que sólo tiene ETH no se guarda: no aparece en el mapa", "0xe1" not in {x["wallet"] for x in db_b.whale_positions(incluir_muestra=True)["wallets"]})
+    cli3, _ = _ciclo_b()
+    check("el turno sigue con la que nunca se vio (la revisada sin BTC espera)", cli3.llamadas == ["0xb1", "0xb2"], str(cli3.llamadas))
+    check("ya con todas vistas, el mapa tiene las dos con BTC", {x["wallet"] for x in db_b.whale_positions(incluir_muestra=True)["wallets"]} == {"0xb1", "0xb2"})
+    cli4, _ = _ciclo_b()
+    check("después, la sin BTC vuelve a revisarse (la de fecha más vieja)", cli4.llamadas == ["0xb1", "0xb2", "0xe1"], str(cli4.llamadas))
+    # sin la muestra de BTC (muestra_btc_n=0) esas wallets ni se tocan
+    _pos.settings = dataclasses.replace(viejo_settings, muestra_btc_n=0)
+    cli5, _ = _ciclo_b()
+    check("con la muestra de BTC apagada no se sondea a nadie de ella", cli5.llamadas == [], str(cli5.llamadas))
+finally:
+    _pos.settings = viejo_settings
+
 print()
 if fails:
     print("%d PRUEBA(S) FALLARON: %s" % (len(fails), fails))

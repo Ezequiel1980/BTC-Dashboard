@@ -427,6 +427,20 @@ dv = Database(vieja)
 check("migración: la columna nueva aparece y las existentes quedan en 0", _fila(dv, "0xold")["solo_posiciones"] == 0)
 check("migración: sigue activa como antes", [w["address"] for w in dv.active_wallets_for_polling()] == ["0xold"])
 
+# ── Muestra de sólo BTC: sync_muestra la marca y la migración agrega las columnas sin tocar nada ───────────────────────────────────────
+print("\nmuestra de sólo BTC (db)")
+db_b = new_db()
+db_b.sync_muestra([dict(muestra_w("0xf1", 1), solo_btc=False), dict(muestra_w("0xb1", 2), solo_btc=True)], "2026-12-03 00:00:00")
+check("la muestra completa no es de sólo BTC y la otra sí", _fila(db_b, "0xf1")["solo_btc"] == 0 and _fila(db_b, "0xb1")["solo_btc"] == 1)
+check("wallets_muestra devuelve sólo la completa", [w["address"] for w in db_b.wallets_muestra()] == ["0xf1"])
+check("sin pedir la de BTC, el ciclo no la junta", [w["address"] for w in db_b.wallets_para_posiciones()] == ["0xf1"])
+check("pidiéndola, entra (nunca vista)", [w["address"] for w in db_b.wallets_para_posiciones(5)] == ["0xf1", "0xb1"])
+db_b.marcar_btc("0xb1", True, "2026-12-03 00:15:00")
+check("marcar_btc deja tiene_btc y la fecha", _fila(db_b, "0xb1")["tiene_btc"] == 1 and _fila(db_b, "0xb1")["btc_revisada_at"] == "2026-12-03 00:15:00")
+check("con tope 0 igual se siguen mirando las que tienen BTC", [w["address"] for w in db_b.wallets_muestra_btc(0)] == ["0xb1"])
+db_b.sync_muestra([], "2026-12-03 06:00:00")
+check("al salir de la muestra se apaga solo_btc", _fila(db_b, "0xb1")["solo_btc"] == 0 and _fila(db_b, "0xb1")["solo_posiciones"] == 0)
+
 print()
 if fails:
     print("%d PRUEBA(S) FALLARON: %s" % (len(fails), fails))

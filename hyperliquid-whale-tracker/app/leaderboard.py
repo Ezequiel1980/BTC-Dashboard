@@ -252,12 +252,14 @@ def refresh_tracked_wallets(db: Database) -> dict:
     fijas = parse_fijas(settings.fijas)
     if fijas:
         result["fijas"] = db.set_pinned(fijas, now)
-    if settings.muestra_n > 0:
+    if settings.muestra_n > 0 or settings.muestra_btc_n > 0:
         # Aparte de todo lo anterior: no cambia a quién se sigue, sólo suma wallets que se miran por sus posiciones.
         muestra = select_muestra(
-            rows, settings.muestra_n, {w["address"] for w in top} | set(fijas),
+            rows, settings.muestra_n + settings.muestra_btc_n, {w["address"] for w in top} | set(fijas),
             settings.min_account_value_usd, settings.algo_turnover_threshold, settings.min_month_volume_usd,
         )
+        for i, w in enumerate(muestra):          # las primeras `muestra_n` (las más grandes) con todo su libro; las siguientes, sólo BTC
+            w["solo_btc"] = i >= settings.muestra_n
         result["muestra"] = db.sync_muestra(muestra, now)
     n_hft = sum(1 for w in top if w["trading_style"] == "high_frequency")
     db.record_run(

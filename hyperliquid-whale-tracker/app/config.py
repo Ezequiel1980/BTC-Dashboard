@@ -39,6 +39,10 @@ class Settings:
     # mapa de liquidación real. No generan alertas, no entran al ranking ni al consenso y no se les piden fills. 0 = apagada (comportamiento
     # de siempre). Se usa el mismo piso de cuenta y de volumen del mes que el resto, y se excluyen los bots de alta frecuencia.
     muestra_n: int = _i("HLWT_MUESTRA_N", 0)
+    # MUESTRA DE SÓLO BTC: cuántas cuentas MÁS (siguientes en tamaño a las anteriores) se miran sólo por su posición de BTC; del resto de su libro no
+    # se guarda nada. De ellas, las que tienen BTC se miran en cada ciclo y de las demás se revisan hasta `btc_revisar_por_ciclo` por turno.
+    muestra_btc_n: int = _i("HLWT_MUESTRA_BTC_N", 0)
+    btc_revisar_por_ciclo: int = _i("HLWT_BTC_REVISAR_POR_CICLO", 400)
     # RETENCIÓN de fills: cuántos días de fills CRUDOS dejar en la base; lo anterior pasa a agregados (el ranking sale igual) + archivo comprimido. 0 = apagada.
     fills_retention_days: int = _i("HLWT_FILLS_RETENCION_DIAS", 0)
     leaderboard_refresh_hours: int = _i("HLWT_LEADERBOARD_REFRESH_HOURS", 6)

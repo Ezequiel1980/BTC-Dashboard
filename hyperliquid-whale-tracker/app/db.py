@@ -51,7 +51,13 @@ CREATE TABLE IF NOT EXISTS rhwt_tracked_wallets (
     -- MUESTRA AMPLIADA (sólo posiciones): wallets grandes que se siguen únicamente para el mapa de liquidación real de Hyperliquid.
     -- Quedan con tracking_active=0, así que NINGUNA consulta de fills, alertas, ranking ni consenso las ve: sólo las lee el ciclo de
     -- posiciones (wallets_muestra) y /api/muestra-posiciones.
-    solo_posiciones  INTEGER NOT NULL DEFAULT 0
+    solo_posiciones  INTEGER NOT NULL DEFAULT 0,
+    -- Muestra de sólo BTC (cuentas grandes más allá de la muestra completa): del libro de estas wallets sólo se guarda la posición de BTC.
+    -- tiene_btc: la última vez que se miró tenía BTC abierto (se siguen mirando en cada ciclo); las demás se revisan por turnos
+    -- (btc_revisada_at, las de fecha más vieja primero) para no gastar un pedido por ciclo en quien no opera BTC.
+    solo_btc         INTEGER NOT NULL DEFAULT 0,
+    tiene_btc        INTEGER NOT NULL DEFAULT 0,
+    btc_revisada_at  TEXT
 );
 
 -- Fills ya vistos. UNIQUE por (tx_hash, wallet, coin): un mismo fill nunca
@@ -175,6 +181,7 @@ class Database:
             self._migrate_add_trading_style(conn)
             self._migrate_add_pinned(conn)
             self._migrate_add_solo_posiciones(conn)
+            self._migrate_add_solo_btc(conn)
             self._migrate_runs_con_id(conn)
             conn.executescript(SCHEMA)
 
@@ -204,6 +211,16 @@ class Database:
         if not cols or "solo_posiciones" in cols:
             return  # tabla nueva (SCHEMA ya la trae) o ya migrada
         conn.execute("ALTER TABLE rhwt_tracked_wallets ADD COLUMN solo_posiciones INTEGER NOT NULL DEFAULT 0")
+
+    @staticmethod
+    def _migrate_add_solo_btc(conn: sqlite3.Connection) -> None:
+        """`solo_btc`, `tiene_btc` y `btc_revisada_at` son columnas nuevas: ADD COLUMN no destructivo; todas las existentes quedan como antes."""
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(rhwt_tracked_wallets)")}
+        if not cols or "solo_btc" in cols:
+            return  # tabla nueva (SCHEMA ya las trae) o ya migrada
+        conn.execute("ALTER TABLE rhwt_tracked_wallets ADD COLUMN solo_btc INTEGER NOT NULL DEFAULT 0")
+        conn.execute("ALTER TABLE rhwt_tracked_wallets ADD COLUMN tiene_btc INTEGER NOT NULL DEFAULT 0")
+        conn.execute("ALTER TABLE rhwt_tracked_wallets ADD COLUMN btc_revisada_at TEXT")
 
     @staticmethod
     def _migrate_runs_con_id(conn: sqlite3.Connection) -> None:
@@ -280,31 +297,53 @@ class Database:
             actuales = {r["address"] for r in conn.execute("SELECT address FROM rhwt_tracked_wallets WHERE solo_posiciones=1")}
             salen = actuales - vienen
             for addr in salen:
-                conn.execute("UPDATE rhwt_tracked_wallets SET solo_posiciones=0, deactivated_at=COALESCE(deactivated_at, ?) WHERE address=?", (now_ts, addr))
+                conn.execute("UPDATE rhwt_tracked_wallets SET solo_posiciones=0, solo_btc=0, deactivated_at=COALESCE(deactivated_at, ?) WHERE address=?", (now_ts, addr))
             for w in nuevas:
                 conn.execute(
                     "INSERT INTO rhwt_tracked_wallets "
-                    "(address, rank, pnl_alltime, account_value, month_turnover, trading_style, tracking_active, added_at, solo_posiciones) "
-                    "VALUES (?,?,?,?,?,?,0,?,1) "
+                    "(address, rank, pnl_alltime, account_value, month_turnover, trading_style, tracking_active, added_at, solo_posiciones, solo_btc) "
+                    "VALUES (?,?,?,?,?,?,0,?,1,?) "
                     "ON CONFLICT(address) DO UPDATE SET rank=excluded.rank, pnl_alltime=excluded.pnl_alltime, "
                     "account_value=excluded.account_value, month_turnover=excluded.month_turnover, "
-                    "trading_style=excluded.trading_style, solo_posiciones=1 "
+                    "trading_style=excluded.trading_style, solo_posiciones=1, solo_btc=excluded.solo_btc "
                     "WHERE rhwt_tracked_wallets.tracking_active=0",
                     (w["address"], w["rank"], w.get("pnl_alltime"), w["account_value"], w.get("month_turnover"),
-                     w.get("trading_style"), now_ts),
+                     w.get("trading_style"), now_ts, 1 if w.get("solo_btc") else 0),
                 )
         return {"en_muestra": len(nuevas), "salieron": len(salen)}
 
     def wallets_muestra(self) -> list[dict]:
-        """Las wallets de la muestra ampliada que hoy se sondean sólo por posiciones."""
+        """Las wallets de la muestra ampliada COMPLETA (todas sus monedas) que hoy se sondean sólo por posiciones."""
         with self.connect() as conn:
             rows = conn.execute(
-                "SELECT * FROM rhwt_tracked_wallets WHERE solo_posiciones=1 AND tracking_active=0 ORDER BY rank").fetchall()
+                "SELECT * FROM rhwt_tracked_wallets WHERE solo_posiciones=1 AND solo_btc=0 AND tracking_active=0 ORDER BY rank").fetchall()
         return [dict(r) for r in rows]
 
-    def wallets_para_posiciones(self) -> list[dict]:
-        """Las del polling de siempre MÁS la muestra ampliada: el ciclo de posiciones es el único que las junta."""
-        return self.active_wallets_for_polling() + self.wallets_muestra()
+    def wallets_muestra_btc(self, max_revisar: int) -> list[dict]:
+        """
+        La muestra de sólo BTC que toca mirar en este ciclo: TODAS las que tenían BTC abierto la última vez, más hasta `max_revisar` de
+        las demás (las que hace más que no se miran, o nunca, primero). Así el ciclo no crece con el tamaño de la muestra.
+        """
+        with self.connect() as conn:
+            con = conn.execute(
+                "SELECT * FROM rhwt_tracked_wallets WHERE solo_posiciones=1 AND solo_btc=1 AND tracking_active=0 AND tiene_btc=1 ORDER BY rank").fetchall()
+            sin = conn.execute(
+                "SELECT * FROM rhwt_tracked_wallets WHERE solo_posiciones=1 AND solo_btc=1 AND tracking_active=0 AND tiene_btc=0 "
+                "ORDER BY (btc_revisada_at IS NOT NULL), btc_revisada_at, rank LIMIT ?", (max(0, int(max_revisar)),)).fetchall()
+        return [dict(r) for r in con] + [dict(r) for r in sin]
+
+    def marcar_btc(self, address: str, tiene_btc: bool, ts: str) -> None:
+        """Anota el resultado de mirar a una wallet de la muestra de sólo BTC."""
+        with self.connect() as conn:
+            conn.execute("UPDATE rhwt_tracked_wallets SET tiene_btc=?, btc_revisada_at=? WHERE address=?", (1 if tiene_btc else 0, ts, address))
+
+    def wallets_para_posiciones(self, max_revisar_btc: Optional[int] = None) -> list[dict]:
+        """
+        Las del polling de siempre MÁS la muestra ampliada: el ciclo de posiciones es el único que las junta. La de sólo BTC entra únicamente si se
+        pasa `max_revisar_btc` (None = apagada: esas wallets no se sondean, aunque sigan en la base).
+        """
+        extra = [] if max_revisar_btc is None else self.wallets_muestra_btc(max_revisar_btc)
+        return self.active_wallets_for_polling() + self.wallets_muestra() + extra
 
     def set_pinned(self, addresses: list[str], now_ts: str) -> dict:
         """Fija wallets: quedan activas y no se desactivan al salir del top. Si la dirección no estaba trackeada se agrega

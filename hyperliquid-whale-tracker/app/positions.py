@@ -170,6 +170,11 @@ def _normalize(raw: dict) -> dict:
     }
 
 
+def solo_btc(positions: list[dict]) -> list[dict]:
+    """Sólo la posición de BTC (el perpetuo se llama 'BTC' en Hyperliquid)."""
+    return [p for p in positions if p["coin"] == "BTC"]
+
+
 def fetch_positions(client: httpx.Client, wallet: str) -> tuple[float, list[dict]]:
     r = client.post(INFO_URL, json={"type": "clearinghouseState", "user": wallet}, timeout=20.0)
     if r.status_code == 429:
@@ -188,7 +193,7 @@ def run_positions_cycle(db: Database) -> dict:
     # afuera porque su libro es inventario de market making, ni carry ni
     # dirección — mezclarlo con cualquiera de los dos grupos sería ruido.
     # MÁS la muestra ampliada (sólo posiciones): sólo este ciclo las junta; ni los fills ni las alertas las ven.
-    wallets = db.wallets_para_posiciones()
+    wallets = db.wallets_para_posiciones(settings.btc_revisar_por_ciclo if settings.muestra_btc_n > 0 else None)
     if not wallets:
         db.record_run(now, "positions_poll", ok=True, detail="sin wallets activas todavía", error=None)
         return {"ok": True, "note": "sin wallets activas todavía"}
@@ -207,6 +212,13 @@ def run_positions_cycle(db: Database) -> dict:
                     summary["long_usd"], summary["short_usd"], summary["n_positions"],
                     settings.carry_one_sided_pct, settings.carry_min_positions,
                 )
+                if w.get("solo_btc"):
+                    # Muestra de sólo BTC: el estilo (carry/direccional) sale del libro ENTERO, pero se guarda sólo BTC y los totales de lo guardado.
+                    positions = solo_btc(positions)
+                    summary = summarize_positions(positions)
+                    db.marcar_btc(addr, bool(positions), now)
+                    if not positions:
+                        continue                  # sin BTC no hay nada que mostrar ni que guardar
                 if positions:
                     n_with_positions += 1
                 db.save_wallet_positions(
