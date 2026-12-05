@@ -1439,6 +1439,27 @@ function AccountsTab({ health, onSynced }) {
     onSynced();
   };
 
+  const borrarCuenta = async (a) => {
+    // eslint-disable-next-line no-alert
+    if (!window.confirm(
+      `¿Borrar la cuenta "${a.label}"?\n\n`
+      + `Se eliminan sus ${a.trades} operaciones con las notas y etiquetas que `
+      + 'tengan, y la clave si está cargada acá. No se puede deshacer.',
+    )) return;
+    try {
+      const r = await fetch(`${API}/accounts/${a.id}`, { method: 'DELETE' });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        setResult({ ok: false, error: d.detail ?? `HTTP ${r.status}` });
+        return;
+      }
+      setResult(null);
+      onSynced();
+    } catch (e) {
+      setResult({ ok: false, error: e.message });
+    }
+  };
+
   const sync = async () => {
     setSyncing(true);
     setResult(null);
@@ -1583,19 +1604,26 @@ function AccountsTab({ health, onSynced }) {
                 </p>
               </div>
               {/*
-                El botón de borrar sólo aparece en las cuentas cargadas
-                desde acá. Las de variables de entorno se sacan editando el
-                .env y reiniciando: mostrarles un botón que no puede hacer
-                eso sería mentirle al que lo aprieta.
+                "Quitar clave" sólo aparece en las cuentas cargadas desde acá.
+                "Borrar cuenta" está siempre; si la cuenta sigue en las
+                variables de entorno el servidor lo rechaza y lo explica.
               */}
-              {porEtiqueta[a.label]?.origen === 'ui' && (
+              <div className="ml-auto flex items-center gap-2">
+                {porEtiqueta[a.label]?.origen === 'ui' && (
+                  <button
+                    onClick={() => borrar(porEtiqueta[a.label].cred_id, a.label)}
+                    className="rounded border border-line px-2 py-0.5 text-[10px] text-faint hover:border-bear hover:text-bear"
+                  >
+                    Quitar clave
+                  </button>
+                )}
                 <button
-                  onClick={() => borrar(porEtiqueta[a.label].cred_id, a.label)}
-                  className="ml-auto rounded border border-line px-2 py-0.5 text-[10px] text-faint hover:border-bear hover:text-bear"
+                  onClick={() => borrarCuenta(a)}
+                  className="rounded border border-line px-2 py-0.5 text-[10px] text-faint hover:border-bear hover:text-bear"
                 >
-                  Quitar clave
+                  Borrar cuenta
                 </button>
-              )}
+              </div>
               {a.last_error && (
                 <p className="w-full text-[11px] text-bear">Último error: {a.last_error}</p>
               )}

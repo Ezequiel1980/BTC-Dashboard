@@ -328,6 +328,35 @@ def test_db() -> None:
               db.save_note("BITUNIX:no-existe", {"notes": "x"}) is None)
 
 
+def test_borrar_cuenta() -> None:
+    print("\nBORRAR CUENTA ENTERA")
+    with tempfile.TemporaryDirectory() as tmp:
+        db = Database(str(Path(tmp) / "t.db"))
+        a = db.ensure_account("BITUNIX", "Bitunix")
+        b = db.ensure_account("BITUNIX", "Otra")
+        fa = normalize_position(POSICION_GANADORA, a)
+        fb = dict(normalize_position(POSICION_GANADORA, b))
+        fb["id"] = "BITUNIX:otra-1"
+        fb["position_id"] = "otra-1"
+        db.upsert_trades([fa, fb])
+        db.save_note(fa["id"], {"notes": "x", "tags": ["t"]})
+        db.agregar_credencial("BITUNIX", "Bitunix", "e1", "e2", "ab..cd")
+        db.agregar_credencial("BITUNIX", "Otra", "e1", "e2", "ef..gh")
+
+        r = db.borrar_cuenta(a)
+        check("devuelve lo que se llevó",
+              r == {"label": "Bitunix", "trades": 1, "credenciales": 1})
+        check("la cuenta ya no está", [x["id"] for x in db.accounts()] == [b])
+        check("sus operaciones se fueron, las de la otra no",
+              [t["id"] for t in db.trades()] == [fb["id"]])
+        check("la credencial de la otra sigue",
+              [c["label"] for c in db.credenciales()] == ["Otra"])
+        check("borrar una cuenta inexistente devuelve None",
+              db.borrar_cuenta(9999) is None)
+        check("una cuenta borrada se puede volver a crear vacía",
+              db.accounts() and db.ensure_account("BITUNIX", "Bitunix") != a)
+
+
 def test_api() -> None:
     print("\nAPI")
     import os
@@ -1028,6 +1057,7 @@ if __name__ == "__main__":
     test_metricas()
     test_zona_horaria()
     test_db()
+    test_borrar_cuenta()
     test_varias_cuentas()
     test_sync_por_cuenta()
     test_secretos()

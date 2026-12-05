@@ -235,6 +235,35 @@ class Database:
                 "DELETE FROM journal_credenciales WHERE id = ?", (cred_id,))
             return cur.rowcount > 0
 
+    def borrar_cuenta(self, account_id: int) -> Optional[dict]:
+        """
+        Borra la cuenta ENTERA: operaciones, notas, etiquetas, avisos y la
+        credencial cargada desde la UI con la misma etiqueta.
+
+        Es lo contrario de `borrar_credencial`, que deja el historial. Acá el
+        que llama ya decidió que el historial se va (la UI lo confirma).
+        Devuelve lo que se llevó, o None si la cuenta no existe.
+        """
+        with self.connect() as conn:
+            cuenta = conn.execute(
+                "SELECT id, exchange, label FROM journal_accounts WHERE id = ?",
+                (account_id,)).fetchone()
+            if not cuenta:
+                return None
+            ids = "SELECT id FROM journal_trades WHERE account_id = ?"
+            # Explícito aunque haya ON DELETE CASCADE: no depende de que
+            # foreign_keys esté activo en esta conexión.
+            conn.execute(f"DELETE FROM journal_notes WHERE trade_id IN ({ids})", (account_id,))
+            conn.execute(f"DELETE FROM journal_tags WHERE trade_id IN ({ids})", (account_id,))
+            conn.execute(f"DELETE FROM journal_avisos WHERE trade_id IN ({ids})", (account_id,))
+            trades = conn.execute(
+                "DELETE FROM journal_trades WHERE account_id = ?", (account_id,)).rowcount
+            creds = conn.execute(
+                "DELETE FROM journal_credenciales WHERE exchange = ? AND label = ?",
+                (cuenta["exchange"], cuenta["label"])).rowcount
+            conn.execute("DELETE FROM journal_accounts WHERE id = ?", (account_id,))
+            return {"label": cuenta["label"], "trades": trades, "credenciales": creds}
+
     def mark_sync(self, account_id: int, error: Optional[str] = None) -> None:
         with self.connect() as conn:
             conn.execute(

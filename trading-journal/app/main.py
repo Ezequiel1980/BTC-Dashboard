@@ -270,11 +270,34 @@ def borrar_cuenta(cred_id: int) -> dict:
     Es lo que uno espera de "quitar la clave" y no de "borrar la cuenta":
     el historial anotado es trabajo del usuario, no de la clave con la que
     se bajó. Para que desaparezca del todo hay que borrar la cuenta, y eso
-    no tiene botón a propósito.
+    no tiene botón en esta ruta: está en `DELETE /api/accounts/{id}`.
     """
     if not db.borrar_credencial(cred_id):
         raise HTTPException(status_code=404, detail="No existe esa credencial")
     return {"ok": True}
+
+
+@app.delete("/api/accounts/{account_id}")
+def borrar_cuenta_entera(account_id: int) -> dict:
+    """
+    Borra la cuenta con todo su historial. No se puede deshacer.
+
+    Si la cuenta sigue configurada por variables de entorno se rechaza: el
+    próximo sync la volvería a crear y a bajar entera, y el usuario vería
+    que el botón "no funcionó". Hay que sacar la variable primero.
+    """
+    cuenta = next((a for a in db.accounts() if a["id"] == account_id), None)
+    if not cuenta:
+        raise HTTPException(status_code=404, detail="No existe esa cuenta")
+    lista, _c, _r = cuentas_mod.todas(db)
+    if any(c.label == cuenta["label"] and c.origen != "ui" for c in lista):
+        raise HTTPException(
+            status_code=409,
+            detail=f'"{cuenta["label"]}" sigue configurada en las variables de '
+                   f'entorno del servicio: sacala del .env y reiniciá, o el '
+                   f'próximo sync la vuelve a crear.')
+    borrado = db.borrar_cuenta(account_id)
+    return {"ok": True, **(borrado or {})}
 
 
 @app.get("/api/trades")
