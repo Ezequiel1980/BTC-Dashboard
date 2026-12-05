@@ -20,12 +20,12 @@ import { cargarVelas } from '../lib/mapaProDatos.js';
  * principal (que no se toca); lo que cambia es CÓMO se dibuja (una imagen por cuadro) y cuánto se lee de él (tooltip con acumulados, panel de lecturas).
  */
 const TFS = ['5m', '15m', '1h', '4h'];
-const FUSION_POR_TF = { '5m': 3, '15m': 2, '1h': 2, '4h': 1 };       // las mismas que usa el mapa principal (FUSION_FILAS)
+const FUSION_POR_TF = { '5m': 1, '15m': 1, '1h': 1, '4h': 1 };       // grano fino, como el mapa principal por defecto (antes 3/2/2/1: filas fusionadas)
 const POLL_MODELO_MS = 60 * 1000;
 const POLL_MODELO_SIN_ETAG_MS = 5 * 60 * 1000;
 const POLL_VELAS_MS = 60 * 1000;                                      // el archivo de la VM se actualiza cada pocos minutos: no hace falta más
 const FRESCO_MS = 3 * 3600 * 1000;                                    // un modelo de menos de 3 h se trata como en vivo
-const CLAVE = 'liq.mapaPro.ultima.v1';
+const CLAVE = 'liq.mapaPro.ultima.v2';   // v2: grano fino por defecto (la v1 guardaba filas fusionadas)
 const DEFECTO = { simbolo: 'BTCUSDT', tf: '1h', fusion: FUSION_POR_TF['1h'], escala: 'global', umbralQ: 0.5, opacidad: 1, minUsd: 0, edadHoras: 0 };
 
 const almacen = () => { try { return window.localStorage; } catch { return null; } };
@@ -60,6 +60,8 @@ export default function MapaProPage() {
   const [mostrarPerfil, setMostrarPerfil] = useState(true);
   const dib = useDibujos(cfg.simbolo);
   const [posCfg, setPosCfg] = usePosicionCfg();
+  const [integrado, setIntegrado] = useState(() => { try { return window.localStorage.getItem('lt.mapa.integrado') !== '0'; } catch { return true; } });
+  const alternarIntegrado = (v) => { setIntegrado(v); try { window.localStorage.setItem('lt.mapa.integrado', v ? '1' : '0'); } catch { /* sin almacenamiento */ } };
   const [cartel, setCartel] = useState(false);                // el cartel que sigue al mouse tapaba el gráfico: apagado por defecto
   const detalleRef = useRef(null);
   const [modoCalor, setModoCalor] = useState('imagen');
@@ -253,6 +255,10 @@ export default function MapaProPage() {
               </Grupo>
               <Deslizador etiqueta="Umbral" valor={`p${Math.round(cfg.umbralQ * 100)}`} min={0} max={0.9} step={0.05} value={cfg.umbralQ} onChange={(v) => cambiar({ umbralQ: v })} titulo="el porcentaje más bajo de lo visible no se pinta" />
               <Deslizador etiqueta="Opacidad" valor={`${Math.round(cfg.opacidad * 100)}%`} min={0.1} max={1} step={0.05} value={cfg.opacidad} onChange={(v) => cambiar({ opacidad: v })} />
+              <Grupo titulo="Pools">
+                <Boton activo={integrado} onClick={() => alternarIntegrado(true)} titulo="los pools de filas y columnas vecinas se funden en un degradé continuo">Integrados</Boton>
+                <Boton activo={!integrado} onClick={() => alternarIntegrado(false)} titulo="cada celda con su propio color, sin integrar">Crudos</Boton>
+              </Grupo>
               <Grupo>
                 <Boton activo={mostrarPerfil} onClick={() => setMostrarPerfil((v) => !v)} titulo="perfil de liquidez a la derecha">Perfil</Boton>
                 <Boton activo={mostrarNiveles} onClick={() => setMostrarNiveles((v) => !v)} titulo="línea y cifra de los pools más grandes">Niveles</Boton>
@@ -279,7 +285,7 @@ export default function MapaProPage() {
               <BarraSeleccion d={dib} pos={{ cfg: posCfg, setCfg: setPosCfg }} />
             <MapaProChart
               ref={grafico} velas={velas} mapa={mapa} perfil={mostrarPerfil ? perfil : null} escalaAbs={escalaAbs} cfg={{ ...cfg, modoCalor, cartel }} precioVivo={precioVivo}
-              nivelesClave={claves} mostrarNiveles={mostrarNiveles} simbolo={cfg.simbolo} alHud={alHud} dib={dib} posCfg={posCfg} detalleRef={detalleRef}
+              nivelesClave={claves} mostrarNiveles={mostrarNiveles} integrado={integrado} simbolo={cfg.simbolo} alHud={alHud} dib={dib} posCfg={posCfg} detalleRef={detalleRef}
             />
             </div>
             <div className="mp-leyenda" aria-label="Leyenda de color">

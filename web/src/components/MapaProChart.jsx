@@ -39,8 +39,10 @@ function fmtFecha(tSeg, conDia = true) {
  * Las capas 1 y 3 se repintan en el evento `rendered` de ECharts, o sea en el MISMO cuadro en que ECharts mueve las velas: no se desfasan al arrastrar.
  */
 const MapaProChart = forwardRef(function MapaProChart({
-  velas, mapa: mapaModelo, perfil, escalaAbs, cfg, precioVivo, nivelesClave, mostrarNiveles, simbolo, alHud, dib, posCfg, detalleRef,
+  velas, mapa: mapaModelo, perfil, escalaAbs, cfg, precioVivo, nivelesClave, mostrarNiveles, simbolo, alHud, dib, posCfg, detalleRef, integrado = true,
 }, ref) {
+  const integradoRef = useRef(integrado);
+  integradoRef.current = integrado;
   const caja = useRef(null);
   const calorEl = useRef(null);
   const capaEl = useRef(null);
@@ -84,8 +86,13 @@ const MapaProChart = forwardRef(function MapaProChart({
     if (!mapa) { e.imagen = null; return; }
     const t0 = performance.now();
     const c = cfgRef.current;
-    const t = grillaIntensidad(mapa, { velas: velasMap, escala: c.escala, escalaAbs, umbralQ: c.umbralQ, vista });
-    const img = imagenDeGrilla(t, mapa.nRows, mapa.nCols, c.opacidad);
+    // Pools integrados (como en el mapa principal): se suaviza entre filas y columnas vecinas según el tamaño en píxeles de una celda.
+    const tr = e.tr ?? medir();
+    const suavizar = integradoRef.current
+      ? { altoPx: tr ? Math.abs(tr.dy) * mapa.bucket : 3, anchoPx: tr ? Math.abs(tr.dx) : 6 }
+      : null;
+    const t = grillaIntensidad(mapa, { velas: velasMap, escala: c.escala, escalaAbs, umbralQ: c.umbralQ, vista, suavizar });
+    const img = imagenDeGrilla(t, mapa.nRows, mapa.nCols, c.opacidad, integradoRef.current);
     let cv = e.imagen;
     if (!cv || cv.width !== img.width || cv.height !== img.height) {
       cv = document.createElement('canvas');
@@ -546,12 +553,17 @@ const MapaProChart = forwardRef(function MapaProChart({
   useEffect(() => {
     const e = est.current;
     // si las velas llegaron antes que el mapa, el primer encuadre fue provisional: se rehace cuando el mapa ya está (y sólo esa vez: no pisa el zoom de nadie)
-    if (!e.encuadradoConMapa && alineacion?.idx0 >= 0 && velas.length) encuadrar();
+    const pendiente = !e.encuadradoConMapa && alineacion?.idx0 >= 0 && velas.length;
     // La imagen se arma contra lo VISIBLE desde el primer cuadro (si no, la primera imagen usa los percentiles de todo el mapa y 140 ms después se rehace con los de
     // lo visible: los colores saltan). La escala absoluta no depende de la vista.
     construirImagen(cfgRef.current.escala === 'abs' ? null : vistaActual());
+    // El encuadre adaptativo lee la grilla ya armada: primero la imagen, después encuadrar, y si el encuadre movió la vista se rehace con lo que ahora es visible.
+    if (pendiente) {
+      encuadrar();
+      construirImagen(cfgRef.current.escala === 'abs' ? null : vistaActual());
+    }
     redibujar();
-  }, [mapa, velasMap, escalaAbs, cfg.escala, cfg.umbralQ, cfg.opacidad, alineacion]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mapa, velasMap, escalaAbs, cfg.escala, cfg.umbralQ, cfg.opacidad, alineacion, integrado]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { redibujar(); }, [perfil, nivelesClave, mostrarNiveles, precioVivo, cfg.modoCalor]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -570,11 +582,47 @@ const MapaProChart = forwardRef(function MapaProChart({
     const rangoDatos = Number.isFinite(mapa?.rangoPct) ? mapa.rangoPct / 100 : 0.2;
     const r = rango ?? rangoVertical(cfg.tf, alcance, rangoDatos);
     // Horizontal como el mapa principal: desde la PRIMERA columna del mapa (sin aire a la izquierda) hasta la última vela más el margen que deja el perfil después de ella.
-    const desde = alineacion?.idx0 >= 0 ? alineacion.idx0 : Math.max(0, n - 150);
+    let desde = alineacion?.idx0 >= 0 ? alineacion.idx0 : Math.max(0, n - 150);
+    let rLo = r;
+    let rHi = r;
+    // Encuadre adaptativo (sólo en Auto): arranca en la primera columna con contenido visible y el eje de precios abarca las velas de la vista y los pools visibles
+    // (mismo criterio que el mapa principal). Si todavía no hay grilla se usa el encuadre fijo de siempre.
+    const g = est.current.grilla;
+    if (rango == null && alcance === 'auto' && g && mapa && alineacion?.idx0 >= 0 && mapa.nCols > 40) {
+      const { nRows, nCols, prices } = mapa;
+      const tope = Math.min(rangoDatos, r * 2.5);
+      const dentro = (f) => prices[f] >= ref * (1 - r) && prices[f] <= ref * (1 + r);
+      let c0min = nCols - 1;
+      for (let f = 0; f < nRows; f++) {
+        if (!dentro(f)) continue;
+        const base = f * nCols;
+        for (let c = 0; c < c0min; c++) if (g[base + c] > 0) { c0min = c; break; }
+      }
+      const margen = Math.ceil(nCols * 0.03);
+      const col = Math.max(0, Math.min(c0min - margen, nCols - Math.max(40, Math.round(nCols * 0.2))));
+      const idxIni = alineacion.idx0 + col;
+      if (!soloVertical) desde = Math.max(desde, idxIni);
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (let k = Math.max(0, desde); k < n; k++) { if (velas[k].low < lo) lo = velas[k].low; if (velas[k].high > hi) hi = velas[k].high; }
+      const cIni = Math.max(0, desde - alineacion.idx0);
+      for (let f = 0; f < nRows; f++) {
+        if (prices[f] < ref * (1 - tope) || prices[f] > ref * (1 + tope)) continue;
+        const base = f * nCols;
+        let hay = false;
+        for (let c = cIni; c < nCols; c++) if (g[base + c] > 0) { hay = true; break; }
+        if (hay) { if (prices[f] < lo) lo = prices[f]; if (prices[f] > hi) hi = prices[f]; }
+      }
+      if (Number.isFinite(lo) && Number.isFinite(hi) && hi > lo) {
+        const aire = (hi - lo) * 0.06;
+        rLo = Math.min(tope, Math.max(r * 0.35, (ref - (lo - aire)) / ref));
+        rHi = Math.min(tope, Math.max(r * 0.35, ((hi + aire) - ref) / ref));
+      }
+    }
     const anchoPlot = (caja.current?.clientWidth ?? 0) - MARGEN.left - MARGEN.right;
     const derecha = Math.min(HUECO_DERECHO, casillerosDerecha(anchoPlot, n - 1 - desde, carrilPerfil(anchoPlot).ancho));
     if (!soloVertical) ch.dispatchAction({ type: 'dataZoom', dataZoomIndex: 0, startValue: desde, endValue: n - 1 + derecha });
-    ch.dispatchAction({ type: 'dataZoom', dataZoomIndex: 1, startValue: ref * (1 - r), endValue: ref * (1 + r) });
+    ch.dispatchAction({ type: 'dataZoom', dataZoomIndex: 1, startValue: ref * (1 - rLo), endValue: ref * (1 + rHi) });
     est.current.encuadradoConMapa = alineacion?.idx0 >= 0;
   }
 

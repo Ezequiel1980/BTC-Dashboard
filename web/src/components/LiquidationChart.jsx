@@ -355,6 +355,8 @@ export default function LiquidationChart({
   // El rango del timeframe actual. Igual que el ancla: lo lee el provider en
   // cada frame, así que no puede venir de un estado de React.
   const rangoRef = useRef(RANGO_VISTA_DEFECTO);
+  // Encuadre vertical adaptativo (fracciones bajo y sobre el ancla) calculado al encuadrar; null = simétrico por rangoRef.
+  const ajusteRef = useRef(null);
   const primitiveRef = useRef(null);
   const profileRef = useRef(null);
   const priceLineRef = useRef(null);
@@ -394,6 +396,31 @@ export default function LiquidationChart({
   // concentración, y tienen que salir con su color. El control sigue ahí
   // para bajarlo cuando el mapa tapa las velas.
   const [opacidadEv, setOpacidadEv] = useState(1);
+  // GRANO (sólo vista): con "Fino" las filas de precio NO se agrupan, así cada celda mide lo que mide en el modelo (0,03% en 5m, 0,05% en
+  // 15m, 0,08% en 1h). "Normal" es el agrupado de siempre (FUSION_FILAS). El dato no cambia. Se recuerda en el navegador.
+  // Por defecto FINO (pedido de Ezequiel 2026-12-05: los cuadros eran muy grandes y la información se volvía ilegible).
+  const [granoFino, setGranoFino] = useState(() => {
+    try { return window.localStorage.getItem('lt.mapa.granoFino') !== '0'; } catch { return true; }
+  });
+  useEffect(() => {
+    try { window.localStorage.setItem('lt.mapa.granoFino', granoFino ? '1' : '0'); } catch { /* sin almacenamiento: no se recuerda */ }
+  }, [granoFino]);
+  // ESTILO del mapa de eventos: 'limpio' (rampa continua verde→oro→violeta, como la referencia que mostró Ezequiel) o 'clasico'
+  // (los 6 escalones de siempre). Sólo cambia el color de la vista; los datos son los mismos.
+  // INTEGRACIÓN de pools (sólo vista): las filas vecinas se funden en un degradé continuo en vez de rayas separadas por huecos
+  // (ver lib/suavizarFilas.js). Los colores y los datos no cambian. Por defecto encendido (pedido de Ezequiel, 2026-12-05).
+  const [poolsIntegrados, setPoolsIntegrados] = useState(() => {
+    try { return window.localStorage.getItem('lt.mapa.integrado') !== '0'; } catch { return true; }
+  });
+  useEffect(() => {
+    try { window.localStorage.setItem('lt.mapa.integrado', poolsIntegrados ? '1' : '0'); } catch { /* sin almacenamiento: no se recuerda */ }
+  }, [poolsIntegrados]);
+  const [estiloMapa, setEstiloMapa] = useState(() => {
+    try { return window.localStorage.getItem('lt.mapa.estilo2') === 'limpio' ? 'limpio' : 'clasico'; } catch { return 'clasico'; }
+  });
+  useEffect(() => {
+    try { window.localStorage.setItem('lt.mapa.estilo2', estiloMapa); } catch { /* sin almacenamiento: no se recuerda */ }
+  }, [estiloMapa]);
   const [eventos, setEventos] = useState(null);
 
   // Los cuatro apalancamientos marcados por defecto. Con la escala por
@@ -558,6 +585,7 @@ export default function LiquidationChart({
   const largo1d = (eventos?.timeframes?.['1d']?.times?.length ?? 0) > COLUMNAS_MAPA_LARGO;
 
   const [timeframe, setTimeframe] = useState('4h');
+  const fusionActiva = granoFino ? 1 : (FUSION_FILAS[timeframe] || 1);
   // Contador para avisar que las velas cambiaron. `candlesRef` es un ref y
   // mutarlo no dispara ningún efecto; la regla de "la vela que mata al pool
   // no lo pinta" necesita enterarse, tanto al cargar como en cada vela nueva.
@@ -702,10 +730,11 @@ export default function LiquidationChart({
       autoscaleInfoProvider: (original) => {
         const ancla = anclaRef.current;
         if (!ancla || !Number.isFinite(ancla)) return original();
+        const aj = ajusteRef.current;
         return {
           priceRange: {
-            minValue: ancla * (1 - rangoRef.current),
-            maxValue: ancla * (1 + rangoRef.current),
+            minValue: ancla * (1 - (aj ? aj.lo : rangoRef.current)),
+            maxValue: ancla * (1 + (aj ? aj.hi : rangoRef.current)),
           },
         };
       },
@@ -1042,8 +1071,71 @@ export default function LiquidationChart({
       // Índice de la vela cargada más cercana al comienzo real del heatmap.
       // `times` acá ya está en segundos: lo preparan prepareHeatmap y
       // expandDenseHeatmap, no es el ISO crudo del JSON.
-      const i = candles.findIndex((c) => c.time >= hm.times[0]);
+      // En el modelo por eventos la ventana puede ser de 10 días pero lo que se ve (dentro del rango vertical
+      // y por encima del umbral p50) ocupar sólo el último día y medio: encuadrar desde el inicio de la ventana
+      // deja todo apretado contra la derecha. Se arranca en la primera columna con contenido visible.
+      let t0 = hm.times[0];
+      let pisoVista = 0;
+      const ancla = Number.isFinite(anclaRef.current) && anclaRef.current > 0 ? anclaRef.current : hm.precio;
+      const rangoV = rangoVertical(timeframe, modelo, alcanceEv, largo1d, rangoDatosRef.current);
+      if (hm.porNivel && Number.isFinite(ancla) && ancla > 0 && hm.times.length > 40) {
+        const lo = ancla * (1 - rangoV);
+        const hi = ancla * (1 + rangoV);
+        const vals = [];
+        for (const celdas of Object.values(hm.porNivel)) {
+          for (const c of celdas) if (c.precio >= lo && c.precio <= hi) vals.push(c.v);
+        }
+        if (vals.length) {
+          vals.sort((a, b) => a - b);
+          const piso = vals[Math.floor(vals.length * 0.5)];
+          let c0min = hm.times.length - 1;
+          for (const celdas of Object.values(hm.porNivel)) {
+            for (const c of celdas) {
+              if (c.precio >= lo && c.precio <= hi && c.v >= piso && c.c0 < c0min) c0min = c.c0;
+            }
+          }
+          // Aire a la izquierda (3 % de la ventana) y como mínimo 40 columnas a la vista.
+          const margen = Math.ceil(hm.times.length * 0.03);
+          const colMax = hm.times.length - Math.max(40, Math.round(hm.times.length * 0.2));
+          const col = Math.max(0, Math.min(c0min - margen, colMax));
+          t0 = hm.times[col];
+          pisoVista = piso;
+        }
+      }
+      const i = candles.findIndex((c) => c.time >= t0);
       fromIdx = i === -1 ? 0 : i;
+
+      // Encuadre vertical adaptativo (sólo en Auto): el eje abarca las velas de la vista y los pools visibles
+      // (por encima del umbral), con un poco de aire, en vez de un ±N% fijo que dejaba la mitad del panel vacía
+      // o las velas fuera de pantalla. Tope: 2,5 veces el rango por defecto, sin pasar del alcance de los datos.
+      ajusteRef.current = null;
+      if (hm.porNivel && alcanceEv === 'auto' && Number.isFinite(ancla) && ancla > 0) {
+        const base = rangoVertical(timeframe, modelo, alcanceEv, largo1d, rangoDatosRef.current);
+        const tope = Math.min(rangoDatosRef.current, base * 2.5);
+        let lo = Infinity;
+        let hi = -Infinity;
+        for (let k = fromIdx; k < candles.length; k++) {
+          const v = candles[k];
+          if (v.low < lo) lo = v.low;
+          if (v.high > hi) hi = v.high;
+        }
+        const tIni = candles[fromIdx]?.time ?? 0;
+        for (const celdas of Object.values(hm.porNivel)) {
+          for (const c of celdas) {
+            if (c.v < pisoVista || hm.times[c.c1] < tIni) continue;
+            if (c.precio < ancla * (1 - tope) || c.precio > ancla * (1 + tope)) continue;
+            if (c.precio < lo) lo = c.precio;
+            if (c.precio > hi) hi = c.precio;
+          }
+        }
+        if (Number.isFinite(lo) && Number.isFinite(hi) && hi > lo) {
+          const aire = (hi - lo) * 0.06;
+          const fLo = Math.min(tope, Math.max(base * 0.35, (ancla - (lo - aire)) / ancla));
+          const fHi = Math.min(tope, Math.max(base * 0.35, ((hi + aire) - ancla) / ancla));
+          ajusteRef.current = { lo: fLo, hi: fHi };
+        }
+      }
+      seriesRef.current?.priceScale().applyOptions({ autoScale: true });
     } else {
       // El heatmap todavía no llegó (primera carga): se aproxima con 30 días
       // a este timeframe, se corrige solo apenas heatmap esté disponible.
@@ -1071,9 +1163,16 @@ export default function LiquidationChart({
     // eje. Había cuatro velas de aire, y con el mapa disperso de antes no se
     // notaban; desde que el heatmap cubre la ventana entera son una franja
     // vacía contra el borde que parece un bug de datos.
+    // El aire a la derecha se mide en píxeles (~130 px), no en 28 velas fijas: en 4H cada vela mide ~14 px y 28 velas
+    // eran un tercio del ancho vacío; en 15m son ~110 px y alcanzaban.
+    const desdeIdx = Math.max(0, fromIdx);
+    const velasVista = Math.max(1, candles.length - desdeIdx);
+    const aireVelas = ancho > 260
+      ? Math.max(3, Math.min(28, Math.round((velasVista * 130) / (ancho - 130))))
+      : 28;
     chartRef.current.timeScale().setVisibleLogicalRange({
-      from: Math.max(0, fromIdx),
-      to: candles.length + 28,
+      from: desdeIdx,
+      to: candles.length + aireVelas,
     });
     // El encuadre provisional (30 días, sin mapa todavía) NO cuenta como
     // encuadrado: si las velas llegan antes que el mapa, hay que reencuadrar a
@@ -1126,10 +1225,10 @@ export default function LiquidationChart({
       // franjas mezcladas dentro de una zona y el color que cambia con el
       // tiempo en una misma fila.
       clusters: false,
-      fusion: FUSION_FILAS[timeframe] || 1,
+      fusion: fusionActiva,
       edadMaxHoras: edadHoras,
     });
-  }, [modelo, eventos, timeframe, nivelesEv, ladosEv, edadHoras]);
+  }, [modelo, eventos, timeframe, nivelesEv, ladosEv, edadHoras, fusionActiva]);
 
   // La curva de percentiles absolutos del timeframe activo. La publica el
   // servidor en `escala_abs` y es por timeframe: el valor de una celda
@@ -1137,10 +1236,10 @@ export default function LiquidationChart({
   // Con filas fusionadas (FUSION_FILAS) cada celda suma k filas: la curva de percentiles se escala por k para que el color siga diciendo lo mismo.
   const escalaAbs = useMemo(() => {
     const e = eventos?.timeframes?.[timeframe]?.escala_abs || null;
-    const k = FUSION_FILAS[timeframe] || 1;
+    const k = fusionActiva;
     if (!e || k === 1 || !Array.isArray(e.v)) return e;
     return { ...e, v: e.v.map((x) => x * k) };
-  }, [eventos, timeframe]);
+  }, [eventos, timeframe, fusionActiva]);
 
   useEffect(() => {
     // El mapa que manda el encuadre: el de eventos cuando está activo.
@@ -1217,6 +1316,7 @@ export default function LiquidationChart({
   useEffect(() => {
     if (!seriesRef.current || !Number.isFinite(anclaRef.current)) return;
     rangoRef.current = rangoVertical(timeframe, modelo, alcanceEv, largo1d, rangoDatosEv);
+    if (alcanceEv !== 'auto') ajusteRef.current = null;
     seriesRef.current.priceScale().applyOptions({ autoScale: true });
   }, [alcanceEv, timeframe, modelo, largo1d, rangoDatosEv]);
 
@@ -1583,6 +1683,14 @@ export default function LiquidationChart({
   useEffect(() => {
     eventosPrimRef.current?.setOpacity(opacidadEv);
   }, [opacidadEv]);
+
+  useEffect(() => {
+    eventosPrimRef.current?.setEstilo(estiloMapa);
+  }, [estiloMapa]);
+
+  useEffect(() => {
+    eventosPrimRef.current?.setSuave(poolsIntegrados);
+  }, [poolsIntegrados]);
 
   useEffect(() => {
     if (modelo === 'eventos') {
@@ -2063,6 +2171,57 @@ export default function LiquidationChart({
               value={opacidadEv}
               onChange={setOpacidadEv}
             />
+
+            <Grupo titulo="Grano">
+              <Boton
+                activo={granoFino}
+                onClick={() => setGranoFino(true)}
+                titulo="sin agrupar filas de precio: celdas del tamaño real del modelo (más angostas, más detalle)"
+              >
+                Fino
+              </Boton>
+              <Boton
+                activo={!granoFino}
+                onClick={() => setGranoFino(false)}
+                titulo="filas agrupadas (el ajuste de siempre): zonas más anchas y fáciles de ver de lejos"
+              >
+                Normal
+              </Boton>
+            </Grupo>
+
+            <Grupo titulo="Pools">
+              <Boton
+                activo={poolsIntegrados}
+                onClick={() => setPoolsIntegrados(true)}
+                titulo="las filas vecinas se funden en un degradé continuo: la zona se lee como una sola, sin rayas ni huecos adentro. Sólo la vista"
+              >
+                Integrados
+              </Boton>
+              <Boton
+                activo={!poolsIntegrados}
+                onClick={() => setPoolsIntegrados(false)}
+                titulo="cada fila con su propio color, tal como sale del modelo"
+              >
+                Crudos
+              </Boton>
+            </Grupo>
+
+            <Grupo titulo="Estilo">
+              <Boton
+                activo={estiloMapa === 'limpio'}
+                onClick={() => setEstiloMapa('limpio')}
+                titulo="rampa continua verde → oro → violeta: el fondo queda en verde oscuro y sólo lo cargado cambia de tono"
+              >
+                Limpio
+              </Boton>
+              <Boton
+                activo={estiloMapa === 'clasico'}
+                onClick={() => setEstiloMapa('clasico')}
+                titulo="la paleta de siempre: azul, cian, verde, amarillo y rojo"
+              >
+                Clásico
+              </Boton>
+            </Grupo>
 
             <Boton
               activo={mostrarPerfil}

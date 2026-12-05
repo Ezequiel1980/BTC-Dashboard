@@ -11,6 +11,7 @@
 
 import { percentilAbsoluto, rangosDeVelas, tocaLaVela } from './eventosPrimitive.js';
 import { zonasDeLiquidez, sigueVivo } from './nivelesVivos.js';
+import { suavizarFilas, suavizarColumnas, cuantizar } from './suavizarFilas.js';
 
 // La paleta de eventosPrimitive.js (misma que usa el mapa de producción, medida contra Trading Different). Se copia y no se importa porque allá no se
 // exporta y ese archivo no se toca; `mapaPro.test.mjs` verifica que los seis escalones sigan siendo los mismos que los del archivo original.
@@ -30,6 +31,34 @@ export function colorDePercentil(q, opacidad = 1) {
     if (q < p.hasta) { paso = p; break; }
   }
   return [paso.color[0], paso.color[1], paso.color[2], Math.round(Math.min(1, Math.max(0, opacidad * paso.alfa)) * 255)];
+}
+
+// DEGRADÉ CONTINUO: los MISMOS colores de PALETA, interpolados (igual que el mapa principal con "Pools: Integrados"). 128 pasos.
+const STOPS_CONTINUA = [
+  { at: 0.0, c: [12, 20, 108], a: 0.95 },
+  { at: 0.60, c: [12, 20, 108], a: 0.95 },
+  { at: 0.72, c: [30, 84, 178], a: 0.93 },
+  { at: 0.83, c: [0, 145, 145], a: 1 },
+  { at: 0.92, c: [0, 190, 20], a: 1 },
+  { at: 0.975, c: [230, 228, 63], a: 1 },
+  { at: 1.0, c: [225, 64, 69], a: 1 },
+];
+const N_CONT = 128;
+const LUT_CONTINUA = Array.from({ length: N_CONT }, (_, i) => {
+  const q = i / (N_CONT - 1);
+  let k = 0;
+  while (k < STOPS_CONTINUA.length - 2 && q > STOPS_CONTINUA[k + 1].at) k++;
+  const lo = STOPS_CONTINUA[k];
+  const hi = STOPS_CONTINUA[k + 1];
+  const u = Math.max(0, Math.min(1, (q - lo.at) / (hi.at - lo.at)));
+  const m = (x, y) => Math.round(x + (y - x) * u);
+  return { color: [m(lo.c[0], hi.c[0]), m(lo.c[1], hi.c[1]), m(lo.c[2], hi.c[2])], alfa: lo.a + (hi.a - lo.a) * u };
+});
+
+/** Color de una celda con el degradé continuo: [r, g, b, a] con a en 0–255. */
+export function colorContinuo(q, opacidad = 1) {
+  const p = LUT_CONTINUA[Math.max(0, Math.min(N_CONT - 1, Math.round(q * (N_CONT - 1))))];
+  return [p.color[0], p.color[1], p.color[2], Math.round(Math.min(1, Math.max(0, opacidad * p.alfa)) * 255)];
 }
 
 /** Cuántos escalones tiene la paleta y desde qué percentil empieza cada uno (para la leyenda). */
@@ -70,13 +99,23 @@ export function grillasDeValor(mapa) {
  * @param {{qs:number[], v:number[]}|null} o.escalaAbs
  * @param {number} o.umbralQ
  * @param {{c0:number,c1:number,f0:number,f1:number}|null} o.vista  columnas y filas visibles (sólo importan para 'apal' y 'global'; null = todas)
+ * @param {{altoPx:number,anchoPx:number}|null} o.suavizar  integra los pools entre filas y columnas vecinas (ver suavizarFilas.js) y cuantiza; null = grilla cruda
  * @returns {Float32Array} nRows * nCols
  */
-export function grillaIntensidad(mapa, { velas = null, escala = 'abs', escalaAbs = null, umbralQ = 0.5, vista = null } = {}) {
+export function grillaIntensidad(mapa, { velas = null, escala = 'abs', escalaAbs = null, umbralQ = 0.5, vista = null, suavizar = null } = {}) {
   const { nRows, nCols, times, bucket } = mapa;
   const t = new Float32Array(nRows * nCols);
+  const mascara = suavizar ? new Uint8Array(nRows * nCols) : null;
   const niveles = Object.keys(mapa.porNivel ?? {});
   if (!niveles.length) return t;
+  const cerrar = () => {
+    if (suavizar) {
+      suavizarFilas(t, mascara, nRows, nCols, suavizar.altoPx);
+      suavizarColumnas(t, mascara, nRows, nCols, suavizar.anchoPx);
+      cuantizar(t);
+    }
+    return t;
+  };
 
   const rangos = rangosDeVelas(times, velas, bucket);
   const medio = bucket / 2;
@@ -92,7 +131,7 @@ export function grillaIntensidad(mapa, { velas = null, escala = 'abs', escalaAbs
     const base = cel.fila * nCols;
     const hasta = Math.min(cel.c1, nCols - 1);
     for (let c = Math.max(0, cel.c0); c <= hasta; c++) {
-      if (tocaLaVela(cel.precio, medio, rangos[c * 2], rangos[c * 2 + 1])) continue;
+      if (tocaLaVela(cel.precio, medio, rangos[c * 2], rangos[c * 2 + 1])) { if (mascara) mascara[base + c] = 1; continue; }
       if (q > t[base + c]) t[base + c] = q;
     }
   };
@@ -104,7 +143,7 @@ export function grillaIntensidad(mapa, { velas = null, escala = 'abs', escalaAbs
         if (q >= umbralQ) pintar(cel, q);
       }
     }
-    return t;
+    return cerrar();
   }
 
   // 'apal' y 'global': el percentil sale de lo visible, así que primero se junta la muestra de cada grupo.
@@ -134,20 +173,20 @@ export function grillaIntensidad(mapa, { velas = null, escala = 'abs', escalaAbs
       pintar(cel, lo / n);
     }
   }
-  return t;
+  return cerrar();
 }
 
 /**
  * La grilla de intensidad como imagen RGBA de nCols × nRows. La fila 0 de la imagen es el PRECIO MÁS ALTO (como se lee en pantalla); la de la grilla es el más bajo.
  */
-export function imagenDeGrilla(t, nRows, nCols, opacidad = 1) {
+export function imagenDeGrilla(t, nRows, nCols, opacidad = 1, continuo = false) {
   const data = new Uint8ClampedArray(nRows * nCols * 4);
   for (let f = 0; f < nRows; f++) {
     const filaImg = nRows - 1 - f;
     for (let c = 0; c < nCols; c++) {
       const q = t[f * nCols + c];
       if (q <= 0) continue;
-      const [r, g, b, a] = colorDePercentil(q, opacidad);
+      const [r, g, b, a] = continuo ? colorContinuo(q, opacidad) : colorDePercentil(q, opacidad);
       const k = (filaImg * nCols + c) * 4;
       data[k] = r; data[k + 1] = g; data[k + 2] = b; data[k + 3] = a;
     }

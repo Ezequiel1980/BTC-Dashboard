@@ -2,6 +2,7 @@ import {
   limiteMapa, zonaExtension,
 } from './layoutDerecha.js';
 import { bordesFila } from './bordesFila.js';
+import { suavizarFilas, suavizarColumnas, cuantizar } from './suavizarFilas.js';
 
 /**
  * EventosPrimitive — el mapa de pools por eventos, como bloques sólidos.
@@ -330,7 +331,62 @@ export function percentilAbsoluto(v, curva) {
  * son— normalizar por (v - min) / (max - min) deja casi todo en el primer
  * escalón.
  */
-function colorDe(q, opacidad) {
+// ESTILO "LIMPIO" (sólo el mapa principal lo activa): rampa CONTINUA verde oscuro → oliva → oro → naranja → magenta → violeta, en vez
+// de los 6 escalones azul/cian/verde/amarillo/rojo. La mayoría de las celdas (el "fondo") queda en verde oscuro y sólo lo cargado de
+// verdad cambia de tono, así una zona se lee de un vistazo. Es una tabla precalculada: indexar es barato, interpolar por celda no.
+const STOPS_LIMPIO = [
+  { at: 0.0, c: [14, 58, 44], a: 0.82 },
+  { at: 0.55, c: [26, 92, 58], a: 0.88 },
+  { at: 0.8, c: [60, 130, 50], a: 0.92 },
+  { at: 0.92, c: [150, 150, 30], a: 0.95 },
+  { at: 0.965, c: [225, 170, 15], a: 0.98 },
+  { at: 0.985, c: [240, 110, 25], a: 1 },
+  { at: 0.995, c: [215, 55, 170], a: 1 },
+  { at: 1.0, c: [150, 70, 235], a: 1 },
+];
+const N_LIMPIO = 128;
+const LUT_LIMPIO = Array.from({ length: N_LIMPIO }, (_, i) => {
+  const q = i / (N_LIMPIO - 1);
+  let k = 0;
+  while (k < STOPS_LIMPIO.length - 2 && q > STOPS_LIMPIO[k + 1].at) k++;
+  const lo = STOPS_LIMPIO[k];
+  const hi = STOPS_LIMPIO[k + 1];
+  const u = Math.max(0, Math.min(1, (q - lo.at) / (hi.at - lo.at)));
+  const m = (x, y) => Math.round(x + (y - x) * u);
+  return { color: `${m(lo.c[0], hi.c[0])},${m(lo.c[1], hi.c[1])},${m(lo.c[2], hi.c[2])}`, alfa: lo.a + (hi.a - lo.a) * u };
+});
+
+// DEGRADÉ CONTINUO con los MISMOS colores de la paleta clásica (azul marino, azul, cian, verde, amarillo, rojo): entre un color y el
+// siguiente se interpola en vez de saltar. Se usa con los pools integrados; sin eso la paleta sigue siendo la de 6 escalones.
+const STOPS_CONTINUA = [
+  { at: 0.0, c: [12, 20, 108], a: 0.95 },
+  { at: 0.60, c: [12, 20, 108], a: 0.95 },
+  { at: 0.72, c: [30, 84, 178], a: 0.93 },
+  { at: 0.83, c: [0, 145, 145], a: 1 },
+  { at: 0.92, c: [0, 190, 20], a: 1 },
+  { at: 0.975, c: [230, 228, 63], a: 1 },
+  { at: 1.0, c: [225, 64, 69], a: 1 },
+];
+const LUT_CONTINUA = Array.from({ length: N_LIMPIO }, (_, i) => {
+  const q = i / (N_LIMPIO - 1);
+  let k = 0;
+  while (k < STOPS_CONTINUA.length - 2 && q > STOPS_CONTINUA[k + 1].at) k++;
+  const lo = STOPS_CONTINUA[k];
+  const hi = STOPS_CONTINUA[k + 1];
+  const u = Math.max(0, Math.min(1, (q - lo.at) / (hi.at - lo.at)));
+  const m = (x, y) => Math.round(x + (y - x) * u);
+  return { color: `${m(lo.c[0], hi.c[0])},${m(lo.c[1], hi.c[1])},${m(lo.c[2], hi.c[2])}`, alfa: lo.a + (hi.a - lo.a) * u };
+});
+
+function colorDe(q, opacidad, estilo, continuo) {
+  if (continuo && estilo !== 'limpio') {
+    const p = LUT_CONTINUA[Math.max(0, Math.min(N_LIMPIO - 1, Math.round(q * (N_LIMPIO - 1))))];
+    return `rgba(${p.color},${(opacidad * p.alfa).toFixed(3)})`;
+  }
+  if (estilo === 'limpio') {
+    const p = LUT_LIMPIO[Math.max(0, Math.min(N_LIMPIO - 1, Math.round(q * (N_LIMPIO - 1))))];
+    return `rgba(${p.color},${(opacidad * p.alfa).toFixed(3)})`;
+  }
   for (const paso of PALETA) {
     if (q < paso.hasta) {
       return `rgba(${paso.color},${(opacidad * paso.alfa).toFixed(3)})`;
@@ -392,6 +448,8 @@ class EventosRenderer {
     if (!altoCelda) return;
 
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
+      const _t0 = performance.now();
+      let _t1 = _t0;
       const W = limiteMapa(mediaSize.width);
       const H = mediaSize.height;
 
@@ -441,7 +499,52 @@ class EventosRenderer {
       // apalancamientos distintos no hacen una grande.
       const nCols = data.nCols;
       const nRows = data.nRows;
-      const tGrid = new Float32Array(nRows * nCols);
+      const suave = src._suave === true;
+
+      // ── Recorte visible y caché de la grilla ya suavizada ────────────
+      // Armar la grilla (percentiles, aire de las velas, suavizado, cuantizado) costaba ~20 ms por cuadro y se rehacía en
+      // cada movimiento del gráfico: de ahí el "microlag". Ahora el resultado se guarda y se reutiliza mientras no cambie
+      // el recorte visible (en pasos de 8 columnas y 4 filas), el zoom (en pasos de ~5 %) ni los datos. Un paneo normal
+      // sólo dibuja.
+      let cLo = 0;
+      let cHi = nCols - 1;
+      {
+        let primero = -1;
+        for (let c = 0; c < nCols; c++) { const x = xs[c]; if (!Number.isNaN(x) && x <= 0) primero = c; }
+        if (primero > 0) cLo = primero;
+        for (let c = Math.max(cLo, 0); c < nCols; c++) { const x = xs[c]; if (!Number.isNaN(x) && x >= W) { cHi = c; break; } }
+      }
+      let fLo = nRows;
+      let fHi = -1;
+      for (let f = 0; f < nRows; f++) {
+        const yc = series.priceToCoordinate(prices[f]);
+        if (yc === null) continue;
+        if (yc < -8 - altoCelda || yc > H + 8 + altoCelda) continue;
+        if (f < fLo) fLo = f;
+        if (f > fHi) fHi = f;
+      }
+      if (fHi < 0) { fLo = 0; fHi = nRows - 1; }
+      const cLoQ = Math.max(0, Math.floor(cLo / 8) * 8);
+      const cHiQ = Math.min(nCols - 1, Math.ceil((cHi + 1) / 8) * 8);
+      const fLoQ = Math.max(0, Math.floor(fLo / 4) * 4);
+      const fHiQ = Math.min(nRows - 1, Math.ceil((fHi + 1) / 4) * 4);
+      const claveVista = [
+        cLoQ, cHiQ, fLoQ, fHiQ,
+        Math.round(Math.log(Math.max(anchoCol, 0.01)) * 20), Math.round(Math.log(Math.max(altoCelda, 0.01)) * 20),
+        src._umbralQ, src._escala, src._suave === true ? 1 : 0, bucket,
+      ].join('|');
+      const cache = src._tcache;
+      const acierto = !!cache && cache.data === data && cache.velas === src._velas && cache.escalaAbs === src._escalaAbs
+        && cache.clave === claveVista;
+      let tGrid;
+      if (acierto) {
+        tGrid = cache.tGrid;
+        src._percentilesVisibles = cache.percentiles;
+      } else {
+      tGrid = new Float32Array(nRows * nCols);
+      // Integración de pools entre filas vecinas (sólo vista, ver suavizarFilas.js). La máscara guarda las celdas que toca una vela:
+      // siguen vacías después de suavizar, para no perder el aire alrededor de las velas.
+      const mascaraAire = suave ? new Uint8Array(nRows * nCols) : null;
 
       // El rango que recorrió el precio en cada columna, para `tocaLaVela`.
       // Infinity / -Infinity donde no hay vela: un rango invertido está
@@ -480,18 +583,7 @@ class EventosRenderer {
       for (const lev of niveles) {
         const lista = [];
         for (const cel of data.porNivel[lev]) {
-          const x0 = xs[cel.c0];
-          if (Number.isNaN(x0)) continue;
-          const xFin = cel.vivo
-            ? Math.max(xs[Math.min(cel.c1, ultima)] || x0, zona.hasta)
-            : xs[Math.min(cel.c1, ultima)];
-          if (Number.isNaN(xFin) || xFin < 0 || x0 > W) continue;
-
-          const yc = series.priceToCoordinate(cel.precio);
-          if (yc === null) continue;
-          const y = yc - altoCelda / 2;
-          if (y + altoCelda < -8 || y > H + 8) continue;   // con margen: en log el alto de la fila varía
-
+          if (cel.fila < fLoQ || cel.fila > fHiQ || cel.c1 < cLoQ || cel.c0 > cHiQ) continue;
           lista.push(cel);
           if (!curva) (global ? muestras.todos : muestras[lev]).push(cel.v);
         }
@@ -534,10 +626,10 @@ class EventosRenderer {
             const q = percentilAbsoluto(cel.v, curva);
             if (q < umbral) continue;
             const base = cel.fila * nCols;
-            const hasta = Math.min(cel.c1, nCols - 1);
-            for (let c = cel.c0; c <= hasta; c++) {
+            const hasta = Math.min(cel.c1, cHiQ);
+            for (let c = Math.max(cel.c0, cLoQ); c <= hasta; c++) {
               if (tocaLaVela(cel.precio, medioBucket,
-                             rangos[c * 2], rangos[c * 2 + 1])) continue;
+                             rangos[c * 2], rangos[c * 2 + 1])) { if (mascaraAire) mascaraAire[base + c] = 1; continue; }
               if (q > tGrid[base + c]) tGrid[base + c] = q;
             }
           }
@@ -569,10 +661,10 @@ class EventosRenderer {
           const q = n ? lo / n : 0;
 
           const base = cel.fila * nCols;
-          const hasta = Math.min(cel.c1, nCols - 1);
-          for (let c = cel.c0; c <= hasta; c++) {
+          const hasta = Math.min(cel.c1, cHiQ);
+          for (let c = Math.max(cel.c0, cLoQ); c <= hasta; c++) {
             if (tocaLaVela(cel.precio, medioBucket,
-                           rangos[c * 2], rangos[c * 2 + 1])) continue;
+                           rangos[c * 2], rangos[c * 2 + 1])) { if (mascaraAire) mascaraAire[base + c] = 1; continue; }
             if (q > tGrid[base + c]) tGrid[base + c] = q;
           }
         }
@@ -582,12 +674,26 @@ class EventosRenderer {
         ? { absoluta: { dias: src._escalaAbs.dias } }
         : (global ? { global: cortes.todos } : porNivelPct);
 
+      _t1 = performance.now();
+      if (suave) {
+        suavizarFilas(tGrid, mascaraAire, nRows, nCols, altoCelda);
+        suavizarColumnas(tGrid, mascaraAire, nRows, nCols, anchoCol);
+        cuantizar(tGrid);
+      }
+      src._tcache = {
+        data, velas: src._velas, escalaAbs: src._escalaAbs, clave: claveVista, tGrid, percentiles: src._percentilesVisibles,
+      };
+      }
+
+      const _t2 = performance.now();
       // --- Bloques solidos, desde la grilla de intensidad --------------
       //
       // Altura COMPLETA de la celda, sin el pixel de separacion que usa el
       // mapa de cohortes: cuatro celdas contiguas tienen que leerse como un
       // bloque, no como cuatro lineas.
       const opacidad = src._opacity ?? 1;
+      const estilo = src._estilo === 'limpio' ? 'limpio' : 'clasico';
+      const limpio = estilo === 'limpio';   // en "limpio" las filas de 4 px o más llevan 1 px de aire: se lee la cuadrícula de celdas
       // La separación entre filas se achica si la fila es fina: con el zoom
       // alejado una fila puede medir menos de un píxel, y restarle uno fijo
       // la haría desaparecer — el mapa se vaciaría justo al alejar, que es
@@ -605,7 +711,7 @@ class EventosRenderer {
       // propósito: ahí varias filas caben en un píxel y la mezcla es el
       // promedio correcto; redondear haría ganar a una fila al azar.
       const afilar = altoCelda >= 2;
-      for (let f = 0; f < nRows; f++) {
+      for (let f = fLoQ; f <= fHiQ; f++) {
         // Los bordes de ESTA fila (no un alto único): en escala logarítmica cada
         // fila mide distinto.
         const borde = bordesFila(series, data.prices[f], bucket);
@@ -621,14 +727,14 @@ class EventosRenderer {
         if (y + altoFila < 0 || y > H) continue;
 
         const base = f * nCols;
-        let c = 0;
-        while (c < nCols) {
+        let c = cLoQ;
+        while (c <= cHiQ) {
           const t = tGrid[base + c];
           if (t <= 0) { c++; continue; }
           // Run-length sobre la intensidad: un bloque de 150 columnas con el
           // mismo color es UN fillRect.
           let c1 = c;
-          while (c1 + 1 < nCols && tGrid[base + c1 + 1] === t) c1++;
+          while (c1 + 1 <= cHiQ && tGrid[base + c1 + 1] === t) c1++;
 
           const x0 = xs[c];
           let x1 = c1 >= nCols - 1
@@ -643,13 +749,14 @@ class EventosRenderer {
           let xb = Math.min(x1, W);
           if (anchoCol >= 3) { xa = Math.round(xa); xb = Math.round(xb); }   // mismo criterio que las filas
           if (xb > xa) {
-            ctx.fillStyle = colorDe(t, opacidad);
-            ctx.fillRect(xa, y, xb - xa, altoFila);
+            ctx.fillStyle = colorDe(t, opacidad, estilo, suave);
+            ctx.fillRect(xa, y, xb - xa, limpio && altoFila >= 4 ? altoFila - 1 : altoFila);
           }
           c = c1 + 1;
         }
       }
 
+      const _t3 = performance.now();
       // ── La trama vertical ────────────────────────────────────────────
       //
       // Una línea de 1px en cada borde de vela, encima de las celdas. Se
@@ -669,6 +776,7 @@ class EventosRenderer {
       }
 
       ctx.restore();
+      try { (window.__liqPerf ||= []).push([_t1 - _t0, _t2 - _t1, _t3 - _t2, performance.now() - _t3, nRows * nCols]); if (window.__liqPerf.length > 300) window.__liqPerf.shift(); } catch { /* medicion opcional */ }
     });
   }
 }
@@ -751,6 +859,18 @@ export class EventosPrimitive {
 
   setOpacity(o) {
     this._opacity = o;
+    this._requestUpdate?.();
+  }
+
+  /** Integra los pools entre filas vecinas (degradé continuo en vez de rayas). Apagado por defecto: los otros mapas no cambian. */
+  setSuave(v) {
+    this._suave = v === true;
+    this._requestUpdate?.();
+  }
+
+  /** 'clasico' (la paleta de siempre, por defecto) o 'limpio' (rampa continua verde→oro→violeta). */
+  setEstilo(e) {
+    this._estilo = e === 'limpio' ? 'limpio' : 'clasico';
     this._requestUpdate?.();
   }
 
