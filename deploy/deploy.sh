@@ -582,6 +582,11 @@ sed 's/\r$//' "$(fuente contexto_macro.py)" | $SSH "cat > ${COLLECTOR_DIR}/conte
 MACRO_CRON="23 6,22 * * * flock -n /tmp/liq-contexto_macro.lock -c \"cd ${COLLECTOR_DIR} && ./venv/bin/python3 contexto_macro.py >> ${COLLECTOR_DIR}/contexto_macro.log 2>&1\""
 $SSH "crontab -l 2>/dev/null | grep -v 'contexto_macro.py' > /tmp/cmc.txt || true; echo '${MACRO_CRON}' >> /tmp/cmc.txt; crontab /tmp/cmc.txt && rm -f /tmp/cmc.txt"
 echo "      contexto macro en cron (06:23 y 22:23 UTC)"
+# Drenaje del Tesoro: emisión neta diaria de bonos y letras (FiscalData) + RRP + activos de comparación -> treasury_drain.json (nginx: /api/treasury-drain.json). Contexto, no señal.
+sed 's/$//' "$(fuente treasury_drain.py)" | $SSH "cat > ${COLLECTOR_DIR}/treasury_drain.py.new && mv ${COLLECTOR_DIR}/treasury_drain.py.new ${COLLECTOR_DIR}/treasury_drain.py"
+TREASURY_CRON="41 14,22 * * * flock -n /tmp/liq-treasury_drain.lock -c \"cd ${COLLECTOR_DIR} && ./venv/bin/python3 treasury_drain.py >> ${COLLECTOR_DIR}/treasury_drain.log 2>&1\""
+$SSH "crontab -l 2>/dev/null | grep -v 'treasury_drain.py' > /tmp/ctd.txt || true; echo '${TREASURY_CRON}' >> /tmp/ctd.txt; crontab /tmp/ctd.txt && rm -f /tmp/ctd.txt"
+echo "      drenaje del Tesoro en cron (14:41 y 22:41 UTC)"
 # Análisis mensual del contexto macro con un modelo de Claude: el primer SÁBADO desde el día 17 (el cron corre del 17 al 23 y el script sólo actúa ese día; con día
 # del mes y día de la semana juntos, cron los interpreta como "o"). Necesita ANTHROPIC_API_KEY en ~/btc-cycle-collector/.env, que carga Ezequiel a mano: este deploy
 # NO la toca. Sin clave el script lo anota en analisis_macro.json y la pantalla lo dice. Nada va a Telegram.

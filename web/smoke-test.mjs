@@ -96,6 +96,7 @@ const PAGES = [
       '/api/informe.json': 'dev-data/informe-data.json',
       '/api/ciclo.json': 'dev-data/cycle-data.json',
       '/api/macro-contexto.json': 'dev-data/macro-contexto.json',
+      '/api/treasury-drain.json': 'dev-data/treasury-drain.json',
       '/api/analisis-macro.json': 'dev-data/analisis-macro.json',
       '/api/analisis-macro-semanal.json': 'dev-data/analisis-macro-semanal.json',
     } },

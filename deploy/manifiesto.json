@@ -38,6 +38,7 @@
   ["deploy/ciclo_eventos.sh", "liq", "ciclo_eventos.sh"],
   ["collector.py", "liq", "collector.py"],
   ["vm/liq-collector/contexto_macro.py", "liq", "contexto_macro.py"],
+  ["vm/liq-collector/treasury_drain.py", "liq", "treasury_drain.py"],
   ["vm/liq-collector/analisis_macro_mensual.py", "liq", "analisis_macro_mensual.py"],
   ["vm/liq-collector/analisis_macro_plantilla.py", "liq", "analisis_macro_plantilla.py"],
   ["vm/liq-collector/analisis_macro_semanal.py", "liq", "analisis_macro_semanal.py"],

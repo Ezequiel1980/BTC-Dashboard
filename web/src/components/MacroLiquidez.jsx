@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createChart, LineSeries } from 'lightweight-charts';
 import { Card } from './shell/AppShell.jsx';
 import Badge from './ui/Badge.jsx';
+import TreasuryDrain from './TreasuryDrain.jsx';
 import KpiCard, { KpiGrid } from './ui/KpiCard.jsx';
 import { percentil, resumenCot, tramo } from '../lib/macroContexto.js';
 import { ESTADOS, EXPLICACIONES, balance, escenariosLiquidez, senales } from '../lib/macroSenales.js';
@@ -530,6 +531,8 @@ export default function MacroLiquidez() {
           </>
         )}
       </Card>
+
+      <TreasuryDrain />
 
       <Card title="Mercado de fondeo y tasas" icon="derivatives" actions={desact(ta)}>
         {!ta ? <p className="text-sm text-faint">Sin datos.</p> : (
