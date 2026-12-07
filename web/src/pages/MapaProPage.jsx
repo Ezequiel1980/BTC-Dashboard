@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import LtShell from '../components/lt/LtShell.jsx';
 import { Card } from '../components/shell/AppShell.jsx';
-import MapaProChart from '../components/MapaProChart.jsx';
-import { FilaDibujo, BarraSeleccion } from '../components/mapaPro/BarraDibujo.jsx';
+import MapaProChart, { HUECO_DERECHO } from '../components/MapaProChart.jsx';
+import { AjustesPosicion, BarraSeleccion } from '../components/mapaPro/BarraDibujo.jsx';
+import BarraLateral from '../components/mapaPro/BarraLateral.jsx';
+import MenuIndicadores from '../components/mapaPro/MenuIndicadores.jsx';
+import PanelIndicador from '../components/mapaPro/PanelIndicador.jsx';
+import { nuevoIndicador, panelesDe, seriesSobrePrecio } from '../lib/indicadores.js';
 import { Boton, Deslizador, Grupo } from '../components/mapaPro/ui.jsx';
 import { useDibujos } from '../components/mapaPro/useDibujos.js';
 import { usePosicionCfg } from '../components/mapaPro/usePosicionCfg.js';
@@ -49,6 +53,23 @@ const hace = (iso) => {
 };
 const pct = (v, d = 2) => `${v >= 0 ? '+' : ''}${v.toFixed(d).replace('.', ',')}%`;
 
+/** La leyenda de arriba a la izquierda, como la de TradingView: símbolo · timeframe y open/high/low/close de la última vela con su variación contra el cierre anterior. */
+function LeyendaOhlc({ velas, simbolo, tf }) {
+  const u = velas[velas.length - 1];
+  if (!u) return null;
+  const prev = velas.length > 1 ? velas[velas.length - 2].close : u.open;
+  const dif = u.close - prev;
+  const color = dif >= 0 ? '#26a69a' : '#ef5350';
+  const f = (v) => fmtPrecio(v);
+  return (
+    <div className="pointer-events-none absolute left-2 top-1.5 z-[6] flex flex-wrap items-baseline gap-x-2 text-[12px] leading-tight text-slate-300" style={{ textShadow: '0 0 4px #000' }} data-testid="mapa-pro-leyenda">
+      <b className="text-slate-100">{simbolo.replace('USDT', '')}USDT · {ETIQ_TF[tf] ?? tf}</b>
+      {[['O', u.open], ['H', u.high], ['L', u.low], ['C', u.close]].map(([k, v]) => <span key={k} style={{ color }}><span className="text-slate-500">{k}</span>{f(v)}</span>)}
+      <span style={{ color }}>{pct((dif / prev) * 100)}</span>
+    </div>
+  );
+}
+
 export default function MapaProPage() {
   const [cfg, setCfg] = useState(cargarCfg);
   const [datos, setDatos] = useState(null);
@@ -56,8 +77,30 @@ export default function MapaProPage() {
   const [origenVelas, setOrigenVelas] = useState(null);
   const [error, setError] = useState(null);
   const [hud, setHud] = useState({ ms: 0, fps: 0, columnas: 0, filas: 0 });
-  const [mostrarNiveles, setMostrarNiveles] = useState(true);
-  const [mostrarPerfil, setMostrarPerfil] = useState(true);
+  const [estilo, setEstilo] = useState(() => { try { return window.localStorage.getItem('lt.mapaPro.estilo') === 'clasico' ? 'clasico' : 'terminal'; } catch { return 'terminal'; } });
+  const [mostrarNiveles, setMostrarNiveles] = useState(estilo !== 'terminal');
+  const [mostrarPerfil, setMostrarPerfil] = useState(estilo !== 'terminal');
+  const [ajustes, setAjustes] = useState(false);
+  // Indicadores: nada fijo. Se agregan desde el menú, se recuerdan entre visitas y cada uno se puede ocultar, editar o quitar.
+  const [indicadores, setIndicadores] = useState(() => {
+    try {
+      const g = JSON.parse(window.localStorage.getItem('lt.mapaPro.indicadores.v1') ?? 'null');
+      if (Array.isArray(g)) return g.filter((i) => i && typeof i.id === 'string' && typeof i.tipo === 'string');
+    } catch { /* sin guardado */ }
+    return [nuevoIndicador('volumen', [])];
+  });
+  useEffect(() => { try { window.localStorage.setItem('lt.mapaPro.indicadores.v1', JSON.stringify(indicadores)); } catch { /* sin almacenamiento sigue andando */ } }, [indicadores]);
+  const agregarIndicador = (tipo) => setIndicadores((l) => [...l, nuevoIndicador(tipo, l)]);
+  const quitarIndicador = (id) => setIndicadores((l) => l.filter((i) => i.id !== id));
+  const cambiarIndicador = (id, parche) => setIndicadores((l) => l.map((i) => (i.id === id ? { ...i, ...parche } : i)));
+  const [posAbierto, setPosAbierto] = useState(false);
+  const cambiarEstilo = (e) => {
+    setEstilo(e);
+    try { window.localStorage.setItem('lt.mapaPro.estilo', e); } catch { /* sin almacenamiento sigue andando */ }
+    setMostrarNiveles(e !== 'terminal');
+    setMostrarPerfil(e !== 'terminal');
+    setTimeout(() => grafico.current?.encuadrar({ alcance }), 0);
+  };
   const dib = useDibujos(cfg.simbolo);
   const [posCfg, setPosCfg] = usePosicionCfg();
   const [integrado, setIntegrado] = useState(() => { try { return window.localStorage.getItem('lt.mapa.integrado') !== '0'; } catch { return true; } });
@@ -157,6 +200,19 @@ export default function MapaProPage() {
     return perfil?.precio ?? (velas.length ? velas[velas.length - 1].close : null);
   }, [enVivo, velas, perfil]);
   const lect = useMemo(() => lecturasDe(perfil, precioVivo ?? undefined), [perfil, precioVivo]);
+  // Lo que dibujan los indicadores activos (se recalcula sólo si cambian las velas o la lista).
+  const overlays = useMemo(() => seriesSobrePrecio(velas, indicadores), [velas, indicadores]);
+  const paneles = useMemo(() => panelesDe(velas, indicadores), [velas, indicadores]);
+  const volumenVisible = useMemo(() => indicadores.some((i) => i.tipo === 'volumen' && i.visible), [indicadores]);
+  // Los casilleros del eje horizontal del gráfico (las velas y el hueco de futuro a la derecha): los paneles usan los mismos para quedar alineados.
+  const tiemposGrafico = useMemo(() => {
+    if (!velas.length) return [];
+    const paso = SEG_TF[cfg.tf] ?? 3600;
+    const ult = velas[velas.length - 1].time;
+    const t = velas.map((v) => v.time);
+    for (let k = 1; k <= HUECO_DERECHO; k++) t.push(ult + k * paso);
+    return t;
+  }, [velas, cfg.tf]);
 
   const alHud = useCallback((h) => setHud((p) => (Math.abs(p.ms - h.ms) < 0.05 && p.fps === h.fps && p.columnas === h.columnas ? p : h)), []);
 
@@ -229,6 +285,27 @@ export default function MapaProPage() {
                 <Boton activo={cfg.lados.length === 1 && cfg.lados[0] === 'long'} onClick={() => cambiar({ lados: ['long'] })}>Longs</Boton>
                 <Boton activo={cfg.lados.length === 1 && cfg.lados[0] === 'short'} onClick={() => cambiar({ lados: ['short'] })}>Shorts</Boton>
               </Grupo>
+              <Grupo titulo="Alcance">
+                <Boton activo={alcance === 'auto'} onClick={() => aplicarAlcance('auto')}>Auto</Boton>
+                <Boton activo={alcance === 'amplio'} onClick={() => aplicarAlcance('amplio')}>Amplio</Boton>
+                <Boton activo={alcance === 'maximo'} onClick={() => aplicarAlcance('maximo')}>Máximo</Boton>
+              </Grupo>
+              <Grupo titulo="Estilo">
+                <Boton activo={estilo === 'terminal'} onClick={() => cambiarEstilo('terminal')} titulo="velas grandes al frente, calor suave de fondo, sin perfil ni niveles">Terminal</Boton>
+                <Boton activo={estilo === 'clasico'} onClick={() => cambiarEstilo('clasico')} titulo="el mapa completo como en el mapa principal">Clásico</Boton>
+              </Grupo>
+              <Grupo>
+                <Boton activo={mostrarPerfil} onClick={() => setMostrarPerfil((v) => !v)} titulo="perfil de liquidez a la derecha">Perfil</Boton>
+                <Boton activo={mostrarNiveles} onClick={() => setMostrarNiveles((v) => !v)} titulo="línea y cifra de los pools más grandes">Niveles</Boton>
+                <Boton activo={cartel} onClick={() => setCartel((v) => !v)} titulo="cartel que sigue al mouse (apagado: la lectura va en la línea de arriba y en el panel de Lecturas)">Cartel</Boton>
+              </Grupo>
+              <MenuIndicadores lista={indicadores} agregar={agregarIndicador} quitar={quitarIndicador} cambiar={cambiarIndicador} />
+              <button type="button" onClick={() => setAjustes((v) => !v)} aria-expanded={ajustes} data-testid="mapa-pro-ajustes" title="apalancamientos, antigüedad, escala, umbral, opacidad y pools"
+                className={`rounded border border-[#2a3040] px-2 py-1 text-[11px] font-medium ${ajustes ? 'bg-[#2f3a52] text-slate-100' : 'bg-[#171b26] text-slate-400 hover:text-slate-200'}`}>Ajustes {ajustes ? '▴' : '▾'}</button>
+              <span className="text-[11px] text-gray-500">{datos?.generado_at ? hace(datos.generado_at) : ''}</span>
+            </div>
+            {ajustes && (
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5" data-testid="mapa-pro-ajustes-panel">
               <Grupo>
                 {TIERS.map((t) => (
                   <Boton key={t} activo={cfg.niveles.includes(t)} onClick={() => alternar('niveles', t, TIERS)} titulo="mostrar u ocultar este apalancamiento">
@@ -236,17 +313,10 @@ export default function MapaProPage() {
                   </Boton>
                 ))}
               </Grupo>
-            </div>
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
               <Grupo titulo="Antigüedad">
                 <Boton activo={cfg.edadHoras === 0} onClick={() => cambiar({ edadHoras: 0 })}>Todos</Boton>
                 <Boton activo={cfg.edadHoras === 6} onClick={() => cambiar({ edadHoras: 6 })}>6 h</Boton>
                 <Boton activo={cfg.edadHoras === 72} onClick={() => cambiar({ edadHoras: 72 })}>72</Boton>
-              </Grupo>
-              <Grupo titulo="Alcance">
-                <Boton activo={alcance === 'auto'} onClick={() => aplicarAlcance('auto')}>Auto</Boton>
-                <Boton activo={alcance === 'amplio'} onClick={() => aplicarAlcance('amplio')}>Amplio</Boton>
-                <Boton activo={alcance === 'maximo'} onClick={() => aplicarAlcance('maximo')}>Máximo</Boton>
               </Grupo>
               <Grupo titulo="Escala">
                 <Boton activo={cfg.escala === 'abs'} onClick={() => cambiar({ escala: 'abs' })}>Absoluta</Boton>
@@ -259,14 +329,9 @@ export default function MapaProPage() {
                 <Boton activo={integrado} onClick={() => alternarIntegrado(true)} titulo="los pools de filas y columnas vecinas se funden en un degradé continuo">Integrados</Boton>
                 <Boton activo={!integrado} onClick={() => alternarIntegrado(false)} titulo="cada celda con su propio color, sin integrar">Crudos</Boton>
               </Grupo>
-              <Grupo>
-                <Boton activo={mostrarPerfil} onClick={() => setMostrarPerfil((v) => !v)} titulo="perfil de liquidez a la derecha">Perfil</Boton>
-                <Boton activo={mostrarNiveles} onClick={() => setMostrarNiveles((v) => !v)} titulo="línea y cifra de los pools más grandes">Niveles</Boton>
-                <Boton activo={cartel} onClick={() => setCartel((v) => !v)} titulo="cartel que sigue al mouse (apagado: la lectura va en la línea de arriba y en el panel de Lecturas)">Cartel</Boton>
-              </Grupo>
-              <span className="text-[11px] text-gray-500">{datos?.generado_at ? hace(datos.generado_at) : ''}</span>
             </div>
-            <FilaDibujo d={dib} pos={{ cfg: posCfg, setCfg: setPosCfg }} />
+            )}
+            {posAbierto && <AjustesPosicion pos={{ cfg: posCfg, setCfg: setPosCfg }} />}
           </div>
         </Card>
 
@@ -281,12 +346,19 @@ export default function MapaProPage() {
         <div className="mp-fila">
           <Card>
             <div className="mb-1 text-right text-[11px] text-faint">Rueda: zoom del tiempo · Shift + rueda: zoom del precio · Arrastrar: mover · Arrastrar la barra de precios o la de tiempo: achicar o agrandar · Doble clic: reencuadrar</div>
-            <div className="relative" onDoubleClick={(e) => { if (!dib.herramienta && e.target.closest('[data-testid="mapa-pro-grafico"]') && !dib.seleccionado) grafico.current?.encuadrar({ alcance }); }}>
+            <div className="flex items-start gap-1.5">
+            <BarraLateral d={dib} posicion={{ abierto: posAbierto, alternar: () => setPosAbierto((v) => !v) }} />
+            <div className="relative min-w-0 flex-1" onDoubleClick={(e) => { if (!dib.herramienta && e.target.closest('[data-testid="mapa-pro-grafico"]') && !dib.seleccionado) grafico.current?.encuadrar({ alcance }); }}>
               <BarraSeleccion d={dib} pos={{ cfg: posCfg, setCfg: setPosCfg }} />
+              <LeyendaOhlc velas={velas} simbolo={cfg.simbolo} tf={cfg.tf} />
             <MapaProChart
-              ref={grafico} velas={velas} mapa={mapa} perfil={mostrarPerfil ? perfil : null} escalaAbs={escalaAbs} cfg={{ ...cfg, modoCalor, cartel }} precioVivo={precioVivo}
+              ref={grafico} velas={velas} overlays={overlays} volumen={volumenVisible} mapa={mapa} perfil={mostrarPerfil ? perfil : null} escalaAbs={escalaAbs} cfg={{ ...cfg, modoCalor, cartel, estilo }} precioVivo={precioVivo}
               nivelesClave={claves} mostrarNiveles={mostrarNiveles} integrado={integrado} simbolo={cfg.simbolo} alHud={alHud} dib={dib} posCfg={posCfg} detalleRef={detalleRef}
             />
+            {paneles.map((p) => (
+              <PanelIndicador key={p.id} grafico={grafico} panel={p} tiempos={tiemposGrafico} alQuitar={() => quitarIndicador(p.id)} />
+            ))}
+            </div>
             </div>
             <div className="mp-leyenda" aria-label="Leyenda de color">
               <span className="text-[10px] uppercase tracking-wider text-faint">Menos liquidez</span>

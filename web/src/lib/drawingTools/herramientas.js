@@ -16,10 +16,21 @@ export const HERRAMIENTAS = [
   { id: 'rectangulo', label: 'Rectángulo', puntos: 2, titulo: 'rectángulo entre dos esquinas' },
 ];
 
+import { HERRAMIENTAS_EXTRA } from './nuevas.js';
+
+// HERRAMIENTAS es la lista del mapa principal y NO cambia. Las herramientas nuevas de Mapa Pro (nuevas.js) se buscan aparte: sólo Mapa Pro las ofrece.
+const buscar = (id) => HERRAMIENTAS.find((h) => h.id === id) ?? HERRAMIENTAS_EXTRA.find((h) => h.id === id) ?? null;
+
+/** La definición de una herramienta (de las de siempre o de las nuevas). */
+export function defDe(id) {
+  return buscar(id);
+}
+
 export function puntosDe(id) {
-  return HERRAMIENTAS.find((h) => h.id === id)?.puntos ?? 2;
+  return buscar(id)?.puntos ?? 2;
 }
 
 export function tipoDe(id) {
-  return HERRAMIENTAS.find((h) => h.id === id)?.tipo ?? id;
+  const h = buscar(id);
+  return h?.type ?? h?.tipo ?? id;
 }

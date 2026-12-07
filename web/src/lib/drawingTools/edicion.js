@@ -15,6 +15,7 @@
  *   `ejes` dice qué se mueve al arrastrarla: 'y' = sólo el precio.
  */
 import { distPuntoSegmento, lineaParalela, abanicoGann } from './geometria.js';
+import { cuerpoNuevoEn, esTipoNuevo } from './nuevas.js';
 
 export const RADIO_ANCLA = 7;
 const DESPLAZAMIENTO_POSICION = 36; // px a la derecha de la entrada, donde viven las manijas de objetivo y stop
@@ -50,7 +51,8 @@ export function anclas(d, pts) {
       ];
     }
     default:
-      return [];
+      // Herramientas nuevas (líneas y Fibonacci): una manija por punto.
+      return esTipoNuevo(d.type) ? pts.map((p, i) => ({ id: `p${i}`, x: p.x, y: p.y, ejes: 'xy' })) : [];
   }
 }
 
@@ -112,8 +114,9 @@ export function trasladar(d, ptsOrigen, dx, dy, aTP) {
  * ¿(x,y) cae sobre el cuerpo del dibujo? `W` es el borde derecho del área de
  * dibujo (los rayos y la posición llegan hasta ahí).
  */
-export function cuerpoEn(d, pts, x, y, W, umbral = 6) {
+export function cuerpoEn(d, pts, x, y, W, umbral = 6, H = 2000, conv = null) {
   if (!pts || pts.length === 0 || pts.some((p) => !p)) return false;
+  if (esTipoNuevo(d.type) || (d.type === 'linea' && (d.opciones?.extIzq || d.opciones?.extDer))) return cuerpoNuevoEn(d, pts, x, y, W, H, umbral, conv);
   switch (d.type) {
     case 'rayoH':
       return Math.abs(y - pts[0].y) <= umbral && x >= pts[0].x - umbral && x <= W;

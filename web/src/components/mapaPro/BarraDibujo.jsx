@@ -4,6 +4,7 @@ import { COLORES, ESTILOS, GROSORES } from '../../lib/drawingTools/edicion.js';
 import { conPrecios, invertirPosicion, resumenPosicion } from '../../lib/mapaProPosicion.js';
 import { fmtM } from '../../lib/mapaPro.js';
 import { Boton, Grupo } from './ui.jsx';
+import { ajustesDe } from '../../lib/drawingTools/nuevas.js';
 
 const campo = 'w-20 rounded border border-[#2a3040] bg-[#0f121a] px-1.5 py-1 text-[11px] text-slate-200';
 const etiqueta = 'flex flex-col gap-0.5 text-[10px] uppercase tracking-wide text-gray-500';
@@ -49,7 +50,7 @@ export function FilaDibujo({ d, pos }) {
 }
 
 /** El engranaje de la posición: valores por defecto con los que se arma cada Long/Short nuevo. */
-function AjustesPosicion({ pos }) {
+export function AjustesPosicion({ pos }) {
   const { cfg, setCfg } = pos;
   return (
     <div className="flex flex-wrap items-end gap-x-4 gap-y-2 rounded border border-[#2a3040] bg-[#12151c] px-3 py-2" data-testid="mapa-pro-ajustes-posicion">
@@ -83,6 +84,7 @@ export function BarraSeleccion({ d, pos }) {
   useEffect(() => { setEditor(false); }, [d.seleccionado]);
   if (!s || d.ocultar) return null;
   const esPosicion = s.type === 'posicion' && s.points?.length >= 3;
+  const hayAjustes = ajustesDe(s.type).length > 0;
   return (
     <div className="absolute left-1/2 top-2 z-10 flex -translate-x-1/2 flex-col items-center gap-1" data-testid="mapa-pro-barra-seleccion">
       <div className="flex items-center gap-2 rounded border border-[#2a3040] bg-[#171b26]/95 px-2 py-1 shadow-lg">
@@ -99,12 +101,14 @@ export function BarraSeleccion({ d, pos }) {
           {ESTILOS.map((e) => <Boton key={e.id} activo={(s.dash || 'solid') === e.id} onClick={() => d.editarSeleccionado({ dash: e.id })}>{e.label}</Boton>)}
         </div>
         <div className="flex overflow-hidden rounded border border-[#2a3040]">
+          {hayAjustes && <Boton activo={editor} onClick={() => setEditor((v) => !v)} titulo="ajustes de este dibujo: niveles, extender, etiquetas, relleno">⚙ Ajustes</Boton>}
           {esPosicion && <Boton activo={editor} onClick={() => setEditor((v) => !v)} titulo="ajustar entrada, stop y objetivo con números">⚙ Posición</Boton>}
           <Boton onClick={d.clonarSeleccionado} titulo="duplica el dibujo">Clonar</Boton>
           <Boton activo={!!s.locked} onClick={() => d.editarSeleccionado({ locked: !s.locked })} titulo="bloqueado: no se puede mover ni borrar con el teclado">{s.locked ? 'Bloqueado' : 'Bloquear'}</Boton>
           <Boton onClick={d.borrarSeleccionado} titulo="borra el dibujo (Supr)">Borrar</Boton>
         </div>
       </div>
+      {hayAjustes && editor && <EditorOpciones d={d} s={s} />}
       {esPosicion && editor && <EditorPosicion d={d} s={s} riesgoUsd={pos?.cfg?.riesgoUsd ?? 0} alCambiarRiesgo={(v) => pos?.setCfg({ riesgoUsd: v })} />}
     </div>
   );
@@ -160,4 +164,63 @@ function EditorPosicion({ d, s, riesgoUsd, alCambiarRiesgo }) {
       {error && <p className="mt-1 text-[11px] text-[#ef5350]" role="alert">{error}</p>}
     </div>
   );
+}
+
+/**
+ * El panel de ajustes de las herramientas nuevas (líneas y Fibonacci): se arma con el esquema de cada herramienta (nuevas.js) —casillas para extender, mostrar
+ * precios, relleno…— y, si tiene niveles, la lista de niveles con su casilla, su valor y su color. Cada cambio es un paso de deshacer; los valores numéricos se
+ * confirman con Enter o al salir del campo.
+ */
+function EditorOpciones({ d, s }) {
+  const esquema = ajustesDe(s.type);
+  const o = s.opciones ?? {};
+  const poner = (k, v) => d.editarSeleccionado({ opciones: { ...o, [k]: v } });
+  const niveles = o.niveles;
+  const cambiarNivel = (i, parche) => poner('niveles', niveles.map((n, j) => (j === i ? { ...n, ...parche } : n)));
+  return (
+    <div className="max-h-[50vh] w-[min(92vw,360px)] overflow-y-auto rounded border border-[#2a3040] bg-[#171b26]/95 p-2 shadow-lg" data-testid="mapa-pro-editor-opciones">
+      <div className="flex flex-col gap-1">
+        {esquema.filter((e) => e.t === 'bool').map((e) => (
+          <label key={e.k} className="flex items-center gap-2 text-[12px] text-slate-300">
+            <input type="checkbox" checked={e.k === 'extIzq' || e.k === 'extDer' ? !!o[e.k] : o[e.k] !== false} onChange={(ev) => poner(e.k, ev.target.checked)} />{e.l}
+          </label>
+        ))}
+      </div>
+      {esquema.filter((e) => e.t === 'num').map((e) => (
+        <label key={e.k} className="mt-1.5 flex items-center gap-2 text-[12px] text-slate-300">{e.l}
+          <input type="range" min={e.min} max={e.max} step={e.step} value={o[e.k] ?? e.min} onChange={(ev) => poner(e.k, Number(ev.target.value))} className="w-24 accent-[#5b6478]" />
+          <span className="w-8 text-slate-400">{o[e.k] ?? e.min}</span>
+        </label>
+      ))}
+      {niveles && esquema.some((e) => e.t === 'niveles') && (
+        <div className="mt-2 border-t border-[#272b38] pt-2">
+          <div className="mb-1 text-[10px] uppercase tracking-wider text-gray-500">Niveles</div>
+          <ul className="flex flex-col gap-1">
+            {niveles.map((n, i) => (
+              <li key={i} className="flex items-center gap-2">
+                <input type="checkbox" checked={!!n.on} onChange={(ev) => cambiarNivel(i, { on: ev.target.checked })} aria-label={`mostrar el nivel ${n.v}`} />
+                <ValorNivel valor={n.v} alConfirmar={(v) => cambiarNivel(i, { v })} />
+                <input type="color" value={n.color} onChange={(ev) => cambiarNivel(i, { color: ev.target.value })} className="h-5 w-7 cursor-pointer rounded border border-[#2a3040] bg-transparent" aria-label={`color del nivel ${n.v}`} />
+                <button type="button" className="ml-auto text-[11px] text-slate-500 hover:text-red-400" title="quitar el nivel" onClick={() => poner('niveles', niveles.filter((_, j) => j !== i))}>✕</button>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-1.5 flex gap-1">
+            <Boton onClick={() => poner('niveles', [...niveles, { v: 1.272, on: true, color: '#9aa0b4' }])} titulo="agrega un nivel">+ Nivel</Boton>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Campo numérico de un nivel: confirma con Enter o al salir (no deja un paso de deshacer por cada dígito). */
+function ValorNivel({ valor, alConfirmar }) {
+  const [txt, setTxt] = useState(String(valor));
+  useEffect(() => { setTxt(String(valor)); }, [valor]);
+  const fin = () => {
+    const v = Number(String(txt).replace(',', '.'));
+    if (Number.isFinite(v) && v !== valor) alConfirmar(v); else setTxt(String(valor));
+  };
+  return <input className={campo} inputMode="decimal" value={txt} onChange={(e) => setTxt(e.target.value)} onBlur={fin} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />;
 }

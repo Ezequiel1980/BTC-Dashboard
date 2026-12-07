@@ -1,6 +1,7 @@
 import { limiteDibujo } from '../layoutDerecha.js';
 import { lineaParalela, abanicoGann } from './geometria.js';
 import { anclas, anclaEn, cuerpoEn, dashDe } from './edicion.js';
+import { construir, esTipoNuevo } from './nuevas.js';
 
 /**
  * DrawingToolsPrimitive — dibuja todas las herramientas tipo TradingView
@@ -66,21 +67,22 @@ class DrawingToolsRenderer {
       ctx.font = '12px ui-sans-serif, system-ui, sans-serif';
 
       src._W = W;
+      src._H = H;
       if (!src._ocultar) {
         for (const d of lista || []) {
-          this._dibujarUno(ctx, d, series, timeScale, W, d.id === src._seleccionado, false, d.id === src._hover);
+          this._dibujarUno(ctx, d, series, timeScale, W, d.id === src._seleccionado, false, d.id === src._hover, H);
         }
         const sel = (lista || []).find((d) => d.id === src._seleccionado);
         if (sel && !sel.locked) this._dibujarAnclas(ctx, sel, series, timeScale);
       }
       if (draft) {
-        this._dibujarUno(ctx, draft, series, timeScale, W, false, true, false);
+        this._dibujarUno(ctx, draft, series, timeScale, W, false, true, false, H);
       }
       ctx.restore();
     });
   }
 
-  _dibujarUno(ctx, d, series, timeScale, W, activo, esBorrador, hover) {
+  _dibujarUno(ctx, d, series, timeScale, W, activo, esBorrador, hover, H = 0) {
     const pts = d.points.map((p) => xy(series, timeScale, p));
     if (pts.some((p) => !p)) return;
 
@@ -97,7 +99,10 @@ class DrawingToolsRenderer {
         if (pts.length >= 2) this._regla(ctx, d, pts);
         break;
       case 'linea':
-        if (pts.length >= 2) this._trazo(ctx, pts[0], pts[1]);
+        if (pts.length >= 2) {
+          if (d.opciones?.extIzq || d.opciones?.extDer) this._nueva(ctx, d, pts, W, H);
+          else this._trazo(ctx, pts[0], pts[1]);
+        }
         break;
       case 'rayoH':
         this._trazo(ctx, pts[0], { x: W, y: pts[0].y });
@@ -120,10 +125,68 @@ class DrawingToolsRenderer {
         this._posicion(ctx, d, pts, W);
         break;
       default:
+        if (esTipoNuevo(d.type)) this._nueva(ctx, d, pts, W, H);
         break;
     }
     ctx.setLineDash([]);
     ctx.globalAlpha = 1;
+  }
+
+  /**
+   * Las herramientas nuevas de Mapa Pro (líneas y Fibonacci): `construir` (nuevas.js) arma las primitivas —líneas, rellenos, círculos y textos— y acá sólo se
+   * pintan, con el color, grosor y estilo del dibujo. Así lo que se ve y lo que se puede seleccionar salen de la misma geometría.
+   */
+  _nueva(ctx, d, pts, W, H) {
+    const g = construir(d, pts, W, H || 2000, undefined, this._source ? this._source.convertidor() : null);
+    const base = ctx.strokeStyle;
+    const alfa = ctx.globalAlpha;
+    const dashBase = d.dash && d.dash !== 'solid' ? dashDe(d.dash) : [];
+    for (const r of g.rellenos) {
+      ctx.globalAlpha = alfa * (r.alfa ?? 0.1);
+      ctx.fillStyle = r.color;
+      if (r.rect) ctx.fillRect(r.rect[0], r.rect[1], r.rect[2], r.rect[3]);
+      else if (r.poli) {
+        ctx.beginPath();
+        r.poli.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    for (const c of g.circulos) {
+      ctx.globalAlpha = alfa;
+      ctx.strokeStyle = c.color;
+      ctx.setLineDash(dashBase);
+      ctx.beginPath();
+      if (c.ry != null) ctx.ellipse(c.cx, c.cy, Math.max(0, c.r), Math.max(0, c.ry), 0, 0, Math.PI * 2);
+      else ctx.arc(c.cx, c.cy, Math.max(0, c.r), 0, Math.PI * 2);
+      if (c.rellenar) { ctx.globalAlpha = alfa * (c.alfaRelleno ?? 0.06); ctx.fillStyle = c.color; ctx.fill(); ctx.globalAlpha = alfa; }
+      ctx.stroke();
+    }
+    for (const l of g.lineas) {
+      if (l.oculta) continue;                                   // sólo cuenta para seleccionar
+      ctx.globalAlpha = alfa * (l.alfa ?? 1);
+      ctx.strokeStyle = l.color || base;
+      ctx.setLineDash(l.dash ?? dashBase);
+      this._trazo(ctx, { x: l.x1, y: l.y1 }, { x: l.x2, y: l.y2 });
+    }
+    ctx.setLineDash([]);
+    ctx.globalAlpha = alfa;
+    for (const t of g.textos) {
+      ctx.textAlign = t.align || 'left';
+      if (t.caja) {
+        const w = ctx.measureText(t.t).width + 12;
+        ctx.fillStyle = 'rgba(20,23,32,0.92)';
+        ctx.fillRect(t.x - w / 2, t.y - 14, w, 20);
+        ctx.fillStyle = t.color || base;
+        ctx.textAlign = 'center';
+        ctx.fillText(t.t, t.x, t.y);
+      } else {
+        ctx.fillStyle = t.color || base;
+        ctx.fillText(t.t, t.x, t.y);
+      }
+    }
+    ctx.textAlign = 'left';
+    ctx.strokeStyle = base;
   }
 
   /** Manijas cuadradas del dibujo seleccionado, como en TradingView. */
@@ -250,6 +313,8 @@ export class DrawingToolsPrimitive {
     this._hover = null;
     this._ocultar = false;
     this._W = 0;
+    this._H = 0;
+    this._velas = [];
     this._series = null;
     this._chart = null;
     this._paneViews = [new DrawingToolsPaneView(this)];
@@ -269,6 +334,19 @@ export class DrawingToolsPrimitive {
 
   paneViews() {
     return this._paneViews;
+  }
+
+  /** Las velas del gráfico (la tendencia de regresión calcula sobre ellas). */
+  setVelas(velas) {
+    this._velas = velas || [];
+    this._requestUpdate?.();
+  }
+
+  /** Conversión tiempo/precio -> pantalla y las velas, para las herramientas que las necesitan. */
+  convertidor() {
+    if (!this._series || !this._chart) return null;
+    const ts = this._chart.timeScale();
+    return { x: (t) => ts.timeToCoordinate(t), y: (p) => this._series.priceToCoordinate(p), velas: this._velas };
   }
 
   setData(lista) {
@@ -321,7 +399,7 @@ export class DrawingToolsPrimitive {
     for (let i = this._data.length - 1; i >= 0; i--) {
       const d = this._data[i];
       const pts = this.puntosPx(d);
-      if (pts && cuerpoEn(d, pts, x, y, this._W || 1e9, umbral)) return d.id;
+      if (pts && cuerpoEn(d, pts, x, y, this._W || 1e9, umbral, this._H || 2000, this.convertidor())) return d.id;
     }
     return null;
   }

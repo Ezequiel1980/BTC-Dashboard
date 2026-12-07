@@ -29,9 +29,12 @@ const fmtUsd = (n, d = 0) =>
 export default function LtShell({ title, activeHref, children, wide = false }) {
   useDashboardFeed();
   const [abierto, setAbierto] = useState(false);
+  // Menú lateral contraído a un riel de iconos (sólo escritorio): deja el ancho para el mapa. Se recuerda entre visitas.
+  const [riel, setRiel] = useState(() => { try { return window.localStorage.getItem('lt.sidebar.riel') === '1'; } catch { return false; } });
+  const alternarRiel = () => setRiel((v) => { const n = !v; try { window.localStorage.setItem('lt.sidebar.riel', n ? '1' : '0'); } catch { /* sin almacenamiento sigue andando */ } return n; });
 
   return (
-    <div className="lt-app lt-shell">
+    <div className={`lt-app lt-shell${riel ? ' lt-shell--riel' : ''}`}>
       <aside className={`lt-sidebar${abierto ? ' is-open' : ''}`}>
         <div className="lt-sidebar__brand">
           <a className="lt-brand" href="/">
@@ -48,6 +51,7 @@ export default function LtShell({ title, activeHref, children, wide = false }) {
                   className="lt-sidenav__link"
                   href={it.href}
                   aria-current={it.href === activeHref ? 'page' : undefined}
+                  title={it.label}
                 >
                   <LtIcon name={ICONOS[it.href]} />
                   {it.label}
@@ -68,6 +72,17 @@ export default function LtShell({ title, activeHref, children, wide = false }) {
               aria-label={abierto ? 'Cerrar menú' : 'Abrir menú'}
               aria-expanded={abierto}
               onClick={() => setAbierto((v) => !v)}
+            >
+              <LtIcon name="menu" />
+            </button>
+            <button
+              className="lt-btn lt-btn--ghost lt-btn--icon lt-colapsar-btn"
+              type="button"
+              aria-label={riel ? 'Expandir el menú' : 'Contraer el menú'}
+              aria-pressed={riel}
+              title={riel ? 'Expandir el menú' : 'Contraer el menú (más ancho para el mapa)'}
+              onClick={alternarRiel}
+              data-testid="lt-colapsar-menu"
             >
               <LtIcon name="menu" />
             </button>

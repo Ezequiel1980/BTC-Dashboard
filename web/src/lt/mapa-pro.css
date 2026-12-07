@@ -41,7 +41,7 @@
 .mp-niv { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; font-family: "JetBrains Mono", ui-monospace, monospace; }
 
 /* La lectura del puntero ya no es un cartel flotante: una línea chica arriba a la izquierda del gráfico y el detalle en el panel de Lecturas. */
-.mp-leg { display: none; position: absolute; left: 8px; top: 6px; z-index: 4; pointer-events: none; font-size: 11px; line-height: 1.3; color: #b4bacb; font-family: "JetBrains Mono", ui-monospace, monospace; text-shadow: 0 0 4px #000, 0 0 2px #000; white-space: nowrap; }
+.mp-leg { display: none; position: absolute; left: 8px; top: 26px; z-index: 4; pointer-events: none; font-size: 11px; line-height: 1.3; color: #b4bacb; font-family: "JetBrains Mono", ui-monospace, monospace; text-shadow: 0 0 4px #000, 0 0 2px #000; white-space: nowrap; }
 .mp-leg b { color: #e6e9f2; font-weight: 600; }
 .mp-leg__v { color: #8b90a3; }
 .mp-puntero { min-height: 74px; padding: 6px 8px; border: 1px solid var(--bd-default, #272b38); border-radius: 4px; background: rgba(255,255,255,0.025); font-size: 11px; line-height: 1.45; }

@@ -4,7 +4,7 @@
 // con Binance desde el navegador: el navegador, la VM y el desarrollo salen por la misma IP, y el único que puede tocar la API REST es el cliente de la VM,
 // que mide el peso y frena al 70 % del límite (el bloqueo 418 del 2026-10-16 salió de sumar pedidos desde varios lados).
 
-const aVela = (k) => ({ time: Math.round(Number(k[0]) / 1000), open: Number(k[1]), high: Number(k[2]), low: Number(k[3]), close: Number(k[4]) });
+const aVela = (k) => ({ time: Math.round(Number(k[0]) / 1000), open: Number(k[1]), high: Number(k[2]), low: Number(k[3]), close: Number(k[4]), volume: Number(k[5]) });
 
 /** Quita duplicados y ordena por tiempo (si una vela viene repetida queda la última versión). */
 export function normalizarVelas(velas) {

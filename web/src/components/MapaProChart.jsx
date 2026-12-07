@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
 import * as echarts from 'echarts/core';
-import { CandlestickChart } from 'echarts/charts';
+import { BarChart, CandlestickChart, LineChart } from 'echarts/charts';
 import { AxisPointerComponent, DataZoomComponent, GridComponent, TooltipComponent } from 'echarts/components';
 import { CanvasRenderer } from 'echarts/renderers';
 import {
@@ -11,17 +11,20 @@ import { fmtCompacto, lecturaEnPrecio } from '../lib/perfilEventos.js';
 import { carrilPerfil } from '../lib/layoutDerecha.js';
 import { DrawingToolsPrimitive } from '../lib/drawingTools/DrawingToolsPrimitive.js';
 import { instalarEdicion } from '../lib/drawingTools/interaccion.js';
-import { HERRAMIENTAS, puntosDe, tipoDe } from '../lib/drawingTools/herramientas.js';
+import { defDe, puntosDe, tipoDe } from '../lib/drawingTools/herramientas.js';
+import { opcionesPorDefecto } from '../lib/drawingTools/nuevas.js';
 import { imanPrecio, nuevoId, velaMasCercana } from '../lib/drawingTools/edicion.js';
 import { armarPosicion } from '../lib/mapaProPosicion.js';
 
 // Sólo lo que se usa: ECharts completo pesa ~1 MB, este recorte (velas, ejes, zoom, puntero, canvas) ronda un tercio.
-echarts.use([CandlestickChart, GridComponent, DataZoomComponent, TooltipComponent, AxisPointerComponent, CanvasRenderer]);
+echarts.use([BarChart, CandlestickChart, LineChart, GridComponent, DataZoomComponent, TooltipComponent, AxisPointerComponent, CanvasRenderer]);
 
 const TEMA = { fondo: '#000000', texto: '#8b90a3', borde: '#272b38', grilla: '#1e222d', sube: '#26a69a', baja: '#ef5350' };
 // left/top en 0: así las coordenadas del gráfico y las del contenedor coinciden y las herramientas de dibujo (hechas para el panel de lightweight-charts) andan sin cambios.
 const MARGEN = { left: 0, right: 70, top: 0, bottom: 28 };      // el eje de precios mide 70 px y el de tiempo 28, como en el mapa principal
-const HUECO_DERECHO = 150;                         // casilleros de FUTURO disponibles a la derecha de la última vela: ahí se apoya el perfil y se puede arrastrar el gráfico hacia la izquierda para dejar lugar a dibujos hacia adelante
+const FACTOR_CALOR_TERMINAL = 0.28;                 // estilo Terminal: el calor es un fondo suave y las velas mandan
+const VELAS_TERMINAL = 130;                        // estilo Terminal: cuántas velas se ven al encuadrar (velas anchas y legibles)
+export const HUECO_DERECHO = 150;                         // casilleros de FUTURO disponibles a la derecha de la última vela: ahí se apoya el perfil y se puede arrastrar el gráfico hacia la izquierda para dejar lugar a dibujos hacia adelante
 
 const pad2 = (n) => String(n).padStart(2, '0');
 function fmtFecha(tSeg, conDia = true) {
@@ -39,7 +42,7 @@ function fmtFecha(tSeg, conDia = true) {
  * Las capas 1 y 3 se repintan en el evento `rendered` de ECharts, o sea en el MISMO cuadro en que ECharts mueve las velas: no se desfasan al arrastrar.
  */
 const MapaProChart = forwardRef(function MapaProChart({
-  velas, mapa: mapaModelo, perfil, escalaAbs, cfg, precioVivo, nivelesClave, mostrarNiveles, simbolo, alHud, dib, posCfg, detalleRef, integrado = true,
+  velas, mapa: mapaModelo, perfil, escalaAbs, cfg, precioVivo, overlays = [], volumen = true, nivelesClave, mostrarNiveles, simbolo, alHud, dib, posCfg, detalleRef, integrado = true,
 }, ref) {
   const integradoRef = useRef(integrado);
   integradoRef.current = integrado;
@@ -91,8 +94,8 @@ const MapaProChart = forwardRef(function MapaProChart({
     const suavizar = integradoRef.current
       ? { altoPx: tr ? Math.abs(tr.dy) * mapa.bucket : 3, anchoPx: tr ? Math.abs(tr.dx) : 6 }
       : null;
-    const t = grillaIntensidad(mapa, { velas: velasMap, escala: c.escala, escalaAbs, umbralQ: c.umbralQ, vista, suavizar });
-    const img = imagenDeGrilla(t, mapa.nRows, mapa.nCols, c.opacidad, integradoRef.current);
+    const t = grillaIntensidad(mapa, { velas: velasMap, escala: c.escala, escalaAbs, umbralQ: c.estilo === 'terminal' ? Math.max(c.umbralQ, 0.8) : c.umbralQ, vista, suavizar });
+    const img = imagenDeGrilla(t, mapa.nRows, mapa.nCols, c.opacidad * (c.estilo === 'terminal' ? FACTOR_CALOR_TERMINAL : 1), integradoRef.current);
     let cv = e.imagen;
     if (!cv || cv.width !== img.width || cv.height !== img.height) {
       cv = document.createElement('canvas');
@@ -175,7 +178,7 @@ const MapaProChart = forwardRef(function MapaProChart({
     e.tr = tr;
     if (!tr) return;
 
-    cCalor.fillStyle = TEMA.fondo;
+    cCalor.fillStyle = cfgRef.current.estilo === 'terminal' ? '#0b0d11' : TEMA.fondo;
     cCalor.fillRect(0, 0, w, h);
     // grilla (debajo del mapa de calor: las celdas la tapan, como en el mapa principal)
     try {
@@ -195,8 +198,8 @@ const MapaProChart = forwardRef(function MapaProChart({
     if (mapa && alineacion?.idx0 >= 0 && e.imagen) {
       const g = { nCols: mapa.nCols, nRows: mapa.nRows, prices: mapa.prices, bucket: mapa.bucket, idx0: alineacion.idx0 };
       dib = cfgRef.current.modoCalor === 'rectangulos'
-        ? dibujarCalorRectangulos(cCalor, e.grilla, g, tr, { opacidad: cfgRef.current.opacidad, dpr })
-        : dibujarCalor(cCalor, e.imagen, g, tr, { dpr });
+        ? dibujarCalorRectangulos(cCalor, e.grilla, g, tr, { opacidad: cfgRef.current.opacidad * (cfgRef.current.estilo === 'terminal' ? FACTOR_CALOR_TERMINAL : 1), dpr })
+        : dibujarCalor(cCalor, e.imagen, g, tr, { dpr, rayas: cfgRef.current.estilo !== 'terminal' });
     }
     e.cajasPerfil = dibujarPerfil(cCapa, perfil, tr);
     dibujarNiveles(cCapa, mostrarNiveles ? nivelesClave : [], precioVivo, velasRef.current[velasRef.current.length - 1], tr, { fmtTotal: fmtCompacto, fmtP: fmtPrecioEje, margenDer: MARGEN.right });
@@ -314,8 +317,9 @@ const MapaProChart = forwardRef(function MapaProChart({
       return { time, price: precio };
     };
     const armarDraft = (puntos) => {
-      const def = HERRAMIENTAS.find((h) => h.id === R().herramienta);
-      return { type: tipoDe(R().herramienta), points: puntos, ...(def?.side ? { side: def.side } : {}) };
+      const def = defDe(R().herramienta);
+      const opciones = opcionesPorDefecto(def);
+      return { type: tipoDe(R().herramienta), points: puntos, ...(def?.side ? { side: def.side } : {}), ...(opciones ? { opciones } : {}) };
     };
     const onClick = (ev) => {
       if (edicion.huboArrastreReciente()) return;                 // el click que cierra un arrastre no re-selecciona
@@ -343,10 +347,12 @@ const MapaProChart = forwardRef(function MapaProChart({
       const puntos = [...draftRef.current, p];
       draftRef.current = puntos;
       if (puntos.length < puntosDe(herramienta)) { prim.setDraft(armarDraft(puntos)); return; }
-      const def = HERRAMIENTAS.find((h) => h.id === herramienta);
+      const def = defDe(herramienta);
+      const opciones = opcionesPorDefecto(def);
       D().confirmar([...R().dibujos, {
         id: nuevoId(), type: tipoDe(herramienta), points: puntos, ...(def?.side ? { side: def.side } : {}),
-        ...(herramienta === 'regla' ? { intervaloSeg: SEG_TF[cfgRef.current.tf] } : {}),
+        ...(herramienta === 'regla' || def?.intervalo ? { intervaloSeg: SEG_TF[cfgRef.current.tf] } : {}),
+        ...(opciones ? { opciones } : {}),
       }]);
       draftRef.current = [];
       prim.setDraft(null);
@@ -370,6 +376,16 @@ const MapaProChart = forwardRef(function MapaProChart({
       if (ctrl && ev.key.toLowerCase() === 'z') { ev.preventDefault(); if (ev.shiftKey) D().rehacer(); else D().deshacer(); }
       else if (ctrl && ev.key.toLowerCase() === 'y') { ev.preventDefault(); D().rehacer(); }
       else if ((ev.key === 'Delete' || ev.key === 'Backspace') && R().seleccionado) D().borrarSeleccionado();
+      else if (ev.key === 'Enter' && R().herramienta && puntosDe(R().herramienta) === Infinity && draftRef.current.length >= 2) {
+        // Polilínea y trayectoria no tienen un número fijo de puntos: Enter las termina.
+        const herramienta = R().herramienta;
+        const def = defDe(herramienta);
+        const opciones = opcionesPorDefecto(def);
+        D().confirmar([...R().dibujos, { id: nuevoId(), type: tipoDe(herramienta), points: draftRef.current, ...(opciones ? { opciones } : {}) }]);
+        draftRef.current = [];
+        prim.setDraft(null);
+        D().setHerramienta(null);
+      }
       else if (ev.key === 'Escape') { draftRef.current = []; prim.setDraft(null); D().setHerramienta(null); D().setSeleccionado(null); }
     };
     cajaEl0.addEventListener('click', onClick);
@@ -503,6 +519,7 @@ const MapaProChart = forwardRef(function MapaProChart({
       return `${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`;
     };
     const datos = velas.map((v) => [v.open, v.close, v.low, v.high]);
+    const volMax = velas.reduce((m, v) => (v.volume > m ? v.volume : m), 0);
 
     ch.setOption({
       animation: false,
@@ -519,7 +536,7 @@ const MapaProChart = forwardRef(function MapaProChart({
         splitLine: { show: false },
         axisPointer: { label: { formatter: ({ value }) => fmtFecha(Number(value)), backgroundColor: TEMA.grilla, color: '#c9cdd8' } },
       },
-      yAxis: {
+      yAxis: [{
         type: 'value', position: 'right', min: ref * 0.3, max: ref * 1.7, scale: true,
         axisLine: { show: true, lineStyle: { color: TEMA.borde } }, axisTick: { show: false },
         axisLabel: { color: TEMA.texto, fontSize: 11, showMinLabel: false, showMaxLabel: false, formatter: (v) => fmtPrecioEje(v) }, splitLine: { show: false },
@@ -527,18 +544,28 @@ const MapaProChart = forwardRef(function MapaProChart({
         splitNumber: Math.max(4, Math.round((caja.current?.clientHeight ?? 560) / 40)),
         axisPointer: { label: { formatter: ({ value }) => fmtPrecioEje(value), backgroundColor: TEMA.grilla, color: '#c9cdd8' } },
       },
+      // Eje oculto del volumen: las barras ocupan sólo el quinto de abajo, como en TradingView (no se mueven con el zoom del precio).
+      { type: 'value', show: false, min: 0, max: volMax * 5, axisPointer: { show: false }, splitLine: { show: false } }],
       dataZoom: [
         // Rueda = zoom del tiempo; Shift + rueda = zoom del precio; arrastrar = mover en los dos sentidos.
         { type: 'inside', xAxisIndex: 0, filterMode: 'none', zoomOnMouseWheel: true, moveOnMouseMove: true, preventDefaultMouseMove: true, minValueSpan: 8, zoomLock: false },
         { type: 'inside', yAxisIndex: 0, filterMode: 'none', zoomOnMouseWheel: 'shift', moveOnMouseMove: true, minValueSpan: ref * 0.002 },
       ],
       tooltip: { trigger: 'axis', showContent: false, axisPointer: { type: 'cross', snap: false, lineStyle: { color: TEMA.texto, type: 'dashed' }, crossStyle: { color: TEMA.texto, type: 'dashed' } } },
-      series: [{
+      series: [...(volMax > 0 && volumen ? [{
+        type: 'bar', yAxisIndex: 1, silent: true, barMaxWidth: 14, z: 2, large: n > 3000,
+        data: velas.map((v) => ({ value: v.volume || 0, itemStyle: { color: v.close >= v.open ? 'rgba(38,166,154,0.35)' : 'rgba(239,83,80,0.35)' } })),
+      }] : []),
+      ...overlays.map((o) => ({
+        type: 'line', silent: true, symbol: 'none', z: 4, connectNulls: false, data: o.datos.map((v) => (Number.isFinite(v) ? v : null)),
+        lineStyle: { color: o.color, width: o.ancho ?? 1.2, opacity: o.claro ? 0.7 : 1 },
+      })),
+      {
         type: 'candlestick', data: datos, large: n > 3000, barMaxWidth: 14,
         itemStyle: { color: TEMA.sube, color0: TEMA.baja, borderColor: TEMA.sube, borderColor0: TEMA.baja },
         z: 5,
       }],
-    });
+    }, { replaceMerge: ['series'] }); // sin esto, al quitar un indicador (o las bandas del VWAP) su serie vieja quedaba dibujada
 
     // Encuadre inicial (sólo al cambiar de símbolo o timeframe, no en cada refresco de velas).
     const clave = `${simbolo}|${cfg.tf}`;
@@ -547,7 +574,7 @@ const MapaProChart = forwardRef(function MapaProChart({
       e.encuadradoConMapa = false;
       encuadrar();
     }
-  }, [velas, cfg.tf, simbolo]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [velas, cfg.tf, cfg.estilo, simbolo, overlays, volumen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // la imagen del mapa y el repintado, cuando cambian datos o controles
   useEffect(() => {
@@ -563,12 +590,13 @@ const MapaProChart = forwardRef(function MapaProChart({
       construirImagen(cfgRef.current.escala === 'abs' ? null : vistaActual());
     }
     redibujar();
-  }, [mapa, velasMap, escalaAbs, cfg.escala, cfg.umbralQ, cfg.opacidad, alineacion, integrado]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mapa, velasMap, escalaAbs, cfg.escala, cfg.umbralQ, cfg.opacidad, cfg.estilo, alineacion, integrado]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { redibujar(); }, [perfil, nivelesClave, mostrarNiveles, precioVivo, cfg.modoCalor]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // los dibujos: lo que cambia en el estado de la página llega a la primitiva
   useEffect(() => { primRef.current?.setData(dib?.dibujos ?? []); }, [dib?.dibujos]);
+  useEffect(() => { primRef.current?.setVelas(velas); }, [velas]);
   useEffect(() => { primRef.current?.setSeleccionado(dib?.seleccionado ?? null); }, [dib?.seleccionado]);
   useEffect(() => { primRef.current?.setOcultar(!!dib?.ocultar); }, [dib?.ocultar]);
   useEffect(() => { draftRef.current = []; primRef.current?.setDraft(null); }, [dib?.herramienta]);
@@ -617,6 +645,18 @@ const MapaProChart = forwardRef(function MapaProChart({
         const aire = (hi - lo) * 0.06;
         rLo = Math.min(tope, Math.max(r * 0.35, (ref - (lo - aire)) / ref));
         rHi = Math.min(tope, Math.max(r * 0.35, ((hi + aire) - ref) / ref));
+      }
+    }
+    if (rango == null && alcance === 'auto' && cfg.estilo === 'terminal') {
+      // Estilo Terminal: se encuadran las velas (no el mapa entero). Así las velas se ven grandes y el calor queda de fondo.
+      if (!soloVertical) desde = Math.max(0, n - VELAS_TERMINAL);
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (let k = Math.max(0, desde); k < n; k++) { if (velas[k].low < lo) lo = velas[k].low; if (velas[k].high > hi) hi = velas[k].high; }
+      if (Number.isFinite(lo) && Number.isFinite(hi) && hi > lo) {
+        const aire = (hi - lo) * 0.12;
+        rLo = (ref - (lo - aire)) / ref;
+        rHi = ((hi + aire) - ref) / ref;
       }
     }
     const anchoPlot = (caja.current?.clientWidth ?? 0) - MARGEN.left - MARGEN.right;

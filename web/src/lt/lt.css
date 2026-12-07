@@ -403,6 +403,15 @@
 
 /* Añadido al portar el diseño: el botón de menú sólo existe donde la barra lateral se oculta. */
 .lt-menu-btn { display: none; }
+/* Menú contraído a un riel de iconos (escritorio). El texto se oculta con font-size:0; los iconos conservan su tamaño. */
+.lt-colapsar-btn { display: inline-flex; }
+.lt-shell--riel { grid-template-columns: 56px minmax(0, 1fr); }
+.lt-shell--riel .lt-sidebar__brand { padding: 0; justify-content: center; }
+.lt-shell--riel .lt-brand { font-size: 0; gap: 0; }
+.lt-shell--riel .lt-sidenav { padding-left: var(--sp-1); padding-right: var(--sp-1); }
+.lt-shell--riel .lt-sidenav__label { display: none; }
+.lt-shell--riel .lt-sidenav__link { font-size: 0; justify-content: center; padding: 0; gap: 0; }
+@media (max-width: 960px) { .lt-colapsar-btn { display: none; } .lt-shell--riel { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 960px) { .lt-menu-btn { display: inline-flex; } }
 /* Añadido al portar: dentro de .lt-main (columna flex) la página debe ocupar todo el ancho disponible. */
 .lt-main > .lt-page { width: 100%; }
