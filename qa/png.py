@@ -66,19 +66,28 @@ def leer_png(ruta):
     return W, H, canales, px
 
 
-FONDO = (0x12, 0x14, 0x1c)
+# Fondo del mapa por eventos: NEGRO (desde 6e4cf00). Antes de 7/12/2026 esto decía #12141c y la paleta era la de 6 escalones anterior a los colores medidos de TD;
+# la sonda marcaba como "celda" los mezclados oscuros del borde del halo y daba 0,32-0,40 % contra un tope de 0,15 %.
+FONDO = (0, 0, 0)
 GRILLA = (0x1e, 0x22, 0x2d)
 VELA = [(0x26, 0xa6, 0x9a), (0xef, 0x53, 0x50)]
 TOL_VELA = 10
 
+# COPIA de web/src/lib/eventosPrimitive.js (PALETA y STOPS_CONTINUA, opacidad 100 %); tests/test_qa_paleta.py verifica que sigan iguales.
 PALETA = [
-    ('marino', (30, 38, 120), 0.55),
-    ('azul', (28, 78, 158), 0.68),
-    ('teal', (26, 163, 163), 0.80),
-    ('verde', (34, 195, 34), 0.90),
-    ('amarillo', (242, 229, 42), 1.00),
-    ('rojo', (227, 23, 27), 1.00),
+    ('marino', (12, 20, 108), 0.95),
+    ('azul', (30, 84, 178), 0.92),
+    ('cian', (0, 145, 145), 1.00),
+    ('verde', (0, 190, 20), 1.00),
+    ('amarillo', (230, 228, 63), 1.00),
+    ('rojo', (225, 64, 69), 1.00),
 ]
+# Degradé continuo de los pools integrados: entre un color y el siguiente se interpola (128 pasos, como la tabla del front).
+STOPS_CONTINUA = [
+    (0.0, (12, 20, 108), 0.95), (0.60, (12, 20, 108), 0.95), (0.72, (30, 84, 178), 0.93), (0.83, (0, 145, 145), 1.0),
+    (0.92, (0, 190, 20), 1.0), (0.975, (230, 228, 63), 1.0), (1.0, (225, 64, 69), 1.0),
+]
+N_LUT = 128
 RAYA = 0.45
 
 
@@ -86,11 +95,29 @@ def sobre(c, a, base=FONDO):
     return tuple(round(a * c[i] + (1 - a) * base[i]) for i in range(3))
 
 
+def lut_continua():
+    """[(color RGB sobre el fondo, ...)] de la tabla del degradé continuo: mismas cuentas que LUT_CONTINUA del front."""
+    out = []
+    for n in range(N_LUT):
+        q = n / (N_LUT - 1)
+        k = 0
+        while k < len(STOPS_CONTINUA) - 2 and q > STOPS_CONTINUA[k + 1][0]:
+            k += 1
+        (a0, c0, al0), (a1, c1, al1) = STOPS_CONTINUA[k], STOPS_CONTINUA[k + 1]
+        u = max(0.0, min(1.0, (q - a0) / (a1 - a0)))
+        rgb = tuple(round(c0[i] + (c1[i] - c0[i]) * u) for i in range(3))
+        out.append(sobre(rgb, al0 + (al1 - al0) * u))
+    return out
+
+
 CELDAS = []
 for _nombre, _rgb, _alfa in PALETA:
     _plano = sobre(_rgb, _alfa)
     CELDAS.append((_nombre, _plano))
     CELDAS.append((_nombre + '/raya', tuple(round(v * RAYA) for v in _plano)))
+for _n, _plano in enumerate(lut_continua()):
+    CELDAS.append(('degrade%d' % _n, _plano))
+    CELDAS.append(('degrade%d/raya' % _n, tuple(round(v * RAYA) for v in _plano)))
 
 
 def cerca(c, d, tol):
