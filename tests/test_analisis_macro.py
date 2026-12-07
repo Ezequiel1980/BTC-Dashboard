@@ -1,7 +1,6 @@
-"""analisis_macro_mensual.py: el día que corre, el digest, la validación, que un fallo no pise lo bueno y que nada se filtre ni vaya al modelo de más."""
+"""analisis_macro_mensual.py: la ventana en que corre, el digest, la validación, que un fallo no pise lo bueno y que sin Ollama igual salga (frases fijas)."""
 import json
 from datetime import date
-from types import SimpleNamespace
 
 import pytest
 
@@ -10,25 +9,23 @@ import analisis_macro_mensual as A
 
 # ───────────── el día ─────────────
 
-def test_corresponde_hoy_es_el_primer_sabado_desde_el_17():
-    # noviembre 2026: sábados 7, 14, 21, 28 -> el 21
-    assert A.corresponde_hoy(date(2026, 11, 21)) is True
-    for d in (7, 14, 28):
-        assert A.corresponde_hoy(date(2026, 11, d)) is False                  # sábado pero fuera de 17–23
-    assert A.corresponde_hoy(date(2026, 11, 20)) is False                      # viernes dentro de la ventana
-    assert A.corresponde_hoy(date(2026, 11, 22)) is False                      # domingo
-    # los bordes de la ventana: sábado 17 (marzo 2029) y sábado 23 (enero 2027)
-    assert date(2029, 3, 17).weekday() == 5 and A.corresponde_hoy(date(2029, 3, 17)) is True
-    assert date(2027, 1, 23).weekday() == 5 and A.corresponde_hoy(date(2027, 1, 23)) is True
-    assert date(2026, 9, 12).weekday() == 5 and A.corresponde_hoy(date(2026, 9, 12)) is False
-    # cada mes de 2027 tiene exactamente un día que corresponde
-    from datetime import timedelta
-    d, cuenta = date(2027, 1, 1), {}
-    while d.year == 2027:
-        if A.corresponde_hoy(d):
-            cuenta[d.month] = cuenta.get(d.month, 0) + 1
-        d += timedelta(days=1)
-    assert cuenta == {m: 1 for m in range(1, 13)}
+def test_ventana_17_a_23():
+    assert [d for d in range(1, 31) if A.en_ventana(date(2026, 11, d))] == list(range(17, 24))
+
+
+def test_hay_que_correr():
+    si, no = (lambda: True), (lambda: False)
+    ya_modelo = {"actual": {"mes": "2026-11", "origen_prosa": "modelo"}}
+    ya_plantilla = {"actual": {"mes": "2026-11", "origen_prosa": "plantilla"}}
+    assert A.hay_que_correr({}, "2026-11", date(2026, 11, 16), si) is False             # fuera de la ventana nunca
+    assert A.hay_que_correr({}, "2026-11", date(2026, 11, 24), si) is False
+    assert A.hay_que_correr({}, "2026-11", date(2026, 11, 17), si) is True              # primer día con modelo
+    assert A.hay_que_correr({}, "2026-11", date(2026, 11, 20), no) is False             # sin modelo se espera (la PC puede estar apagada)...
+    assert A.hay_que_correr({}, "2026-11", date(2026, 11, 23), no) is True              # ...hasta el último día de la ventana: sale con frases fijas
+    assert A.hay_que_correr({"actual": {"mes": "2026-10"}}, "2026-11", date(2026, 11, 19), si) is True   # el análisis es de otro mes
+    assert A.hay_que_correr(ya_modelo, "2026-11", date(2026, 11, 21), si) is False      # ya está con modelo: no repite
+    assert A.hay_que_correr(ya_plantilla, "2026-11", date(2026, 11, 21), no) is False   # salió sin modelo y sigue sin haber
+    assert A.hay_que_correr(ya_plantilla, "2026-11", date(2026, 11, 22), si) is True    # ahora hay modelo: se rehace
 
 
 # ───────────── digest ─────────────
@@ -101,12 +98,7 @@ def test_prompt_prohibe_predecir_y_trata_el_digest_como_dato():
     assert "Mes del análisis: 2026-11" in u and "<digest>" in u and "</digest>" in u
 
 
-# ───────────── costo, validación, advertencias ─────────────
-
-def test_costo_usd_con_precios_de_opus_55():
-    assert A.costo_usd(1_000_000, 0) == 4.0 and A.costo_usd(0, 1_000_000) == 20.0
-    assert A.costo_usd(6000, 4000) == pytest.approx(0.104)
-
+# ───────────── validación, advertencias ─────────────
 
 OK = {"titulo": "t", "resumen": "r", "temas": [{"nombre": "Liquidez", "estado": "neutral", "lectura": "x", "evidencia": ["e"], "matiz": "m"}],
       "tensiones": [], "escenarios_condicionales": [], "que_vigilar": [], "limites_de_los_datos": []}
@@ -156,120 +148,97 @@ def test_con_error_conserva_el_ultimo_bueno():
     bueno = A.combinar({}, {"mes": "2026-11", "generado_at": "x", "modelo": "m", "analisis": OK, "advertencias": [], "uso": {}}, "2026-11")
     r = A.con_error(bueno, "error", "boom", "2026-12-19T23:50:00Z")
     assert r["actual"]["mes"] == "2026-11" and r["estado"] == "ok" and r["ultimo_error"]["mensaje"] == "boom"
-    sin = A.con_error({}, "pendiente-clave", "falta", "2026-11-21T23:50:00Z")
-    assert sin["actual"] is None and sin["estado"] == "pendiente-clave" and sin["anteriores"] == []
+    sin = A.con_error({}, "error", "falta", "2026-11-21T23:50:00Z")
+    assert sin["actual"] is None and sin["estado"] == "error" and sin["anteriores"] == []
     assert len(A.con_error({}, "error", "x" * 1000, "t")["ultimo_error"]["mensaje"]) == 300
 
 
-# ───────────── main() de punta a punta, con cliente falso ─────────────
-
-class Clienteverdadero:
-    """Un cliente que imita `client.beta.messages.create`: devuelve un JSON fijo y guarda lo que recibió."""
-    def __init__(self, texto=None, stop="end_turn"):
-        self.llamadas = []
-        self.texto, self.stop = texto if texto is not None else json.dumps(OK), stop
-        self.beta = SimpleNamespace(messages=SimpleNamespace(create=self._create))
-
-    def _create(self, **kw):
-        self.llamadas.append(kw)
-        return SimpleNamespace(stop_reason=self.stop, stop_details=SimpleNamespace(category="cyber"), model="claude-opus-5-5",
-                               content=[SimpleNamespace(type="thinking", thinking=""), SimpleNamespace(type="text", text=self.texto)],
-                               usage=SimpleNamespace(input_tokens=6000, output_tokens=4000))
-
+# ───────────── main() de punta a punta, sin red ─────────────
 
 @pytest.fixture
 def entorno(tmp_path, monkeypatch):
     from datetime import datetime, timezone
     monkeypatch.setattr(A, "DATA_DIR", tmp_path)
     monkeypatch.setattr(A, "ARCHIVO_DIR", tmp_path / "archivo")
-    monkeypatch.setattr(A, "ENV_FILE", tmp_path / "no-existe.env")
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setenv("OLLAMA_URL", "http://127.0.0.1:9")                  # nada escucha ahí: Ollama "caído" salvo que el test lo simule
     m = _macro()
     m["generado_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     (tmp_path / A.ENTRADA).write_text(json.dumps(m), encoding="utf-8")
     return tmp_path
 
 
-SABADO = date(2026, 11, 21)
+DIA = date(2026, 11, 23)                                                    # último día de la ventana: corre aunque no haya modelo
+SALIDA_OK = lambda e: json.loads((e / A.SALIDA).read_text(encoding="utf-8"))   # noqa: E731
 
 
-def test_main_un_dia_que_no_corresponde_no_hace_nada(entorno):
-    c = Clienteverdadero()
-    assert A.main([], hoy=date(2026, 11, 20), cliente=c) == 0
-    assert c.llamadas == [] and not (entorno / A.SALIDA).exists()
+def test_main_fuera_de_la_ventana_no_hace_nada(entorno):
+    assert A.main([], hoy=date(2026, 11, 10)) == 0
+    assert not (entorno / A.SALIDA).exists()
 
 
-def test_main_camino_feliz_escribe_salida_y_archivo(entorno):
-    c = Clienteverdadero()
-    assert A.main([], hoy=SABADO, cliente=c) == 0
-    assert len(c.llamadas) == 1
-    kw = c.llamadas[0]
-    assert kw["model"] == "claude-opus-5-5" and "tools" not in kw and "tool_choice" not in kw         # sin herramientas
-    assert kw["output_config"]["format"]["type"] == "json_schema" and kw["fallbacks"] == "default"
-    out = json.loads((entorno / A.SALIDA).read_text(encoding="utf-8"))
-    assert out["estado"] == "ok" and out["actual"]["mes"] == "2026-11" and out["actual"]["uso"]["costo_estimado_usd"] == pytest.approx(0.104)
-    assert out["actual"]["analisis"]["titulo"] == "t" and out["actual"]["advertencias"] == []
+def test_main_sin_modelo_el_ultimo_dia_escribe_salida_y_archivo(entorno):
+    assert A.main([], hoy=DIA) == 0
+    out = SALIDA_OK(entorno)
+    act = out["actual"]
+    assert out["estado"] == "ok" and act["mes"] == "2026-11" and act["origen_prosa"] == "plantilla" and act["modelo"].startswith("reglas del código")
+    assert "uso" not in act and A.validar_analisis(act["analisis"])[0] and act["advertencias"] == []
     arch = json.loads((entorno / "archivo" / "2026-11.json").read_text(encoding="utf-8"))
-    assert "digest" in arch and arch["analisis"]["resumen"] == "r"                                       # se guarda en qué datos se basó
+    assert "digest" in arch and arch["mes"] == "2026-11"                    # se guarda en qué datos se basó
     assert not list(entorno.glob("*.tmp"))
 
 
-def test_main_no_repite_en_el_mes_pero_forzar_si(entorno):
-    c = Clienteverdadero()
-    assert A.main([], hoy=SABADO, cliente=c) == 0 and len(c.llamadas) == 1
-    assert A.main([], hoy=SABADO, cliente=c) == 0 and len(c.llamadas) == 1                              # ya hay de noviembre
-    assert A.main(["--forzar"], hoy=date(2026, 11, 25), cliente=c) == 0 and len(c.llamadas) == 2        # forzar: otro día y repite
-    out = json.loads((entorno / A.SALIDA).read_text(encoding="utf-8"))
-    assert out["anteriores"] == []                                                                       # mismo mes: reemplaza
+def test_main_sin_modelo_antes_del_ultimo_dia_espera(entorno):
+    assert A.main([], hoy=date(2026, 11, 20)) == 0
+    assert not (entorno / A.SALIDA).exists()                                # la PC puede estar apagada: se reintenta mañana
 
 
-def test_main_sin_clave_deja_pendiente_y_no_llama(entorno):
-    assert A.main([], hoy=SABADO) == 3
-    out = json.loads((entorno / A.SALIDA).read_text(encoding="utf-8"))
-    assert out["estado"] == "pendiente-clave" and out["actual"] is None and "ANTHROPIC_API_KEY" in out["ultimo_error"]["mensaje"]
+def test_main_con_modelo_el_primer_dia_corre_y_sin_modelo_despues_no_rehace(entorno, monkeypatch):
+    import analisis_macro_plantilla as P
+    import analisis_macro_semanal as S
+    monkeypatch.setattr(S, "ollama_listo", lambda *a, **k: True)
+    llamadas = []
+
+    def falso(*a, **k):
+        def r(sistema, usuario, esquema):
+            llamadas.append(1)
+            return None                                                      # el modelo "no responde": cae a la plantilla tema por tema
+        return r
+    monkeypatch.setattr(P, "redactor_ollama", falso)
+    assert A.main([], hoy=date(2026, 11, 17)) == 0 and llamadas                # hay modelo: corre el primer día de la ventana
+    assert SALIDA_OK(entorno)["actual"]["origen_prosa"] == "plantilla"
+    antes = (entorno / A.SALIDA).read_text(encoding="utf-8")
+    monkeypatch.setattr(S, "ollama_listo", lambda *a, **k: False)            # ahora la PC está apagada: no hay con qué mejorarlo
+    assert A.main([], hoy=date(2026, 11, 18)) == 0
+    assert (entorno / A.SALIDA).read_text(encoding="utf-8") == antes
 
 
-def test_main_lee_la_clave_del_env_y_no_la_filtra(entorno, monkeypatch):
-    (entorno / "ciclo.env").write_text("OTRA=1\nANTHROPIC_API_KEY=sk-ant-SECRETA-123\n", encoding="utf-8")
-    monkeypatch.setattr(A, "ENV_FILE", entorno / "ciclo.env")
-    assert A.cargar_clave() == "sk-ant-SECRETA-123"
-
-    class Roto(Clienteverdadero):
-        def _create(self, **kw):
-            raise RuntimeError("401 con la clave sk-ant-SECRETA-123 inválida")
-    assert A.main([], hoy=SABADO, cliente=Roto()) == 2
-    texto = (entorno / A.SALIDA).read_text(encoding="utf-8")
-    assert "sk-ant-SECRETA-123" not in texto                                                             # ni en el JSON publicado
-    assert "***" in texto and json.loads(texto)["estado"] == "error"
+def test_main_forzar_reemplaza_el_mismo_mes(entorno):
+    assert A.main([], hoy=DIA) == 0
+    assert A.main(["--forzar"], hoy=date(2026, 11, 25)) == 0
+    assert SALIDA_OK(entorno)["anteriores"] == []                            # mismo mes: reemplaza
 
 
-def test_main_un_fallo_no_pisa_el_ultimo_analisis_bueno(entorno):
-    assert A.main([], hoy=SABADO, cliente=Clienteverdadero()) == 0
-    for malo in (Clienteverdadero(stop="refusal"), Clienteverdadero(stop="max_tokens"), Clienteverdadero(texto="no es json"),
-                 Clienteverdadero(texto=json.dumps({"titulo": "x"}))):
-        assert A.main(["--forzar"], hoy=date(2026, 12, 19), cliente=malo) == 2
-        out = json.loads((entorno / A.SALIDA).read_text(encoding="utf-8"))
-        assert out["actual"]["mes"] == "2026-11" and out["estado"] == "ok" and out["ultimo_error"]["estado"] == "error"   # sigue el bueno
+def test_main_un_fallo_no_pisa_el_ultimo_analisis_bueno(entorno, monkeypatch):
+    assert A.main([], hoy=DIA) == 0
+    import analisis_macro_plantilla as P
+
+    def roto(*a, **k):
+        raise RuntimeError("boom")
+    monkeypatch.setattr(P, "armar", roto)
+    assert A.main(["--forzar"], hoy=date(2026, 12, 19)) == 2
+    out = SALIDA_OK(entorno)
+    assert out["actual"]["mes"] == "2026-11" and out["estado"] == "ok" and out["ultimo_error"]["estado"] == "error"   # sigue el bueno
 
 
 def test_main_con_datos_rancios_no_analiza(entorno):
     m = json.loads((entorno / A.ENTRADA).read_text(encoding="utf-8"))
     m["generado_at"] = "2026-01-01T00:00:00Z"
     (entorno / A.ENTRADA).write_text(json.dumps(m), encoding="utf-8")
-    c = Clienteverdadero()
-    assert A.main([], hoy=SABADO, cliente=c) == 2 and c.llamadas == []
-    assert "más de" in json.loads((entorno / A.SALIDA).read_text(encoding="utf-8"))["ultimo_error"]["mensaje"]
+    assert A.main([], hoy=DIA) == 2
+    assert "más de" in SALIDA_OK(entorno)["ultimo_error"]["mensaje"]
 
 
 def test_simular_no_llama_ni_escribe(entorno, capsys):
-    c = Clienteverdadero()
-    assert A.main(["--simular"], hoy=SABADO, cliente=c) == 0
-    assert c.llamadas == [] and not (entorno / A.SALIDA).exists()
+    assert A.main(["--simular"], hoy=DIA) == 0
+    assert not (entorno / A.SALIDA).exists()
     assert "<digest>" in capsys.readouterr().out
-
-
-def test_advertencias_se_guardan_con_el_analisis(entorno):
-    c = Clienteverdadero(texto=json.dumps(dict(OK, resumen="El spread va a subir.")))
-    assert A.main([], hoy=SABADO, cliente=c) == 0
-    out = json.loads((entorno / A.SALIDA).read_text(encoding="utf-8"))
-    assert out["actual"]["advertencias"] == ["va a subir"]

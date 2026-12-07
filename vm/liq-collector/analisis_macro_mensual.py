@@ -1,24 +1,26 @@
 #!/usr/bin/env python3
 """
-analisis_macro_mensual.py — una vez al mes, razona sobre el CONTEXTO macro y financiero con un modelo de Claude y lo deja para la plataforma.
+analisis_macro_mensual.py — una vez al mes, razona sobre el CONTEXTO macro y financiero con un modelo LOCAL (Ollama) y lo deja para la plataforma. Sin costo.
+
+Desde el 7/12/2026 NO usa la API de Anthropic (Ezequiel no va a poner más dinero ahí). Es el mismo motor del complemento semanal: el CÓDIGO decide estados, cifras,
+tensiones, escenarios, qué vigilar y límites (analisis_macro_plantilla.armar) y el modelo local (qwen2.5:7b por defecto) sólo redacta frases cortas que se validan
+contra los datos; lo que no pasa se reemplaza por una frase fija. Se probaron modelos locales pidiéndoles TODO el análisis y no sirvieron (genérico, rompe la regla de
+no predecir, se contradice): por eso el modelo no decide nada. Ver analisis_macro_plantilla.py.
 
 Qué lee:  macro_contexto.json (lo escribe contexto_macro.py: liquidez de la Fed, fondeo, crédito, volatilidad, dólar, fondos monetarios, COT).
 Qué escribe (en LIQ_DATA_DIR): analisis_macro.json, que nginx sirve como /api/analisis-macro.json, y una copia por mes en ~/liq-archivo/analisis_macro/AAAA-MM.json
-(con el digest que se le dio al modelo, para poder revisar después en qué se basó).
+(con el digest y el informe de qué frases escribió el modelo y cuáles se rechazaron).
 
-NO ES UNA PREDICCIÓN y el prompt lo prohíbe: el modelo describe el estado actual, señala contradicciones y plantea escenarios condicionales (aritmética
-mecánica o "qué cambiaría la lectura"). Nada de precios objetivo ni de consejos de compra o venta; nada va a Telegram (decisión de Ezequiel, 25/11/2026).
+NO ES UNA PREDICCIÓN: describe el estado actual, señala contradicciones y plantea escenarios condicionales (aritmética mecánica o "qué cambiaría la lectura").
+Nada de precios objetivo ni de consejos de compra o venta; nada va a Telegram (decisión de Ezequiel, 25/11/2026).
 
-Cuándo corre: el cron lo dispara todos los días 17 a 23 a las 23:50 UTC y el script sólo actúa el PRIMER SÁBADO de esa ventana (el cron no puede pedir
-"día del mes Y día de la semana": con los dos restringidos se interpreta como "o"). Por qué ese día: ver docs de la memoria del proyecto (H.4.1 el jueves, COT
-el viernes, OFR mensual ya publicado, y la ventana 17–23 es la más calmada del repo). Una vez por mes: si ya hay análisis del mes, no repite.
+Cuándo corre: el cron lo dispara todos los días 17 a 23 a las 23:50 UTC. Como Ollama vive en la PC de Ezequiel y puede estar apagada, actúa el PRIMER día de la ventana
+en que el modelo responde; si no respondió ningún día, el último día de la ventana (23) lo arma con frases fijas, y si más tarde (días 24 a fin de mes, a mano) hay modelo,
+`--forzar` lo rehace. Una vez por mes: si ya hay análisis del mes con prosa del modelo, no repite. Un fallo no pisa el último análisis bueno (queda en `ultimo_error`).
 
-Seguridad: la clave (ANTHROPIC_API_KEY) sale del entorno o del .env del ciclo y NUNCA se imprime ni se guarda; el modelo no tiene herramientas; un fallo
-no pisa el último análisis bueno (queda en `ultimo_error`).
-
-    python analisis_macro_mensual.py              # sólo actúa si hoy es el sábado que corresponde
+    python analisis_macro_mensual.py              # sólo actúa dentro de la ventana 17–23 y si falta el del mes (o salió sin modelo y ahora hay modelo)
     python analisis_macro_mensual.py --forzar     # lo hace hoy (también si ya hay uno de este mes)
-    python analisis_macro_mensual.py --simular    # arma el digest y el prompt y los muestra; no llama a ningún modelo, no necesita clave
+    python analisis_macro_mensual.py --simular    # arma el digest y el prompt y los muestra; no llama a ningún modelo
 """
 from __future__ import annotations
 
@@ -33,19 +35,16 @@ from typing import Any, Dict, List, Optional, Tuple
 
 DATA_DIR = Path(os.path.expanduser(os.environ.get("LIQ_DATA_DIR", "~/liq-collector")))
 ARCHIVO_DIR = Path(os.path.expanduser(os.environ.get("MACRO_ARCHIVO_DIR", "~/liq-archivo/analisis_macro")))
-ENV_FILE = Path(os.path.expanduser(os.environ.get("MACRO_ENV_FILE", "~/btc-cycle-collector/.env")))
 ENTRADA = "macro_contexto.json"
 SALIDA = "analisis_macro.json"
 
-MODELO = "claude-opus-5-5"
-PRECIO_ENTRADA_USD_MTOK = 4.0           # Claude Opus 5.5, API directa (revisar si cambia el modelo)
-PRECIO_SALIDA_USD_MTOK = 20.0
-MAX_TOKENS = 16000
+MODELO = os.environ.get("OLLAMA_MODELO", "qwen2.5:7b")
+NUM_CTX = 4096
 MAX_ANTERIORES = 12
 MAX_EDAD_DATOS_H = 48                   # si macro_contexto.json es más viejo, el colector está fallando: no se analiza sobre datos rancios
 
-AVISO = ("Razonamiento sobre el contexto, no una predicción: lo escribe un modelo de IA a partir de los datos de esta pantalla, con las cifras que cita. "
-         "Es una opinión razonada y puede equivocarse; no es asesoramiento financiero.")
+AVISO = ("Razonamiento sobre el contexto, no una predicción. El código decide los estados, las cifras, las tensiones y los escenarios con reglas escritas; un modelo local "
+         "(sin costo) sólo redacta frases cortas que se validan contra los datos, y si no pasan se usa una frase fija. No es asesoramiento financiero.")
 
 SISTEMA = """Sos un analista de contexto financiero para una plataforma personal que sigue mercados cripto y tradicionales. Cada mes recibís un digest de datos \
 (liquidez de la Fed, mercado de fondeo, crédito, volatilidad, dólar, fondos monetarios y posicionamiento de fondos apalancados) y escribís un razonamiento \
@@ -120,11 +119,6 @@ PATRON_PRONOSTICO = re.compile(
 
 
 # ───────────────────────────── puros (con tests) ─────────────────────────────
-
-def corresponde_hoy(hoy: date) -> bool:
-    """Primer sábado desde el día 17: sábado (weekday 5) con día 17–23. Una sola fecha por mes."""
-    return hoy.weekday() == 5 and 17 <= hoy.day <= 23
-
 
 def percentil(valor: float, historia: List[float], minimo: int = 26) -> Optional[float]:
     h = [x for x in historia if x is not None]
@@ -251,10 +245,6 @@ def armar_prompt(digest: dict, mes: str) -> Tuple[str, str]:
     return SISTEMA, usuario
 
 
-def costo_usd(entrada: int, salida: int) -> float:
-    return round(entrada / 1e6 * PRECIO_ENTRADA_USD_MTOK + salida / 1e6 * PRECIO_SALIDA_USD_MTOK, 4)
-
-
 def _textos(o: Any) -> List[str]:
     if isinstance(o, str):
         return [o]
@@ -286,18 +276,36 @@ def advertencias(a: dict) -> List[str]:
     return sorted({m.group(0).lower() for t in _textos(a) for m in PATRON_PRONOSTICO.finditer(t)})
 
 
+def en_ventana(hoy: date) -> bool:
+    """Días 17 a 23: los datos semanales (H.4.1 el jueves, COT el viernes) y el OFR mensual ya están publicados."""
+    return 17 <= hoy.day <= 23
+
+
+def hay_que_correr(previo: dict, mes: str, hoy: date, modelo_disponible) -> bool:
+    """
+    Dentro de la ventana 17–23 y: (a) no hay análisis del mes -> corre el primer día con modelo, o el 23 sin modelo (frases fijas);
+    (b) hay uno del mes pero salió sin modelo -> se rehace sólo si ahora hay modelo. `modelo_disponible` es una función (se consulta sólo si hace falta).
+    """
+    if not en_ventana(hoy):
+        return False
+    act = (previo or {}).get("actual") or {}
+    if act.get("mes") != mes:
+        return hoy.day == 23 or bool(modelo_disponible())
+    return act.get("origen_prosa") == "plantilla" and bool(modelo_disponible())
+
+
 def combinar(previo: dict, nuevo: dict, mes: str) -> dict:
     """Pone `nuevo` como actual. El actual anterior pasa a `anteriores` salvo que sea del mismo mes (se reemplaza) o ya esté; quedan los últimos MAX_ANTERIORES."""
     ant = list((previo or {}).get("anteriores") or [])
     viejo = (previo or {}).get("actual")
     if viejo and viejo.get("mes") != mes and all(x.get("mes") != viejo.get("mes") for x in ant):
-        ant.insert(0, {k: viejo.get(k) for k in ("mes", "generado_at", "modelo", "analisis", "advertencias")})
+        ant.insert(0, {k: viejo.get(k) for k in ("mes", "generado_at", "modelo", "origen_prosa", "analisis", "advertencias")})
     ant = [x for x in ant if x.get("mes") != mes][:MAX_ANTERIORES]
     return {"aviso": AVISO, "estado": "ok", "actual": nuevo, "anteriores": ant, "ultimo_error": None}
 
 
 def con_error(previo: dict, estado: str, mensaje: str, ahora: str) -> dict:
-    """Conserva lo bueno que hubiera y anota el error. `estado`: 'error' o 'pendiente-clave' (sin análisis todavía)."""
+    """Conserva lo bueno que hubiera y anota el error. `estado`: siempre 'error' (sin análisis todavía)."""
     base = dict(previo or {})
     base.setdefault("anteriores", [])
     base.setdefault("actual", None)
@@ -308,45 +316,6 @@ def con_error(previo: dict, estado: str, mensaje: str, ahora: str) -> dict:
 
 
 # ───────────────────────────── red / entorno ─────────────────────────────
-
-def cargar_clave() -> Optional[str]:
-    k = os.environ.get("ANTHROPIC_API_KEY")
-    if k:
-        return k
-    try:
-        for linea in ENV_FILE.read_text(encoding="utf-8").splitlines():
-            if linea.startswith("ANTHROPIC_API_KEY="):
-                return linea.split("=", 1)[1].strip().strip('"').strip("'") or None
-    except OSError:
-        pass
-    return None
-
-
-def llamar_modelo(client: Any, sistema: str, usuario: str) -> Tuple[dict, dict, str]:
-    """Una llamada, sin herramientas. Devuelve (análisis, uso, modelo que respondió). Falla con RuntimeError si hubo rechazo, corte o JSON inválido."""
-    resp = client.beta.messages.create(
-        model=MODELO,
-        max_tokens=MAX_TOKENS,
-        system=sistema,
-        messages=[{"role": "user", "content": usuario}],
-        output_config={"effort": "high", "format": {"type": "json_schema", "schema": ESQUEMA}},
-        betas=["server-side-fallback-2026-07-01"],
-        fallbacks="default",
-    )
-    if resp.stop_reason == "refusal":
-        det = getattr(resp, "stop_details", None)
-        raise RuntimeError(f"el modelo rechazó la solicitud ({getattr(det, 'category', None)})")
-    if resp.stop_reason == "max_tokens":
-        raise RuntimeError("la respuesta se cortó por max_tokens")
-    texto = next((b.text for b in resp.content if getattr(b, "type", None) == "text"), "")
-    try:
-        analisis = json.loads(texto)
-    except ValueError as e:
-        raise RuntimeError(f"la respuesta no es JSON válido: {e}") from e
-    uso = {"entrada_tokens": resp.usage.input_tokens, "salida_tokens": resp.usage.output_tokens}
-    uso["costo_estimado_usd"] = costo_usd(uso["entrada_tokens"], uso["salida_tokens"])
-    return analisis, uso, getattr(resp, "model", MODELO)
-
 
 def _leer_json(ruta: Path) -> dict:
     try:
@@ -369,10 +338,11 @@ def _edad_horas(iso: Optional[str], ahora: datetime) -> Optional[float]:
         return None
 
 
-def main(argv: Optional[List[str]] = None, hoy: Optional[date] = None, cliente: Any = None) -> int:
+def main(argv: Optional[List[str]] = None, hoy: Optional[date] = None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--forzar", action="store_true", help="correr hoy aunque no sea el sábado que corresponde o ya haya uno del mes")
+    ap.add_argument("--forzar", action="store_true", help="correr hoy aunque no estemos en la ventana 17–23 o ya haya uno del mes")
     ap.add_argument("--simular", action="store_true", help="armar digest y prompt y mostrarlos, sin llamar a ningún modelo")
+    ap.add_argument("--sin-modelo", action="store_true", help="armarlo sólo con frases fijas, sin llamar a Ollama")
     args = ap.parse_args(argv)
     ahora_dt = datetime.now(timezone.utc)
     hoy = hoy or ahora_dt.date()
@@ -381,12 +351,14 @@ def main(argv: Optional[List[str]] = None, hoy: Optional[date] = None, cliente: 
     ruta = DATA_DIR / SALIDA
     previo = _leer_json(ruta)
 
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import analisis_macro_plantilla as P                # import tardío: semanal importa este módulo, y éste necesita las ayudas de Ollama de aquél
+    import analisis_macro_semanal as S
+
+    url = None if (args.sin_modelo or args.simular) else S.url_ollama()
     if not args.forzar and not args.simular:
-        if not corresponde_hoy(hoy):
-            return 0                                    # cron diario del 17 al 23: los demás días no hace nada, en silencio
-        if (previo.get("actual") or {}).get("mes") == mes:
-            print(f"{ahora} analisis_macro: ya hay análisis de {mes}; no se repite", flush=True)
-            return 0
+        if not hay_que_correr(previo, mes, hoy, lambda: (not args.sin_modelo) and S.ollama_listo(url, MODELO)):
+            return 0                                    # cron diario del 17 al 23: si ya está hecho (o fuera de la ventana), silencio
 
     macro = _leer_json(DATA_DIR / ENTRADA)
     edad = _edad_horas(macro.get("generado_at"), ahora_dt)
@@ -398,39 +370,34 @@ def main(argv: Optional[List[str]] = None, hoy: Optional[date] = None, cliente: 
         return 2
 
     digest = armar_digest(macro)
-    sistema, usuario = armar_prompt(digest, mes)
     if args.simular:
+        sistema, usuario = armar_prompt(digest, mes)
         print(usuario)
         print(f"\n--- simulación: {len(usuario)} caracteres de usuario + {len(sistema)} de sistema; no se llamó a ningún modelo ---")
         return 0
 
-    clave = cargar_clave()
-    if cliente is None:
-        if not clave:
-            print(f"{ahora} analisis_macro: falta ANTHROPIC_API_KEY (en el entorno o en {ENV_FILE})", flush=True)
-            _escribir_atomico(ruta, con_error(previo, "pendiente-clave", "Falta cargar ANTHROPIC_API_KEY en la VM.", ahora))
-            return 3
-        import anthropic                                # import tardío: con --simular o sin clave no hace falta tenerlo
-        cliente = anthropic.Anthropic(api_key=clave, max_retries=2, timeout=600.0)
-
     try:
-        analisis, uso, modelo = llamar_modelo(cliente, sistema, usuario)
+        usar_modelo = (not args.sin_modelo) and S.ollama_listo(url, MODELO)
+        redactor = P.redactor_ollama(MODELO, url=url, num_ctx=NUM_CTX) if usar_modelo else None
+        analisis, informe = P.armar(digest, redactor)
         ok, motivo = validar_analisis(analisis)
         if not ok:
             raise RuntimeError(f"análisis inválido: {motivo}")
     except Exception as e:                              # noqa: BLE001
         msg = f"{type(e).__name__}: {e}"
-        if clave:
-            msg = msg.replace(clave, "***")
         print(f"{ahora} analisis_macro: falló: {msg[:300]}", flush=True)
         _escribir_atomico(ruta, con_error(previo, "error", msg, ahora))
         return 2
 
-    nuevo = {"mes": mes, "generado_at": ahora, "datos_hasta": macro.get("generado_at"), "modelo": modelo, "analisis": analisis,
-             "advertencias": advertencias(analisis), "uso": uso}
+    origen = S.origen_global(informe)
+    nuevo = {"mes": mes, "generado_at": ahora, "datos_hasta": macro.get("generado_at"),
+             "modelo": f"{MODELO} (local, redacta; el código decide)" if origen == "modelo" else "reglas del código (sin modelo)",
+             "origen_prosa": origen, "analisis": analisis, "advertencias": advertencias(analisis), "informe": informe}
     _escribir_atomico(ruta, combinar(previo, nuevo, mes))
     _escribir_atomico(ARCHIVO_DIR / f"{mes}.json", dict(nuevo, digest=digest))
-    print(f"{ahora} analisis_macro: ok ({mes}, {modelo}, {uso['entrada_tokens']} + {uso['salida_tokens']} tokens, ~US${uso['costo_estimado_usd']})"
+    n_modelo = sum(1 for v in informe["temas"].values() if v["origen"] == "modelo")
+    print(f"{ahora} analisis_macro: ok ({mes}, prosa {origen}: {n_modelo}/{len(informe['temas'])} temas del modelo"
+          f"{', Ollama no disponible' if not usar_modelo and not args.sin_modelo else ''})"
           f"{' · con advertencias: ' + ', '.join(nuevo['advertencias']) if nuevo['advertencias'] else ''}", flush=True)
     return 0
 

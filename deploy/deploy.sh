@@ -587,14 +587,12 @@ sed 's/$//' "$(fuente treasury_drain.py)" | $SSH "cat > ${COLLECTOR_DIR}/treasu
 TREASURY_CRON="41 14,22 * * * flock -n /tmp/liq-treasury_drain.lock -c \"cd ${COLLECTOR_DIR} && ./venv/bin/python3 treasury_drain.py >> ${COLLECTOR_DIR}/treasury_drain.log 2>&1\""
 $SSH "crontab -l 2>/dev/null | grep -v 'treasury_drain.py' > /tmp/ctd.txt || true; echo '${TREASURY_CRON}' >> /tmp/ctd.txt; crontab /tmp/ctd.txt && rm -f /tmp/ctd.txt"
 echo "      drenaje del Tesoro en cron (14:41 y 22:41 UTC)"
-# Análisis mensual del contexto macro con un modelo de Claude: el primer SÁBADO desde el día 17 (el cron corre del 17 al 23 y el script sólo actúa ese día; con día
-# del mes y día de la semana juntos, cron los interpreta como "o"). Necesita ANTHROPIC_API_KEY en ~/btc-cycle-collector/.env, que carga Ezequiel a mano: este deploy
-# NO la toca. Sin clave el script lo anota en analisis_macro.json y la pantalla lo dice. Nada va a Telegram.
+# Análisis mensual del contexto macro con Ollama local (la PC de Ezequiel, sin costo; desde 7/12/2026 NO usa la API de Anthropic): el cron corre del 17 al 23 y el script
+# actúa el primer día en que el modelo responde (el 23, con frases fijas si nunca respondió). Nada va a Telegram.
 sed 's/\r$//' "$(fuente analisis_macro_mensual.py)" | $SSH "cat > ${COLLECTOR_DIR}/analisis_macro_mensual.py.new && mv ${COLLECTOR_DIR}/analisis_macro_mensual.py.new ${COLLECTOR_DIR}/analisis_macro_mensual.py"
-$SSH "${COLLECTOR_DIR}/venv/bin/python3 -c 'import anthropic' 2>/dev/null || ${COLLECTOR_DIR}/venv/bin/pip install -q anthropic"
 ANALISISMACRO_CRON="50 23 17-23 * * flock -n /tmp/liq-analisis_macro.lock -c \"cd ${COLLECTOR_DIR} && ./venv/bin/python3 analisis_macro_mensual.py >> ${COLLECTOR_DIR}/analisis_macro.log 2>&1\""
 $SSH "crontab -l 2>/dev/null | grep -v 'analisis_macro_mensual.py' > /tmp/cam2.txt || true; echo '${ANALISISMACRO_CRON}' >> /tmp/cam2.txt; crontab /tmp/cam2.txt && rm -f /tmp/cam2.txt"
-echo "      análisis mensual del contexto macro en cron (23:50 UTC, días 17-23; actúa el primer sábado)"
+echo "      análisis mensual del contexto macro en cron (23:50 UTC, días 17-23; el primer día con Ollama disponible)"
 # Lectura SEMANAL (complemento aparte, sin costo): el código decide, un modelo local de Ollama en la PC sólo redacta. Escribe analisis_macro_semanal.json (otro archivo que el
 # mensual). Sin Ollama sale igual con frases fijas. No usa la API de Anthropic.
 for f in analisis_macro_plantilla.py analisis_macro_semanal.py; do
