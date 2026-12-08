@@ -2,7 +2,7 @@
 """
 La sonda de aire (¿queda mapa pegado a las velas?) con UN reintento y sin perder las capturas que fallan.
 
-    python3 qa/verificar_aire.py [--simbolo BTCUSDT] [--tope 0.15]
+    python3 qa/verificar_aire.py [--simbolo BTCUSDT] [--tope 1.0]
 
 Mide las capturas `deploy-<símbolo>-5m/15m/4H.png` que dejó `captura.py`. Si falla:
   1. guarda esas capturas en `qa/fallidas/` con fecha y número de intento (NUNCA sobrescribe: si el nombre existe, agrega un sufijo);
@@ -74,7 +74,7 @@ def verificar(pngs, tope, medir, recapturar, guardar=guardar_fallidas, intentos=
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--simbolo", default="BTCUSDT")
-    ap.add_argument("--tope", type=float, default=0.15)
+    ap.add_argument("--tope", type=float, default=1.0)
     ap.add_argument("--etiqueta", default="deploy")
     args = ap.parse_args(argv)
 

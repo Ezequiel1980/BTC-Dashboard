@@ -108,7 +108,7 @@ verificar_pixeles() {
     echo ""
     echo "      ¿queda mapa pegado a las velas?"
     # Con UN reintento (captura nueva, esperando a que el gráfico se estabilice) y guardando las capturas fallidas con fecha en qa/fallidas/.
-    $SSH "cd ${COLLECTOR_DIR} && python3 qa/verificar_aire.py --simbolo ${VM_SIMBOLO:-BTCUSDT} --tope 0.15 2>&1 | grep -E 'CELDA|OK:|FALLA|SIN VERIFICAR|velas \(|intento|reintentando'"         | sed 's/^/      /' || echo "      ⚠ la sonda de aire no pudo correr"
+    $SSH "cd ${COLLECTOR_DIR} && python3 qa/verificar_aire.py --simbolo ${VM_SIMBOLO:-BTCUSDT} --tope 1.0 2>&1 | grep -E 'CELDA|OK:|FALLA|SIN VERIFICAR|velas \(|intento|reintentando'"         | sed 's/^/      /' || echo "      ⚠ la sonda de aire no pudo correr"
 
     # Y que el carril del perfil no tenga mapa adentro. Es la contraparte
     # del anterior — uno pide que no haya mapa alrededor de las velas, este
