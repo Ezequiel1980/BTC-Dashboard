@@ -13,5 +13,6 @@ código vivo (verificado con grep antes de mover). Para recuperar algo: `git mv 
 | `hyperliquid-monitor/` | Monitor de Hyperliquid (contenedor :8088) | Dado de baja (lo dice el propio `deploy/nginx-liq-terminal.conf`). Su volumen Docker sigue en la VM (`hyperliquid-monitor_hlm-data`). |
 | `hyperliquid-paper-trader/` | Paper trader de Hyperliquid (contenedor :8089) | Dado de baja con el monitor; su barrido de 12 combinaciones dio negativo (el score apuntaba a momentum, no a reversión: `investigacion/intentos.jsonl`). Volumen en la VM: `hyperliquid-paper-trader_hlpt-data`. |
 | `paginas-viejas/{whales,btc_cycle,informe}_index.html` | Páginas estáticas de un solo archivo | Migradas al front de Vite; `deploy.sh` ya no las sube (pisaban el build nuevo). Quedan como referencia del diseño anterior. |
+| `componentes-sin-uso/ChartContainer.jsx` | Contenedor genérico de gráficos de lightweight-charts | Nadie lo importaba (verificado con grep, 2026-12-09); los gráficos usan `web/src/lib/graficos/` y `components/graficos/`. |
 
 No se borraron los volúmenes Docker de la VM: borrarlos es irreversible y no se pidió.

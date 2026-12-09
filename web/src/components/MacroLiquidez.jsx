@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { createChart, LineSeries } from 'lightweight-charts';
+import { AreaSeries, ColorType, CrosshairMode, createChart } from 'lightweight-charts';
+import SerieSvg from './graficos/SerieSvg.jsx';
+import { COLORES, TIPO } from '../lib/graficos/tema.js';
 import { Card } from './shell/AppShell.jsx';
 import Badge from './ui/Badge.jsx';
 import TreasuryDrain from './TreasuryDrain.jsx';
@@ -14,7 +16,8 @@ import { edadDias, mesesDisponibles, nombreMes, nombreSemana } from '../lib/anal
  *
  * ES CONTEXTO, NO UNA SEÑAL: no se validó contra el retorno de BTC ni alimenta el régimen del informe.
  */
-const THEME = { bg: '#12141c', grid: '#1e222d', text: '#8b90a3', border: '#272b38', linea: '#5b8def' };
+// Colores de los tokens de lt.css (lib/graficos/tema.js). El fondo es transparente: el gráfico toma el de la tarjeta.
+const THEME = { grid: COLORES.grilla, text: COLORES.eje, border: COLORES.bordeTip, linea: COLORES.serie[0] };
 const TRAMOS = [{ id: '1y', t: '1 año' }, { id: '3y', t: '3 años' }, { id: 'todo', t: 'Desde 2021' }];
 
 const t2 = (v) => (v == null ? '—' : `${v.toFixed(2)} T`);                     // T = billones en español (1e12, trillion): igual que el informe
@@ -31,13 +34,17 @@ function GraficoLiquidez({ serie }) {
   useEffect(() => {
     const chart = createChart(cont.current, {
       autoSize: true,
-      layout: { background: { color: THEME.bg }, textColor: THEME.text, attributionLogo: false },
-      grid: { vertLines: { color: THEME.grid }, horzLines: { color: THEME.grid } },
+      layout: { background: { type: ColorType.Solid, color: 'rgba(0,0,0,0)' }, textColor: THEME.text, fontFamily: TIPO.mono, fontSize: TIPO.eje, attributionLogo: false },
+      grid: { vertLines: { visible: false }, horzLines: { color: THEME.grid } },
       rightPriceScale: { borderColor: THEME.border },
       timeScale: { borderColor: THEME.border },
+      // Cruz pegada a los puntos de la serie: se lee el valor real de cada día, no uno interpolado.
+      crosshair: { mode: CrosshairMode.Magnet, vertLine: { color: COLORES.cruz, labelBackgroundColor: COLORES.fondoTip }, horzLine: { color: COLORES.cruz, labelBackgroundColor: COLORES.fondoTip } },
     });
-    lineaRef.current = chart.addSeries(LineSeries, {
-      color: THEME.linea, lineWidth: 2, priceFormat: { type: 'custom', formatter: (p) => `${p.toFixed(2)} T` },
+    // Área con degradé del color de la serie (opaco arriba, transparente abajo). No se usa LineType.Curved: puede pasarse de los extremos.
+    lineaRef.current = chart.addSeries(AreaSeries, {
+      lineColor: THEME.linea, lineWidth: 2, topColor: 'rgba(110,168,254,0.28)', bottomColor: 'rgba(110,168,254,0)',
+      crosshairMarkerRadius: 4, priceFormat: { type: 'custom', formatter: (p) => `${p.toFixed(2)} T` },
     });
     chartRef.current = chart;
     return () => { chart.remove(); chartRef.current = lineaRef.current = null; };
@@ -52,20 +59,11 @@ function GraficoLiquidez({ serie }) {
 }
 
 function SerieSpread({ serie }) {
-  // SVG simple: una línea con el cero marcado. Sin librería: son ~270 puntos sin interacción.
+  // Una línea con el cero marcado. SVG propio (SerieSvg): ~270 puntos, sin necesidad de una librería.
   if (!serie?.length) return null;
-  const w = 640;
-  const h = 90;
-  const vals = serie.map((x) => x[1]);
-  const lo = Math.min(0, ...vals);
-  const hi = Math.max(0, ...vals);
-  const y = (v) => h - ((v - lo) / (hi - lo || 1)) * (h - 8) - 4;
-  const d = serie.map((x, i) => `${i ? 'L' : 'M'}${((i / (serie.length - 1)) * w).toFixed(1)},${y(x[1]).toFixed(1)}`).join(' ');
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" role="img" aria-label="SOFR menos IORB, últimos 12 meses" style={{ width: '100%', height: 90 }}>
-      <line x1="0" x2={w} y1={y(0)} y2={y(0)} stroke={THEME.grid} strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />
-      <path d={d} fill="none" stroke={THEME.linea} strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
-    </svg>
+    <SerieSvg datos={serie.map((x) => x[1])} fechas={serie.map((x) => x[0])} altura={90} cero etiqueta="SOFR menos IORB, últimos 12 meses"
+              formato={(v) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1)} pb`} />
   );
 }
 
@@ -128,18 +126,11 @@ function Explica({ tema, titulo = '¿Cómo funciona y cómo se lee?' }) {
 
 /** Línea mínima de una serie [[fecha, valor], ...]. `col` elige la columna de valor (para series con varias). */
 function Spark({ serie, col = 1, alto = 64, cero = false, etiqueta }) {
-  const pts = (serie ?? []).map((x) => x[col]).filter((v) => Number.isFinite(v));
-  if (pts.length < 2) return null;
-  const w = 320;
-  const lo = Math.min(cero ? 0 : Infinity, ...pts);
-  const hi = Math.max(cero ? 0 : -Infinity, ...pts);
-  const y = (v) => alto - ((v - lo) / (hi - lo || 1)) * (alto - 8) - 4;
-  const d = pts.map((v, i) => `${i ? 'L' : 'M'}${((i / (pts.length - 1)) * w).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+  const filas = (serie ?? []).filter((x) => Number.isFinite(x[col]));
+  if (filas.length < 2) return null;
   return (
-    <svg viewBox={`0 0 ${w} ${alto}`} preserveAspectRatio="none" role="img" aria-label={etiqueta} style={{ width: '100%', height: alto }}>
-      {cero && <line x1="0" x2={w} y1={y(0)} y2={y(0)} stroke={THEME.grid} strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />}
-      <path d={d} fill="none" stroke={THEME.linea} strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
-    </svg>
+    <SerieSvg datos={filas.map((x) => x[col])} fechas={filas.map((x) => x[0])} altura={alto} cero={cero} etiqueta={etiqueta}
+              formato={(v) => v.toLocaleString('es-ES', { maximumFractionDigits: 2 })} />
   );
 }
 

@@ -1,3 +1,4 @@
+import Barra from '../graficos/Barra.jsx';
 /**
  * Checklist de señales con barra de progreso de confirmación.
  *
@@ -23,10 +24,7 @@ export default function SignalChecklist({ title, signals, tone = 'bull' }) {
       </div>
 
       <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-surface-3">
-        <div
-          className="h-full rounded-full transition-[width] duration-500"
-          style={{ width: `${pct}%`, background: color }}
-        />
+        <Barra pct={pct} color={color} className="rounded-full" />
       </div>
 
       <div className="space-y-1">

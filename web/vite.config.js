@@ -49,6 +49,10 @@ function devApi() {
         res.end(fs.readFileSync(file));
       });
       serveDevDataFile(server, '/api/macro-contexto.json', 'macro-contexto.json', 'Generalo con: python contexto_macro.py (o copialo de la VM)');
+      serveDevDataFile(server, '/api/capitalizaciones.json', 'capitalizaciones.json', 'Ejemplo de desarrollo; el real lo escribe la VM');
+      serveDevDataFile(server, '/api/rescates.json', 'rescates.json', 'Ejemplo de desarrollo; el real lo escribe la VM');
+      serveDevDataFile(server, '/api/otros-bots.json', 'otros-bots.json', 'Ejemplo de desarrollo; el real lo escribe otros_bots.py en la VM');
+      serveDevDataFile(server, '/api/bot-status.json', 'bot-status.json', 'Ejemplo de desarrollo; el real lo escribe el bot en la VM');
       serveDevDataFile(server, '/api/treasury-drain.json', 'treasury-drain.json', 'Generalo con: python treasury_drain.py (o copialo de la VM)');
       serveDevDataFile(server, '/api/analisis-macro.json', 'analisis-macro.json', 'Ejemplo de desarrollo; el real lo escribe analisis_macro_mensual.py en la VM');
       serveDevDataFile(server, '/api/analisis-macro-semanal.json', 'analisis-macro-semanal.json', 'Ejemplo de desarrollo; el real lo escribe analisis_macro_semanal.py en la VM');

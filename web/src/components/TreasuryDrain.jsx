@@ -4,6 +4,7 @@ import { BarChart, LineChart } from 'echarts/charts';
 import { GridComponent, TooltipComponent } from 'echarts/components';
 import { CanvasRenderer } from 'echarts/renderers';
 import { Card } from './shell/AppShell.jsx';
+import { opcionesBase, ejeCategoria, ejeValor } from '../lib/graficos/echartsTema.js';
 import { RANGOS, agrupar, efectos, modoDe, rebasar, recortar, totales } from '../lib/treasuryDrain.js';
 
 echarts.use([BarChart, LineChart, GridComponent, TooltipComponent, CanvasRenderer]);
@@ -37,6 +38,7 @@ export default function TreasuryDrain() {
   const [lineas, setLineas] = useState(inicial.lineas ?? { btc: true });
   const caja = useRef(null);
   const ch = useRef(null);
+  const ro = useRef(null);
 
   useEffect(() => {
     let vivo = true;
@@ -54,36 +56,35 @@ export default function TreasuryDrain() {
 
   useEffect(() => {
     if (!caja.current || !g.length) return undefined;
-    ch.current ??= echarts.init(caja.current, null, { renderer: 'canvas' });
+    if (!ch.current) {
+      ch.current = echarts.init(caja.current, null, { renderer: 'canvas' });
+      // El contenedor sólo existe cuando ya llegaron los datos: el observador se engancha al crear el gráfico, no al montar.
+      if (typeof ResizeObserver !== 'undefined') { ro.current = new ResizeObserver(() => ch.current?.resize()); ro.current.observe(caja.current); }
+    }
     const fechas = g.map((x) => x.fecha);
     const ef = efectos(g);
     const series = [
       ...BARRAS.filter((b) => barras[b.id]).map((b) => ({
-        name: b.t, type: 'bar', stack: 'liq', data: ef[b.id].map((v) => (v === 0 ? null : Math.round(v * 100) / 100)), itemStyle: { color: b.color }, barMaxWidth: 10,
+        id: `b-${b.id}`, name: b.t, type: 'bar', stack: 'liq', data: ef[b.id].map((v) => (v === 0 ? null : Math.round(v * 100) / 100)), itemStyle: { color: b.color }, barMaxWidth: 10,
       })),
       ...LINEAS.filter((l) => lineas[l.id] && d.comparacion?.[l.id]).map((l) => ({
-        name: l.t, type: 'line', yAxisIndex: 1, showSymbol: false, connectNulls: true, lineStyle: { width: 1.6, color: l.color }, itemStyle: { color: l.color },
+        id: `l-${l.id}`, name: l.t, type: 'line', yAxisIndex: 1, showSymbol: false, connectNulls: true, lineStyle: { width: 1.6, color: l.color }, itemStyle: { color: l.color },
         data: rebasar(d.comparacion[l.id], fechas),
       })),
     ];
     ch.current.setOption({
-      animation: false, backgroundColor: 'transparent',
+      ...opcionesBase({ n: fechas.length * series.length }),
       grid: { left: 52, right: 52, top: 12, bottom: 28 },
-      tooltip: { trigger: 'axis', backgroundColor: 'rgba(14,16,24,0.95)', borderColor: '#2f3446', textStyle: { color: '#d6dae6', fontSize: 11 } },
-      xAxis: { type: 'category', data: fechas, axisLabel: { color: '#8b90a3', fontSize: 10 }, axisLine: { lineStyle: { color: '#272b38' } }, axisTick: { show: false } },
+      xAxis: ejeCategoria(fechas),
       yAxis: [
-        { type: 'value', name: 'miles de millones USD', nameTextStyle: { color: '#6f7a93', fontSize: 10 }, axisLabel: { color: '#8b90a3', fontSize: 10 }, splitLine: { lineStyle: { color: '#1e222d' } } },
-        { type: 'value', scale: true, name: 'base 100', nameTextStyle: { color: '#6f7a93', fontSize: 10 }, axisLabel: { color: '#8b90a3', fontSize: 10 }, splitLine: { show: false } },
+        ejeValor({ name: 'miles de millones USD' }),
+        ejeValor({ scale: true, name: 'base 100', splitLine: { show: false } }),
       ],
       series,
     }, { replaceMerge: ['series'] });
     ch.current.resize();
   }, [g, d, barras, lineas]);
-  useEffect(() => {
-    const f = () => ch.current?.resize();
-    window.addEventListener('resize', f);
-    return () => { window.removeEventListener('resize', f); ch.current?.dispose(); ch.current = null; };
-  }, []);
+  useEffect(() => () => { ro.current?.disconnect(); ro.current = null; ch.current?.dispose(); ch.current = null; }, []);
 
   const interruptor = (est, set, item) => (
     <button key={item.id} type="button" aria-pressed={!!est[item.id]} onClick={() => set((s) => ({ ...s, [item.id]: !s[item.id] }))}

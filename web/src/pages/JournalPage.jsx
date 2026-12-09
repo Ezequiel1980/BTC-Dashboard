@@ -5,6 +5,9 @@ import { Card } from '../components/shell/AppShell.jsx';
 import KpiCard, { KpiGrid } from '../components/ui/KpiCard.jsx';
 import Badge from '../components/ui/Badge.jsx';
 import CalculadoraRiesgo from '../components/CalculadoraRiesgo.jsx';
+import SerieSvg from '../components/graficos/SerieSvg.jsx';
+import Barra, { BarraV } from '../components/graficos/Barra.jsx';
+import { COLORES } from '../lib/graficos/tema.js';
 import { useMarketSync } from '../hooks/useMarketSync.js';
 
 /** nginx proxea /api/journal/* al contenedor trading-journal en 127.0.0.1:8091. */
@@ -473,31 +476,14 @@ function SummaryTab({ summary, loading, hasTrades }) {
   );
 }
 
-/** Equity acumulada en R. SVG a mano: son pocos puntos y no vale traer una
- *  librería de gráficos para una línea. */
+/** Equity acumulada en R: área suave con el cero marcado, entrada animada y cruz de lectura (SerieSvg). */
 function EquityR({ datos }) {
   const pts = datos.puntos;
-  const W = 760;
-  const H = 180;
-  const pad = 8;
-
-  const valores = pts.map((p) => p.acumulado);
-  const min = Math.min(0, ...valores);
-  const max = Math.max(0, ...valores);
-  const span = max - min || 1;
-
-  const x = (i) => pad + (i / Math.max(1, pts.length - 1)) * (W - 2 * pad);
-  const y = (v) => pad + (1 - (v - min) / span) * (H - 2 * pad);
-
-  const d = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${x(i).toFixed(1)} ${y(p.acumulado).toFixed(1)}`).join(' ');
-  const cero = y(0);
-
   return (
     <div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ height: 180 }}>
-        <line x1={pad} y1={cero} x2={W - pad} y2={cero} stroke="#3a3f52" strokeWidth="1" strokeDasharray="3 3" />
-        <path d={d} fill="none" stroke={datos.r_final >= 0 ? '#26a69a' : '#ef5350'} strokeWidth="1.6" />
-      </svg>
+      <SerieSvg datos={pts.map((p) => p.acumulado)} fechas={pts.map((p) => String(p.fecha).slice(0, 16))} altura={180} cero
+                color={datos.r_final >= 0 ? COLORES.pos : COLORES.neg} etiqueta="Equity acumulada en R"
+                formato={(v) => fmtR(v)} />
       <div className="flex flex-wrap gap-x-6 gap-y-1 text-[11px] text-faint">
         <span>final <strong className={pnlTone(datos.r_final)}>{fmtR(datos.r_final)}</strong></span>
         <span>pico {fmtR(datos.r_pico)}</span>
@@ -522,10 +508,7 @@ function HistogramaR({ datos }) {
         return (
           <div key={c.desde} className="flex flex-1 flex-col items-center justify-end gap-1" title={`${c.n} operaciones entre ${c.desde}R y ${c.hasta}R`}>
             {c.n > 0 && <span className="text-[9px] text-faint">{c.n}</span>}
-            <div
-              className={`w-full rounded-sm ${perdida ? 'bg-bear/70' : 'bg-bull/70'}`}
-              style={{ height: Math.max(c.n > 0 ? 2 : 0, alto) }}
-            />
+            <BarraV alto={Math.max(c.n > 0 ? 2 : 0, alto)} className={`rounded-sm ${perdida ? 'bg-bear/70' : 'bg-bull/70'}`} />
             <span className="text-[8px] text-faint">{c.desde}</span>
           </div>
         );
@@ -567,10 +550,7 @@ function BarList({ rows }) {
             {fmtUsd(r.pnl)}
           </div>
           <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-surface-3">
-            <div
-              className={`h-full rounded-full ${r.pnl >= 0 ? 'bg-bull' : 'bg-bear'}`}
-              style={{ width: `${(Math.abs(r.pnl) / max) * 100}%` }}
-            />
+            <Barra pct={(Math.abs(r.pnl) / max) * 100} className={`rounded-full ${r.pnl >= 0 ? 'bg-bull' : 'bg-bear'}`} />
           </div>
         </div>
       ))}

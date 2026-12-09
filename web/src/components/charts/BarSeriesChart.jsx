@@ -1,4 +1,7 @@
 import { useEffect, useRef } from 'react';
+import { COLORES, MOVIMIENTO } from '../../lib/graficos/tema.js';
+import { animar, debeAnimar } from '../../lib/graficos/movimiento.js';
+import { alCargarFuentes, conAlfa, fuenteCanvas } from '../../lib/graficos/canvas.js';
 
 /**
  * Serie de barras divergentes alrededor del cero (flujos diarios de ETF).
@@ -7,6 +10,9 @@ import { useEffect, useRef } from 'react';
  * Con SVG serían 180 nodos en el DOM para algo que no necesita ser
  * interactivo por elemento; el hover se resuelve con una sola búsqueda por
  * índice sobre el ancho.
+ *
+ * La primera vez las barras crecen desde el cero (sólo si el usuario no pidió menos movimiento). El estado final es el dato
+ * exacto; redimensionar redibuja ese estado final sin animar. Las barras no se suavizan nunca: cada una es un valor.
  */
 export default function BarSeriesChart({
   data,
@@ -18,13 +24,15 @@ export default function BarSeriesChart({
   const canvasRef = useRef(null);
   const wrapRef = useRef(null);
   const tipRef = useRef(null);
+  const yaEntro = useRef(false);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     const wrap = wrapRef.current;
-    if (!canvas || !wrap || !data?.length) return;
+    if (!canvas || !wrap || !data?.length) return undefined;
 
-    const draw = () => {
+    /** p = 0..1: cuánto de su altura final tiene cada barra. */
+    const draw = (p = 1) => {
       const cssW = wrap.clientWidth;
       const cssH = height;
       const dpr = window.devicePixelRatio || 1;
@@ -46,7 +54,7 @@ export default function BarSeriesChart({
       const slot = cssW / data.length;
       const barW = Math.max(1, slot * 0.7);
 
-      ctx.strokeStyle = 'rgba(255,255,255,.14)';
+      ctx.strokeStyle = conAlfa(COLORES.cruz, 0.18);
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(0, zeroY + 0.5);
@@ -55,13 +63,13 @@ export default function BarSeriesChart({
 
       data.forEach((d, i) => {
         const v = d[valueKey];
-        const bh = Math.max(0.6, (Math.abs(v) / maxAbs) * (h / 2 - 2));
-        ctx.fillStyle = v >= 0 ? 'rgba(0,230,118,.85)' : 'rgba(255,82,82,.85)';
+        const bh = Math.max(0.6, (Math.abs(v) / maxAbs) * (h / 2 - 2)) * p;
+        ctx.fillStyle = conAlfa(v >= 0 ? COLORES.pos : COLORES.neg, 0.88);
         ctx.fillRect(i * slot + (slot - barW) / 2, v >= 0 ? zeroY - bh : zeroY, barW, bh);
       });
 
-      ctx.fillStyle = 'rgba(138,151,171,.85)';
-      ctx.font = '9px IBM Plex Mono, monospace';
+      ctx.fillStyle = conAlfa(COLORES.eje, 0.9);
+      ctx.font = fuenteCanvas(10);
       ctx.textAlign = 'center';
       const ticks = Math.min(6, data.length);
       for (let t = 0; t < ticks; t++) {
@@ -70,10 +78,18 @@ export default function BarSeriesChart({
       }
     };
 
-    draw();
-    const ro = new ResizeObserver(draw);
-    ro.observe(wrap);
-    return () => ro.disconnect();
+    let cancelar = null;
+    if (!yaEntro.current && debeAnimar(data.length)) {
+      yaEntro.current = true;
+      cancelar = animar({ duracion: MOVIMIENTO.entrada, alCuadro: draw });
+    } else {
+      yaEntro.current = true;
+      draw(1);
+    }
+    alCargarFuentes(() => draw(1));
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => { cancelar?.(); cancelar = null; draw(1); });
+    ro?.observe(wrap);
+    return () => { cancelar?.(); ro?.disconnect(); };
   }, [data, height, valueKey, labelKey]);
 
   const onMove = (e) => {
@@ -85,8 +101,8 @@ export default function BarSeriesChart({
     const i = Math.max(0, Math.min(data.length - 1, Math.floor((x / r.width) * data.length)));
     const row = data[i];
     tip.style.opacity = '1';
-    tip.style.left = `${Math.min(Math.max(0, x - 60), r.width - 120)}px`;
     tip.textContent = `${d_label(row, labelKey)} · ${format(row[valueKey])}`;
+    tip.style.left = `${Math.min(Math.max(0, x - (tip.offsetWidth || 120) / 2), r.width - (tip.offsetWidth || 120))}px`;
   };
 
   if (!data?.length) return null;
@@ -99,10 +115,7 @@ export default function BarSeriesChart({
       onMouseLeave={() => tipRef.current && (tipRef.current.style.opacity = '0')}
     >
       <canvas ref={canvasRef} className="block w-full" />
-      <div
-        ref={tipRef}
-        className="pointer-events-none absolute top-0 w-[120px] rounded border border-line bg-surface-3 px-2 py-1 text-center text-[10px] text-dim opacity-0 transition-opacity"
-      />
+      <div ref={tipRef} className="lt-chart-tip" style={{ top: 0, opacity: 0 }} />
     </div>
   );
 }

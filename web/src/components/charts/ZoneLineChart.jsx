@@ -1,4 +1,8 @@
 import { useEffect, useRef } from 'react';
+import { COLORES, MOVIMIENTO } from '../../lib/graficos/tema.js';
+import { animar, debeAnimar } from '../../lib/graficos/movimiento.js';
+import { usarSuave } from '../../lib/graficos/curvas.js';
+import { alCargarFuentes, conAlfa, fuenteCanvas, trazarEnCanvas } from '../../lib/graficos/canvas.js';
 
 /**
  * Línea sobre bandas de zona horizontales (Fear & Greed).
@@ -7,28 +11,33 @@ import { useEffect, useRef } from 'react';
  * alternative.me clasifica el índice, así que leer en qué franja cae la
  * línea equivale a leer la etiqueta ("Miedo extremo", "Codicia"…) sin tener
  * que mostrarla en texto.
+ *
+ * La línea se revela de izquierda a derecha la primera vez (sólo si el usuario no pidió menos movimiento) y es una curva
+ * monótona cuando hay aire entre puntos: pasa por cada dato y no inventa extremos. Redimensionar redibuja el estado final.
  */
 const ZONES = [
-  [0, 25, 'rgba(255,82,82,.14)'],
-  [25, 45, 'rgba(255,179,0,.11)'],
-  [45, 55, 'rgba(138,151,171,.08)'],
-  [55, 75, 'rgba(0,230,118,.09)'],
-  [75, 100, 'rgba(0,230,118,.17)'],
+  [0, 25, conAlfa(COLORES.neg, 0.14)],
+  [25, 45, conAlfa(COLORES.warn, 0.11)],
+  [45, 55, conAlfa(COLORES.eje, 0.08)],
+  [55, 75, conAlfa(COLORES.pos, 0.09)],
+  [75, 100, conAlfa(COLORES.pos, 0.17)],
 ];
 
-const colorFor = (v) => (v < 20 ? '#ff5252' : v < 40 ? '#ffb300' : v < 60 ? '#8a97ab' : '#00e676');
+const colorFor = (v) => (v < 20 ? COLORES.neg : v < 40 ? COLORES.warn : v < 60 ? COLORES.eje : COLORES.pos);
 
 export default function ZoneLineChart({ data, height = 130, min = 0, max = 100 }) {
   const canvasRef = useRef(null);
   const wrapRef = useRef(null);
   const tipRef = useRef(null);
+  const yaEntro = useRef(false);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     const wrap = wrapRef.current;
-    if (!canvas || !wrap || !data || data.length < 2) return;
+    if (!canvas || !wrap || !data || data.length < 2) return undefined;
 
-    const draw = () => {
+    /** p = 0..1: cuánto de la línea se ve (1 = el dato completo). */
+    const draw = (p = 1) => {
       const cssW = wrap.clientWidth;
       const cssH = height;
       const dpr = window.devicePixelRatio || 1;
@@ -53,20 +62,30 @@ export default function ZoneLineChart({ data, height = 130, min = 0, max = 100 }
         ctx.fillRect(0, yFor(hi), cssW, yFor(lo) - yFor(hi));
       });
 
+      const pts = data.map((d, i) => ({ x: xFor(i), y: yFor(d.value) }));
+      ctx.save();
       ctx.beginPath();
-      data.forEach((d, i) => (i === 0 ? ctx.moveTo(xFor(i), yFor(d.value)) : ctx.lineTo(xFor(i), yFor(d.value))));
-      ctx.strokeStyle = '#ffb300';
-      ctx.lineWidth = 1.5;
+      ctx.rect(0, 0, cssW * p, cssH);
+      ctx.clip();
+      ctx.beginPath();
+      trazarEnCanvas(ctx, pts, usarSuave(data.length, cssW));
+      ctx.strokeStyle = COLORES.serie[0];
+      ctx.lineWidth = 1.8;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
       ctx.stroke();
+      ctx.restore();
 
-      const last = data[data.length - 1];
-      ctx.fillStyle = colorFor(last.value);
-      ctx.beginPath();
-      ctx.arc(xFor(data.length - 1), yFor(last.value), 2.6, 0, Math.PI * 2);
-      ctx.fill();
+      if (p >= 1) {
+        const last = data[data.length - 1];
+        ctx.fillStyle = colorFor(last.value);
+        ctx.beginPath();
+        ctx.arc(xFor(data.length - 1), yFor(last.value), 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
-      ctx.fillStyle = 'rgba(138,151,171,.85)';
-      ctx.font = '9px IBM Plex Mono, monospace';
+      ctx.fillStyle = conAlfa(COLORES.eje, 0.9);
+      ctx.font = fuenteCanvas(10);
       ctx.textAlign = 'center';
       const ticks = Math.min(6, data.length);
       for (let t = 0; t < ticks; t++) {
@@ -75,10 +94,18 @@ export default function ZoneLineChart({ data, height = 130, min = 0, max = 100 }
       }
     };
 
-    draw();
-    const ro = new ResizeObserver(draw);
-    ro.observe(wrap);
-    return () => ro.disconnect();
+    let cancelar = null;
+    if (!yaEntro.current && debeAnimar(data.length)) {
+      yaEntro.current = true;
+      cancelar = animar({ duracion: MOVIMIENTO.entrada, alCuadro: draw });
+    } else {
+      yaEntro.current = true;
+      draw(1);
+    }
+    alCargarFuentes(() => draw(1));
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => { cancelar?.(); cancelar = null; draw(1); });
+    ro?.observe(wrap);
+    return () => { cancelar?.(); ro?.disconnect(); };
   }, [data, height, min, max]);
 
   const onMove = (e) => {
@@ -89,8 +116,8 @@ export default function ZoneLineChart({ data, height = 130, min = 0, max = 100 }
     const x = e.clientX - r.left;
     const i = Math.max(0, Math.min(data.length - 1, Math.round((x / r.width) * (data.length - 1))));
     tip.style.opacity = '1';
-    tip.style.left = `${Math.min(Math.max(0, x - 55), r.width - 110)}px`;
     tip.textContent = `${data[i].date} · ${data[i].value}`;
+    tip.style.left = `${Math.min(Math.max(0, x - (tip.offsetWidth || 110) / 2), r.width - (tip.offsetWidth || 110))}px`;
   };
 
   if (!data || data.length < 2) return null;
@@ -103,10 +130,7 @@ export default function ZoneLineChart({ data, height = 130, min = 0, max = 100 }
       onMouseLeave={() => tipRef.current && (tipRef.current.style.opacity = '0')}
     >
       <canvas ref={canvasRef} className="block w-full" />
-      <div
-        ref={tipRef}
-        className="pointer-events-none absolute top-0 w-[110px] rounded border border-line bg-surface-3 px-2 py-1 text-center text-[10px] text-dim opacity-0 transition-opacity"
-      />
+      <div ref={tipRef} className="lt-chart-tip" style={{ top: 0, opacity: 0 }} />
     </div>
   );
 }

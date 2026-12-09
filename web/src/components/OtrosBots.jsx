@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import SerieSvg from './graficos/SerieSvg.jsx';
+import { COLORES } from '../lib/graficos/tema.js';
 
 /**
  * OtrosBots — los bots que NO operan en el exchange, debajo del LIQ-Bot.
@@ -146,12 +148,13 @@ function Curva({ puntos, campo, color }) {
   );
 }
 
-function Tarjeta({ bot, children }) {
+function Tarjeta({ bot, children, nombre, descripcion }) {
   const esperando = bot.estado === 'esperando_primer_dato';
+  const texto = descripcion === undefined ? bot.descripcion : descripcion;
   return (
     <section className="lt-card p-4">
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        <h3 className="text-sm font-semibold text-slate-200">{bot.nombre}</h3>
+        <h3 className="text-sm font-semibold text-slate-200">{nombre ?? bot.nombre}</h3>
         <Insignia tipo={esperando ? 'espera' : 'ok'}>
           {esperando ? 'esperando el primer dato' : bot.estado === 'recolectando' ? 'recolectando' : 'activo'}
         </Insignia>
@@ -159,7 +162,7 @@ function Tarjeta({ bot, children }) {
           {bot.dinero === 'simulado' ? 'simulado' : 'sin dinero'}
         </Insignia>
       </div>
-      <p className="mb-3 text-xs leading-relaxed text-slate-500">{bot.descripcion}</p>
+      {texto != null && <p className="mb-3 text-xs leading-relaxed text-slate-500">{texto}</p>}
       {children}
     </section>
   );
@@ -263,52 +266,102 @@ function PaperAB({ bot }) {
   );
 }
 
+/** Nombre legible de cada regla de tendencia (el id técnico queda como dato secundario). */
+const REGLAS = {
+  T2_N20_LF_vt: { nombre: 'Ruptura de 20 días', que: 'Entra cuando el cierre supera el máximo de los últimos 20 días; sale cuando cae bajo el mínimo de los últimos 10.' },
+  T2_N55_LF_vt: { nombre: 'Ruptura de 55 días', que: 'Igual, pero con 55 días (sale bajo el mínimo de los últimos 27): reacciona más lento.' },
+  T1_k50_LF_vt: { nombre: 'Retorno de 50 días', que: 'Está dentro mientras el cierre de hoy sea mayor que el de hace 50 días; si no, afuera.' },
+};
+const pos = (v) => (v == null ? '—' : v ? `${(v * 100).toFixed(0)}%` : 'fuera');
+
+/** Una regla: posición de hoy, tres cifras y su curva chica. */
+function ReglaTendencia({ c }) {
+  const r = REGLAS[c.id] || { nombre: c.id, que: '' };
+  const curva = c.curva?.length > 1 ? c.curva : null;
+  const ventaja = c.retorno_pct != null && c.referencia_bh_pct != null ? c.retorno_pct - c.referencia_bh_pct : null;
+  return (
+    <div className="rounded border border-white/5 bg-white/[0.02] p-3" data-testid={`tendencia-${c.id}`}>
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-xs font-semibold text-slate-200" title={r.que}>{r.nombre}</span>
+        <span className="font-mono text-[10px] text-slate-600" title="identificador técnico">{c.id}</span>
+      </div>
+      <p className="mt-1 text-[11px] text-slate-400">
+        Hoy: BTC <b className="text-slate-200">{pos(c.posicion_hoy?.btc)}</b> · ETH <b className="text-slate-200">{pos(c.posicion_hoy?.eth)}</b>
+        <span className="text-slate-600"> del capital</span>
+      </p>
+      {c.dias > 0 && (
+        <dl className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
+          <div><dt className="text-slate-500">retorno</dt><dd className={`font-mono text-sm font-semibold ${tono(c.retorno_pct)}`}>{fmtPct(c.retorno_pct)}</dd></div>
+          <div title="Comprar BTC y ETH 50/50 y no tocar, en los mismos días">
+            <dt className="text-slate-500">comprar y mantener</dt>
+            <dd className={`font-mono text-sm ${tono(c.referencia_bh_pct)}`}>{fmtPct(c.referencia_bh_pct)}</dd>
+          </div>
+          <div title="La peor caída desde un máximo, en el período">
+            <dt className="text-slate-500">peor caída</dt>
+            <dd className="font-mono text-sm text-slate-200">{fmtNum(c.drawdown_pct)}%
+              {c.referencia_bh_dd_pct != null && <span className="text-slate-600"> ({fmtNum(c.referencia_bh_dd_pct)}%)</span>}</dd>
+          </div>
+        </dl>
+      )}
+      {curva ? (
+        <div className="mt-2">
+          <SerieSvg datos={curva.map((p) => p.pct)} fechas={curva.map((p) => p.t)} altura={52} cero color={ventaja != null && ventaja < 0 ? COLORES.warn : COLORES.serie[0]}
+                    formato={(v) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(2)}%`} etiqueta={`Retorno acumulado de ${r.nombre}`} />
+          <p className="mt-0.5 text-[10px] text-slate-600">{c.dias} días · retorno acumulado desde el 13/11/2026</p>
+        </div>
+      ) : (
+        <p className="mt-2 text-[11px] text-slate-600">{c.dias > 0 ? 'todavía hay pocos días para una curva' : 'sin días registrados todavía'}</p>
+      )}
+    </div>
+  );
+}
+
 function Tendencia({ bot }) {
   const esperando = bot.estado === 'esperando_primer_dato';
   const [ver, setVer] = useState(false);
   return (
-    <Tarjeta bot={bot}>
-      <div className="space-y-2">
-        {bot.configs.map((c) => (
-          <div key={c.id} className="rounded border border-white/5 bg-white/[0.02] p-2">
-            <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-              <span className="font-mono text-slate-200">{c.id}</span>
-              <span className="text-slate-400">
-                hoy: BTC {c.posicion_hoy ? (c.posicion_hoy.btc ? `${(c.posicion_hoy.btc * 100).toFixed(0)}% del capital` : 'fuera') : '—'}
-                {' · '}ETH {c.posicion_hoy ? (c.posicion_hoy.eth ? `${(c.posicion_hoy.eth * 100).toFixed(0)}% del capital` : 'fuera') : '—'}
-              </span>
-            </div>
-            {c.dias > 0 && (
-              <div className="mt-1 grid gap-x-4 gap-y-0.5 text-[11px] sm:grid-cols-4">
-                <span className="text-slate-500">{c.dias} días</span>
-                <span>retorno <b className={tono(c.retorno_pct)}>{fmtPct(c.retorno_pct)}</b></span>
-                <span>caída máx. <b className="text-slate-200">{fmtNum(c.drawdown_pct)}%</b></span>
-                <span title="Comprar y mantener 50/50 BTC y ETH en los mismos días">
-                  comprar y mantener <b className={tono(c.referencia_bh_pct)}>{fmtPct(c.referencia_bh_pct)}</b>
-                </span>
-              </div>
-            )}
-            {c.curva?.length > 1 && <Curva puntos={c.curva} campo="pct" color="#34d399" />}
-          </div>
-        ))}
+    <Tarjeta bot={bot} nombre="Seguir la tendencia de BTC y ETH (sombra)" descripcion={null}>
+      <div className="space-y-2 text-xs leading-relaxed text-slate-400" data-testid="tendencia-explica">
+        <p>
+          <b className="text-slate-200">Qué es. </b>Un experimento en papel, sin dinero ni órdenes. Prueba una idea simple: estar dentro de BTC y ETH mientras
+          el precio viene subiendo y quedarse afuera (en efectivo) cuando deja de subir. Son tres versiones de esa regla; abajo, cada una con la posición que
+          tendría hoy.
+        </p>
+        <p>
+          <b className="text-slate-200">Para qué sirve. </b>Para saber con datos, y no con intuición, si seguir la tendencia le gana a comprar y mantener, o al menos
+          aguanta caídas más chicas. Con la volatilidad objetivo, cuando el mercado está más agitado la regla entra con menos capital.
+        </p>
+        <p>
+          <b className="text-slate-200">Cómo leerlo. </b>Cada día se anota la posición y se calcula cuánto habría ganado o perdido. Si el <i>retorno</i> iguala o supera a
+          <i> comprar y mantener</i> con una <i>peor caída</i> menor (entre paréntesis, la de comprar y mantener), la regla ayuda. Todavía no se puede concluir:
+          {' '}<span className="text-slate-300">{bot.veredicto}</span>
+        </p>
+      </div>
+      <div className="mt-3 grid gap-3 md:grid-cols-3">
+        {bot.configs.map((c) => <ReglaTendencia key={c.id} c={c} />)}
       </div>
       {esperando && (
         <p className="mt-2 text-xs text-amber-200/80">
-          El primer registro es el {bot.primer_registro}. Mientras tanto se muestra qué posición tendría
-          cada una hoy (las tres siguen fuera del mercado: BTC viene bajando).
+          El primer registro es el {bot.primer_registro}. Mientras tanto se muestra qué posición tendría cada una hoy.
         </p>
       )}
       {bot.operaciones?.length > 0 && (
         <div className="mt-3">
           <button type="button" onClick={() => setVer((v) => !v)} className="text-xs text-sky-300 hover:text-sky-200">
-            {ver ? 'ocultar operaciones' : `ver las últimas ${bot.operaciones.length} operaciones`}
+            {ver ? 'ocultar cambios de posición' : `ver los últimos ${bot.operaciones.length} cambios de posición`}
           </button>
           {ver && (
             <table className="mt-2 w-full text-[11px]">
+              <thead className="text-slate-500">
+                <tr className="text-left">
+                  <th className="pr-2 font-normal">fecha</th><th className="pr-2 font-normal">regla</th><th className="pr-2 font-normal">activo</th>
+                  <th className="pr-2 font-normal">posición</th><th className="text-right font-normal">precio</th>
+                </tr>
+              </thead>
               <tbody className="font-mono text-slate-300">
                 {bot.operaciones.map((o, i) => (
                   <tr key={i} className="border-t border-white/5">
-                    <td className="py-1 pr-2">{o.fecha}</td><td className="pr-2">{o.config}</td>
+                    <td className="py-1 pr-2">{o.fecha}</td><td className="pr-2">{REGLAS[o.config]?.nombre ?? o.config}</td>
                     <td className="pr-2">{o.activo}</td>
                     <td className="pr-2">{(o.de * 100).toFixed(0)}% → {(o.a * 100).toFixed(0)}%</td>
                     <td className="text-right">{fmtNum(o.precio, 1)}</td>
@@ -319,7 +372,6 @@ function Tendencia({ bot }) {
           )}
         </div>
       )}
-      <p className="mt-3 text-[11px] leading-relaxed text-slate-600">{bot.veredicto}</p>
     </Tarjeta>
   );
 }

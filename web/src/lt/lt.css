@@ -478,3 +478,30 @@
 .lt-app table:not(.lt-table) tbody tr:hover td { background: var(--bg-hover); }
 .lt-app table:not(.lt-table) tbody tr:last-child td { border-bottom: 0; }
 .lt-table .lt-secondary { color: var(--tx-secondary); }
+
+/* ---------- Añadido: gráficos ----------
+   SOLO tokens y clases nuevas; ninguno de los de arriba se modifica (el mapa no lee estas variables).
+   Espejo en JS: src/lib/graficos/tema.js (tema.test.mjs verifica que no se separen). */
+:root {
+  --ch-5: #E8A05C; --ch-6: #7FD1A0; --ch-7: #E58FB3; --ch-8: #9AA7BD;
+  --motion-enter: 480ms; --motion-update: 280ms; --motion-hover: 120ms;
+  --ease-out: cubic-bezier(.22,1,.36,1);
+}
+@keyframes lt-trazar { to { stroke-dashoffset: 0; } }
+@keyframes lt-aparecer { to { opacity: 1; } }
+/* La línea se dibuja con pathLength="1": la entrada no depende del largo real del trazo. */
+.lt-chart-linea-entra { stroke-dasharray: 1; stroke-dashoffset: 1; animation: lt-trazar var(--motion-enter) var(--ease-out) forwards; }
+.lt-chart-area-entra { opacity: 0; animation: lt-aparecer var(--motion-enter) var(--ease-out) 120ms forwards; }
+.lt-chart-tip { position: absolute; z-index: 5; pointer-events: none; padding: 4px 8px; border-radius: var(--r-md); background: var(--bg-raised); box-shadow: var(--sh-2); color: var(--tx-primary); font-family: var(--ff-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-2xs); line-height: 1.4; white-space: nowrap; transition: opacity var(--motion-hover) ease-out; }
+.lt-chart-tip__fecha { color: var(--tx-muted); }
+/* Barras partidas (largo/corto): cuando cambia el dato, el reparto se desliza en vez de saltar. */
+.lt-ancho { transition: width var(--motion-update) var(--ease-out); }
+/* Barras de HTML: crecen con transform (lo resuelve el compositor, no recalcula el layout como width). */
+.lt-bar { transform-origin: left center; transition: transform var(--motion-update) var(--ease-out); }
+.lt-bar--v { transform-origin: center bottom; }
+@media (prefers-reduced-motion: reduce) {
+  .lt-chart-linea-entra, .lt-chart-area-entra { animation: none; stroke-dashoffset: 0; opacity: 1; }
+  .lt-bar, .lt-chart-tip, .lt-ancho { transition: none; }
+}
+html.lt-sin-movimiento .lt-chart-linea-entra, html.lt-sin-movimiento .lt-chart-area-entra { animation: none; stroke-dashoffset: 0; opacity: 1; }
+html.lt-sin-movimiento .lt-bar, html.lt-sin-movimiento .lt-chart-tip, html.lt-sin-movimiento .lt-ancho { transition: none; }

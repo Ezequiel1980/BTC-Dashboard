@@ -39,6 +39,7 @@ investigacion/  código y resultados de los estudios        docs/  documentació
 - **Lo predictivo se valida con las tres puertas** de `validacion.py` (permutación, PBO contra ruido, stress) y siempre contra la tasa base. Casi nada pasó: ver [docs/VALIDACION_LIQUIDEZ.md](docs/VALIDACION_LIQUIDEZ.md).
 - **Telegram es solo del bot**: ninguna otra pieza manda mensajes.
 - **Una sola definición de R** (neto de comisiones y deslizamiento) en todos los bots; ver [docs/SIMULADORES.md](docs/SIMULADORES.md).
+- **Gráficos nuevos usan `web/src/lib/graficos/` y `components/graficos/` (SerieSvg, Barra)**, no colores a mano: la curva es monótona (no inventa extremos), la animación nunca cambia el dato y se apaga con `prefers-reduced-motion` o el interruptor "Movimiento" de la barra superior. El mapa queda fuera de este sistema.
 - Binance comparte IP con el navegador y la VM: todo pedido pasa por `binance_cliente.py` y los crons evitan el minuto 0.
 
 ## Desarrollo

@@ -100,7 +100,8 @@ const PAGES = [
       '/api/analisis-macro.json': 'dev-data/analisis-macro.json',
       '/api/analisis-macro-semanal.json': 'dev-data/analisis-macro-semanal.json',
     } },
-  { entry: 'src/main-bot.jsx', label: 'LIQ-Bot', fixtures: {
+  // El fixture trae una virtual: el historial de la cuenta demo no la lista y avisa cuántas oculta.
+  { entry: 'src/main-bot.jsx', label: 'LIQ-Bot', debeContener: 'virtuales no se listan', fixtures: {
       '/api/liq-levels.json': 'dev-data/liq-levels.json',
       '/api/informe.json': 'dev-data/informe-data.json',
       '/api/ciclo.json': 'dev-data/cycle-data.json',
@@ -113,7 +114,7 @@ const PAGES = [
 // Las pestañas del LIQ-Bot viajan en el hash: cada una se monta aparte, porque la de por defecto no ejercita
 // el código de las otras dos (un error ahí no aparecería hasta que alguien haga clic).
 const bot = PAGES.find((p) => p.entry === 'src/main-bot.jsx');
-PAGES.push({ ...bot, label: 'LIQ-Bot · Análisis', hash: '#analisis' },
+PAGES.push({ ...bot, label: 'LIQ-Bot · Análisis', hash: '#analisis', debeContener: null },
            // Investigación vive en su propia página; reusa los JSON del bot (el shell pide los mismos).
            { entry: 'src/main-investigacion.jsx', label: 'Investigación', fixtures: bot.fixtures });
 // Mapa avanzado: la pestaña "calor" viaja en el hash; la de por defecto (simple) no ejercita el código de la otra.
@@ -136,6 +137,8 @@ PAGES.push({ entry: 'src/main-brief.jsx', label: 'Reporte matutino', debeContene
 // Contexto: la pestaña "Macro y liquidez" viaja en el hash y se monta aparte (la de por defecto no ejercita su código).
 const contexto = PAGES.find((p) => p.entry === 'src/main-contexto.jsx');
 PAGES.push({ ...contexto, label: 'Contexto · Macro', hash: '#macro', debeContener: 'Liquidez neta de la Fed' });
+// La pestaña del ciclo (GexProfile, SignalChecklist) tampoco se montaba nunca.
+PAGES.push({ ...contexto, label: 'Contexto · Ciclo', hash: '#ciclo' });
 // Pestañas del Journal que se eligen por estado: se mueven con un clic.
 const journal = PAGES.find((p) => p.entry === 'src/main-journal.jsx');
 PAGES.push({ ...journal, label: 'Journal · Calculadora', clic: 'Calculadora', debeContener: 'Aciertos mínimos' });

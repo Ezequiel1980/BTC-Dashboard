@@ -1,3 +1,5 @@
+import Barra from '../graficos/Barra.jsx';
+
 /**
  * Perfil de gamma por strike — dónde se concentra la exposición, no sólo el
  * número neto total. Verde = ese strike suma gamma positiva bajo la
@@ -49,14 +51,7 @@ export default function GexProfile({ profile, spot }) {
               ${Math.round(r.strike).toLocaleString('en-US')}
             </span>
             <div className="relative h-3 flex-1 overflow-hidden rounded bg-surface-3">
-              <div
-                className="h-full rounded"
-                style={{
-                  width: `${widthPct}%`,
-                  background: isBull ? 'var(--color-bull)' : 'var(--color-bear)',
-                  opacity: isNearest ? 0.95 : 0.6,
-                }}
-              />
+              <Barra pct={widthPct} color={isBull ? 'var(--color-bull)' : 'var(--color-bear)'} opacidad={isNearest ? 0.95 : 0.6} className="rounded" />
             </div>
             {isNearest && (
               <span className="shrink-0 text-[9px] uppercase tracking-wide text-info">spot</span>

@@ -441,8 +441,8 @@ function PosicionesCard({ data }) {
                   <span className="tabular text-dim">cuenta {fmtUsd(w.perps_account_value)}</span>
                   <span className="tabular text-dim">expuesta {fmtUsd(total)}</span>
                   <span className="flex w-28 items-center" title={`Largo ${fmtUsd(w.long_usd)} · Corto ${fmtUsd(w.short_usd)}`}>
-                    <span className="h-1.5 bg-bull" style={{ width: `${sesgo}%` }} />
-                    <span className="h-1.5 bg-bear" style={{ width: `${100 - sesgo}%` }} />
+                    <span className="lt-ancho h-1.5 bg-bull" style={{ width: `${sesgo}%` }} />
+                    <span className="lt-ancho h-1.5 bg-bear" style={{ width: `${100 - sesgo}%` }} />
                   </span>
                   <span className={`tabular font-semibold ${(w.unrealized_pnl || 0) >= 0 ? 'text-bull' : 'text-bear'}`}>
                     {fmtPnl(w.unrealized_pnl)} no realizado
@@ -777,8 +777,8 @@ function SideBar({ longUsd = 0, shortUsd = 0 }) {
   const longPct = (longUsd / total) * 100;
   return (
     <div className="flex h-1.5 overflow-hidden rounded-full bg-surface-3">
-      <div className="bg-bull" style={{ width: `${longPct}%` }} title={`Largo ${fmtUsd(longUsd)}`} />
-      <div className="bg-bear" style={{ width: `${100 - longPct}%` }} title={`Corto ${fmtUsd(shortUsd)}`} />
+      <div className="lt-ancho bg-bull" style={{ width: `${longPct}%` }} title={`Largo ${fmtUsd(longUsd)}`} />
+      <div className="lt-ancho bg-bear" style={{ width: `${100 - longPct}%` }} title={`Corto ${fmtUsd(shortUsd)}`} />
     </div>
   );
 }

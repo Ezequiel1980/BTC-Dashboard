@@ -817,6 +817,49 @@
     "liquidez": null,
     "libro_en_entrada": null
    }
+  },
+  {
+   "id": "virt-ejemplo-1",
+   "abierto": "2026-10-15 19:46",
+   "cerrado": null,
+   "symbol": "BTCUSDT",
+   "setup": "A",
+   "side": "short",
+   "modo": "VIRTUAL",
+   "virtual": true,
+   "variantes": {},
+   "entrada_planeada": 82535.2,
+   "entrada_real": 82535.2,
+   "slippage_pct": null,
+   "salida": null,
+   "motivo_cierre": "prueba de circuito del 2026-10-15: se colocó con --saltear-horario dentro de la ventana vetada, así que no mide el setup y no entra al scorecard",
+   "rr_planeado": 4.728937728937761,
+   "r_multiple": null,
+   "pnl_usd": null,
+   "riesgo_usd": 1.97,
+   "duracion_horas": null,
+   "detalle": {
+    "atr": {
+     "ok": true,
+     "atr": 167.47857143,
+     "atr_pct": 0.203,
+     "stop_original": 82780.9,
+     "stop_en_atr": 1.47,
+     "ajustado": false,
+     "rr_final": 4.728937728937761
+    },
+    "sesgo": null,
+    "sesgo_btc": null,
+    "regimen_informe": null,
+    "nivel": 81124.96,
+    "nivel_medido": true,
+    "basis": 6.1e-05,
+    "correlacion_btc": null,
+    "scorecard": null,
+    "confluencias": [],
+    "liquidez": null,
+    "libro_en_entrada": null
+   }
   }
  ],
  "series": {

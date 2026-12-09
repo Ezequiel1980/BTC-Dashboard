@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { fijarMovimientoReducido, movimientoDelSistema, movimientoReducido } from '../../lib/graficos/movimiento.js';
 import { useMarketStore } from '../../store/marketStore.js';
 import { useDashboardFeed } from '../../hooks/useDashboardFeed.js';
 import { MODULES } from '../shell/Sidebar.jsx';
@@ -31,6 +32,11 @@ export default function LtShell({ title, activeHref, children, wide = false }) {
   const [abierto, setAbierto] = useState(false);
   // Menú lateral contraído a un riel de iconos (sólo escritorio): deja el ancho para el mapa. Se recuerda entre visitas.
   const [riel, setRiel] = useState(() => { try { return window.localStorage.getItem('lt.sidebar.riel') === '1'; } catch { return false; } });
+  // Interruptor de movimiento de los gráficos (no afecta al mapa): se recuerda entre visitas y se aplica a <html> al cargar.
+  const sistemaReduce = movimientoDelSistema();
+  const [reducido, setReducido] = useState(() => movimientoReducido());
+  useEffect(() => { document.documentElement.classList.toggle('lt-sin-movimiento', reducido); }, [reducido]);
+  const alternarMovimiento = () => { const n = !reducido; fijarMovimientoReducido(n); setReducido(n); };
   const alternarRiel = () => setRiel((v) => { const n = !v; try { window.localStorage.setItem('lt.sidebar.riel', n ? '1' : '0'); } catch { /* sin almacenamiento sigue andando */ } return n; });
 
   return (
@@ -88,6 +94,17 @@ export default function LtShell({ title, activeHref, children, wide = false }) {
             </button>
             <h1 className="lt-topbar__title">{title}</h1>
             <Cinta />
+            <button
+              className="lt-btn lt-btn--ghost"
+              type="button"
+              aria-pressed={!reducido}
+              disabled={sistemaReduce}
+              title={sistemaReduce ? 'Tu sistema ya pide menos movimiento' : reducido ? 'Activar las animaciones de los gráficos' : 'Desactivar las animaciones de los gráficos'}
+              onClick={alternarMovimiento}
+              data-testid="lt-movimiento"
+            >
+              Movimiento: {reducido || sistemaReduce ? 'no' : 'sí'}
+            </button>
           </div>
         </header>
         <Senales />

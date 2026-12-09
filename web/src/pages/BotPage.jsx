@@ -3,6 +3,8 @@ import LtShell from '../components/lt/LtShell.jsx';
 import LtTabs from '../components/lt/LtTabs.jsx';
 import Frescura from '../components/lt/Frescura.jsx';
 import BotonReanudar from '../components/BotonReanudar.jsx';
+import SerieSvg from '../components/graficos/SerieSvg.jsx';
+import { BarraV } from '../components/graficos/Barra.jsx';
 
 /**
  * Estado del LIQ-Bot.
@@ -154,17 +156,7 @@ function Curva({ datos, campo, color, etiqueta }) {
       </p>
     );
   }
-
-  const W = 600;
-  const H = 140;
-  const P = 4;
   const vals = datos.map((d) => d[campo]);
-  const min = Math.min(0, ...vals);
-  const max = Math.max(0, ...vals);
-  const rango = max - min || 1;
-  const x = (i) => P + (i * (W - 2 * P)) / Math.max(datos.length - 1, 1);
-  const y = (v) => H - P - ((v - min) / rango) * (H - 2 * P);
-  const puntos = datos.map((d, i) => `${x(i)},${y(d[campo])}`).join(' ');
   const ultimo = vals[vals.length - 1];
 
   return (
@@ -175,13 +167,8 @@ function Curva({ datos, campo, color, etiqueta }) {
           {campo === 'r' ? fmtR(ultimo) : `${fmtUsd(ultimo)} USD`}
         </span>
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" preserveAspectRatio="none">
-        <line
-          x1={P} y1={y(0)} x2={W - P} y2={y(0)}
-          stroke="currentColor" className="text-white/15" strokeDasharray="3 3"
-        />
-        <polyline points={puntos} fill="none" stroke={color} strokeWidth="1.5" />
-      </svg>
+      <SerieSvg datos={vals} fechas={datos.map((d) => d.t)} altura={110} cero color={color} etiqueta={etiqueta}
+                formato={(v) => (campo === 'r' ? fmtR(v) : `${fmtUsd(v)} USD`)} />
     </div>
   );
 }
@@ -198,29 +185,17 @@ function CurvaCuenta({ datos, campo, color, etiqueta }) {
       </p>
     );
   }
-  const W = 600;
-  const H = 140;
-  const P = 4;
   const vals = datos.map((d) => d[campo]);
-  const min = Math.min(...vals);
-  const max = Math.max(...vals);
-  const rango = max - min || 1;
-  const x = (i) => P + (i * (W - 2 * P)) / Math.max(datos.length - 1, 1);
-  const y = (v) => H - P - ((v - min) / rango) * (H - 2 * P);
   const ultimo = vals[vals.length - 1];
   const cambio = ultimo - vals[0];
   // Un hueco de más de 3 h sin registros (el bot frenado no anotaba el saldo hasta 2026-11-15) no se une con una línea
-  // sólida: se dibuja punteado, para que no parezca un dato.
+  // sólida: se dibuja punteado, para que no parezca un dato. SerieSvg corta la línea en `cortes` y dibuja el puente punteado.
   const ms = (t) => Date.parse(String(t).replace(' ', 'T') + ':00');
-  const tramos = [[]];
+  const cortes = [];
   const huecos = [];
   datos.forEach((d, i) => {
     const prev = datos[i - 1];
-    if (prev && ms(d.t) - ms(prev.t) > 3 * 3600_000) {
-      huecos.push([i - 1, i]);
-      tramos.push([]);
-    }
-    tramos[tramos.length - 1].push(`${x(i)},${y(d[campo])}`);
+    if (prev && ms(d.t) - ms(prev.t) > 3 * 3600_000) { huecos.push([i - 1, i]); cortes.push(i); }
   });
   return (
     <div>
@@ -230,13 +205,8 @@ function CurvaCuenta({ datos, campo, color, etiqueta }) {
           {fmtUsd(ultimo)} USD ({cambio >= 0 ? '+' : ''}{fmtUsd(cambio)})
         </span>
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" preserveAspectRatio="none">
-        {tramos.map((t, k) => <polyline key={k} points={t.join(' ')} fill="none" stroke={color} strokeWidth="1.5" />)}
-        {huecos.map(([a, b], k) => (
-          <line key={`h${k}`} x1={x(a)} y1={y(datos[a][campo])} x2={x(b)} y2={y(datos[b][campo])}
-                stroke={color} strokeWidth="1.2" strokeDasharray="3 3" strokeOpacity="0.55" />
-        ))}
-      </svg>
+      <SerieSvg datos={vals} fechas={datos.map((d) => d.t)} altura={110} color={color} cortes={cortes} suave={false} etiqueta={etiqueta}
+                formato={(v) => `${fmtUsd(v)} USD`} />
       {huecos.length > 0 && (
         <p className="mt-0.5 text-[10px] text-amber-300/70">
           Línea punteada: sin registros ({datos[huecos[0][0]].t} a {datos[huecos[0][1]].t}). La VM estuvo suspendida ~13 h
@@ -265,10 +235,7 @@ function Histograma({ datos }) {
         return (
           <div key={cubeta} className="flex flex-1 flex-col items-center gap-1">
             <span className="text-[10px] text-slate-400">{n}</span>
-            <div
-              className={`w-full rounded-t ${negativo ? 'bg-rose-500/40' : 'bg-emerald-500/40'}`}
-              style={{ height: `${(n / max) * 80}px` }}
-            />
+            <BarraV alto={(n / max) * 80} className={`rounded-t ${negativo ? 'bg-rose-500/40' : 'bg-emerald-500/40'}`} />
             <span className="text-[9px] text-slate-500">{cubeta}</span>
           </div>
         );
@@ -488,7 +455,13 @@ function Historial({ hs, publico, whitelist }) {
   const [filtros, setFiltros] = useState({ symbol: '', setup: '', side: '', desde: '' });
   const [abierta, setAbierta] = useState(null);
 
-  const todos = Array.isArray(hs) ? hs : [];
+  // Las virtuales (la variante activa no las tomó, se miden igual para comparar variantes) NO son operaciones de la cuenta demo:
+  // no mueven plata. Siguen contando en el scorecard y en "Variantes de sesgo"; acá se ocultan para que la lista sea sólo lo que
+  // el bot hizo de verdad. Mismo criterio que execution/modos.py: modo VIRTUAL o marca `virtual`.
+  const esVirtual = (t) => t.virtual || t.modo === 'VIRTUAL';
+  const crudo = Array.isArray(hs) ? hs : [];
+  const todos = useMemo(() => crudo.filter((t) => !esVirtual(t)), [hs]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ocultas = crudo.length - todos.length;
 
   // Los simbolos que el bot opera HOY. El historial guarda lo que se opero
   // alguna vez, y despues de achicar la whitelist a BTC/ETH quedaron filas
@@ -521,7 +494,11 @@ function Historial({ hs, publico, whitelist }) {
   const cls = 'rounded border border-white/10 bg-slate-900 px-2 py-1 text-xs text-slate-300';
 
   if (!todos.length) {
-    return <p className="text-sm text-slate-500">Todavia no hay trades cerrados.</p>;
+    return (
+      <p className="text-sm text-slate-500">
+        Todavia no hay trades cerrados de la cuenta demo.{ocultas > 0 ? ` (${ocultas} virtuales no se listan: no movieron plata.)` : ''}
+      </p>
+    );
   }
 
   return (
@@ -544,6 +521,11 @@ function Historial({ hs, publico, whitelist }) {
         <span className="self-center text-xs text-slate-500">
           {filtrados.length} de {todos.length}
         </span>
+        {ocultas > 0 && (
+          <span className="self-center text-xs text-slate-600" title="Las virtuales no se ejecutaron en la cuenta demo; se miden igual en el scorecard y en las variantes de sesgo.">
+            · {ocultas} virtuales no se listan
+          </span>
+        )}
       </div>
 
       <div className="lt-table-wrap">
@@ -582,11 +564,6 @@ function Historial({ hs, publico, whitelist }) {
                         title="fuera de la whitelist: el bot ya no opera este simbolo, la operacion es anterior al cambio"
                       >
                         fuera
-                      </span>
-                    )}
-                    {t.virtual && (
-                      <span className="lt-muted" style={{ marginLeft: 6, fontSize: 11 }} title="virtual: no se ejecuto, se mide igual">
-                        virt
                       </span>
                     )}
                   </td>
@@ -1288,7 +1265,7 @@ export default function BotPage() {
         {/* 5 \u2014 Historial */}
         <Tarjeta
           titulo="Historial"
-          nota="Clic en una fila para ver el contexto completo de la senal. Los marcados 'virt' son virtuales: la variante activa no los tomo, se miden igual para poder comparar las cuatro sobre la misma muestra."
+          nota="Operaciones de la cuenta demo. Clic en una fila para ver el contexto completo de la senal. Las virtuales (la variante activa no las tomo, se miden igual para comparar las cuatro sobre la misma muestra) no se listan aca: no movieron plata; siguen en el scorecard y en Variantes de sesgo."
         >
           <Historial hs={d.historial} publico={publico}
                      whitelist={d.whitelist?.whitelist} />

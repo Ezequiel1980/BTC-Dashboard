@@ -93,8 +93,8 @@ export default function PerfilHyperliquid({ data }) {
                       <span className="tabular w-20 shrink-0 text-right text-faint">{px((f.desde + f.hasta) / 2)}</span>
                       <span className="tabular w-12 shrink-0 text-right text-faint">{pct((f.desde + f.hasta) / 2 / perfil.marca - 1)}</span>
                       <span className="flex h-[10px] flex-1 items-center">
-                        <span className="h-full bg-bull" style={{ width: `${lw}%` }} />
-                        <span className="h-full bg-bear" style={{ width: `${sw}%` }} />
+                        <span className="lt-ancho h-full bg-bull" style={{ width: `${lw}%` }} />
+                        <span className="lt-ancho h-full bg-bear" style={{ width: `${sw}%` }} />
                         {total > 0 && <span className="tabular ml-2 text-dim">{usd(total)}</span>}
                       </span>
                     </div>
