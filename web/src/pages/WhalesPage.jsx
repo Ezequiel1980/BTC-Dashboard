@@ -54,7 +54,7 @@ export function WhalesContent() {
           <p className="text-xs text-bear">No se pudo cargar whale_state.json ({error}).</p>
           <button
             onClick={reload}
-            className="mt-3 rounded-md border border-line px-3 py-1.5 text-[11px] text-dim hover:bg-surface-3 hover:text-txt"
+            className="mt-3 rounded-md border border-line px-3 py-1.5 text-[length:var(--fs-2xs)] text-dim hover:bg-surface-3 hover:text-txt"
           >
             Reintentar
           </button>
@@ -66,7 +66,7 @@ export function WhalesContent() {
             actions={
               <>
                 {stale && <Badge tone="warn">dato viejo · reintentando</Badge>}
-                <span className="text-[10.5px] text-faint">
+                <span className="text-[length:var(--fs-2xs)] text-faint">
                   {data?.updated_at
                     ? `actualizado ${new Date(data.updated_at).toLocaleTimeString('es-AR', {
                         hour: '2-digit',
@@ -110,10 +110,10 @@ export function WhalesContent() {
             </KpiGrid>
 
             <details className="mt-4 border-t border-line-soft pt-3">
-              <summary className="cursor-pointer list-none text-[10.5px] text-faint hover:text-dim">
+              <summary className="cursor-pointer list-none text-[length:var(--fs-2xs)] text-faint hover:text-dim">
                 ▸ Metodología
               </summary>
-              <p className="mt-2 text-[11.3px] leading-relaxed text-dim">
+              <p className="mt-2 text-[length:var(--fs-2xs)] leading-relaxed text-dim">
                 Órdenes límite reales detectadas en el book de Binance que además quedaron a más de{' '}
                 <b className="text-txt">0,4% del precio</b>. El book se reconstruye completo vía WebSocket, no por
                 snapshot: esos sólo cubren ±0,2-0,4% del precio, muy poco para ver algo interesante. Spot y futuros se

@@ -5,6 +5,7 @@ import { Card } from '../components/shell/AppShell.jsx';
 import KpiCard, { KpiGrid } from '../components/ui/KpiCard.jsx';
 import Badge from '../components/ui/Badge.jsx';
 import CalculadoraRiesgo from '../components/CalculadoraRiesgo.jsx';
+import Estado from '../components/lt/Estado.jsx';
 import SerieSvg from '../components/graficos/SerieSvg.jsx';
 import Barra, { BarraV } from '../components/graficos/Barra.jsx';
 import { COLORES } from '../lib/graficos/tema.js';
@@ -166,6 +167,7 @@ export default function JournalPage() {
           timezone={health?.timezone}
         />
 
+        <div key={tab} className="lt-fade flex flex-col gap-4">
         {tab === 'summary' && (
           <SummaryTab summary={summary} loading={loading} hasTrades={hasTrades} />
         )}
@@ -183,6 +185,7 @@ export default function JournalPage() {
         {tab === 'calc' && <CalculadoraRiesgo summary={summary} />}
 
         {tab === 'accounts' && <AccountsTab health={health} onSynced={load} />}
+        </div>
       </div>
 
       {editing && (
@@ -218,9 +221,9 @@ function NoAccount({ health }) {
           Sin trading y sin retiros: este servicio nunca manda órdenes.
         </li>
         <li>
-          Cargala en el <code className="rounded bg-surface-3 px-1 text-[11px]">.env</code> del
-          servicio en la VM, como <code className="rounded bg-surface-3 px-1 text-[11px]">JOURNAL_BITUNIX_API_KEY</code> y{' '}
-          <code className="rounded bg-surface-3 px-1 text-[11px]">JOURNAL_BITUNIX_SECRET_KEY</code>.
+          Cargala en el <code className="rounded bg-surface-3 px-1 text-[length:var(--fs-2xs)]">.env</code> del
+          servicio en la VM, como <code className="rounded bg-surface-3 px-1 text-[length:var(--fs-2xs)]">JOURNAL_BITUNIX_API_KEY</code> y{' '}
+          <code className="rounded bg-surface-3 px-1 text-[length:var(--fs-2xs)]">JOURNAL_BITUNIX_SECRET_KEY</code>.
         </li>
         <li>
           Reiniciá el contenedor. El primer sync trae{' '}
@@ -265,7 +268,7 @@ function GlobalFilters({ period, onPeriod, accountId, onAccount, accounts, timez
         </Field>
 
         {timezone && (
-          <span className="ml-auto text-[11px] text-faint">
+          <span className="ml-auto text-[length:var(--fs-2xs)] text-faint">
             Zona horaria activa: <span className="text-gray-400">{timezone}</span>
           </span>
         )}
@@ -277,7 +280,7 @@ function GlobalFilters({ period, onPeriod, accountId, onAccount, accounts, timez
 function Field({ label, children }) {
   return (
     <label className="flex flex-col gap-1">
-      <span className="text-[10px] uppercase tracking-wider text-faint">{label}</span>
+      <span className="text-[length:var(--fs-2xs)] uppercase tracking-wider text-faint">{label}</span>
       {children}
     </label>
   );
@@ -286,15 +289,13 @@ function Field({ label, children }) {
 // ── Resumen ────────────────────────────────────────────────────────────────
 
 function SummaryTab({ summary, loading, hasTrades }) {
-  if (loading) return <Card><p className="text-sm text-faint">Cargando…</p></Card>;
+  if (loading) return <Card><Estado tipo="cargando" titulo="Cargando el resumen…" filas={5} /></Card>;
   if (!summary || summary.empty) {
     return (
       <Card>
-        <p className="text-sm text-faint">
-          {hasTrades
-            ? 'No hay operaciones cerradas en el período elegido.'
-            : 'Sin operaciones todavía.'}
-        </p>
+        {hasTrades
+          ? <Estado tipo="vacio" compacto titulo="Sin operaciones cerradas en este período" texto="Probá con otro período para ver el resumen." />
+          : <Estado tipo="vacio" compacto titulo="Todavía no hay operaciones" texto="Cuando registres la primera, el resumen aparece acá." />}
       </Card>
     );
   }
@@ -398,7 +399,7 @@ function SummaryTab({ summary, loading, hasTrades }) {
         </div>
 
         {s.ahorro_si_todo_maker > 0 && (
-          <p className="mt-3 rounded border border-bull/25 bg-bull/5 p-2.5 text-[11px] leading-relaxed text-dim">
+          <p className="mt-3 rounded border border-bull/25 bg-bull/5 p-2.5 text-[length:var(--fs-2xs)] leading-relaxed text-dim">
             Entrando siempre con órdenes límite que descansen en el libro, esas comisiones
             habrían sido{' '}
             <strong className="text-gray-200">{fmtUsd(s.ahorro_si_todo_maker)}</strong> más baratas:
@@ -411,7 +412,7 @@ function SummaryTab({ summary, loading, hasTrades }) {
         )}
 
         {s.fees_total > 0 && (
-          <p className="mt-3 rounded border border-line-soft bg-surface-2 p-2.5 text-[11px] leading-relaxed text-dim">
+          <p className="mt-3 rounded border border-line-soft bg-surface-2 p-2.5 text-[length:var(--fs-2xs)] leading-relaxed text-dim">
             Las comisiones explican{' '}
             <strong className="text-gray-200">
               {Math.abs(s.pnl_total) > 0
@@ -449,7 +450,7 @@ function SummaryTab({ summary, loading, hasTrades }) {
             />
             <Row label="Mayor racha ganadora" value={s.streaks.best_win} />
             <Row label="Mayor racha perdedora" value={s.streaks.worst_loss} />
-            <p className="mt-1 text-[11px] text-faint">
+            <p className="mt-1 text-[length:var(--fs-2xs)] text-faint">
               Una operación cerrada en cero corta la racha: no la continúa ni la invierte.
             </p>
           </div>
@@ -484,7 +485,7 @@ function EquityR({ datos }) {
       <SerieSvg datos={pts.map((p) => p.acumulado)} fechas={pts.map((p) => String(p.fecha).slice(0, 16))} altura={180} cero
                 color={datos.r_final >= 0 ? COLORES.pos : COLORES.neg} etiqueta="Equity acumulada en R"
                 formato={(v) => fmtR(v)} />
-      <div className="flex flex-wrap gap-x-6 gap-y-1 text-[11px] text-faint">
+      <div className="flex flex-wrap gap-x-6 gap-y-1 text-[length:var(--fs-2xs)] text-faint">
         <span>final <strong className={pnlTone(datos.r_final)}>{fmtR(datos.r_final)}</strong></span>
         <span>pico {fmtR(datos.r_pico)}</span>
         <span>caída máxima desde el pico <strong className="text-bear">{fmtR(-datos.drawdown_max_r)}</strong></span>
@@ -507,9 +508,9 @@ function HistogramaR({ datos }) {
         const perdida = c.desde < 0;
         return (
           <div key={c.desde} className="flex flex-1 flex-col items-center justify-end gap-1" title={`${c.n} operaciones entre ${c.desde}R y ${c.hasta}R`}>
-            {c.n > 0 && <span className="text-[9px] text-faint">{c.n}</span>}
+            {c.n > 0 && <span className="text-[length:var(--fs-2xs)] text-faint">{c.n}</span>}
             <BarraV alto={Math.max(c.n > 0 ? 2 : 0, alto)} className={`rounded-sm ${perdida ? 'bg-bear/70' : 'bg-bull/70'}`} />
-            <span className="text-[8px] text-faint">{c.desde}</span>
+            <span className="text-[length:var(--fs-2xs)] text-faint">{c.desde}</span>
           </div>
         );
       })}
@@ -534,7 +535,7 @@ function Row({ label, value }) {
  * importa mirar.
  */
 function BarList({ rows }) {
-  if (!rows?.length) return <p className="text-sm text-faint">Sin datos en el período.</p>;
+  if (!rows?.length) return <Estado tipo="vacio" compacto titulo="Sin datos en el período" />;
 
   const max = Math.max(...rows.map((r) => Math.abs(r.pnl)), 1);
 
@@ -543,8 +544,8 @@ function BarList({ rows }) {
       {rows.map((r) => (
         <div key={r.label} className="rounded-lg border border-line-soft bg-surface-2 p-2.5">
           <div className="flex items-baseline justify-between gap-2">
-            <span className="text-[11px] text-dim">{r.label}</span>
-            <span className="text-[10px] text-faint">{r.trades} op</span>
+            <span className="text-[length:var(--fs-2xs)] text-dim">{r.label}</span>
+            <span className="text-[length:var(--fs-2xs)] text-faint">{r.trades} op</span>
           </div>
           <div className={`mt-0.5 font-mono text-sm tabular-nums ${pnlTone(r.pnl)}`}>
             {fmtUsd(r.pnl)}
@@ -604,7 +605,7 @@ function Calendar({ days }) {
         </button>
       </div>
 
-      <div className="grid grid-cols-8 gap-1 text-[10px]">
+      <div className="grid grid-cols-8 gap-1 text-[length:var(--fs-2xs)]">
         {['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom', 'Semana'].map((d) => (
           <div key={d} className="px-1 py-0.5 uppercase tracking-wider text-faint">
             {d}
@@ -631,10 +632,10 @@ function Calendar({ days }) {
                   {date && <div className="text-faint">{Number(date.slice(-2))}</div>}
                   {day && (
                     <>
-                      <div className={`font-mono text-[10px] tabular-nums ${pnlTone(day.pnl)}`}>
+                      <div className={`font-mono text-[length:var(--fs-2xs)] tabular-nums ${pnlTone(day.pnl)}`}>
                         {fmtUsd(day.pnl)}
                       </div>
-                      <div className="text-[9px] text-faint">
+                      <div className="text-[length:var(--fs-2xs)] text-faint">
                         {day.trades} op{day.win_rate != null && ` · ${fmtPct(day.win_rate)}`}
                       </div>
                     </>
@@ -646,10 +647,10 @@ function Calendar({ days }) {
               <div className="text-faint">Total</div>
               {ops > 0 && (
                 <>
-                  <div className={`font-mono text-[10px] tabular-nums ${pnlTone(total)}`}>
+                  <div className={`font-mono text-[length:var(--fs-2xs)] tabular-nums ${pnlTone(total)}`}>
                     {fmtUsd(total)}
                   </div>
-                  <div className="text-[9px] text-faint">{ops} op</div>
+                  <div className="text-[length:var(--fs-2xs)] text-faint">{ops} op</div>
                 </>
               )}
             </div>,
@@ -730,7 +731,7 @@ function TradesTab({ data, filters, onFilters, values, onReview }) {
       <Card
         title="Bandeja de operaciones"
         icon="flows"
-        actions={<span className="text-[11px] text-faint">{trades.length} resultados</span>}
+        actions={<span className="text-[length:var(--fs-2xs)] text-faint">{trades.length} resultados</span>}
         bodyClassName="p-0"
       >
         {!trades.length ? (
@@ -810,7 +811,7 @@ function TradesTab({ data, filters, onFilters, values, onReview }) {
                     <td style={{ textAlign: 'right' }}>
                       <button
                         onClick={() => onReview(t)}
-                        className="rounded border border-line px-2 py-1 text-[11px] text-gray-300 transition-colors hover:bg-surface-3"
+                        className="rounded border border-line px-2 py-1 text-[length:var(--fs-2xs)] text-gray-300 transition-colors hover:bg-surface-3"
                       >
                         Revisar
                       </button>
@@ -925,12 +926,15 @@ function ReviewModal({ trade, values, onClose, onSaved }) {
       onClick={onClose}
     >
       <div
-        className="mt-8 w-full max-w-3xl rounded-xl border border-line bg-surface shadow-2xl"
+        className="mt-8 w-full max-w-3xl rounded-[var(--r-lg)] border border-line bg-surface shadow-[var(--sh-2)]"
         onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Detalle de la operación"
       >
         <div className="flex items-start justify-between border-b border-line-soft px-5 py-3">
           <div>
-            <p className="text-[10px] uppercase tracking-wider text-bull">Operación verificada</p>
+            <p className="text-[length:var(--fs-2xs)] uppercase tracking-wider text-bull">Operación verificada</p>
             <h2 className="font-display text-base font-bold text-gray-100">Revisar operación</h2>
           </div>
           <button onClick={onClose} className="text-xl leading-none text-faint hover:text-gray-200">
@@ -940,10 +944,10 @@ function ReviewModal({ trade, values, onClose, onSaved }) {
 
         <div className="grid gap-5 p-5 md:grid-cols-2">
           <div>
-            <h3 className="mb-2.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-dim">
+            <h3 className="mb-2.5 flex items-center gap-1.5 text-[length:var(--fs-2xs)] font-semibold uppercase tracking-wider text-dim">
               Datos verificados del exchange
             </h3>
-            <p className="mb-3 text-[11px] text-faint">
+            <p className="mb-3 text-[length:var(--fs-2xs)] text-faint">
               Son de sólo lectura: tus notas no los modifican.
             </p>
             <div className="grid grid-cols-2 gap-2 text-xs">
@@ -975,13 +979,13 @@ function ReviewModal({ trade, values, onClose, onSaved }) {
             )}
 
             <div className="mt-2 rounded-lg border border-line-soft bg-surface-2 p-3">
-              <p className="text-[10px] uppercase tracking-wider text-faint">
+              <p className="text-[length:var(--fs-2xs)] uppercase tracking-wider text-faint">
                 P&L neto {trade.r_real != null && `· ${fmtR(trade.r_real)}`}
               </p>
               <p className={`font-mono text-lg tabular-nums ${pnlTone(trade.net_pnl)}`}>
                 {fmtUsd(trade.net_pnl)}
               </p>
-              <p className="mt-0.5 text-[10px] text-faint">
+              <p className="mt-0.5 text-[length:var(--fs-2xs)] text-faint">
                 {trade.es_bot
                   ? 'Trade del LIQ-Bot: el resultado ya es neto (comisiones y deslizamiento incluidos).'
                   : <>
@@ -993,20 +997,20 @@ function ReviewModal({ trade, values, onClose, onSaved }) {
           </div>
 
           <div>
-            <h3 className="mb-2.5 text-[11px] font-semibold uppercase tracking-wider text-dim">
+            <h3 className="mb-2.5 text-[length:var(--fs-2xs)] font-semibold uppercase tracking-wider text-dim">
               Campos personales editables
             </h3>
-            <p className="mb-3 rounded border border-line-soft bg-surface-2 p-2 text-[11px] text-faint">
+            <p className="mb-3 rounded border border-line-soft bg-surface-2 p-2 text-[length:var(--fs-2xs)] text-faint">
               Al guardar cualquier anotación la operación queda marcada como revisada. Si vaciás
               todos los campos, vuelve a pendiente.
             </p>
 
             <div className="mb-3 rounded-lg border border-line-soft bg-surface-2/60 p-3">
-              <p className="mb-2 text-[10px] uppercase tracking-wider text-faint">
+              <p className="mb-2 text-[length:var(--fs-2xs)] uppercase tracking-wider text-faint">
                 El plan con el que entraste
               </p>
 
-              <label className="mb-2 flex cursor-pointer items-center gap-2 text-[11px] text-dim">
+              <label className="mb-2 flex cursor-pointer items-center gap-2 text-[length:var(--fs-2xs)] text-dim">
                 <input
                   type="checkbox"
                   checked={Boolean(form.sin_stop)}
@@ -1050,11 +1054,11 @@ function ReviewModal({ trade, values, onClose, onSaved }) {
               </div>
 
               {rrEnVivo === 'lados' ? (
-                <p className="mt-1.5 text-[11px] text-bear">
+                <p className="mt-1.5 text-[length:var(--fs-2xs)] text-bear">
                   El stop y el target quedaron del mismo lado de la entrada ({fmtPrice(trade.entry_price)}).
                 </p>
               ) : rrEnVivo != null ? (
-                <p className="mt-1.5 text-[11px] text-dim">
+                <p className="mt-1.5 text-[length:var(--fs-2xs)] text-dim">
                   R:R ={' '}
                   <strong className={rrEnVivo >= 3 ? 'text-bull' : 'text-bear'}>
                     {rrEnVivo.toFixed(2)}:1
@@ -1062,7 +1066,7 @@ function ReviewModal({ trade, values, onClose, onSaved }) {
                   {rrEnVivo < 3 && '— por debajo del mínimo de 3 que pide el plan'}
                 </p>
               ) : (
-                <p className="mt-1.5 text-[11px] text-faint">
+                <p className="mt-1.5 text-[length:var(--fs-2xs)] text-faint">
                   Con los dos precios se calcula el R:R contra tu entrada real
                   ({fmtPrice(trade.entry_price)}).
                 </p>
@@ -1092,7 +1096,7 @@ function ReviewModal({ trade, values, onClose, onSaved }) {
                       <button
                         key={String(v)}
                         onClick={() => setForm({ ...form, checklist_btc: v })}
-                        className={`flex-1 rounded border px-2 py-1 text-[11px] ${
+                        className={`flex-1 rounded border px-2 py-1 text-[length:var(--fs-2xs)] ${
                           form.checklist_btc === v
                             ? 'border-transparent bg-surface-3 text-gray-100'
                             : 'border-line text-gray-500'
@@ -1116,13 +1120,13 @@ function ReviewModal({ trade, values, onClose, onSaved }) {
                 className="w-full rounded border border-line bg-surface-2 p-2 text-xs text-gray-200 placeholder:text-faint"
               />
             </Field>
-            <p className="mb-3 text-right text-[10px] text-faint">{form.notes.length} / 10.000</p>
+            <p className="mb-3 text-right text-[length:var(--fs-2xs)] text-faint">{form.notes.length} / 10.000</p>
 
             <Field label="Confianza">
               <div className="flex gap-1">
                 <button
                   onClick={() => setForm({ ...form, confidence: null })}
-                  className={`rounded border px-2 py-1 text-[11px] ${
+                  className={`rounded border px-2 py-1 text-[length:var(--fs-2xs)] ${
                     form.confidence == null
                       ? 'border-transparent bg-surface-3 text-gray-100'
                       : 'border-line text-gray-500'
@@ -1134,7 +1138,7 @@ function ReviewModal({ trade, values, onClose, onSaved }) {
                   <button
                     key={n}
                     onClick={() => setForm({ ...form, confidence: n })}
-                    className={`w-7 rounded border py-1 text-[11px] ${
+                    className={`w-7 rounded border py-1 text-[length:var(--fs-2xs)] ${
                       form.confidence === n
                         ? 'border-transparent bg-surface-3 text-gray-100'
                         : 'border-line text-gray-500'
@@ -1184,7 +1188,7 @@ function ReviewModal({ trade, values, onClose, onSaved }) {
                   />
                   <button
                     onClick={addTag}
-                    className="rounded border border-line px-2.5 py-1 text-[11px] text-gray-300 hover:bg-surface-3"
+                    className="rounded border border-line px-2.5 py-1 text-[length:var(--fs-2xs)] text-gray-300 hover:bg-surface-3"
                   >
                     Añadir
                   </button>
@@ -1197,7 +1201,7 @@ function ReviewModal({ trade, values, onClose, onSaved }) {
                     <button
                       key={t}
                       onClick={() => setForm({ ...form, tags: form.tags.filter((x) => x !== t) })}
-                      className="rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[10px] text-gray-300 hover:border-bear hover:text-bear"
+                      className="rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[length:var(--fs-2xs)] text-gray-300 hover:border-bear hover:text-bear"
                       title="Quitar"
                     >
                       {t} ×
@@ -1231,8 +1235,8 @@ function ReviewModal({ trade, values, onClose, onSaved }) {
 function ReadOnly({ label, value, tone = 'text-gray-200' }) {
   return (
     <div className="rounded border border-line-soft bg-surface-2 p-2">
-      <p className="text-[9.5px] uppercase tracking-wider text-faint">{label}</p>
-      <p className={`mt-0.5 break-all font-mono text-[11px] tabular-nums ${tone}`}>{value ?? '—'}</p>
+      <p className="text-[length:var(--fs-2xs)] uppercase tracking-wider text-faint">{label}</p>
+      <p className={`mt-0.5 break-all font-mono text-[length:var(--fs-2xs)] tabular-nums ${tone}`}>{value ?? '—'}</p>
     </div>
   );
 }
@@ -1296,7 +1300,7 @@ function AltaCuenta({ onAgregada }) {
     return (
       <button
         onClick={() => setAbierto(true)}
-        className="rounded border border-line px-2.5 py-1 text-[11px] text-gray-300 hover:bg-surface-3"
+        className="rounded border border-line px-2.5 py-1 text-[length:var(--fs-2xs)] text-gray-300 hover:bg-surface-3"
       >
         + Agregar cuenta
       </button>
@@ -1311,7 +1315,7 @@ function AltaCuenta({ onAgregada }) {
       <p className="mb-2 text-xs text-gray-200">Nueva cuenta de Bitunix</p>
       <div className="flex flex-col gap-2">
         <label className="flex flex-col gap-1">
-          <span className="text-[10px] uppercase tracking-wider text-faint">
+          <span className="text-[length:var(--fs-2xs)] uppercase tracking-wider text-faint">
             Etiqueta
           </span>
           <input
@@ -1322,13 +1326,13 @@ function AltaCuenta({ onAgregada }) {
             maxLength={60}
             className="rounded border border-line bg-surface-3 px-2 py-1.5 text-xs text-gray-200"
           />
-          <span className="text-[10px] text-faint">
+          <span className="text-[length:var(--fs-2xs)] text-faint">
             Con esta etiqueta se separan las operaciones de cada cuenta. Tiene
             que ser distinta de las que ya están.
           </span>
         </label>
         <label className="flex flex-col gap-1">
-          <span className="text-[10px] uppercase tracking-wider text-faint">
+          <span className="text-[length:var(--fs-2xs)] uppercase tracking-wider text-faint">
             API key
           </span>
           <input
@@ -1341,7 +1345,7 @@ function AltaCuenta({ onAgregada }) {
           />
         </label>
         <label className="flex flex-col gap-1">
-          <span className="text-[10px] uppercase tracking-wider text-faint">
+          <span className="text-[length:var(--fs-2xs)] uppercase tracking-wider text-faint">
             Secret key
           </span>
           {/*
@@ -1362,27 +1366,27 @@ function AltaCuenta({ onAgregada }) {
         </label>
       </div>
 
-      <p className="mt-2 text-[10px] leading-relaxed text-faint">
+      <p className="mt-2 text-[length:var(--fs-2xs)] leading-relaxed text-faint">
         Que sea de <strong className="text-gray-300">sólo lectura</strong>: sin
         trading y sin retiros. El journal nunca manda órdenes. La clave se
         prueba contra Bitunix antes de guardarse, y el secret queda cifrado —
         no vuelve a esta pantalla nunca más.
       </p>
 
-      {error && <p className="mt-2 text-[11px] text-bear">{error}</p>}
+      {error && <p className="mt-2 text-[length:var(--fs-2xs)] text-bear">{error}</p>}
 
       <div className="mt-3 flex gap-2">
         <button
           type="submit"
           disabled={guardando}
-          className="rounded border border-line bg-surface-3 px-2.5 py-1 text-[11px] text-gray-200 hover:bg-surface-4 disabled:opacity-40"
+          className="rounded border border-line bg-surface-3 px-2.5 py-1 text-[length:var(--fs-2xs)] text-gray-200 hover:bg-surface-4 disabled:opacity-40"
         >
           {guardando ? 'Verificando la clave…' : 'Agregar y sincronizar'}
         </button>
         <button
           type="button"
           onClick={() => { limpiar(); setAbierto(false); }}
-          className="rounded px-2.5 py-1 text-[11px] text-faint hover:text-gray-300"
+          className="rounded px-2.5 py-1 text-[length:var(--fs-2xs)] text-faint hover:text-gray-300"
         >
           Cancelar
         </button>
@@ -1464,7 +1468,7 @@ function AccountsTab({ health, onSynced }) {
           <button
             onClick={sync}
             disabled={syncing || !health?.credentials}
-            className="rounded border border-line px-2.5 py-1 text-[11px] text-gray-300 hover:bg-surface-3 disabled:opacity-40"
+            className="rounded border border-line px-2.5 py-1 text-[length:var(--fs-2xs)] text-gray-300 hover:bg-surface-3 disabled:opacity-40"
           >
             {syncing ? 'Sincronizando…' : 'Sincronizar ahora'}
           </button>
@@ -1507,7 +1511,7 @@ function AccountsTab({ health, onSynced }) {
       )}
 
       {health?.cuentas_ilegibles?.length > 0 && (
-        <p className="mb-3 rounded-lg border border-bear/40 bg-bear/5 p-3 text-[11px] text-bear">
+        <p className="mb-3 rounded-lg border border-bear/40 bg-bear/5 p-3 text-[length:var(--fs-2xs)] text-bear">
           No se pueden leer las credenciales de{' '}
           {health.cuentas_ilegibles.join(', ')}: cambió la clave maestra
           (<code>JOURNAL_SECRET_KEY</code>) o se perdió el archivo{' '}
@@ -1516,7 +1520,7 @@ function AccountsTab({ health, onSynced }) {
       )}
 
       {health?.cuentas_en_conflicto?.length > 0 && (
-        <p className="mb-3 rounded-lg border border-warn/40 bg-warn/5 p-3 text-[11px] text-warn">
+        <p className="mb-3 rounded-lg border border-warn/40 bg-warn/5 p-3 text-[length:var(--fs-2xs)] text-warn">
           {health.cuentas_en_conflicto.join(', ')}: hay una cuenta con esa
           etiqueta en las variables de entorno y gana esa. La cargada acá no
           se sincroniza — ponele otra etiqueta.
@@ -1525,7 +1529,7 @@ function AccountsTab({ health, onSynced }) {
 
       {health?.cuentas_configuradas?.some((c) => c.origen === 'ui')
         && !health?.clave_en_el_entorno && (
-        <p className="mb-3 text-[10px] leading-relaxed text-faint">
+        <p className="mb-3 text-[length:var(--fs-2xs)] leading-relaxed text-faint">
           Las claves cargadas acá se guardan cifradas con una clave maestra
           que vive en <code>journal.key</code>, al lado de la base. Para
           dejarla fuera del volumen, definí <code>JOURNAL_SECRET_KEY</code> en
@@ -1534,7 +1538,7 @@ function AccountsTab({ health, onSynced }) {
       )}
 
       {health?.cuentas_incompletas?.length > 0 && (
-        <p className="mb-3 rounded-lg border border-bear/40 bg-bear/5 p-3 text-[11px] text-bear">
+        <p className="mb-3 rounded-lg border border-bear/40 bg-bear/5 p-3 text-[length:var(--fs-2xs)] text-bear">
           Hay credenciales a medias: falta la API key o el secret de{' '}
           {health.cuentas_incompletas.join(', ')}. Esa cuenta no se sincroniza.
         </p>
@@ -1558,23 +1562,23 @@ function AccountsTab({ health, onSynced }) {
               className="flex flex-wrap items-center gap-x-6 gap-y-1 rounded-lg border border-line-soft bg-surface-2 p-3 text-xs"
             >
               <div>
-                <p className="text-[10px] uppercase tracking-wider text-faint">Cuenta</p>
+                <p className="text-[length:var(--fs-2xs)] uppercase tracking-wider text-faint">Cuenta</p>
                 <p className="text-gray-200">{a.label}</p>
               </div>
               <div>
-                <p className="text-[10px] uppercase tracking-wider text-faint">Exchange</p>
+                <p className="text-[length:var(--fs-2xs)] uppercase tracking-wider text-faint">Exchange</p>
                 <p className="text-gray-200">{a.exchange}</p>
               </div>
               <div>
-                <p className="text-[10px] uppercase tracking-wider text-faint">Operaciones</p>
+                <p className="text-[length:var(--fs-2xs)] uppercase tracking-wider text-faint">Operaciones</p>
                 <p className="font-mono tabular-nums text-gray-200">{a.trades}</p>
               </div>
               <div>
-                <p className="text-[10px] uppercase tracking-wider text-faint">Último sync</p>
+                <p className="text-[length:var(--fs-2xs)] uppercase tracking-wider text-faint">Último sync</p>
                 <p className="text-gray-200">{fmtDate(a.last_sync_at)}</p>
               </div>
               <div>
-                <p className="text-[10px] uppercase tracking-wider text-faint">Credencial</p>
+                <p className="text-[length:var(--fs-2xs)] uppercase tracking-wider text-faint">Credencial</p>
                 <p className="text-gray-200">
                   {porEtiqueta[a.label]
                     ? (porEtiqueta[a.label].origen === 'ui'
@@ -1592,20 +1596,20 @@ function AccountsTab({ health, onSynced }) {
                 {porEtiqueta[a.label]?.origen === 'ui' && (
                   <button
                     onClick={() => borrar(porEtiqueta[a.label].cred_id, a.label)}
-                    className="rounded border border-line px-2 py-0.5 text-[10px] text-faint hover:border-bear hover:text-bear"
+                    className="rounded border border-line px-2 py-0.5 text-[length:var(--fs-2xs)] text-faint hover:border-bear hover:text-bear"
                   >
                     Quitar clave
                   </button>
                 )}
                 <button
                   onClick={() => borrarCuenta(a)}
-                  className="rounded border border-line px-2 py-0.5 text-[10px] text-faint hover:border-bear hover:text-bear"
+                  className="rounded border border-line px-2 py-0.5 text-[length:var(--fs-2xs)] text-faint hover:border-bear hover:text-bear"
                 >
                   Borrar cuenta
                 </button>
               </div>
               {a.last_error && (
-                <p className="w-full text-[11px] text-bear">Último error: {a.last_error}</p>
+                <p className="w-full text-[length:var(--fs-2xs)] text-bear">Último error: {a.last_error}</p>
               )}
             </div>
           ))}

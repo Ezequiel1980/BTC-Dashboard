@@ -5,6 +5,7 @@ import Badge from '../components/ui/Badge.jsx';
 import Icon from '../components/ui/Icon.jsx';
 import FlujosOnchain from '../components/FlujosOnchain.jsx';
 import PerfilHyperliquid from '../components/PerfilHyperliquid.jsx';
+import Estado from '../components/lt/Estado.jsx';
 import { useMarketSync } from '../hooks/useMarketSync.js';
 
 const POLL_MS = 60 * 1000;
@@ -54,25 +55,27 @@ const STYLE_LABEL = { normal: 'discrecional', high_frequency: 'alta frecuencia' 
  * layout cuando los datos llegan.
  */
 function Skeleton() {
-  const barra = 'animate-pulse rounded bg-surface-3';
+  // Mismo esqueleto del sistema (lt-skel): su pulso se apaga con el interruptor "Movimiento" y con prefers-reduced-motion.
+  const barra = (ancho, alto, extra = {}) => <span className="lt-skel" style={{ width: ancho, height: alto, ...extra }} />;
   return (
-    <div className="flex flex-col gap-4" aria-busy="true" aria-label="Cargando">
-      <div className="grid gap-2.5" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
+    <div className="flex flex-col gap-4" role="status" aria-busy="true" aria-live="polite">
+      <span className="lt-sr">Cargando…</span>
+      <div className="grid gap-2.5" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }} aria-hidden="true">
         {Array.from({ length: 4 }).map((_, i) => (
-          <div key={i} className="rounded-xl border border-line-soft bg-surface-2 p-3.5">
-            <div className={`${barra} h-2 w-16`} />
-            <div className={`${barra} mt-3 h-5 w-24`} />
-            <div className={`${barra} mt-2 h-2 w-20`} />
+          <div key={i} className="lt-card" style={{ padding: 'var(--sp-4)', gap: 'var(--sp-2)' }}>
+            {barra(64, 8)}
+            {barra(96, 20, { marginTop: 'var(--sp-1)' })}
+            {barra(80, 8)}
           </div>
         ))}
       </div>
 
       {Array.from({ length: 2 }).map((_, i) => (
-        <div key={i} className="rounded-xl border border-line bg-surface p-5">
-          <div className={`${barra} h-2.5 w-40`} />
-          <div className="mt-4 flex flex-col gap-2">
+        <div key={i} className="lt-card" style={{ padding: 'var(--sp-5)', gap: 'var(--sp-4)' }} aria-hidden="true">
+          {barra(160, 10)}
+          <div className="flex flex-col gap-2">
             {Array.from({ length: 5 }).map((__, j) => (
-              <div key={j} className={`${barra} h-8 w-full`} style={{ opacity: 1 - j * 0.15 }} />
+              <span key={j} className="lt-skel" style={{ width: '100%', height: 32, opacity: 1 - j * 0.15 }} />
             ))}
           </div>
         </div>
@@ -154,9 +157,9 @@ export function WhaleTrackerContent({ vista } = {}) {
 
   if (err && !health) {
     return shell(
-      <Card icon="broadcast" title="Error">
-        <p className="text-xs text-bear">No se pudo consultar el Whale Tracker ({err}).</p>
-        <p className="mt-2 text-[11px] text-faint">
+      <Card icon="broadcast" title="Whale Tracker">
+        <Estado tipo="error" compacto titulo="No se pudo consultar el Whale Tracker" detalle={err} />
+        <p className="mt-2 text-[length:var(--fs-2xs)] text-faint">
           Corre en un contenedor aparte. Verificá con:{' '}
           <code className="rounded bg-surface-3 px-1.5 py-0.5">docker ps | grep hyperliquid-whale-tracker</code>
         </p>
@@ -172,7 +175,7 @@ export function WhaleTrackerContent({ vista } = {}) {
   return shell(
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <span className="text-[11px] text-faint">
+        <span className="text-[length:var(--fs-2xs)] text-faint">
           {health?.recent_runs?.[0]?.ts ? `Último ciclo: ${health.recent_runs[0].ts} UTC` : ''}
         </span>
         <Badge tone="warn">sólo lectura · material de research, no señales de compra</Badge>
@@ -198,7 +201,7 @@ export function WhaleTrackerContent({ vista } = {}) {
           <select
             value={styleFilter}
             onChange={(e) => setStyleFilter(e.target.value)}
-            className="rounded-md border border-line bg-surface-2 px-2 py-1 text-[11px] text-dim focus:border-info focus:outline-none"
+            className="rounded-md border border-line bg-surface-2 px-2 py-1 text-[length:var(--fs-2xs)] text-dim focus:border-info focus:outline-none"
           >
             <option value="">todas</option>
             <option value="normal">sólo discrecionales</option>
@@ -206,18 +209,18 @@ export function WhaleTrackerContent({ vista } = {}) {
           </select>
         }
       >
-        <div className="overflow-x-auto">
-          <table className="w-full text-[11.5px]">
+        <div className="lt-table-wrap">
+          <table className="lt-table lt-table--compact">
             <thead>
-              <tr className="text-[9.5px] uppercase tracking-wider text-faint">
-                <th className="px-2 pb-2 text-left font-semibold">Rank</th>
-                <th className="px-2 pb-2 text-left font-semibold">Wallet</th>
-                <th className="px-2 pb-2 text-right font-semibold">PnL histórico</th>
-                <th className="px-2 pb-2 text-right font-semibold">Capital</th>
-                <th className="px-2 pb-2 text-right font-semibold">
+              <tr>
+                <th>Rank</th>
+                <th>Wallet</th>
+                <th className="is-num">PnL histórico</th>
+                <th className="is-num">Capital</th>
+                <th className="is-num">
                   Turnover mensual <Info text={GLOSARIO.turnover} />
                 </th>
-                <th className="px-2 pb-2 text-left font-semibold">
+                <th>
                   Estilo <Info text={GLOSARIO.hft} />
                 </th>
               </tr>
@@ -226,9 +229,9 @@ export function WhaleTrackerContent({ vista } = {}) {
               {visibleWallets.map((w) => {
                 const isHft = w.trading_style === 'high_frequency';
                 return (
-                  <tr key={w.address} className={`border-t border-line-soft hover:bg-surface-3 ${isHft ? 'opacity-60' : ''}`}>
-                    <td className="tabular px-2 py-1.5 text-dim">#{w.rank}</td>
-                    <td className="px-2 py-1.5">
+                  <tr key={w.address} className={`${isHft ? 'opacity-60' : ''}`}>
+                    <td className="tabular lt-muted">#{w.rank}</td>
+                    <td>
                       <a
                         href={`${EXPLORER_ADDRESS_URL_BASE}${w.address}`}
                         target="_blank"
@@ -238,10 +241,10 @@ export function WhaleTrackerContent({ vista } = {}) {
                         {fmtAddr(w.address)}
                       </a>
                     </td>
-                    <td className="tabular px-2 py-1.5 text-right font-semibold text-bull">{fmtPnl(w.pnl_alltime)}</td>
-                    <td className="tabular px-2 py-1.5 text-right text-dim">{fmtUsd(w.account_value)}</td>
-                    <td className="tabular px-2 py-1.5 text-right text-dim">{fmtTurnover(w.month_turnover)}</td>
-                    <td className="px-2 py-1.5">
+                    <td className="tabular is-num font-semibold lt-pos">{fmtPnl(w.pnl_alltime)}</td>
+                    <td className="tabular is-num lt-muted">{fmtUsd(w.account_value)}</td>
+                    <td className="tabular is-num lt-muted">{fmtTurnover(w.month_turnover)}</td>
+                    <td>
                       <Badge tone={STYLE_TONE[w.trading_style] ?? 'muted'} size="sm">
                         {STYLE_LABEL[w.trading_style] ?? 'sin clasificar'}
                       </Badge>
@@ -252,7 +255,7 @@ export function WhaleTrackerContent({ vista } = {}) {
             </tbody>
           </table>
         </div>
-        <p className="mt-3 text-[10px] text-faint">
+        <p className="mt-3 text-[length:var(--fs-2xs)] text-faint">
           Mostrando {visibleWallets.length} de {wallets.length} — las de "alta frecuencia" se ven atenuadas: siguen
           visibles pero no se pollean sus fills.
         </p>
@@ -264,34 +267,34 @@ export function WhaleTrackerContent({ vista } = {}) {
         {!alerts.length ? (
           <div className="py-8 text-center">
             <Icon name="megaphone" className="mx-auto h-6 w-6 text-faint" />
-            <p className="mt-3 text-[12.5px] font-semibold text-dim">Todavía no se envió ninguna alerta</p>
-            <p className="mx-auto mt-2 max-w-[62ch] text-[11.3px] leading-relaxed text-faint">
+            <p className="mt-3 text-[length:var(--fs-xs)] font-semibold text-dim">Todavía no se envió ninguna alerta</p>
+            <p className="mx-auto mt-2 max-w-[62ch] text-[length:var(--fs-2xs)] leading-relaxed text-faint">
               Se dispara sola cuando alguna wallet trackeada mueve más del umbral configurado o invierte su sesgo en
               un activo. No hay nada que arreglar mientras tanto.
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-[11.5px]">
+          <div className="lt-table-wrap">
+            <table className="lt-table lt-table--compact">
               <thead>
-                <tr className="text-[9.5px] uppercase tracking-wider text-faint">
-                  <th className="px-2 pb-2 text-left font-semibold">Hora</th>
-                  <th className="px-2 pb-2 text-left font-semibold">Wallet</th>
-                  <th className="px-2 pb-2 text-left font-semibold">Activo</th>
-                  <th className="px-2 pb-2 text-left font-semibold">Motivo</th>
-                  <th className="px-2 pb-2 text-right font-semibold">Notional</th>
-                  <th className="px-2 pb-2 text-left font-semibold">Envío</th>
+                <tr>
+                  <th>Hora</th>
+                  <th>Wallet</th>
+                  <th>Activo</th>
+                  <th>Motivo</th>
+                  <th className="is-num">Notional</th>
+                  <th>Envío</th>
                 </tr>
               </thead>
               <tbody>
                 {alerts.map((a) => (
-                  <tr key={a.id} className="border-t border-line-soft hover:bg-surface-3">
-                    <td className="tabular px-2 py-1.5 text-faint">{a.sent_at}</td>
-                    <td className="px-2 py-1.5 font-semibold text-info">{fmtAddr(a.wallet)}</td>
-                    <td className="px-2 py-1.5 text-txt">{a.coin}</td>
-                    <td className="px-2 py-1.5 text-dim">{a.reason}</td>
-                    <td className="tabular px-2 py-1.5 text-right text-dim">{fmtUsd(a.notional_usd)}</td>
-                    <td className="px-2 py-1.5">
+                  <tr key={a.id}>
+                    <td className="tabular lt-muted">{a.sent_at}</td>
+                    <td className="font-semibold text-info">{fmtAddr(a.wallet)}</td>
+                    <td className="text-txt">{a.coin}</td>
+                    <td className="lt-muted">{a.reason}</td>
+                    <td className="tabular is-num lt-muted">{fmtUsd(a.notional_usd)}</td>
+                    <td>
                       <Badge tone={a.sent_ok ? 'bull' : 'bear'} size="sm">
                         {a.sent_ok ? 'enviada' : 'falló'}
                       </Badge>
@@ -308,7 +311,7 @@ export function WhaleTrackerContent({ vista } = {}) {
         icon="price"
         title="Fills recientes"
         actions={
-          <label className="flex items-center gap-1.5 text-[11px] text-dim">
+          <label className="flex items-center gap-1.5 text-[length:var(--fs-2xs)] text-dim">
             <input
               type="checkbox"
               checked={onlyFlagged}
@@ -320,39 +323,35 @@ export function WhaleTrackerContent({ vista } = {}) {
         }
       >
         {!fills.length ? (
-          <p className="py-8 text-center text-[11.5px] text-faint">
+          <p className="py-8 text-center text-[length:var(--fs-2xs)] text-faint">
             Sin fills {onlyFlagged ? 'grandes o con cambio de sesgo' : ''} todavía en esta ventana.
           </p>
         ) : (
           <div className="max-h-[420px] overflow-y-auto overflow-x-auto rounded-lg border border-line-soft">
-            <table className="w-full text-[11.5px]">
+            <table className="lt-table lt-table--compact">
               <thead className="sticky top-0 z-10 bg-surface-2">
-                <tr className="text-[9.5px] uppercase tracking-wider text-faint">
-                  <th className="px-2 py-2 text-left font-semibold">Hora</th>
-                  <th className="px-2 py-2 text-left font-semibold">Wallet</th>
-                  <th className="px-2 py-2 text-left font-semibold">Activo</th>
-                  <th className="px-2 py-2 text-left font-semibold">Lado</th>
-                  <th className="px-2 py-2 text-right font-semibold">Notional</th>
-                  <th className="px-2 py-2 text-right font-semibold">PnL cerrado</th>
-                  <th className="px-2 py-2 text-left font-semibold">Flags</th>
+                <tr>
+                  <th>Hora</th>
+                  <th>Wallet</th>
+                  <th>Activo</th>
+                  <th>Lado</th>
+                  <th className="is-num">Notional</th>
+                  <th className="is-num">PnL cerrado</th>
+                  <th>Flags</th>
                 </tr>
               </thead>
               <tbody>
                 {fills.map((f) => (
-                  <tr key={f.id} className="border-t border-line-soft hover:bg-surface-3">
-                    <td className="tabular px-2 py-1.5 text-faint">{fmtTs(f.fill_time)}</td>
-                    <td className="px-2 py-1.5 font-semibold text-info">{fmtAddr(f.wallet)}</td>
-                    <td className="px-2 py-1.5 text-txt">{f.coin}</td>
-                    <td className="px-2 py-1.5 text-dim">{f.dir || (f.side === 'B' ? 'compra' : 'venta')}</td>
-                    <td className="tabular px-2 py-1.5 text-right text-dim">{fmtUsd(f.notional_usd)}</td>
-                    <td
-                      className={`tabular px-2 py-1.5 text-right ${
-                        f.closed_pnl > 0 ? 'text-bull' : f.closed_pnl < 0 ? 'text-bear' : 'text-faint'
-                      }`}
-                    >
+                  <tr key={f.id}>
+                    <td className="tabular lt-muted">{fmtTs(f.fill_time)}</td>
+                    <td className="font-semibold text-info">{fmtAddr(f.wallet)}</td>
+                    <td className="text-txt">{f.coin}</td>
+                    <td className="lt-muted">{f.dir || (f.side === 'B' ? 'compra' : 'venta')}</td>
+                    <td className="tabular is-num lt-muted">{fmtUsd(f.notional_usd)}</td>
+                    <td className={`tabular is-num ${ f.closed_pnl> 0 ? 'lt-pos' : f.closed_pnl < 0 ? 'lt-neg' : 'lt-muted' }`}>
                       {f.closed_pnl ? fmtPnl(f.closed_pnl) : '—'}
                     </td>
-                    <td className="px-2 py-1.5">
+                    <td>
                       <div className="flex flex-wrap gap-1">
                         {!!f.is_large && (
                           <Badge tone="warn" size="sm" title={GLOSARIO.large}>
@@ -364,7 +363,7 @@ export function WhaleTrackerContent({ vista } = {}) {
                             cambio de sesgo
                           </Badge>
                         )}
-                        {!f.is_large && !f.is_bias_flip && <span className="text-[10px] text-faint">—</span>}
+                        {!f.is_large && !f.is_bias_flip && <span className="text-[length:var(--fs-2xs)] text-faint">—</span>}
                       </div>
                     </td>
                   </tr>
@@ -376,20 +375,20 @@ export function WhaleTrackerContent({ vista } = {}) {
       </Card>
 
       <Card icon="regime" title="Cómo leer esto">
-        <p className="text-[11.3px] leading-relaxed text-dim">
+        <p className="text-[length:var(--fs-2xs)] leading-relaxed text-dim">
           Este panel identifica automáticamente a los traders más rentables de Hyperliquid (vía su leaderboard
           oficial) y avisa por Telegram cuando alguno mueve una posición grande o invierte su sesgo en un activo. Es{' '}
           <b className="text-txt">material de research para decisión humana, no una señal de compra</b>. El servicio
           es de sólo lectura: no firma transacciones, no tiene wallet, no toca claves privadas.
         </p>
-        <p className="mt-2 text-[11.3px] leading-relaxed text-dim">
+        <p className="mt-2 text-[length:var(--fs-2xs)] leading-relaxed text-dim">
           El punto más importante del panel:{' '}
           <b className="text-txt">la mayor parte del dinero corto NO es una apuesta bajista</b>. Son mesas de carry
           cobrando la tasa de funding, cubiertas con spot que desde acá no se ve — se midió que cobraron $108M de
           funding mientras perdían $138M en precio. Por eso el consenso separa los dos grupos y nunca los suma: si
           los mezclara, BTC aparecería "98% corto" cuando lo direccional real es bastante más parejo.
         </p>
-        <p className="mt-2 text-[11.3px] leading-relaxed text-dim">
+        <p className="mt-2 text-[length:var(--fs-2xs)] leading-relaxed text-dim">
           Las wallets de alta frecuencia (market makers) quedan visibles pero no se pollean ni entran al consenso —
           su libro es inventario, ni carry ni dirección. Y ojo con la columna de concentración: varios "100% corto"
           son una sola ballena, no un consenso.
@@ -428,7 +427,7 @@ function PosicionesCard({ data }) {
             const sesgo = total ? ((w.long_usd || 0) / total) * 100 : 50;
             return (
               <details key={w.wallet} className="rounded-md border border-line-soft bg-surface-2/40 px-3 py-2">
-                <summary className="flex cursor-pointer flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px]">
+                <summary className="flex cursor-pointer flex-wrap items-center gap-x-4 gap-y-1 text-[length:var(--fs-2xs)]">
                   <a
                     href={`${EXPLORER_ADDRESS_URL_BASE}${w.wallet}`}
                     target="_blank"
@@ -459,28 +458,28 @@ function PosicionesCard({ data }) {
                   )}
                 </summary>
                 <div className="mt-2 overflow-x-auto">
-                  <table className="w-full text-[11px]">
+                  <table className="lt-table lt-table--compact">
                     <thead>
-                      <tr className="text-[9.5px] uppercase tracking-wider text-faint">
-                        <th className="px-2 pb-1 text-left font-semibold">Activo</th>
-                        <th className="px-2 pb-1 text-left font-semibold">Lado</th>
-                        <th className="px-2 pb-1 text-right font-semibold">Tamaño</th>
-                        <th className="px-2 pb-1 text-right font-semibold">Entrada</th>
-                        <th className="px-2 pb-1 text-right font-semibold">Liquidación</th>
-                        <th className="px-2 pb-1 text-right font-semibold">Apal.</th>
-                        <th className="px-2 pb-1 text-right font-semibold">PnL no real.</th>
+                      <tr>
+                        <th>Activo</th>
+                        <th>Lado</th>
+                        <th className="is-num">Tamaño</th>
+                        <th className="is-num">Entrada</th>
+                        <th className="is-num">Liquidación</th>
+                        <th className="is-num">Apal.</th>
+                        <th className="is-num">PnL no real.</th>
                       </tr>
                     </thead>
                     <tbody>
                       {w.positions.map((p) => (
-                        <tr key={p.coin} className="border-t border-line-soft">
-                          <td className="px-2 py-1 font-semibold">{p.coin}</td>
-                          <td className={`px-2 py-1 ${p.szi >= 0 ? 'text-bull' : 'text-bear'}`}>{p.szi >= 0 ? 'largo' : 'corto'}</td>
-                          <td className="tabular px-2 py-1 text-right">{fmtUsd(p.position_value_usd)}</td>
-                          <td className="tabular px-2 py-1 text-right text-dim">{fmtPx(p.entry_px)}</td>
-                          <td className="tabular px-2 py-1 text-right text-dim">{fmtPx(p.liquidation_px)}</td>
-                          <td className="tabular px-2 py-1 text-right text-dim">{p.leverage != null ? `${p.leverage.toFixed(0)}x` : '—'}</td>
-                          <td className={`tabular px-2 py-1 text-right ${(p.unrealized_pnl || 0) >= 0 ? 'text-bull' : 'text-bear'}`}>{fmtPnl(p.unrealized_pnl)}</td>
+                        <tr key={p.coin}>
+                          <td className="font-semibold">{p.coin}</td>
+                          <td className={`${p.szi>= 0 ? 'lt-pos' : 'lt-neg'}`}>{p.szi >= 0 ? 'largo' : 'corto'}</td>
+                          <td className="tabular is-num">{fmtUsd(p.position_value_usd)}</td>
+                          <td className="tabular is-num lt-muted">{fmtPx(p.entry_px)}</td>
+                          <td className="tabular is-num lt-muted">{fmtPx(p.liquidation_px)}</td>
+                          <td className="tabular is-num lt-muted">{p.leverage != null ? `${p.leverage.toFixed(0)}x` : '—'}</td>
+                          <td className={`tabular is-num ${(p.unrealized_pnl || 0)>= 0 ? 'lt-pos' : 'lt-neg'}`}>{fmtPnl(p.unrealized_pnl)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -491,7 +490,7 @@ function PosicionesCard({ data }) {
           })}
         </div>
       )}
-      <p className="mt-3 text-[10px] text-faint">
+      <p className="mt-3 text-[length:var(--fs-2xs)] text-faint">
         Sólo wallets discrecionales: los market makers (alta frecuencia) están excluidos. Snapshot cada 15 minutos
         {data?.snapshot_at ? ` · último ${data.snapshot_at} UTC` : ''}.
       </p>
@@ -534,36 +533,36 @@ function RankingCard({ data }) {
         <p className="text-xs text-dim">Todavía no se calculó el ranking (se actualiza cada hora).</p>
       ) : (
         <>
-          <div className="overflow-x-auto">
-            <table className="w-full text-[11.5px]">
+          <div className="lt-table-wrap">
+            <table className="lt-table lt-table--compact">
               <thead>
-                <tr className="text-[9.5px] uppercase tracking-wider text-faint">
-                  <th className="px-2 pb-2 text-left font-semibold">#</th>
-                  <th className="px-2 pb-2 text-left font-semibold">Wallet</th>
-                  <th className="px-2 pb-2 text-right font-semibold">Días</th>
-                  <th className="px-2 pb-2 text-right font-semibold" title="Ventaja a 24 h tras entrar, en puntos básicos (0,01%), descontando lo que rinde entrar a ciegas">Ventaja 24 h</th>
-                  <th className="px-2 pb-2 text-right font-semibold">Ventaja 4 h</th>
-                  <th className="px-2 pb-2 text-right font-semibold" title="Ventaja en la 1ª y en la 2ª mitad de sus días: si las dos son positivas, no fue una sola racha">1ª / 2ª mitad</th>
-                  <th className="px-2 pb-2 text-right font-semibold" title="Cierres con ganancia sobre cierres totales">Acierto</th>
-                  <th className="px-2 pb-2 text-right font-semibold">PnL neto</th>
-                  <th className="px-2 pb-2 text-left font-semibold" title="Significativa = supera el azar aun corrigiendo por mirar a tantas ballenas a la vez">Confianza</th>
+                <tr>
+                  <th>#</th>
+                  <th>Wallet</th>
+                  <th className="is-num">Días</th>
+                  <th className="is-num" title="Ventaja a 24 h tras entrar, en puntos básicos (0,01%), descontando lo que rinde entrar a ciegas">Ventaja 24 h</th>
+                  <th className="is-num">Ventaja 4 h</th>
+                  <th className="is-num" title="Ventaja en la 1ª y en la 2ª mitad de sus días: si las dos son positivas, no fue una sola racha">1ª / 2ª mitad</th>
+                  <th className="is-num" title="Cierres con ganancia sobre cierres totales">Acierto</th>
+                  <th className="is-num">PnL neto</th>
+                  <th title="Significativa = supera el azar aun corrigiendo por mirar a tantas ballenas a la vez">Confianza</th>
                 </tr>
               </thead>
               <tbody>
                 {wallets.map((w) => (
-                  <tr key={w.wallet} className="border-t border-line-soft hover:bg-surface-3">
-                    <td className="tabular px-2 py-1.5 text-dim">{w.posicion}</td>
-                    <td className="px-2 py-1.5">
+                  <tr key={w.wallet}>
+                    <td className="tabular lt-muted">{w.posicion}</td>
+                    <td>
                       <a href={`${EXPLORER_ADDRESS_URL_BASE}${w.wallet}`} target="_blank" rel="noreferrer"
                          className="font-semibold text-info hover:underline">{fmtAddr(w.wallet)}</a>
                     </td>
-                    <td className="tabular px-2 py-1.5 text-right text-dim">{w.dias_24h}</td>
-                    <td className={`tabular px-2 py-1.5 text-right font-semibold ${w.ventaja_24h_bps >= 0 ? 'text-bull' : 'text-bear'}`}>{fmtBps(w.ventaja_24h_bps)} pb</td>
-                    <td className={`tabular px-2 py-1.5 text-right ${w.ventaja_4h_bps >= 0 ? 'text-bull' : 'text-bear'}`}>{fmtBps(w.ventaja_4h_bps)}</td>
-                    <td className="tabular px-2 py-1.5 text-right text-dim">{fmtBps(w.h1_bps)} / {fmtBps(w.h2_bps)}</td>
-                    <td className="tabular px-2 py-1.5 text-right text-dim">{w.acierto_cierres_pct != null ? `${w.acierto_cierres_pct}%` : '—'}</td>
-                    <td className={`tabular px-2 py-1.5 text-right ${(w.pnl_neto || 0) >= 0 ? 'text-bull' : 'text-bear'}`}>{fmtPnl(w.pnl_neto)}</td>
-                    <td className="px-2 py-1.5">
+                    <td className="tabular is-num lt-muted">{w.dias_24h}</td>
+                    <td className={`tabular is-num font-semibold ${w.ventaja_24h_bps>= 0 ? 'lt-pos' : 'lt-neg'}`}>{fmtBps(w.ventaja_24h_bps)} pb</td>
+                    <td className={`tabular is-num ${w.ventaja_4h_bps>= 0 ? 'lt-pos' : 'lt-neg'}`}>{fmtBps(w.ventaja_4h_bps)}</td>
+                    <td className="tabular is-num lt-muted">{fmtBps(w.h1_bps)} / {fmtBps(w.h2_bps)}</td>
+                    <td className="tabular is-num lt-muted">{w.acierto_cierres_pct != null ? `${w.acierto_cierres_pct}%` : '—'}</td>
+                    <td className={`tabular is-num ${(w.pnl_neto || 0)>= 0 ? 'lt-pos' : 'lt-neg'}`}>{fmtPnl(w.pnl_neto)}</td>
+                    <td>
                       {w.significativa
                         ? <Badge tone={w.dias_24h >= 20 ? 'bull' : 'warn'} size="sm">{w.dias_24h >= 20 ? 'significativa' : 'significativa, pocos días'}</Badge>
                         : <Badge tone="muted" size="sm">no distinguible del azar</Badge>}
@@ -574,11 +573,11 @@ function RankingCard({ data }) {
             </table>
           </div>
 
-          <div className="mt-3 rounded-md border border-line-soft bg-surface-2/40 p-3 text-[11.5px]">
+          <div className="mt-3 rounded-md border border-line-soft bg-surface-2/40 p-3 text-[length:var(--fs-2xs)]">
             <p className="font-semibold">¿Sirve seguir a las primeras?</p>
             <p className="mt-1 text-dim">{v.texto}</p>
             {p?.disponible && (
-              <p className="mt-1 text-[10.5px] text-faint">
+              <p className="mt-1 text-[length:var(--fs-2xs)] text-faint">
                 Ordenadas sólo con la primera mitad de la ventana, las {p.top_k} mejores tuvieron {fmtBps(p.top_h2_bps)} pb
                 en la segunda; el promedio de las {p.n} ballenas fue {fmtBps(p.todas_h2_bps)} pb
                 (correlación entre mitades {p.correlacion_mitades ?? '—'}).
@@ -588,12 +587,12 @@ function RankingCard({ data }) {
         </>
       )}
       {obs.length > 0 && (
-        <p className="mt-3 text-[10.5px] text-faint">
+        <p className="mt-3 text-[length:var(--fs-2xs)] text-faint">
           En observación (menos de {data?.min_dias ?? 8} días medibles desde que se las sigue): {obs.length} ballenas.
           Entran al ranking solas cuando junten datos.
         </p>
       )}
-      <p className="mt-2 text-[10px] text-faint">
+      <p className="mt-2 text-[length:var(--fs-2xs)] text-faint">
         Ventana: {data?.ventana?.desde ?? '—'} a {data?.ventana?.hasta ?? '—'}. Sólo cuentan las entradas hechas
         DESPUÉS de empezar a seguir a cada wallet (antes fue elegida por haber ganado: eso mediría el filtro, no
         la habilidad). Orden por el límite inferior de la ventaja a 24 h: pocas entradas no alcanzan para subir.
@@ -630,7 +629,7 @@ function ConsensusCard({ data }) {
   if (!data.snapshot_at) {
     return (
       <Card icon="derivatives" title="Consenso por activo">
-        <p className="py-6 text-center text-[11.5px] text-faint">
+        <p className="py-6 text-center text-[length:var(--fs-2xs)] text-faint">
           Todavía no corrió ningún snapshot de posiciones. Se llena solo en el próximo ciclo.
         </p>
       </Card>
@@ -654,44 +653,44 @@ function ConsensusCard({ data }) {
     >
       {/* Titular: qué hace cada grupo, para no confundir carry con dirección. */}
       <div className="grid gap-2.5 sm:grid-cols-2">
-        <div className="rounded-xl border border-line-soft bg-surface-2 p-3.5">
+        <div className="rounded-[var(--r-lg)] border border-line-soft bg-surface-2 p-3.5">
           <div className="mb-1.5 flex items-center gap-1.5">
-            <span className="text-[9.5px] uppercase tracking-wider text-faint">
+            <span className="text-[length:var(--fs-2xs)] uppercase tracking-wider text-faint">
               Direccional — la señal que importa
             </span>
             <Info text={GLOSARIO.directional} />
           </div>
           <div className="flex items-baseline gap-2">
-            <span className="tabular font-display text-[19px] font-bold text-txt">
+            <span className="tabular font-display text-[length:var(--fs-xl)] font-bold text-txt">
               {dirPctShort == null ? '—' : `${dirPctShort.toFixed(0)}% corto`}
             </span>
-            <span className="text-[11px] text-faint">
+            <span className="text-[length:var(--fs-2xs)] text-faint">
               {dir.n_wallets} ballena{dir.n_wallets === 1 ? '' : 's'} · {fmtUsd(dirTotal)}
             </span>
           </div>
           <SideBar longUsd={dir.long_usd} shortUsd={dir.short_usd} />
-          <p className="mt-1.5 text-[10.5px] text-faint">
+          <p className="mt-1.5 text-[length:var(--fs-2xs)] text-faint">
             PnL de precio:{' '}
             <b className={dir.unrealized_pnl >= 0 ? 'text-bull' : 'text-bear'}>{fmtPnl(dir.unrealized_pnl)}</b>
           </p>
         </div>
 
-        <div className="rounded-xl border border-line-soft bg-surface-2 p-3.5 opacity-75">
+        <div className="rounded-[var(--r-lg)] border border-line-soft bg-surface-2 p-3.5 opacity-75">
           <div className="mb-1.5 flex items-center gap-1.5">
-            <span className="text-[9.5px] uppercase tracking-wider text-faint">
+            <span className="text-[length:var(--fs-2xs)] uppercase tracking-wider text-faint">
               Carry de funding — NO es señal direccional
             </span>
             <Info text={GLOSARIO.carry} />
           </div>
           <div className="flex items-baseline gap-2">
-            <span className="tabular font-display text-[19px] font-bold text-dim">
+            <span className="tabular font-display text-[length:var(--fs-xl)] font-bold text-dim">
               {fmtUsd((carry.long_usd || 0) + (carry.short_usd || 0))}
             </span>
-            <span className="text-[11px] text-faint">
+            <span className="text-[length:var(--fs-2xs)] text-faint">
               {carry.n_wallets} mesa{carry.n_wallets === 1 ? '' : 's'}
             </span>
           </div>
-          <p className="mt-2 text-[10.5px] leading-relaxed text-faint">
+          <p className="mt-2 text-[length:var(--fs-2xs)] leading-relaxed text-faint">
             Cobraron <b className="text-bull">{fmtPnl(carry.funding_collected)}</b> de funding mientras perdían{' '}
             <b className="text-bear">{fmtPnl(carry.unrealized_pnl)}</b> en precio. Están cortas para cobrar la
             tasa, no porque esperen una caída.
@@ -700,23 +699,23 @@ function ConsensusCard({ data }) {
       </div>
 
       {!assets.length ? (
-        <p className="py-6 text-center text-[11.5px] text-faint">
+        <p className="py-6 text-center text-[length:var(--fs-2xs)] text-faint">
           Ninguna ballena direccional tiene posiciones abiertas en este momento
           {flat.n_wallets ? ` (${flat.n_wallets} están planas)` : ''}.
         </p>
       ) : (
         <div className="mt-4 overflow-x-auto">
-          <table className="w-full text-[11.5px]">
+          <table className="lt-table lt-table--compact">
             <thead>
-              <tr className="text-[9.5px] uppercase tracking-wider text-faint">
-                <th className="px-2 pb-2 text-left font-semibold">Activo</th>
-                <th className="px-2 pb-2 text-left font-semibold">Posicionamiento direccional</th>
-                <th className="px-2 pb-2 text-right font-semibold">Dinero</th>
-                <th className="px-2 pb-2 text-center font-semibold">Ballenas</th>
-                <th className="px-2 pb-2 text-left font-semibold">
+              <tr>
+                <th>Activo</th>
+                <th>Posicionamiento direccional</th>
+                <th className="is-num">Dinero</th>
+                <th className="is-cat">Ballenas</th>
+                <th>
                   Concentración <Info text={GLOSARIO.concentracion} />
                 </th>
-                <th className="px-2 pb-2 text-right font-semibold">
+                <th className="is-num">
                   Carry (aparte) <Info text={GLOSARIO.carry} />
                 </th>
               </tr>
@@ -727,30 +726,30 @@ function ConsensusCard({ data }) {
                 const concentrado = a.top_wallet_share != null && a.top_wallet_share >= 0.9;
                 const carryUsd = (a.carry_long_usd || 0) + (a.carry_short_usd || 0);
                 return (
-                  <tr key={a.coin} className="border-t border-line-soft hover:bg-surface-3">
-                    <td className="px-2 py-2 font-semibold text-txt">{a.coin}</td>
-                    <td className="px-2 py-2" style={{ minWidth: 160 }}>
+                  <tr key={a.coin}>
+                    <td className="font-semibold text-txt">{a.coin}</td>
+                    <td style={{ minWidth: 160 }}>
                       <SideBar longUsd={a.dir_long_usd} shortUsd={a.dir_short_usd} />
-                      <span className="mt-0.5 block text-[10px] text-faint">
+                      <span className="mt-0.5 block text-[length:var(--fs-2xs)] text-faint">
                         {pct == null ? '—' : pct >= 0.5 ? `${(pct * 100).toFixed(0)}% corto` : `${((1 - pct) * 100).toFixed(0)}% largo`}
                       </span>
                     </td>
-                    <td className="tabular px-2 py-2 text-right text-dim">{fmtUsd(a.dir_total_usd)}</td>
-                    <td className="tabular px-2 py-2 text-center text-dim">
+                    <td className="tabular is-num lt-muted">{fmtUsd(a.dir_total_usd)}</td>
+                    <td className="tabular is-cat lt-muted">
                       <span className="text-bull">{a.dir_n_long}L</span>
                       <span className="text-faint"> / </span>
                       <span className="text-bear">{a.dir_n_short}S</span>
                     </td>
-                    <td className="px-2 py-2">
+                    <td>
                       {concentrado ? (
                         <Badge tone="warn" size="sm">1 sola ballena</Badge>
                       ) : (
-                        <span className="tabular text-[10.5px] text-faint">
+                        <span className="tabular text-[length:var(--fs-2xs)] text-faint">
                           {a.top_wallet_share == null ? '—' : `top ${(a.top_wallet_share * 100).toFixed(0)}%`}
                         </span>
                       )}
                     </td>
-                    <td className="tabular px-2 py-2 text-right text-faint">
+                    <td className="tabular is-num lt-muted">
                       {carryUsd > 0 ? fmtUsd(carryUsd) : '—'}
                     </td>
                   </tr>
@@ -761,7 +760,7 @@ function ConsensusCard({ data }) {
         </div>
       )}
 
-      <p className="mt-3 text-[10px] leading-relaxed text-faint">
+      <p className="mt-3 text-[length:var(--fs-2xs)] leading-relaxed text-faint">
         {flat.n_wallets > 0 && `${flat.n_wallets} ballenas del top están planas (sin posiciones abiertas). `}
         Sólo se ven las posiciones de perpetuos: si una mesa está cubierta con spot, esa pata no aparece acá — otro
         motivo para no leer los cortos de carry como una apuesta a la baja.

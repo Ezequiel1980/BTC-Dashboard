@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Card } from './shell/AppShell.jsx';
 import Badge from './ui/Badge.jsx';
+import Estado from './lt/Estado.jsx';
 import Grafico from './Grafico.jsx';
 import { agrupar } from '../lib/rescatesAgrupar.js';
 
@@ -33,9 +34,9 @@ const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'o
 function Tarjeta({ titulo, grande, lineas }) {
   return (
     <div className="rounded-md border border-line-soft bg-surface-2/40 p-3">
-      <p className="text-[10px] uppercase tracking-wider text-faint">{titulo}</p>
+      <p className="text-[length:var(--fs-2xs)] uppercase tracking-wider text-faint">{titulo}</p>
       <p className="tabular mt-0.5 text-xl font-semibold">{grande}</p>
-      <div className="mt-1 space-y-0.5 text-[11px] text-dim">{lineas.map((l, i) => <p key={i}>{l}</p>)}</div>
+      <div className="mt-1 space-y-0.5 text-[length:var(--fs-2xs)] text-dim">{lineas.map((l, i) => <p key={i}>{l}</p>)}</div>
     </div>
   );
 }
@@ -43,10 +44,10 @@ function Tarjeta({ titulo, grande, lineas }) {
 function Selector({ valor, onChange, opciones, titulo }) {
   return (
     <div className="flex items-center gap-1.5">
-      <span className="mr-1 text-[10px] uppercase tracking-wider text-faint">{titulo}</span>
+      <span className="mr-1 text-[length:var(--fs-2xs)] uppercase tracking-wider text-faint">{titulo}</span>
       {opciones.map((o) => (
         <button key={o.id} type="button" onClick={() => onChange(o.id)}
-                className={`rounded-md border px-2 py-0.5 text-[11px] ${valor === o.id ? 'border-info/60 bg-info/10 text-ink' : 'border-line text-dim hover:text-ink'}`}>
+                className={`rounded-md border px-2 py-0.5 text-[length:var(--fs-2xs)] ${valor === o.id ? 'border-info/60 bg-info/10 text-ink' : 'border-line text-dim hover:text-ink'}`}>
           {o.t}
         </button>
       ))}
@@ -64,40 +65,39 @@ function MapaMensual({ fechas, valores }) {
   }, [fechas, valores]);
   const hoy = fechas[fechas.length - 1].slice(0, 7);
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-[10.5px]">
+    <div className="lt-table-wrap">
+      <table className="lt-table lt-table--compact">
         <thead>
-          <tr className="text-faint">
-            <th className="px-1 pb-1 text-left font-semibold">Año</th>
-            {MESES.map((m) => <th key={m} className="px-1 pb-1 text-right font-semibold">{m}</th>)}
-            <th className="px-1 pb-1 text-right font-semibold">Total</th>
+          <tr>
+            <th>Año</th>
+            {MESES.map((m) => <th key={m} className="is-num">{m}</th>)}
+            <th className="is-num">Total</th>
           </tr>
         </thead>
         <tbody>
           {anios.map((a) => {
             let total = 0;
             return (
-              <tr key={a} className="border-t border-line-soft">
-                <td className="px-1 py-1 font-semibold text-dim">{a}</td>
+              <tr key={a}>
+                <td className="font-semibold lt-muted">{a}</td>
                 {MESES.map((_, k) => {
                   const clave = `${a}-${String(k + 1).padStart(2, '0')}`;
                   const v = celdas.get(clave);
                   if (v != null) total += v;
                   const futuro = clave > hoy;
                   return (
-                    <td key={k} className="tabular px-1 py-1 text-right" title={v != null ? fmtUsd(v) : ''}
-                        style={v ? { background: `rgba(56,189,248,${Math.min(0.75, 0.06 + 0.7 * (v / max))})` } : undefined}>
+                    <td key={k} className="tabular is-num" title={v != null ? fmtUsd(v) : ''} style={v ? { background: `rgba(56,189,248,${Math.min(0.75, 0.06 + 0.7 * (v / max))})` } : undefined}>
                       {futuro || v == null ? '' : v === 0 ? '·' : nf(v >= 1e10 ? 0 : 1).format(v / 1e9)}
                     </td>
                   );
                 })}
-                <td className="tabular px-1 py-1 text-right font-semibold">{nf(0).format(total / 1e9)}</td>
+                <td className="tabular is-num font-semibold">{nf(0).format(total / 1e9)}</td>
               </tr>
             );
           })}
         </tbody>
       </table>
-      <p className="mt-1 text-[10px] text-faint">Miles de millones de USD rescatados por mes (más oscuro = más). "·" = mes sin rescates.</p>
+      <p className="mt-1 text-[length:var(--fs-2xs)] text-faint">Miles de millones de USD rescatados por mes (más oscuro = más). "·" = mes sin rescates.</p>
     </div>
   );
 }
@@ -144,7 +144,9 @@ export default function RescatesStables() {
   if (!d) {
     return (
       <Card icon="flows" title="Rescates de stablecoins (historial)">
-        <p className="text-xs text-dim">{error ? `Todavía no hay datos de rescates (${error}).` : 'Cargando…'}</p>
+        {error
+          ? <Estado tipo="error" compacto titulo="No se pudo leer el historial de rescates" texto="La lectura se vuelve a intentar sola." detalle={error} />
+          : <Estado tipo="cargando" titulo="Cargando rescates…" filas={4} />}
       </Card>
     );
   }
@@ -160,7 +162,7 @@ export default function RescatesStables() {
       actions={(
         <div className="flex items-center gap-2">
           {d.avisos && <Badge tone="warn">fuente con problemas</Badge>}
-          <span className="text-[10.5px] text-faint">actualizado {d.generado.replace('T', ' ').slice(0, 16)} UTC</span>
+          <span className="text-[length:var(--fs-2xs)] text-faint">actualizado {d.generado.replace('T', ' ').slice(0, 16)} UTC</span>
         </div>
       )}
     >
@@ -178,29 +180,29 @@ export default function RescatesStables() {
 
       <div className="mt-3 grid gap-4 lg:grid-cols-2">
         <div>
-          <p className="mb-1 text-[11px] font-semibold">Rescates de USDC (Circle, Ethereum)</p>
+          <p className="mb-1 text-[length:var(--fs-2xs)] font-semibold">Rescates de USDC (Circle, Ethereum)</p>
           <Grafico fechas={rec.redeem.fechas} formato={fmtUsd} series={[{ nombre: 'Rescatado', tipo: 'barras', color: '#38bdf8', datos: rec.redeem.datos }]} />
         </div>
         <div>
-          <p className="mb-1 text-[11px] font-semibold">Precio de BTC (cierre) en la misma escala de tiempo</p>
+          <p className="mb-1 text-[length:var(--fs-2xs)] font-semibold">Precio de BTC (cierre) en la misma escala de tiempo</p>
           <Grafico fechas={rec.btc.fechas} formato={(x) => `$${nf(0).format(x)}`} series={[{ nombre: 'BTC', color: '#f97316', datos: rec.btc.datos.map((x) => x ?? null) }]} />
         </div>
       </div>
-      <p className="mt-1 text-[10px] leading-snug text-faint">
+      <p className="mt-1 text-[length:var(--fs-2xs)] leading-snug text-faint">
         Sólo Ethereum y sólo quemas de las direcciones de Circle: los puentes (CCTP) no cuentan porque pasar USDC a otra cadena no saca dólares del sistema.
         La fecha de cada evento se interpola entre bloques de referencia (error de minutos). Se muestra el precio al lado como contexto: no se afirma que un rescate anticipe nada.
       </p>
 
       <div className="mt-4">
-        <p className="mb-1 text-[11px] font-semibold">Mapa mensual de rescates de USDC</p>
+        <p className="mb-1 text-[length:var(--fs-2xs)] font-semibold">Mapa mensual de rescates de USDC</p>
         <MapaMensual fechas={d.fechas} valores={d.usdc_redeem} />
       </div>
 
       <div className="mt-5 grid gap-4 lg:grid-cols-2">
         <div>
-          <p className="mb-1 text-[11px] font-semibold">Tesorería de Tether: emisión neta acumulada (Issue − Redeem)</p>
+          <p className="mb-1 text-[length:var(--fs-2xs)] font-semibold">Tesorería de Tether: emisión neta acumulada (Issue − Redeem)</p>
           <Grafico fechas={rec.tether.fechas} formato={fmtUsd} series={[{ nombre: 'Issue − Redeem', color: '#fbbf24', datos: rec.tether.datos }]} />
-          <div className="mt-1 space-y-0.5 text-[10.5px] text-dim">
+          <div className="mt-1 space-y-0.5 text-[length:var(--fs-2xs)] text-dim">
             {['ethereum', 'tron'].map((c) => (
               <p key={c}>
                 <span className="font-semibold capitalize">{c === 'tron' ? 'TRON' : 'Ethereum'}</span> · últimos 365 d: Issue {fmtUsd(tt[c].issue_365d)}, Redeem {fmtUsd(tt[c].redeem_365d)}
@@ -210,28 +212,28 @@ export default function RescatesStables() {
           </div>
         </div>
         <div>
-          <p className="mb-1 text-[11px] font-semibold">Últimos eventos de la tesorería de Tether</p>
-          <table className="w-full text-[11px]">
+          <p className="mb-1 text-[length:var(--fs-2xs)] font-semibold">Últimos eventos de la tesorería de Tether</p>
+          <table className="lt-table lt-table--compact">
             <thead>
-              <tr className="text-[9.5px] uppercase tracking-wider text-faint">
-                <th className="px-2 pb-1 text-left font-semibold">Fecha</th>
-                <th className="px-2 pb-1 text-left font-semibold">Cadena</th>
-                <th className="px-2 pb-1 text-left font-semibold">Evento</th>
-                <th className="px-2 pb-1 text-right font-semibold">Monto</th>
+              <tr>
+                <th>Fecha</th>
+                <th>Cadena</th>
+                <th>Evento</th>
+                <th className="is-num">Monto</th>
               </tr>
             </thead>
             <tbody>
               {d.usdt_eventos.slice(0, 12).map((e) => (
-                <tr key={e.tx + e.tipo} className="border-t border-line-soft">
-                  <td className="tabular px-2 py-1 text-dim">{e.t.slice(0, 10)}</td>
-                  <td className="px-2 py-1 text-dim">{e.cadena === 'tron' ? 'TRON' : 'Ethereum'}</td>
-                  <td className="px-2 py-1"><Badge tone="muted" size="sm">{e.tipo === 'issue' ? 'emisión' : 'rescate'}</Badge></td>
-                  <td className="tabular px-2 py-1 text-right font-semibold">{fmtUsd(e.usd)}</td>
+                <tr key={e.tx + e.tipo}>
+                  <td className="tabular lt-muted">{e.t.slice(0, 10)}</td>
+                  <td className="lt-muted">{e.cadena === 'tron' ? 'TRON' : 'Ethereum'}</td>
+                  <td><Badge tone="muted" size="sm">{e.tipo === 'issue' ? 'emisión' : 'rescate'}</Badge></td>
+                  <td className="tabular is-num font-semibold">{fmtUsd(e.usd)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-          <p className="mt-1 text-[10px] leading-snug text-faint">
+          <p className="mt-1 text-[length:var(--fs-2xs)] leading-snug text-faint">
             Son operaciones de la tesorería (lotes de miles de millones), no rescates de clientes uno por uno: unas decenas por año.
           </p>
         </div>

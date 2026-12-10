@@ -79,7 +79,7 @@ export default function OrderbookVisualizer({ market, label, nowMs = Date.now() 
 
   if (!market) {
     return (
-      <div className="rounded-xl border border-line bg-surface p-5">
+      <div className="rounded-[var(--r-lg)] border border-line bg-surface p-5">
         <h3 className="font-display text-sm font-bold uppercase tracking-wide text-dim">{label}</h3>
         <p className="mt-2 text-xs italic text-faint">sin dato</p>
       </div>
@@ -87,7 +87,7 @@ export default function OrderbookVisualizer({ market, label, nowMs = Date.now() 
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border border-line bg-surface">
+    <div className="overflow-hidden rounded-[var(--r-lg)] border border-line bg-surface">
       <div className="border-b border-line-soft px-4 py-3">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="font-display text-sm font-bold uppercase tracking-wide text-dim">{label}</h3>

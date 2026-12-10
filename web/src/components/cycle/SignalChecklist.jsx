@@ -15,10 +15,10 @@ export default function SignalChecklist({ title, signals, tone = 'bull' }) {
   return (
     <div>
       <div className="mb-1.5 flex items-baseline justify-between">
-        <h3 className="font-display text-[11.5px] font-bold uppercase tracking-wider" style={{ color }}>
+        <h3 className="font-display text-[length:var(--fs-2xs)] font-bold uppercase tracking-wider" style={{ color }}>
           {title}
         </h3>
-        <span className="tabular text-[11px] font-semibold text-dim">
+        <span className="tabular text-[length:var(--fs-2xs)] font-semibold text-dim">
           {active} / {signals.length}
         </span>
       </div>
@@ -33,7 +33,7 @@ export default function SignalChecklist({ title, signals, tone = 'bull' }) {
           return (
             <div
               key={label}
-              className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-[11px] transition-colors ${
+              className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-[length:var(--fs-2xs)] transition-colors ${
                 on ? 'bg-surface-3' : ''
               }`}
             >
@@ -42,7 +42,7 @@ export default function SignalChecklist({ title, signals, tone = 'bull' }) {
                 style={{ background: on ? color : 'var(--color-faint)', opacity: on ? 1 : 0.4 }}
               />
               <span className={on ? 'text-txt' : 'text-dim'}>{label}</span>
-              <span className={`tabular ml-auto text-[10.5px] ${noData ? 'italic text-faint' : 'text-faint'}`}>
+              <span className={`tabular ml-auto text-[length:var(--fs-2xs)] ${noData ? 'italic text-faint' : 'text-faint'}`}>
                 {noData ? 'sin dato' : value}
               </span>
             </div>

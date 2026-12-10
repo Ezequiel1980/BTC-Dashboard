@@ -153,3 +153,49 @@ export const SOURCE_NAMES = {
 
 export const sourceOk = (v) =>
   typeof v === 'string' && (v.startsWith('ok') || v === 'no aplica hoy (sólo lunes)');
+
+/**
+ * "Qué mirar hoy": condiciones concretas con el valor actual y qué cambiaría
+ * si se cruza el umbral. Son escenarios condicionales con los mismos umbrales
+ * que usan las lecturas de arriba, no predicciones. Sólo entra lo que tiene dato.
+ */
+export function queMirar(d) {
+  const out = [];
+  const f = d.funding?.fundingPct;
+  if (f != null) {
+    out.push({
+      clave: 'funding', titulo: 'Funding', actual: `${f.toFixed(4)}%`,
+      si: 'Sobre +0,05% los longs pagan caro (cascada de longs más probable); bajo 0 pagan los shorts y crece la base de un squeeze.',
+    });
+  }
+  const nl = d.net_liquidity;
+  if (nl?.direction) {
+    out.push({
+      clave: 'liquidez', titulo: 'Liquidez neta de la Fed', actual: nl.direction,
+      si: nl.direction === 'expandiendo'
+        ? 'Si pasa a contraerse, se va el viento de cola para los activos de riesgo.'
+        : 'Si pasa a expandirse, mejora el contexto de liquidez; mientras siga contrayéndose, presiona.',
+    });
+  }
+  const y = d.macro?.us10y;
+  if (y != null) {
+    out.push({
+      clave: 'us10y', titulo: 'UST 10Y', actual: `${y.toFixed(2)}%`,
+      si: 'Sobre 4,5% drena liquidez; bajo 3,5% favorece a los activos de riesgo.',
+    });
+  }
+  const dist = realizedDistance(d.price, d.onchain?.realizedPrice);
+  if (dist != null) {
+    out.push({
+      clave: 'realized', titulo: 'Precio vs. realized price', actual: `${dist >= 0 ? '+' : ''}${dist.toFixed(1)}%`,
+      si: `Cuanto más se acerca al realized price ($${Math.round(d.onchain.realizedPrice).toLocaleString('es-AR')}), más cerca de la zona de piso histórica del ciclo.`,
+    });
+  }
+  if (d.etf_flows && !etfStaleness(d.etf_flows)) {
+    out.push({
+      clave: 'etf', titulo: 'Flujo de ETF spot', actual: d.etf_flows.sostenido ? 'sostenido' : 'no sostenido',
+      si: 'Mientras no sea sostenido, el flujo institucional no respalda el precio; que se sostenga varios días cambia esa lectura.',
+    });
+  }
+  return out.slice(0, 4);
+}

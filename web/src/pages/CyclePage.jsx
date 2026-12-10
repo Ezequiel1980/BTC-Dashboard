@@ -5,6 +5,7 @@ import Badge from '../components/ui/Badge.jsx';
 import SignalChecklist from '../components/cycle/SignalChecklist.jsx';
 import GexProfile from '../components/cycle/GexProfile.jsx';
 import Icon from '../components/ui/Icon.jsx';
+import Estado from '../components/lt/Estado.jsx';
 import { useMarketSync } from '../hooks/useMarketSync.js';
 import {
   REGIMES, floorSignals, topSignals, classifyRegime, toSignalInput, loadPrevRegime, savePrevRegime, explicarFondo,
@@ -92,12 +93,12 @@ export function CycleContent() {
   }, [regime]);
 
   if (loading && !d) {
-    return <p className="p-8 text-center text-xs text-dim">cargando…</p>;
+    return <Estado tipo="cargando" titulo="Cargando el ciclo…" filas={6} />;
   }
   if (!d) {
     return (
       <>
-        <Card title="Error"><p className="text-xs text-bear">No se pudo cargar data.json ({err}).</p></Card>
+        <Card title="Ciclo"><Estado tipo="error" compacto titulo="No se pudo cargar el ciclo" texto="La lectura se vuelve a intentar sola." detalle={err} /></Card>
       </>
     );
   }
@@ -113,7 +114,7 @@ export function CycleContent() {
   return (
     <>
       <div className="space-y-4">
-        <span className="text-[11px] text-faint">
+        <span className="text-[length:var(--fs-2xs)] text-faint">
           Actualizado {new Date(d.updatedAt).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}
         </span>
 
@@ -135,7 +136,7 @@ export function CycleContent() {
                   <div className={`font-display text-sm font-bold ${active ? 'text-warn' : lastKnown ? 'text-info' : 'text-faint'}`}>
                     {key}
                   </div>
-                  <div className={`mt-0.5 text-[10.5px] leading-snug ${active || lastKnown ? 'text-txt' : 'text-faint'}`}>
+                  <div className={`mt-0.5 text-[length:var(--fs-2xs)] leading-snug ${active || lastKnown ? 'text-txt' : 'text-faint'}`}>
                     {label}
                   </div>
                 </div>
@@ -155,13 +156,13 @@ export function CycleContent() {
             {oc.stale && <Badge tone="warn">on-chain desactualizado</Badge>}
           </div>
 
-          <p className="mt-2 text-[11.3px] leading-relaxed text-dim">
+          <p className="mt-2 text-[length:var(--fs-2xs)] leading-relaxed text-dim">
             {regime?.reg ? regime.note : `INDETERMINADO — ${regime?.note ?? ''}`}
             {!regime?.reg && prev?.reg && ` Se mantiene la última postura determinada: ${prev.reg}.`}
           </p>
-          {fondoTxt && <p className="mt-1.5 text-[11px] leading-relaxed text-dim">{fondoTxt.linea}</p>}
-          {fondoTxt?.revision && <p className="mt-1 text-[11px] leading-relaxed text-warn">{fondoTxt.revision}</p>}
-          <p className="mt-1.5 text-[10.5px] text-faint">
+          {fondoTxt && <p className="mt-1.5 text-[length:var(--fs-2xs)] leading-relaxed text-dim">{fondoTxt.linea}</p>}
+          {fondoTxt?.revision && <p className="mt-1 text-[length:var(--fs-2xs)] leading-relaxed text-warn">{fondoTxt.revision}</p>}
+          <p className="mt-1.5 text-[length:var(--fs-2xs)] text-faint">
             Drivers — Mayer {m.mayer != null ? m.mayer.toFixed(3) : '—'} · NUPL {oc.nupl != null ? oc.nupl.toFixed(3) : '—'}
             {oc.stale && ` (NUPL/MVRV/Z del ${(oc.fetchedAt || '').slice(0, 10)}: la fuente gratuita no respondió)`}.
             {' '}R1 y R3 salen de contar señales de suelo y de techo (4 o más); R2 y R4 de la tendencia de fondo.
@@ -253,13 +254,13 @@ export function CycleContent() {
                 />
               </KpiGrid>
               <GexProfile profile={d.gex.profile} spot={m.price} />
-              <p className="mt-2 text-[10px] text-faint">
+              <p className="mt-2 text-[length:var(--fs-2xs)] text-faint">
                 {d.gex.n_instruments} instrumentos con open interest. Convención de signo tomada de SPX,
                 sin validar para BTC — ver (?) de arriba.
               </p>
             </>
           ) : (
-            <p className="text-xs text-faint">Sin datos de opciones todavía.</p>
+            <Estado tipo="vacio" compacto titulo="Sin datos de opciones todavía" texto="El colector aún no publicó la cadena de opciones." />
           )}
         </Card>
 
@@ -272,7 +273,7 @@ export function CycleContent() {
         </Card>
 
         <Card title="Fuentes">
-          <div className="flex flex-wrap gap-x-3 gap-y-1 text-[10.5px] text-faint">
+          <div className="flex flex-wrap gap-x-3 gap-y-1 text-[length:var(--fs-2xs)] text-faint">
             {Object.entries(d.sources ?? {}).map(([k, v]) => (
               <span key={k} className="inline-flex items-center gap-1">
                 {k}

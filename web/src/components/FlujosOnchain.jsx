@@ -82,23 +82,23 @@ function cargarFiltros() {
 function Fila({ e, compacta }) {
   const t = TIPO[e.tipo] ?? TIPO.transferencia;
   return (
-    <tr className="border-t border-line-soft hover:bg-surface-3">
-      <td className="tabular px-2 py-1.5 text-dim">{fmtHora(e.t)}</td>
-      <td className="px-2 py-1.5 font-semibold">{e.activo}</td>
-      <td className="tabular px-2 py-1.5 text-right">
+    <tr>
+      <td className="tabular lt-muted">{fmtHora(e.t)}</td>
+      <td className="font-semibold">{e.activo}</td>
+      <td className="tabular is-num">
         <a href={`${EXPLORADOR_TX[e.cadena] ?? ''}${e.tx}`} target="_blank" rel="noreferrer" className="text-info hover:underline"
            title={`${fmtCant(e.monto, e.activo)} ${e.activo}`}>
           {fmtUsd(e.usd)}
         </a>
-        {!compacta && ['BTC', 'WBTC', 'ETH'].includes(e.activo) && <span className="ml-1 text-[10px] text-faint">{fmtCant(e.monto, e.activo)}</span>}
+        {!compacta && ['BTC', 'WBTC', 'ETH'].includes(e.activo) && <span className="ml-1 text-[length:var(--fs-2xs)] text-faint">{fmtCant(e.monto, e.activo)}</span>}
       </td>
-      <td className="px-2 py-1.5 text-dim">
+      <td className="lt-muted">
         <span className={e.de_nombre ? 'text-ink' : ''}>{extremo(e.de_nombre, e.de)}</span>
         {' → '}
         <span className={e.a_nombre ? 'text-ink' : ''}>{extremo(e.a_nombre, e.a)}</span>
       </td>
       {!compacta && (
-        <td className="px-2 py-1.5">
+        <td>
           <Badge tone={t.tono} size="sm" title={e.n_entradas ? `${e.n_entradas} entradas → ${e.n_salidas} salidas` : undefined}>
             {t.texto}{e.edad_anios ? ` · ${String(e.edad_anios).replace('.', ',')} años` : ''}
           </Badge>
@@ -110,10 +110,10 @@ function Fila({ e, compacta }) {
 
 function Selector({ valor, onChange, opciones, etiqueta }) {
   return (
-    <label className="flex flex-col gap-0.5 text-[10px] uppercase tracking-wider text-faint">
+    <label className="flex flex-col gap-0.5 text-[length:var(--fs-2xs)] uppercase tracking-wider text-faint">
       {etiqueta}
       <select value={valor} onChange={(e) => onChange(e.target.value)}
-              className="rounded-md border border-line bg-surface-2 px-2 py-1 text-[11px] normal-case tracking-normal text-dim focus:border-info focus:outline-none">
+              className="rounded-md border border-line bg-surface-2 px-2 py-1 text-[length:var(--fs-2xs)] normal-case tracking-normal text-dim focus:border-info focus:outline-none">
         {opciones.map((o) => <option key={o.v ?? o.id} value={o.v ?? o.id}>{o.t ?? o.texto}</option>)}
       </select>
     </label>
@@ -174,10 +174,10 @@ export default function FlujosOnchain({ data }) {
       {/* Filtros */}
       <div className="mb-3 rounded-md border border-line-soft bg-surface-2/40 p-3">
         <div className="mb-2 flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 text-[10px] uppercase tracking-wider text-faint">Vistas</span>
+          <span className="mr-1 text-[length:var(--fs-2xs)] uppercase tracking-wider text-faint">Vistas</span>
           {PRESETS.map((p) => (
             <button key={p.id} type="button" onClick={() => setF(p.f)}
-                    className="rounded-md border border-line px-2 py-0.5 text-[11px] text-dim hover:border-info hover:text-ink">
+                    className="rounded-md border border-line px-2 py-0.5 text-[length:var(--fs-2xs)] text-dim hover:border-info hover:text-ink">
               {p.texto}
             </button>
           ))}
@@ -187,27 +187,27 @@ export default function FlujosOnchain({ data }) {
                     opciones={VENTANAS.map((h) => ({ v: h, t: `${h} h` }))} />
           <Selector etiqueta="Activo" valor={f.activo} onChange={set('activo')} opciones={activosOpc} />
           <Selector etiqueta="Monto" valor={f.minUsd} onChange={(v) => set('minUsd')(Number(v))} opciones={MONTOS} />
-          <label className="flex flex-col gap-0.5 text-[10px] uppercase tracking-wider text-faint"
+          <label className="flex flex-col gap-0.5 text-[length:var(--fs-2xs)] uppercase tracking-wider text-faint"
                  title="En unidades del activo elegido (BTC, ETH, USDT...). Con Todos o con BTC y ETH juntos no se puede: serían unidades distintas.">
             Cantidad mín. {unico ? `(${f.activo === 'BTC' ? 'WBTC' : f.activo === 'stable' ? 'USD' : f.activo})` : ''}
             <input type="number" min="0" disabled={!unico} value={f.minCantidad} onChange={(e) => set('minCantidad')(e.target.value)}
                    placeholder={unico ? 'unidades' : 'elegí un activo'}
-                   className="w-28 rounded-md border border-line bg-surface-2 px-2 py-1 text-[11px] normal-case tracking-normal text-dim disabled:opacity-40 focus:border-info focus:outline-none" />
+                   className="w-28 rounded-md border border-line bg-surface-2 px-2 py-1 text-[length:var(--fs-2xs)] normal-case tracking-normal text-dim disabled:opacity-40 focus:border-info focus:outline-none" />
           </label>
           <Selector etiqueta="Exchange" valor={f.exchange} onChange={set('exchange')}
                     opciones={[{ v: '', t: 'todos' }, ...exchanges.map((x) => ({ v: x, t: x }))]} />
-          <label className="flex items-center gap-1.5 pb-1 text-[11px] text-dim">
+          <label className="flex items-center gap-1.5 pb-1 text-[length:var(--fs-2xs)] text-dim">
             <input type="checkbox" checked={f.ocultarAnonimas} onChange={(e) => set('ocultarAnonimas')(e.target.checked)} />
             ocultar transferencias entre direcciones sin etiqueta
           </label>
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 text-[10px] uppercase tracking-wider text-faint">Tipos</span>
+          <span className="mr-1 text-[length:var(--fs-2xs)] uppercase tracking-wider text-faint">Tipos</span>
           {TIPOS.map((t) => {
             const on = !f.ocultos.includes(t.id);
             return (
               <button key={t.id} type="button" onClick={() => alternarTipo(t.id)}
-                      className={`rounded-full border px-2 py-0.5 text-[10.5px] ${on ? 'border-info/50 bg-info/10 text-ink' : 'border-line text-faint line-through'}`}>
+                      className={`rounded-full border px-2 py-0.5 text-[length:var(--fs-2xs)] ${on ? 'border-info/50 bg-info/10 text-ink' : 'border-line text-faint line-through'}`}>
                 {t.texto}{porTipo[t.id] ? ` (${porTipo[t.id]})` : ''}
               </button>
             );
@@ -217,22 +217,22 @@ export default function FlujosOnchain({ data }) {
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         {/* Feed */}
-        <div className="overflow-x-auto">
-          <table className="w-full text-[11.5px]">
+        <div className="lt-table-wrap">
+          <table className="lt-table lt-table--compact">
             <thead>
-              <tr className="text-[9.5px] uppercase tracking-wider text-faint">
-                <th className="px-2 pb-2 text-left font-semibold">Hora</th>
-                <th className="px-2 pb-2 text-left font-semibold">Activo</th>
-                <th className="px-2 pb-2 text-right font-semibold">Monto</th>
-                <th className="px-2 pb-2 text-left font-semibold">Movimiento</th>
-                <th className="px-2 pb-2 text-left font-semibold">Tipo</th>
+              <tr>
+                <th>Hora</th>
+                <th>Activo</th>
+                <th className="is-num">Monto</th>
+                <th>Movimiento</th>
+                <th>Tipo</th>
               </tr>
             </thead>
             <tbody>
               {filas.map((e) => <Fila key={e.id} e={e} />)}
               {filas.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="px-2 py-6 text-center text-dim">
+                  <td colSpan={5} className="is-cat lt-muted">
                     {escondidosPorTipo > 0 ? (
                       <>
                         Hay {escondidosPorTipo} movimiento{escondidosPorTipo === 1 ? '' : 's'} en esta ventana, pero los filtros de <b>tipo</b> los
@@ -248,7 +248,7 @@ export default function FlujosOnchain({ data }) {
             </tbody>
           </table>
           {lista.length > 40 && (
-            <button type="button" onClick={() => setVerTodos((v) => !v)} className="mt-2 text-[11px] text-info hover:underline">
+            <button type="button" onClick={() => setVerTodos((v) => !v)} className="mt-2 text-[length:var(--fs-2xs)] text-info hover:underline">
               {verTodos ? 'ver menos' : `ver los ${lista.length} movimientos`}
             </button>
           )}
@@ -256,7 +256,7 @@ export default function FlujosOnchain({ data }) {
 
         {/* Movimientos clave */}
         <aside className="space-y-3">
-          <div className="rounded-md border border-line-soft bg-surface-2/40 p-3 text-[11.5px]">
+          <div className="rounded-md border border-line-soft bg-surface-2/40 p-3 text-[length:var(--fs-2xs)]">
             <p className="font-semibold">Neto con exchanges · {f.ventana} h</p>
             {Object.keys(neto).length === 0 ? (
               <p className="mt-1 text-dim">Sin entradas ni salidas con estos filtros.</p>
@@ -270,7 +270,7 @@ export default function FlujosOnchain({ data }) {
                         <span className="font-semibold">{NOMBRE_CLASE[c]}</span>
                         <span className="tabular font-semibold">{n >= 0 ? '+' : '−'}{fmtUsd(Math.abs(n))}</span>
                       </div>
-                      <div className="text-[10.5px] text-dim">
+                      <div className="text-[length:var(--fs-2xs)] text-dim">
                         entran {fmtUsd(neto[c].entra)} ({neto[c].nEntra}) · salen {fmtUsd(neto[c].sale)} ({neto[c].nSale})
                       </div>
                     </li>
@@ -278,7 +278,7 @@ export default function FlujosOnchain({ data }) {
                 })}
               </ul>
             )}
-            <p className="mt-2 text-[10px] leading-snug text-faint">
+            <p className="mt-2 text-[length:var(--fs-2xs)] leading-snug text-faint">
               Positivo = llegó más a exchanges de lo que salió. Se suele leer como más oferta potencial (o, en stablecoins,
               munición para comprar); acá no está verificado que anticipe el precio. En BTC nativo todavía no hay etiquetas de exchanges: sólo cuentan WBTC y las direcciones que se etiqueten.
             </p>
@@ -286,18 +286,18 @@ export default function FlujosOnchain({ data }) {
 
           {clave.map((c) => (
             <div key={c.id} className="rounded-md border border-line-soft bg-surface-2/40 p-3">
-              <p className="mb-1 text-[11px] font-semibold">{c.titulo}</p>
+              <p className="mb-1 text-[length:var(--fs-2xs)] font-semibold">{c.titulo}</p>
               {c.items.length === 0 ? (
-                <p className="text-[10.5px] text-faint">nada en la ventana</p>
+                <p className="text-[length:var(--fs-2xs)] text-faint">nada en la ventana</p>
               ) : (
-                <table className="w-full text-[11px]"><tbody>{c.items.map((e) => <Fila key={e.id} e={e} compacta />)}</tbody></table>
+                <table className="lt-table lt-table--compact"><tbody>{c.items.map((e) => <Fila key={e.id} e={e} compacta />)}</tbody></table>
               )}
             </div>
           ))}
         </aside>
       </div>
 
-      <p className="mt-3 text-[10px] text-faint">
+      <p className="mt-3 text-[length:var(--fs-2xs)] text-faint">
         {data.cobertura?.nota} Cadenas: Ethereum (USDT, USDC, WBTC, ETH), Arbitrum (bridge de Hyperliquid) y Bitcoin nativo. En Bitcoin se ve el tamaño y la
         antigüedad de lo que se mueve, no de quién es (sin etiquetas): el monto puede incluir cambio. Una entrada a un exchange no es una venta: es plata que quedó donde se puede vender. Datos al {fmtHora(data.generado)}.
       </p>

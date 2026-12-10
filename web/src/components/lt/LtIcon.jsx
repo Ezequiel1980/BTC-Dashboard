@@ -9,6 +9,8 @@ const PATHS = {
   menu: 'M4 7h16M4 12h16M4 17h16',
   clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2',
   warn: 'M12 4l9 16H3zM12 10v4M12 17h.01',
+  sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4',
+  layers: 'M12 4l9 5-9 5-9-5zM3 14l9 5 9-5',
 };
 
 export default function LtIcon({ name, small = false }) {

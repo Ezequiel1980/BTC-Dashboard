@@ -16,7 +16,7 @@ import Icon from '../ui/Icon.jsx';
 export const MODULES = [
   {
     id: 'liquidity',
-    label: 'Liquidity & Orderbook',
+    label: 'Liquidez y libro de órdenes',
     icon: 'liquidity',
     items: [
       { label: 'Mapa de liquidaciones', href: '/' },
@@ -31,7 +31,7 @@ export const MODULES = [
     icon: 'onchain',
     items: [
       { label: 'Reporte matutino', href: '/brief/' },
-      { label: 'Informe y ciclo', href: '/contexto/' },
+      { label: 'Informe, ciclo y macro', href: '/contexto/' },
     ],
   },
   {
@@ -40,7 +40,7 @@ export const MODULES = [
     id: 'smart-money',
     label: 'Smart Money',
     icon: 'flows',
-    items: [{ label: 'Book y ballenas', href: '/smart-money/' }],
+    items: [{ label: 'Ballenas, libro y flujos', href: '/smart-money/' }],
   },
   {
     // Sexto módulo. No es mercado ni validación de señales: es la operativa

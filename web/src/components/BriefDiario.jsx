@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Card } from './shell/AppShell.jsx';
+import LtIcon from './lt/LtIcon.jsx';
 import { diasDisponibles, edadDias, esVariacion, etiquetaDia, eventosHoyAlto, partirActivos, sinDato } from '../lib/briefDiario.js';
 
 /**
@@ -56,7 +57,7 @@ function Veredicto({ v }) {
   return (
     <div className="rounded-lg border border-line bg-surface-2 p-4">
       <Regimen regimen={v.regimen} conviccion={v.conviccion} />
-      {v.texto && <p className="mt-3 max-w-[75ch] text-[15px] leading-relaxed text-gray-200">{v.texto}</p>}
+      {v.texto && <p className="mt-3 max-w-[75ch] text-[length:var(--fs-md)] leading-relaxed text-gray-200">{v.texto}</p>}
       <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {v.clases.map((c) => (
           <div key={c.clase} className="rounded-lg border border-line-soft bg-surface p-3">
@@ -75,8 +76,10 @@ function Veredicto({ v }) {
 function FranjaHoy({ eventos }) {
   if (!eventos.length) return null;
   return (
-    <div className="rounded-lg border-l-4 border-bear bg-bear/10 px-4 py-3" data-testid="brief-hoy-alto">
-      <p className="text-xs font-semibold uppercase tracking-wider text-bear">● Hoy · impacto alto</p>
+    <div className="lt-alert lt-alert--neg" data-testid="brief-hoy-alto">
+      <LtIcon name="warn" />
+      <div className="min-w-0">
+      <p className="text-xs font-semibold uppercase tracking-wider text-bear">Hoy · impacto alto</p>
       <ul className="mt-1 flex flex-col gap-1">
         {eventos.map((e) => (
           <li key={e.evento + e.hora} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-sm text-gray-100">
@@ -87,17 +90,17 @@ function FranjaHoy({ eventos }) {
           </li>
         ))}
       </ul>
+      </div>
     </div>
   );
 }
 
 function Ticket({ o }) {
-  const borde = esLargo(o.direccion) ? 'border-l-bull' : esCorto(o.direccion) ? 'border-l-bear' : 'border-l-warn';
   const etiqueta = esLargo(o.direccion) ? 'bg-bull/15 text-bull' : esCorto(o.direccion) ? 'bg-bear/15 text-bear' : 'bg-warn/15 text-warn';
   const flecha = esLargo(o.direccion) ? '▲ ' : esCorto(o.direccion) ? '▼ ' : '';
   const niveles = [['Invalidación', o.invalidacion, 'text-bear'], ['Objetivo', o.objetivo, 'text-bull'], ['R/R', o.rr, 'text-gray-100']].filter(([, v]) => v && v !== '—');
   return (
-    <article className={`rounded-lg border border-line border-l-4 ${borde} bg-surface-2 p-4`} data-testid="brief-oportunidad">
+    <article className="rounded-lg border border-line bg-surface-2 p-4" data-testid="brief-oportunidad">
       <div className="flex flex-wrap items-center gap-2">
         <h4 className="text-xl font-bold text-gray-100">{o.activo}</h4>
         <Chip className={etiqueta}>{flecha}{o.direccion.toUpperCase()}</Chip>
@@ -119,7 +122,7 @@ function Ticket({ o }) {
         </dl>
       )}
       {o.como && o.como !== '—' && <p className="mt-3 text-xs text-dim">Cómo: {o.como}</p>}
-      {o.nota && <p className="mt-3 border-l-4 border-warn bg-warn/10 px-3 py-2 text-sm text-warn">⚠ <b>Ojo:</b> {o.nota}</p>}
+      {o.nota && <p className="lt-alert lt-alert--warn mt-3 text-warn"><LtIcon name="warn" /><span><b>Ojo:</b> {o.nota}</span></p>}
     </article>
   );
 }
@@ -171,7 +174,7 @@ function Calendario({ eventos, nota }) {
           return (
             <li key={c.dia + c.hora + c.evento}>
               {nuevoDia && <p className="mt-3 border-b border-line-soft pb-1 text-xs font-semibold uppercase tracking-wider text-dim first:mt-0">{c.dia}{c.hoy ? ' · HOY' : ''}</p>}
-              <div className={`grid grid-cols-[84px_1fr] gap-x-3 gap-y-0.5 py-2 md:grid-cols-[110px_1fr_190px_80px] ${c.hoy ? 'border-l-2 border-warn bg-warn/10 pl-2' : ''}`}>
+              <div className={`grid grid-cols-[84px_1fr] gap-x-3 gap-y-0.5 py-2 md:grid-cols-[110px_1fr_190px_80px] ${c.hoy ? 'rounded bg-warn/10 pl-2' : ''}`}>
                 <span className="font-mono text-base font-semibold text-gray-100">{c.hora}</span>
                 <div className="min-w-0">
                   <p className={`text-sm ${c.impacto === 'alto' ? 'font-semibold text-gray-100' : 'text-gray-300'}`}>{c.pais} · {c.evento}</p>
@@ -194,7 +197,7 @@ function Noticias({ items }) {
     <ul className="flex flex-col gap-3">
       {items.map((n) => (
         <li key={n.titulo} className="border-t border-line-soft pt-2" data-testid="brief-noticia">
-          <p className="text-[15px] font-semibold leading-snug text-gray-100">{n.titulo}</p>
+          <p className="text-[length:var(--fs-md)] font-semibold leading-snug text-gray-100">{n.titulo}</p>
           {n.porque && <p className="mt-1 text-sm leading-relaxed text-gray-300"><b className="font-semibold text-dim">Por qué importa: </b>{n.porque}</p>}
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             {partirActivos(n.activos).map((a) => <span key={a} className="rounded bg-white/5 px-1.5 py-0.5 font-mono text-xs text-gray-300">{a}</span>)}
@@ -254,11 +257,12 @@ export default function BriefDiario() {
               )}
             </div>
             {dias != null && dias >= 1 && (
-              <div className={`border-l-4 px-4 py-3 text-sm ${dias >= 2 ? 'border-bear bg-bear/10 text-bear' : 'border-warn bg-warn/10 text-warn'}`} role="status" data-testid="brief-viejo">
-                ⚠ Este reporte es de hace {dias} {dias === 1 ? 'día' : 'días'}: los precios y el calendario pueden estar vencidos.
+              <div className={`lt-alert ${dias >= 2 ? 'lt-alert--neg text-bear' : 'lt-alert--warn text-warn'}`} role="status" data-testid="brief-viejo">
+                <LtIcon name="warn" />
+                <span>Este reporte es de hace {dias} {dias === 1 ? 'día' : 'días'}: los precios y el calendario pueden estar vencidos.</span>
               </div>
             )}
-            {b.aviso && <p className="border-l-4 border-info bg-info/10 px-4 py-2 text-sm text-gray-300">{b.aviso}</p>}
+            {b.aviso && <p className="lt-alert text-gray-300">{b.aviso}</p>}
           </header>
 
           <div className="flex flex-col gap-4">
@@ -267,9 +271,9 @@ export default function BriefDiario() {
           </div>
 
           {b.proximoPaso && (
-            <div className="rounded-lg border-l-4 border-info bg-info/10 px-4 py-3" data-testid="brief-proximo-paso">
+            <div className="lt-alert" data-testid="brief-proximo-paso" style={{ display: 'block' }}>
               <p className="text-xs font-semibold uppercase tracking-wider text-info">Próximo paso</p>
-              <p className="mt-1 text-[15px] leading-relaxed text-gray-100">{b.proximoPaso}</p>
+              <p className="mt-1 text-[length:var(--fs-md)] leading-relaxed text-gray-100">{b.proximoPaso}</p>
             </div>
           )}
 
@@ -300,7 +304,7 @@ export default function BriefDiario() {
             <Seccion titulo="Riesgos de cola">
               <div className="grid gap-3 md:grid-cols-3">
                 {b.riesgos.map((x) => (
-                  <div key={x.titulo} className="rounded-lg border border-line-soft border-t-2 border-t-bear bg-surface-2 p-3">
+                  <div key={x.titulo} className="rounded-lg border border-line-soft bg-surface-2 p-3">
                     <p className="font-semibold text-gray-100">{x.titulo}</p>
                     <p className="mt-1 text-sm leading-relaxed text-gray-300">{x.texto}</p>
                   </div>

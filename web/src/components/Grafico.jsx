@@ -97,8 +97,8 @@ export default function Grafico({ fechas, series, formato, referencia, altura = 
           })}
           {hover != null && <line x1={g.x(hover)} x2={g.x(hover)} y1={PAD.t} y2={altura - PAD.b} style={{ stroke: COLORES.cruz }} strokeOpacity="0.4" />}
         </svg>
-        <span className="pointer-events-none absolute left-1 top-0 font-mono text-[10px] text-faint">{formato(g.max - g.margen)}</span>
-        <span className="pointer-events-none absolute bottom-0 left-1 font-mono text-[10px] text-faint">{formato(g.min + g.margen)}</span>
+        <span className="pointer-events-none absolute left-1 top-0 font-mono text-[length:var(--fs-2xs)] text-faint">{formato(g.max - g.margen)}</span>
+        <span className="pointer-events-none absolute bottom-0 left-1 font-mono text-[length:var(--fs-2xs)] text-faint">{formato(g.min + g.margen)}</span>
         {hover != null && (
           <div className="lt-chart-tip" style={{ top: 4, left: hover > n * 0.6 ? undefined : g.x(hover) + 10, right: hover > n * 0.6 ? w - g.x(hover) + 10 : undefined }}>
             <div className="lt-chart-tip__fecha">{fechas[hover]}</div>
@@ -116,7 +116,7 @@ export default function Grafico({ fechas, series, formato, referencia, altura = 
           </div>
         )}
       </div>
-      <div className="mt-0.5 flex justify-between font-mono text-[10px] text-faint"><span>{fechas[0]}</span><span>{fechas[n - 1]}</span></div>
+      <div className="mt-0.5 flex justify-between font-mono text-[length:var(--fs-2xs)] text-faint"><span>{fechas[0]}</span><span>{fechas[n - 1]}</span></div>
     </div>
   );
 }

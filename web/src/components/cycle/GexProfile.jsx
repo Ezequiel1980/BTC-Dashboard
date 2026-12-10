@@ -46,7 +46,7 @@ export default function GexProfile({ profile, spot }) {
         return (
           <div key={r.strike} className="flex items-center gap-2">
             <span
-              className={`tabular w-16 shrink-0 text-right text-[10px] ${isNearest ? 'font-bold text-txt' : 'text-faint'}`}
+              className={`tabular w-16 shrink-0 text-right text-[length:var(--fs-2xs)] ${isNearest ? 'font-bold text-txt' : 'text-faint'}`}
             >
               ${Math.round(r.strike).toLocaleString('en-US')}
             </span>
@@ -54,7 +54,7 @@ export default function GexProfile({ profile, spot }) {
               <Barra pct={widthPct} color={isBull ? 'var(--color-bull)' : 'var(--color-bear)'} opacidad={isNearest ? 0.95 : 0.6} className="rounded" />
             </div>
             {isNearest && (
-              <span className="shrink-0 text-[9px] uppercase tracking-wide text-info">spot</span>
+              <span className="shrink-0 text-[length:var(--fs-2xs)] uppercase tracking-wide text-info">spot</span>
             )}
           </div>
         );

@@ -21,7 +21,7 @@ function leerGuardado() {
 function Campo({ label, hint, value, onChange, sufijo }) {
   return (
     <label className="flex flex-col gap-1">
-      <span className="text-[10px] uppercase tracking-wider text-faint">{label}</span>
+      <span className="text-[length:var(--fs-2xs)] uppercase tracking-wider text-faint">{label}</span>
       <span className="flex items-center gap-1">
         <input
           inputMode="decimal"
@@ -29,9 +29,9 @@ function Campo({ label, hint, value, onChange, sufijo }) {
           onChange={(e) => onChange(e.target.value)}
           className="w-full rounded border border-line bg-surface-2 px-2 py-1.5 text-xs text-gray-200"
         />
-        {sufijo && <span className="text-[11px] text-faint">{sufijo}</span>}
+        {sufijo && <span className="text-[length:var(--fs-2xs)] text-faint">{sufijo}</span>}
       </span>
-      {hint && <span className="text-[10px] text-faint">{hint}</span>}
+      {hint && <span className="text-[length:var(--fs-2xs)] text-faint">{hint}</span>}
     </label>
   );
 }
@@ -78,7 +78,7 @@ export default function CalculadoraRiesgo({ summary }) {
   return (
     <div className="flex flex-col gap-4">
       <Card title="Calculadora de riesgo" icon="gamma">
-        <p className="mb-3 text-[11px] text-faint">
+        <p className="mb-3 text-[length:var(--fs-2xs)] text-faint">
           Aritmética, no predicción: dice qué porcentaje de aciertos haría falta para llegar a tu meta con un R:R dado. No dice si lo vas a lograr.
           Promedio con riesgo fijo por operación, sin interés compuesto.
         </p>
@@ -131,7 +131,7 @@ export default function CalculadoraRiesgo({ summary }) {
         <Card title="Contra lo que midió tu Journal" icon="flows">
           <p className="text-sm text-gray-300">{MENSAJES[cmp.estado](cmp.n)}</p>
           {cmp.lo != null && (
-            <p className="mt-2 text-[11px] text-faint">
+            <p className="mt-2 text-[length:var(--fs-2xs)] text-faint">
               Medido: {pct(cmp.p)} de aciertos en {cmp.n} operaciones decididas · intervalo al 95%: {pct(cmp.lo)} a {pct(cmp.hi)} · necesario: {pct(r.pMin)}.
               El R:R que ingresaste arriba puede no ser el que lograste en la práctica.
             </p>

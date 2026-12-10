@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useState } from 'react';
 import LtShell from '../components/lt/LtShell.jsx';
 import LtTabs from '../components/lt/LtTabs.jsx';
 import Frescura from '../components/lt/Frescura.jsx';
+import Estado from '../components/lt/Estado.jsx';
 import BotonReanudar from '../components/BotonReanudar.jsx';
 import SerieSvg from '../components/graficos/SerieSvg.jsx';
 import { BarraV } from '../components/graficos/Barra.jsx';
@@ -85,7 +86,7 @@ function fmtPct(v, dec = 3) {
 /** Oculto por BOT_PAGE_PUBLIC: el backend manda null, aca se ve el candado. */
 function Oculto() {
   return (
-    <span className="text-slate-600" title="oculto por BOT_PAGE_PUBLIC">
+    <span className="text-slate-500" title="oculto por BOT_PAGE_PUBLIC">
       &bull;&bull;&bull;
     </span>
   );
@@ -122,7 +123,7 @@ function Lado({ v }) {
  */
 function Variantes({ v, activa = 'V3' }) {
   if (!v || Object.keys(v).length === 0) {
-    return <span className="text-slate-600">&mdash;</span>;
+    return <span className="text-slate-500">&mdash;</span>;
   }
   return (
     <span className="font-mono text-xs">
@@ -208,12 +209,12 @@ function CurvaCuenta({ datos, campo, color, etiqueta }) {
       <SerieSvg datos={vals} fechas={datos.map((d) => d.t)} altura={110} color={color} cortes={cortes} suave={false} etiqueta={etiqueta}
                 formato={(v) => `${fmtUsd(v)} USD`} />
       {huecos.length > 0 && (
-        <p className="mt-0.5 text-[10px] text-amber-300/70">
+        <p className="mt-0.5 text-[length:var(--fs-2xs)] text-amber-300/70">
           Línea punteada: sin registros ({datos[huecos[0][0]].t} a {datos[huecos[0][1]].t}). La VM estuvo suspendida ~13 h
           (13-14/11) y el bot frenado no anotaba el saldo; desde el 15/11 sí.
         </p>
       )}
-      <div className="mt-1 flex justify-between text-[10px] text-slate-600">
+      <div className="mt-1 flex justify-between text-[length:var(--fs-2xs)] text-slate-500">
         <span>{datos[0].t}</span>
         <span>{datos[datos.length - 1].t}</span>
       </div>
@@ -234,9 +235,9 @@ function Histograma({ datos }) {
         const negativo = cubeta.startsWith('-') || cubeta.startsWith('\u2264');
         return (
           <div key={cubeta} className="flex flex-1 flex-col items-center gap-1">
-            <span className="text-[10px] text-slate-400">{n}</span>
+            <span className="text-[length:var(--fs-2xs)] text-slate-400">{n}</span>
             <BarraV alto={(n / max) * 80} className={`rounded-t ${negativo ? 'bg-rose-500/40' : 'bg-emerald-500/40'}`} />
-            <span className="text-[9px] text-slate-500">{cubeta}</span>
+            <span className="text-[length:var(--fs-2xs)] text-slate-500">{cubeta}</span>
           </div>
         );
       })}
@@ -251,14 +252,14 @@ function Corte({ titulo, datos }) {
   return (
     <div>
       <p className="mb-1 text-xs uppercase tracking-wide text-slate-500">{titulo}</p>
-      <table className="w-full text-xs">
+      <table className="lt-table lt-table--compact">
         <tbody className="text-slate-300">
           {filas.map(([k, m]) => (
-            <tr key={k} className="border-t border-white/5">
-              <td className="py-1 font-medium">{k}</td>
-              <td className="py-1 text-right text-slate-500">n {m.n}</td>
-              <td className="py-1 text-right">{m.acierto_pct}%</td>
-              <td className={`py-1 text-right font-mono ${m.r_total >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
+            <tr key={k} className="border-white/5">
+              <td className="font-medium">{k}</td>
+              <td className="is-num lt-muted">n {m.n}</td>
+              <td className="is-num">{m.acierto_pct}%</td>
+              <td className={`is-num font-mono ${m.r_total >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
                 {fmtR(m.r_total)}
               </td>
             </tr>
@@ -274,66 +275,47 @@ function Posiciones({ ps, publico }) {
   if (!Array.isArray(ps)) return <p className="text-sm text-slate-500">no se pudieron leer</p>;
   if (!ps.length) return <p className="text-sm text-slate-500">Nada abierto.</p>;
 
+  const V = (v) => <Valor v={v} fmt={(x) => String(x)} publico={publico} />;
   return (
-    <div className="space-y-3">
-      {ps.map((p, i) => (
-        <div key={i} className="rounded border border-white/10 bg-black/20 p-3">
-          <div className="mb-2 flex flex-wrap items-center gap-2">
-            <span className="font-medium text-slate-100">{p.symbol}</span>
-            <Lado v={p.side} />
-            <Etiqueta tono="neutro">Setup {p.setup || '?'}</Etiqueta>
-            <Variantes v={p.variantes} />
-            {!p.conocida_por_el_bot && (
-              <Etiqueta tono="malo" titulo="El bot no la abrio: deberia haber disparado el kill switch">
-                DESCONOCIDA
-              </Etiqueta>
-            )}
-            <span className="ml-auto flex gap-2">
-              <Etiqueta tono={p.sl_nativo ? 'ok' : 'malo'}>
-                {p.sl_nativo ? '\u2705 SL nativo' : '\u26a0\ufe0f SIN SL'}
-              </Etiqueta>
-              <Etiqueta tono={p.tp_nativo ? 'ok' : 'neutro'}>
-                {p.tp_nativo ? '\u2705 TP nativo' : 'sin TP'}
-              </Etiqueta>
-            </span>
-          </div>
-
-          <div className="grid gap-x-6 gap-y-1 text-xs sm:grid-cols-3">
-            <div className="space-y-0.5">
-              <Fila k="entrada planeada" v={<Valor v={p.entrada_planeada} fmt={(x) => String(x)} publico={publico} />} />
-              <Fila k="entrada real" v={<Valor v={p.entrada_real} fmt={(x) => String(x)} publico={publico} />} />
-              <Fila
-                k="slippage"
-                v={
-                  <span className={(p.slippage_entrada_pct ?? 0) > 0 ? 'text-rose-300' : 'text-emerald-300'}>
-                    {fmtPct(p.slippage_entrada_pct, 4)}
-                  </span>
-                }
-              />
-              <Fila k="cantidad" v={<Valor v={p.cantidad} fmt={(x) => String(x)} publico={publico} />} />
+    <div className="lt-posiciones">
+      {ps.map((p, i) => {
+        const gana = (p.pnl_usd ?? 0) >= 0;
+        return (
+          <article key={i} className="lt-posicion lt-entra" style={{ '--i': i }}>
+            <header className="lt-posicion__cab">
+              <span className="lt-posicion__simbolo">{p.symbol}</span>
+              <Lado v={p.side} />
+              <Etiqueta tono="neutro">Setup {p.setup || '?'}</Etiqueta>
+              <Variantes v={p.variantes} />
+              {!p.conocida_por_el_bot && (
+                <Etiqueta tono="malo" titulo="El bot no la abrio: deberia haber disparado el kill switch">DESCONOCIDA</Etiqueta>
+              )}
+            </header>
+            <div className="lt-posicion__pnl">
+              <span className={`lt-posicion__pnl-valor ${gana ? 'lt-pos' : 'lt-neg'}`}>
+                {gana ? '▲' : '▼'} {fmtUsd(p.pnl_usd)}
+              </span>
+              <span className="lt-posicion__pnl-r lt-num">{fmtR(p.pnl_r)}</span>
+              <span className="lt-posicion__protec">
+                <Etiqueta tono={p.sl_nativo ? 'ok' : 'malo'}>{p.sl_nativo ? 'SL nativo' : '⚠ SIN SL'}</Etiqueta>
+                <Etiqueta tono={p.tp_nativo ? 'ok' : 'neutro'}>{p.tp_nativo ? 'TP nativo' : 'sin TP'}</Etiqueta>
+              </span>
             </div>
-            <div className="space-y-0.5">
-              <Fila k="nocional" v={<Valor v={p.nocional_usd} publico={publico} />} />
-              <Fila k="margen" v={<Valor v={p.margen_usd} publico={publico} />} />
-              <Fila k="precio actual" v={<Valor v={p.precio_actual} fmt={(x) => String(x)} publico={publico} />} />
-              <Fila
-                k="PnL"
-                v={
-                  <span className={(p.pnl_usd ?? 0) >= 0 ? 'text-emerald-300' : 'text-rose-300'}>
-                    {fmtUsd(p.pnl_usd)} USD &middot; {fmtR(p.pnl_r)}
-                  </span>
-                }
-              />
-            </div>
-            <div className="space-y-0.5">
-              <Fila k="SL" v={<><Valor v={p.sl} fmt={(x) => String(x)} publico={publico} /> <span className="text-slate-500">({fmtPct(p.dist_sl_pct)})</span></>} />
-              <Fila k="TP" v={<><Valor v={p.tp} fmt={(x) => String(x)} publico={publico} /> <span className="text-slate-500">({fmtPct(p.dist_tp_pct)})</span></>} />
-              <Fila k="liquidacion" v={<><Valor v={p.liquidacion} fmt={(x) => String(x)} publico={publico} /> <span className="text-slate-500">({fmtPct(p.dist_liq_pct)})</span></>} />
-              <Fila k="abierta" v={`${p.horas_abierta ?? '\u2014'} h \u00b7 sin cierre por tiempo: sale por el stop o el objetivo`} />
-            </div>
-          </div>
-        </div>
-      ))}
+            <dl className="lt-dl">
+              <div><dt>Entrada real</dt><dd>{V(p.entrada_real)}<small>plan {V(p.entrada_planeada)}</small></dd></div>
+              <div><dt>Precio actual</dt><dd>{V(p.precio_actual)}</dd></div>
+              <div><dt>Cantidad</dt><dd>{V(p.cantidad)}</dd></div>
+              <div><dt>Stop</dt><dd>{V(p.sl)}<small>{fmtPct(p.dist_sl_pct)}</small></dd></div>
+              <div><dt>Objetivo</dt><dd>{V(p.tp)}<small>{fmtPct(p.dist_tp_pct)}</small></dd></div>
+              <div><dt>Liquidación</dt><dd>{V(p.liquidacion)}<small>{fmtPct(p.dist_liq_pct)}</small></dd></div>
+              <div><dt>Nocional</dt><dd><Valor v={p.nocional_usd} publico={publico} /></dd></div>
+              <div><dt>Margen</dt><dd><Valor v={p.margen_usd} publico={publico} /></dd></div>
+              <div><dt>Slippage</dt><dd className={(p.slippage_entrada_pct ?? 0) > 0 ? 'lt-neg' : 'lt-pos'}>{fmtPct(p.slippage_entrada_pct, 4)}</dd></div>
+            </dl>
+            <p className="lt-posicion__pie">Abierta hace {p.horas_abierta ?? '—'} h · sin cierre por tiempo: sale por el stop o el objetivo.</p>
+          </article>
+        );
+      })}
     </div>
   );
 }
@@ -343,35 +325,35 @@ function Pendientes({ os, publico }) {
     return <p className="text-sm text-slate-500">Sin ordenes pendientes.</p>;
   }
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-sm">
+    <div className="lt-table-wrap">
+      <table className="lt-table lt-table--compact">
         <thead>
-          <tr className="text-left text-xs uppercase text-slate-500">
-            <th className="pb-2">Simbolo</th>
-            <th className="pb-2">Lado</th>
-            <th className="pb-2">Tipo</th>
-            <th className="pb-2 text-right">Precio</th>
-            <th className="pb-2 text-right">Cantidad</th>
-            <th className="pb-2">Colocada</th>
-            <th className="pb-2 text-right">Antiguedad</th>
-            <th className="pb-2">Se cancela</th>
+          <tr>
+            <th>Simbolo</th>
+            <th>Lado</th>
+            <th>Tipo</th>
+            <th className="is-num">Precio</th>
+            <th className="is-num">Cantidad</th>
+            <th>Colocada</th>
+            <th className="is-num">Antiguedad</th>
+            <th>Se cancela</th>
           </tr>
         </thead>
         <tbody className="text-slate-300">
           {os.map((o, i) => (
-            <tr key={i} className="border-t border-white/5">
-              <td className="py-1.5 font-medium">{o.symbol}</td>
-              <td className="py-1.5"><Lado v={o.side} /></td>
-              <td className="py-1.5 text-xs">{o.tipo}</td>
-              <td className="py-1.5 text-right font-mono text-xs">
+            <tr key={i} className="border-white/5">
+              <td className="font-medium">{o.symbol}</td>
+              <td><Lado v={o.side} /></td>
+              <td>{o.tipo}</td>
+              <td className="is-num font-mono">
                 <Valor v={o.precio} fmt={(x) => String(x)} publico={publico} />
               </td>
-              <td className="py-1.5 text-right font-mono text-xs">
+              <td className="is-num font-mono">
                 <Valor v={o.cantidad} fmt={(x) => String(x)} publico={publico} />
               </td>
-              <td className="py-1.5 text-xs text-slate-500">{o.creada_at}</td>
-              <td className="py-1.5 text-right text-xs">{o.horas} h</td>
-              <td className="py-1.5 text-xs text-slate-500">
+              <td className="lt-muted">{o.creada_at}</td>
+              <td className="is-num">{o.horas} h</td>
+              <td className="lt-muted">
                 {o.vence_en_horas != null && o.vence_en_horas > 0
                   ? `en ${o.vence_en_horas} h`
                   : o.se_cancela}
@@ -522,14 +504,14 @@ function Historial({ hs, publico, whitelist }) {
           {filtrados.length} de {todos.length}
         </span>
         {ocultas > 0 && (
-          <span className="self-center text-xs text-slate-600" title="Las virtuales no se ejecutaron en la cuenta demo; se miden igual en el scorecard y en las variantes de sesgo.">
+          <span className="self-center text-xs text-slate-500" title="Las virtuales no se ejecutaron en la cuenta demo; se miden igual en el scorecard y en las variantes de sesgo.">
             · {ocultas} virtuales no se listan
           </span>
         )}
       </div>
 
       <div className="lt-table-wrap">
-        <table className="lt-table">
+        <table className="lt-table lt-table--stack">
           <thead>
             <tr>
               <th className="is-txt">Cerrado</th>
@@ -552,10 +534,13 @@ function Historial({ hs, publico, whitelist }) {
               <Fragment key={t.id}>
                 <tr
                   onClick={() => setAbierta(abierta === t.id ? null : t.id)}
+                  onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setAbierta(abierta === t.id ? null : t.id); } }}
+                  tabIndex={0}
+                  aria-expanded={abierta === t.id}
                   className={`cursor-pointer${abierta === t.id ? ' is-expanded' : ''}`}
                 >
-                  <td className="lt-muted" style={{ whiteSpace: 'nowrap', fontSize: 12 }}>{t.cerrado || '—'}</td>
-                  <td className="is-id">
+                  <td data-label="Cerrado" className="lt-muted" style={{ whiteSpace: 'nowrap', fontSize: 12 }}>{t.cerrado || '—'}</td>
+                  <td data-label="Símbolo" className="is-id is-head">
                     <span className={fueraDeWhitelist(t.symbol) ? 'lt-muted' : ''}>{t.symbol}</span>
                     {fueraDeWhitelist(t.symbol) && (
                       <span
@@ -567,25 +552,25 @@ function Historial({ hs, publico, whitelist }) {
                       </span>
                     )}
                   </td>
-                  <td className="is-cat">{t.setup}</td>
-                  <td className="is-cat"><Lado v={t.side} /></td>
-                  <td className="is-cat"><Variantes v={t.variantes} /></td>
-                  <td className="is-num">
+                  <td data-label="Setup" className="is-cat">{t.setup}</td>
+                  <td data-label="Lado" className="is-cat"><Lado v={t.side} /></td>
+                  <td data-label="Variantes" className="is-cat"><Variantes v={t.variantes} /></td>
+                  <td data-label="Entrada" className="is-num">
                     <Valor v={t.entrada_real ?? t.entrada_planeada} fmt={(x) => String(x)} publico={publico} />
                   </td>
-                  <td className="is-num">{t.slippage_pct != null ? fmtPct(t.slippage_pct, 3) : '—'}</td>
-                  <td className="is-num">
+                  <td data-label="Slippage" className="is-num">{t.slippage_pct != null ? fmtPct(t.slippage_pct, 3) : '—'}</td>
+                  <td data-label="Salida" className="is-num">
                     <Valor v={t.salida} fmt={(x) => String(x)} publico={publico} />
                   </td>
-                  <td className="is-long" style={{ fontSize: 12 }}>{t.motivo_cierre || '—'}</td>
-                  <td className="is-num">{t.rr_planeado ?? '—'}</td>
-                  <td className={`is-num ${t.r_multiple == null ? 'lt-muted' : t.r_multiple >= 0 ? 'lt-pos' : 'lt-neg'}`} style={{ fontWeight: 600 }}>
+                  <td data-label="Motivo" className="is-long" style={{ fontSize: 12 }}>{t.motivo_cierre || '—'}</td>
+                  <td data-label="R:R" className="is-num">{t.rr_planeado ?? '—'}</td>
+                  <td data-label="R" className={`is-num ${t.r_multiple == null ? 'lt-muted' : t.r_multiple >= 0 ? 'lt-pos' : 'lt-neg'}`} style={{ fontWeight: 600 }}>
                     {t.r_multiple != null ? fmtR(t.r_multiple) : '—'}
                   </td>
-                  <td className={`is-num ${t.pnl_usd == null ? 'lt-muted' : t.pnl_usd >= 0 ? 'lt-pos' : 'lt-neg'}`} style={{ fontWeight: 600 }}>
+                  <td data-label="USD" className={`is-num ${t.pnl_usd == null ? 'lt-muted' : t.pnl_usd >= 0 ? 'lt-pos' : 'lt-neg'}`} style={{ fontWeight: 600 }}>
                     {t.pnl_usd != null ? `${t.pnl_usd > 0 ? '+' : ''}${fmtUsd(t.pnl_usd)}` : '—'}
                   </td>
-                  <td className="is-num lt-muted">{t.duracion_horas != null ? `${t.duracion_horas}h` : '—'}</td>
+                  <td data-label="Duración" className="is-num lt-muted">{t.duracion_horas != null ? `${t.duracion_horas}h` : '—'}</td>
                 </tr>
                 {abierta === t.id && (
                   <tr className="lt-row-detail">
@@ -605,7 +590,7 @@ function Historial({ hs, publico, whitelist }) {
 
 /** Calidad de ejecución, con la alerta roja de stops faltantes. */
 function Calidad({ c }) {
-  if (!c || c.error) return <p className="text-sm text-slate-500">sin datos</p>;
+  if (!c || c.error) return <Estado tipo="vacio" compacto titulo="Sin datos de calidad de ejecución" texto={c?.error ? `No se pudo calcular: ${c.error}` : 'El bot todavía no publicó esta medición.'} />;
   return (
     <>
       {c.alerta_sl && (
@@ -680,43 +665,40 @@ function TablaVariantes({ v }) {
 
   return (
     <>
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+      <div className="lt-table-wrap">
+        <table className="lt-table lt-table--compact">
           <thead>
-            <tr className="text-left text-xs uppercase text-slate-500">
-              <th className="pb-2">Variante</th>
-              <th className="pb-2 text-right">n</th>
-              <th className="pb-2 text-right">Acierto</th>
-              <th className="pb-2 text-right">Expectativa</th>
-              <th className="pb-2">IC 95%</th>
-              <th className="pb-2 text-right">DD máx</th>
-              <th className="pb-2 text-right">Trades/sem</th>
-              <th className="pb-2 text-right">Pend.</th>
+            <tr>
+              <th>Variante</th>
+              <th className="is-num">n</th>
+              <th className="is-num">Acierto</th>
+              <th className="is-num">Expectativa</th>
+              <th>IC 95%</th>
+              <th className="is-num">DD máx</th>
+              <th className="is-num">Trades/sem</th>
+              <th className="is-num">Pend.</th>
             </tr>
           </thead>
           <tbody className="text-slate-300">
             {filas.map(([k, m]) => (
-              <tr
-                key={k}
-                className={`border-t border-white/5 ${m.activa ? 'bg-amber-500/5' : ''}`}
-              >
-                <td className="py-1.5">
+              <tr key={k} className={`border-white/5 ${m.activa ? 'bg-amber-500/5' : ''}`}>
+                <td>
                   <span className="font-medium text-slate-200">{k}</span>
                   {m.activa && (
-                    <span className="ml-2 rounded border border-amber-500/30 bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
+                    <span className="ml-2 rounded border border-amber-500/30 bg-amber-500/15 px-1.5 py-0.5 text-[length:var(--fs-2xs)] font-medium text-amber-300">
                       ACTIVA
                     </span>
                   )}
                   <div className="text-xs text-slate-500">{descripciones[k]}</div>
                 </td>
-                <td className="py-1.5 text-right font-mono">{m.n ?? 0}</td>
-                <td className="py-1.5 text-right">
+                <td className="is-num font-mono">{m.n ?? 0}</td>
+                <td className="is-num">
                   {m.acierto_pct != null ? `${m.acierto_pct}%` : '—'}
                 </td>
-                <td className="py-1.5 text-right font-mono">
+                <td className="is-num font-mono">
                   {fmtR(m.expectativa_r, 3)}
                 </td>
-                <td className="py-1.5 text-xs">
+                <td>
                   {m.ic95 ? (
                     <span className={m.evidencia ? 'text-emerald-300' : 'text-slate-400'}>
                       [{m.ic95[0].toFixed(2)}, {m.ic95[1].toFixed(2)}]
@@ -726,11 +708,11 @@ function TablaVariantes({ v }) {
                     <span className="text-slate-500">n&lt;10</span>
                   )}
                 </td>
-                <td className="py-1.5 text-right font-mono text-rose-300/80">
+                <td className="is-num font-mono text-rose-300/80">
                   {m.drawdown?.maximo_r != null ? `${m.drawdown.maximo_r}R` : '—'}
                 </td>
-                <td className="py-1.5 text-right">{m.trades_por_semana ?? '—'}</td>
-                <td className="py-1.5 text-right text-slate-500">
+                <td className="is-num">{m.trades_por_semana ?? '—'}</td>
+                <td className="is-num lt-muted">
                   {v.pendientes?.[k] ?? 0}
                 </td>
               </tr>
@@ -832,38 +814,38 @@ function PanelWhitelist({ w }) {
         ))}
       </div>
 
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+      <div className="lt-table-wrap">
+        <table className="lt-table lt-table--compact">
           <thead>
-            <tr className="text-left text-xs uppercase text-slate-500">
-              <th className="pb-2">Símbolo</th>
-              <th className="pb-2">Estado</th>
-              <th className="pb-2 text-right">OI medido</th>
-              <th className="pb-2 text-right">Vol 24h</th>
-              <th className="pb-2 text-right">Spread</th>
-              <th className="pb-2 text-right">Prof. ±0,5%</th>
-              <th className="pb-2">Motivo</th>
+            <tr>
+              <th>Símbolo</th>
+              <th>Estado</th>
+              <th className="is-num">OI medido</th>
+              <th className="is-num">Vol 24h</th>
+              <th className="is-num">Spread</th>
+              <th className="is-num">Prof. ±0,5%</th>
+              <th>Motivo</th>
             </tr>
           </thead>
           <tbody className="text-slate-300">
             {(w.simbolos || []).map((f) => (
-              <tr key={f.symbol} className="border-t border-white/5">
-                <td className="py-1.5 font-medium">{f.symbol}</td>
-                <td className="py-1.5">
+              <tr key={f.symbol} className="border-white/5">
+                <td className="font-medium">{f.symbol}</td>
+                <td>
                   <Etiqueta tono={tono[f.estado] || 'neutro'}>
                     {etiqueta[f.estado] || f.estado}
                   </Etiqueta>
                 </td>
-                <td className="py-1.5 text-right font-mono text-xs">
+                <td className="is-num font-mono">
                   {f.dias_oi != null ? `${f.dias_oi.toFixed(1)}d` : '—'}
                 </td>
-                <td className="py-1.5 text-right font-mono text-xs">
+                <td className="is-num font-mono">
                   {millones(f.volumen_24h_usd)}
                 </td>
-                <td className="py-1.5 text-right font-mono text-xs">
+                <td className="is-num font-mono">
                   {f.spread_pct != null ? `${f.spread_pct.toFixed(4)}%` : '—'}
                 </td>
-                <td className="py-1.5 text-right font-mono text-xs">
+                <td className="is-num font-mono">
                   {miles(f.profundidad_usd)}
                   {f.profundidad_requerida_usd != null && (
                     <span className="text-slate-500">
@@ -871,7 +853,7 @@ function PanelWhitelist({ w }) {
                     </span>
                   )}
                 </td>
-                <td className="py-1.5 text-xs text-slate-500">{f.motivo || '—'}</td>
+                <td className="lt-muted">{f.motivo || '—'}</td>
               </tr>
             ))}
           </tbody>
@@ -927,10 +909,7 @@ export default function BotPage() {
   if (error && !d) {
     return (
       <LtShell title="LIQ-Bot" activeHref="/bot/">
-        <div className="p-6 text-sm text-slate-400">
-          No se pudo leer el estado del bot ({error}). Si nunca corrió, el
-          archivo todavía no existe.
-        </div>
+        <Estado tipo="error" titulo="No se pudo leer el estado del bot" texto="Si el bot nunca corrió, el archivo todavía no existe. La lectura se vuelve a intentar sola cada 30 s." detalle={error} />
       </LtShell>
     );
   }
@@ -938,7 +917,7 @@ export default function BotPage() {
   if (!d) {
     return (
       <LtShell title="LIQ-Bot" activeHref="/bot/">
-        <div className="p-6 text-sm text-slate-500">Cargando…</div>
+        <Estado tipo="cargando" titulo="Cargando el estado del bot…" filas={6} />
       </LtShell>
     );
   }
@@ -1025,7 +1004,7 @@ export default function BotPage() {
 
         <LtTabs tabs={PESTANAS} active={tab} onChange={cambiarTab} />
 
-        {tab === 'operativa' && (<>
+        {tab === 'operativa' && (<div key="operativa" className="lt-fade space-y-4">
         {/* Franja de estado: lo que decide, a la vista sin bajar */}
         <div className="lt-statusbar">
           <div className="lt-stat">
@@ -1104,7 +1083,7 @@ export default function BotPage() {
                             {' \u00b7 '}
                             {Number(m.usd).toLocaleString('es-AR', { maximumFractionDigits: 0 })} USD
                           </span>
-                          <span className="text-right text-slate-600">{m.pct}%</span>
+                          <span className="text-right text-slate-500">{m.pct}%</span>
                         </div>
                       ))}
                     </div>
@@ -1141,7 +1120,7 @@ export default function BotPage() {
                       <span className="text-slate-200">{fmtUsd(res.cambio_24h.precio_y_otros)}</span></p>
                   </div>
                 ) : (
-                  <p className="mt-2 text-[11px] text-slate-600">
+                  <p className="mt-2 text-[length:var(--fs-2xs)] text-slate-500">
                     El detalle de qué parte del cambio fue del bot y cuál del precio aparece
                     cuando hay 24 h de historial.
                   </p>
@@ -1151,7 +1130,7 @@ export default function BotPage() {
           </Tarjeta>
 
           <Tarjeta titulo="P&L de operaciones reales">
-            <table className="w-full text-xs">
+            <table className="lt-table lt-table--compact">
               <tbody className="text-slate-300">
                 {[
                   ['hoy', pnl.hoy],
@@ -1160,17 +1139,17 @@ export default function BotPage() {
                   ['total', pnl.total],
                 ].map(([k, v]) => (
                   <tr key={k}>
-                    <td className="text-slate-500">{k}</td>
-                    <td className={`text-right font-mono ${(v?.r ?? 0) >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
+                    <td className="lt-muted">{k}</td>
+                    <td className={`is-num font-mono ${(v?.r ?? 0) >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
                       {fmtR(v?.r)}
                     </td>
-                    <td className="text-right font-mono text-slate-400">{fmtUsd(v?.usd)}</td>
-                    <td className="text-right text-slate-600">n{v?.n ?? 0}</td>
+                    <td className="is-num font-mono lt-secondary">{fmtUsd(v?.usd)}</td>
+                    <td className="is-num text-slate-500">n{v?.n ?? 0}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            <p className="mt-1.5 text-[11px] leading-relaxed text-slate-600">
+            <p className="mt-1.5 text-[length:var(--fs-2xs)] leading-relaxed text-slate-500">
               Sólo lo que movió plata de la cuenta. No incluye el efecto del precio del BTC y
               el ETH de la billetera.
             </p>
@@ -1271,9 +1250,9 @@ export default function BotPage() {
                      whitelist={d.whitelist?.whitelist} />
         </Tarjeta>
 
-        </>)}
+        </div>)}
 
-        {tab === 'analisis' && (<>
+        {tab === 'analisis' && (<div key="analisis" className="lt-fade space-y-4">
         {/* 6 \u2014 Graficos */}
         <Tarjeta
           titulo="Curvas y distribucion"
@@ -1289,7 +1268,7 @@ export default function BotPage() {
             <CurvaCuenta datos={d.series?.cuenta} campo="equity_total" color="#a78bfa"
                          etiqueta="equity total (incluye BTC y ETH)" />
           </div>
-          <p className="mt-1 text-[11px] text-slate-500">
+          <p className="mt-1 text-[length:var(--fs-2xs)] text-slate-500">
             Si el equity total baja pero el saldo USDT no, el cambio es de precio (BTC/ETH de la billetera
             demo), no del bot.
           </p>
@@ -1451,9 +1430,9 @@ export default function BotPage() {
           </div>
         )}
 
-        </>)}
+        </div>)}
 
-        <footer className="pb-2 text-xs text-slate-600">
+        <footer className="pb-2 text-xs text-slate-500">
           Solo lectura. Frenar, reanudar y cambiar de modo se hacen desde la VM:
           levantar el kill switch tiene que ser un acto consciente, mirando por
           que se disparo.

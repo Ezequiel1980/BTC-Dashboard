@@ -14,12 +14,13 @@ import LtIcon from './LtIcon.jsx';
  */
 const ICONOS = {
   '/': 'waves',
+  '/brief/': 'sun',
   '/contexto/': 'link',
   '/smart-money/': 'coins',
   '/journal/': 'target',
   '/repeticion/': 'clock',
   '/mapa-avanzado/': 'waves',
-  '/mapa-pro/': 'waves',
+  '/mapa-pro/': 'layers',
   '/bot/': 'bot',
   '/investigacion/': 'flask',
 };
@@ -103,7 +104,8 @@ export default function LtShell({ title, activeHref, children, wide = false }) {
               onClick={alternarMovimiento}
               data-testid="lt-movimiento"
             >
-              Movimiento: {reducido || sistemaReduce ? 'no' : 'sí'}
+              <span className="lt-motion-largo">Animaciones: {reducido || sistemaReduce ? 'desactivadas' : 'activadas'}</span>
+              <span className="lt-motion-corto" aria-hidden="true">Anim. {reducido || sistemaReduce ? 'off' : 'on'}</span>
             </button>
           </div>
         </header>
@@ -166,8 +168,8 @@ function Senales() {
       <span className="lt-section-label">Señales activas</span>
       {alertas.map((a) => (
         <span key={a.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-          <span className={`lt-chip ${TONO_CHIP[a.severity] || ''}`}>● {a.title}</span>
-          {a.detail && <span>{a.detail}</span>}
+          <span className={`lt-chip ${TONO_CHIP[a.severity] || ''}`} title={a.detail || undefined}>● {a.title}</span>
+          {a.detail && <span className="lt-signal-detalle">{a.detail}</span>}
         </span>
       ))}
     </div>

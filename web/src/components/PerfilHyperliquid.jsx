@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Card } from './shell/AppShell.jsx';
 import Badge from './ui/Badge.jsx';
+import Estado from './lt/Estado.jsx';
 import { fmtCorto } from '../lib/mapaSimple.js';
 import { activosDisponibles, perfilReal } from '../lib/perfilHyperliquid.js';
 
@@ -50,13 +51,13 @@ export default function PerfilHyperliquid({ data }) {
         <>
           <div className="mb-3 flex flex-wrap items-end gap-4">
             <label className="flex flex-col gap-1">
-              <span className="text-[10px] uppercase tracking-wider text-faint">Activo</span>
+              <span className="text-[length:var(--fs-2xs)] uppercase tracking-wider text-faint">Activo</span>
               <select value={elegido ?? ''} onChange={(e) => setCoin(e.target.value)} className="rounded border border-line bg-surface-2 px-2 py-1.5 text-xs text-gray-200">
                 {activos.map((a) => <option key={a.coin} value={a.coin}>{a.coin} · {usd(a.usd)}</option>)}
               </select>
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-[10px] uppercase tracking-wider text-faint">Rango de precio</span>
+              <span className="text-[length:var(--fs-2xs)] uppercase tracking-wider text-faint">Rango de precio</span>
               <select value={rango} onChange={(e) => setRango(Number(e.target.value))} className="rounded border border-line bg-surface-2 px-2 py-1.5 text-xs text-gray-200">
                 {RANGOS.map((r) => <option key={r.v} value={r.v}>{r.t}</option>)}
               </select>
@@ -68,10 +69,10 @@ export default function PerfilHyperliquid({ data }) {
           </div>
 
           {!perfil ? (
-            <p className="text-xs text-dim">No hay posiciones con precio de referencia para {elegido}.</p>
+            <Estado tipo="vacio" compacto titulo={`Sin posiciones para ${elegido}`} texto="No hay posiciones con precio de referencia para este activo con el filtro actual." />
           ) : (
             <>
-              <div className="text-[11px] text-dim">
+              <div className="text-[length:var(--fs-2xs)] text-dim">
                 Precio de marca estimado <span className="text-gray-200">{px(perfil.marca)}</span> · en pantalla {usd(perfil.incluidas.usd)} en {perfil.incluidas.n} posiciones
                 {' '}· clic en una fila para ver el detalle
               </div>
@@ -87,7 +88,7 @@ export default function PerfilHyperliquid({ data }) {
                       key={f.desde}
                       role="listitem"
                       onClick={() => f.n && setSel(sel === i ? null : i)}
-                      className={`flex items-center gap-2 text-[10.5px] ${f.n ? 'cursor-pointer hover:bg-surface-2/60' : ''} ${sel === i ? 'bg-surface-2' : ''}`}
+                      className={`flex items-center gap-2 text-[length:var(--fs-2xs)] ${f.n ? 'cursor-pointer hover:bg-surface-2/60' : ''} ${sel === i ? 'bg-surface-2' : ''}`}
                       style={{ height: 15, borderTop: sobreMarca ? '1px dashed var(--info, #5b8def)' : 'none' }}
                     >
                       <span className="tabular w-20 shrink-0 text-right text-faint">{px((f.desde + f.hasta) / 2)}</span>
@@ -101,35 +102,35 @@ export default function PerfilHyperliquid({ data }) {
                   );
                 })}
               </div>
-              <p className="mt-2 text-[10.5px] text-faint">
+              <p className="mt-2 text-[length:var(--fs-2xs)] text-faint">
                 <span className="text-bull">■</span> largos que se liquidan ahí · <span className="text-bear">■</span> cortos que se liquidan ahí.
               </p>
 
               {detalle && (
                 <div className="mt-3 overflow-x-auto rounded-md border border-line-soft p-2">
-                  <div className="mb-1 text-[11px] text-dim">
+                  <div className="mb-1 text-[length:var(--fs-2xs)] text-dim">
                     Liquidación entre {px(detalle.desde)} y {px(detalle.hasta)} · {detalle.n} {detalle.n === 1 ? 'posición' : 'posiciones'}
                   </div>
-                  <table className="w-full text-[11px]">
+                  <table className="lt-table lt-table--compact">
                     <thead>
-                      <tr className="text-[9.5px] uppercase tracking-wider text-faint">
-                        <th className="px-2 pb-1 text-left font-semibold">Wallet</th>
-                        <th className="px-2 pb-1 text-left font-semibold">Lado</th>
-                        <th className="px-2 pb-1 text-right font-semibold">Tamaño</th>
-                        <th className="px-2 pb-1 text-right font-semibold">Entrada</th>
-                        <th className="px-2 pb-1 text-right font-semibold">Liquidación</th>
-                        <th className="px-2 pb-1 text-right font-semibold">Apal.</th>
+                      <tr>
+                        <th>Wallet</th>
+                        <th>Lado</th>
+                        <th className="is-num">Tamaño</th>
+                        <th className="is-num">Entrada</th>
+                        <th className="is-num">Liquidación</th>
+                        <th className="is-num">Apal.</th>
                       </tr>
                     </thead>
                     <tbody>
                       {detalle.posiciones.map((p) => (
-                        <tr key={`${p.wallet}-${p.liq}-${p.usd}`} className="border-t border-line-soft">
-                          <td className="px-2 py-1"><a className="text-info hover:underline" href={`${EXPLORER}${p.wallet}`} target="_blank" rel="noreferrer">{addr(p.wallet)}</a>{p.carry && <span className="ml-1 text-faint">carry</span>}</td>
-                          <td className={`px-2 py-1 ${p.lado === 'long' ? 'text-bull' : 'text-bear'}`}>{p.lado === 'long' ? 'largo' : 'corto'}</td>
-                          <td className="tabular px-2 py-1 text-right">{usd(p.usd)}</td>
-                          <td className="tabular px-2 py-1 text-right text-dim">{px(p.entrada)}</td>
-                          <td className="tabular px-2 py-1 text-right text-dim">{px(p.liq)}</td>
-                          <td className="tabular px-2 py-1 text-right text-dim">{p.apal != null ? `${p.apal.toFixed(0)}x` : '—'}</td>
+                        <tr key={`${p.wallet}-${p.liq}-${p.usd}`}>
+                          <td><a className="text-info hover:underline" href={`${EXPLORER}${p.wallet}`} target="_blank" rel="noreferrer">{addr(p.wallet)}</a>{p.carry && <span className="ml-1 text-faint">carry</span>}</td>
+                          <td className={`${p.lado === 'long' ? 'lt-pos' : 'lt-neg'}`}>{p.lado === 'long' ? 'largo' : 'corto'}</td>
+                          <td className="tabular is-num">{usd(p.usd)}</td>
+                          <td className="tabular is-num lt-muted">{px(p.entrada)}</td>
+                          <td className="tabular is-num lt-muted">{px(p.liq)}</td>
+                          <td className="tabular is-num lt-muted">{p.apal != null ? `${p.apal.toFixed(0)}x` : '—'}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -137,7 +138,7 @@ export default function PerfilHyperliquid({ data }) {
                 </div>
               )}
 
-              <p className="mt-3 text-[10px] text-faint">
+              <p className="mt-3 text-[length:var(--fs-2xs)] text-faint">
                 Son las posiciones abiertas de las wallets que sigue el tracker, con el precio de liquidación que informa Hyperliquid: una muestra,
                 no todo el exchange; no se compara en magnitud con el mapa inferido de Binance.
                 {nMuestra > 0 && ` La muestra suma ${nCuradas} wallets curadas y ${nMuestra} cuentas grandes seguidas sólo por sus posiciones (elegidas por tamaño, no por desempeño).`}

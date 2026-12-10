@@ -3,6 +3,7 @@ import { usePaperTrades } from '../hooks/usePaperTrades.js';
 import Icon from './ui/Icon.jsx';
 import { fmtPrecio } from '../lib/fmtPrecio.js';
 import Badge from './ui/Badge.jsx';
+import Estado from './lt/Estado.jsx';
 
 /**
  * StrategyPanel — visibilidad de las dos capas que miden si el mapa tiene
@@ -49,7 +50,7 @@ function BadgeVeredicto({ veredicto }) {
     >
       <Badge tone={v.tone}>{v.label}</Badge>
       {veredicto.p_valor != null && (
-        <span className="text-[10px] text-faint">p={veredicto.p_valor}</span>
+        <span className="text-[length:var(--fs-2xs)] text-faint">p={veredicto.p_valor}</span>
       )}
     </span>
   );
@@ -70,7 +71,7 @@ function VersionModelo({ version, porVersion }) {
   const otras = Object.entries(porVersion ?? {}).filter(([v]) => v !== version);
 
   return (
-    <div className="mt-2 text-[11px]">
+    <div className="mt-2 text-[length:var(--fs-2xs)]">
       <button
         onClick={() => setAbierto((v) => !v)}
         className="text-faint transition-colors hover:text-gray-300"
@@ -166,7 +167,7 @@ function SqueezeAlertBanner({ zones, currentPrice }) {
           currentPrice={currentPrice}
         />
       )}
-      <p className="text-[10px] text-gray-600">
+      <p className="text-[length:var(--fs-2xs)] text-gray-500">
         Zona con 2+ apalancamientos apilados a menos de {(0.015 * 100).toFixed(1)}% entre sí.
         Son pools proyectados, no posiciones confirmadas — el scorecard de abajo mide si el
         precio de verdad gravita hacia estos niveles.
@@ -192,7 +193,7 @@ function ZoneAlert({ label, color, zone, currentPrice }) {
       </span>
       <span className="text-gray-400">
         {fmtBtc(zone.total_volume)} BTC en {zone.leverages.length} apalancamientos
-        <span className="text-gray-600"> ({zone.leverages.join(', ')})</span>
+        <span className="text-gray-500"> ({zone.leverages.join(', ')})</span>
       </span>
     </div>
   );
@@ -201,11 +202,11 @@ function ZoneAlert({ label, color, zone, currentPrice }) {
 function Metric({ label, value, hint, color }) {
   return (
     <div>
-      <div className="text-[10px] uppercase tracking-wider text-gray-600">{label}</div>
+      <div className="text-[length:var(--fs-2xs)] uppercase tracking-wider text-gray-500">{label}</div>
       <div className="font-mono text-lg font-semibold tabular-nums" style={{ color: color ?? '#d1d5db' }}>
         {value}
       </div>
-      {hint && <div className="text-[10px] text-gray-600">{hint}</div>}
+      {hint && <div className="text-[length:var(--fs-2xs)] text-gray-500">{hint}</div>}
     </div>
   );
 }
@@ -238,16 +239,16 @@ function ScorecardCard({ scorecard, veredicto }) {
       {veredicto && (
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <BadgeVeredicto veredicto={veredicto} />
-          <span className="text-[10px] text-faint">
+          <span className="text-[length:var(--fs-2xs)] text-faint">
             {veredicto.n} eventos en {veredicto.n_efectivo} observaciones independientes
           </span>
         </div>
       )}
       <div className="flex items-baseline justify-between">
-        <h2 className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+        <h2 className="text-[length:var(--fs-2xs)] font-semibold uppercase tracking-wider text-gray-500">
           Scorecard: ¿los barridos revierten?
         </h2>
-        <span className="text-[10px] text-gray-600">rolling últimos 400</span>
+        <span className="text-[length:var(--fs-2xs)] text-gray-500">rolling últimos 400</span>
       </div>
 
       <div className="mt-3 grid grid-cols-4 gap-3">
@@ -262,13 +263,13 @@ function ScorecardCard({ scorecard, veredicto }) {
       </div>
 
       {n === 0 ? (
-        <p className="mt-3 text-xs text-gray-600">
+        <p className="mt-3 text-xs text-gray-500">
           Sin evaluaciones resueltas todavía — cada barrido tarda 24h en juzgarse.
           Se observan todos los cruces (con su percentil de volumen); Setup B sigue
           operando sólo los mayores.
         </p>
       ) : (
-        <p className="mt-3 text-[10px] text-gray-600">
+        <p className="mt-3 text-[length:var(--fs-2xs)] text-gray-500">
           Acierto = la reversión de {fmtPct(scorecard?.target)} llegó <em>antes</em> que el
           movimiento en contra. Sólo hay señal si supera a la tasa base, que es lo que
           da el mismo mercado sin mirar el mapa.
@@ -296,10 +297,10 @@ function PaperTradingCard({ paper, missing }) {
   if (missing) {
     return (
       <div className="rounded border border-[#272b38] bg-[#12141c] p-3">
-        <h2 className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+        <h2 className="text-[length:var(--fs-2xs)] font-semibold uppercase tracking-wider text-gray-500">
           Paper trading (setups A/B)
         </h2>
-        <p className="mt-3 text-xs text-gray-600">
+        <p className="mt-3 text-xs text-gray-500">
           Todavía no corrió signal_tracker.py en el servidor.
         </p>
       </div>
@@ -309,10 +310,10 @@ function PaperTradingCard({ paper, missing }) {
   if (!paper) {
     return (
       <div className="rounded border border-[#272b38] bg-[#12141c] p-3">
-        <h2 className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+        <h2 className="text-[length:var(--fs-2xs)] font-semibold uppercase tracking-wider text-gray-500">
           Paper trading (setups A/B)
         </h2>
-        <p className="mt-3 text-xs text-gray-600">Cargando…</p>
+        <Estado tipo="cargando" titulo="Cargando paper trading…" filas={3} />
       </div>
     );
   }
@@ -323,7 +324,7 @@ function PaperTradingCard({ paper, missing }) {
 
   return (
     <div className="rounded border border-[#272b38] bg-[#12141c] p-3">
-      <h2 className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+      <h2 className="text-[length:var(--fs-2xs)] font-semibold uppercase tracking-wider text-gray-500">
         Paper trading (setups A/B)
       </h2>
 
@@ -347,7 +348,7 @@ function PaperTradingCard({ paper, missing }) {
           {open.map(([key, t]) => (
             <span
               key={key}
-              className="rounded border px-2 py-0.5 text-[10px]"
+              className="rounded border px-2 py-0.5 text-[length:var(--fs-2xs)]"
               style={{
                 color: t.direction === 'long' ? '#26a69a' : '#ef5350',
                 borderColor: t.direction === 'long' ? '#26a69a55' : '#ef535055',
@@ -360,7 +361,7 @@ function PaperTradingCard({ paper, missing }) {
       )}
 
       {s.n === 0 ? (
-        <p className="mt-3 text-xs text-gray-600">
+        <p className="mt-3 text-xs text-gray-500">
           Sin trades cerrados todavía. Setup A necesita desbalance fuerte + pool mayor cerca;
           Setup B necesita un barrido confirmado. Puede tardar en aparecer la primera señal.
         </p>
@@ -379,7 +380,7 @@ function PaperTradingCard({ paper, missing }) {
         </div>
       )}
 
-      <p className="mt-3 text-[10px] text-gray-600">
+      <p className="mt-3 text-[length:var(--fs-2xs)] text-gray-500">
         Detalle de precios y motivo de cada trade, más abajo.
       </p>
     </div>
@@ -449,10 +450,10 @@ function TradeDetailCard({ paper }) {
   return (
     <div className="mt-4 rounded border border-[#272b38] bg-[#12141c] p-3">
       <div className="flex items-baseline justify-between">
-        <h2 className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+        <h2 className="text-[length:var(--fs-2xs)] font-semibold uppercase tracking-wider text-gray-500">
           Trades explicados
         </h2>
-        <span className="text-[10px] text-gray-600">precios, R:R y motivo de cada señal</span>
+        <span className="text-[length:var(--fs-2xs)] text-gray-500">precios, R:R y motivo de cada señal</span>
       </div>
       <div className="mt-2 divide-y divide-[#1c1f29]">
         {trades.map((t, i) => (
@@ -489,7 +490,7 @@ function TradeDetailRow({ t }) {
         )}
       </div>
 
-      <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-0.5 font-mono text-[11px] text-gray-500">
+      <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-0.5 font-mono text-[length:var(--fs-2xs)] text-gray-500">
         <span>
           entrada <span className="text-gray-300">${fmtUsd(t.entry_price)}</span>
         </span>
@@ -524,7 +525,7 @@ function TradeDetailRow({ t }) {
         )}
       </div>
 
-      {why && <div className="mt-1 text-[11px] italic leading-snug text-gray-500">{why}</div>}
+      {why && <div className="mt-1 text-[length:var(--fs-2xs)] italic leading-snug text-gray-500">{why}</div>}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { BarChart, LineChart } from 'echarts/charts';
 import { GridComponent, TooltipComponent } from 'echarts/components';
 import { CanvasRenderer } from 'echarts/renderers';
 import { Card } from './shell/AppShell.jsx';
+import Estado from './lt/Estado.jsx';
 import { opcionesBase, ejeCategoria, ejeValor } from '../lib/graficos/echartsTema.js';
 import { RANGOS, agrupar, efectos, modoDe, rebasar, recortar, totales } from '../lib/treasuryDrain.js';
 
@@ -88,32 +89,32 @@ export default function TreasuryDrain() {
 
   const interruptor = (est, set, item) => (
     <button key={item.id} type="button" aria-pressed={!!est[item.id]} onClick={() => set((s) => ({ ...s, [item.id]: !s[item.id] }))}
-      className={`flex items-center gap-1.5 rounded border px-2 py-1 text-[11px] ${est[item.id] ? 'border-[#3a4054] text-slate-200' : 'border-[#272b38] text-slate-500'}`}>
+      className={`flex items-center gap-1.5 rounded border px-2 py-1 text-[length:var(--fs-2xs)] ${est[item.id] ? 'border-[#3a4054] text-slate-200' : 'border-[#272b38] text-slate-500'}`}>
       <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: est[item.id] ? item.color : 'transparent', border: `1px solid ${item.color}` }} />{item.t}
     </button>
   );
 
   return (
     <Card title="Drenaje del Tesoro: bonos y letras" icon="liquidity"
-      actions={d?.desactualizado ? <span className="text-[10px] text-warn">datos desactualizados</span> : null}>
-      {error && <p className="text-sm text-bear">No se pudo cargar: {error}</p>}
-      {!d && !error && <p className="text-sm text-faint">Cargando…</p>}
-      {d && !g.length && <p className="text-sm text-faint">Sin datos.</p>}
+      actions={d?.desactualizado ? <span className="text-[length:var(--fs-2xs)] text-warn">datos desactualizados</span> : null}>
+      {error && <Estado tipo="error" compacto titulo="No se pudo cargar el drenaje del Tesoro" detalle={error} />}
+      {!d && !error && <Estado tipo="cargando" titulo="Cargando drenaje del Tesoro…" filas={5} />}
+      {d && !g.length && <Estado tipo="vacio" compacto titulo="Sin datos en este rango" texto="La serie no tiene puntos para el rango elegido; probá con uno más largo." />}
       {d && g.length > 0 && (
         <>
           <div className="mb-2 flex flex-wrap items-center gap-1" role="group" aria-label="Rango">
             {RANGOS.map((o) => (
               <button key={o.id} type="button" className={`lt-btn${rango === o.id ? ' is-active' : ''}`} aria-pressed={rango === o.id} onClick={() => setRango(o.id)}>{o.t}</button>
             ))}
-            <span className="ml-2 text-[11px] text-slate-500">barras por {modoDe(r) === 'dia' ? 'día' : 'semana'} · hasta {g[g.length - 1].fecha}</span>
+            <span className="ml-2 text-[length:var(--fs-2xs)] text-slate-500">barras por {modoDe(r) === 'dia' ? 'día' : 'semana'} · hasta {g[g.length - 1].fecha}</span>
           </div>
           <div className="mb-2 flex flex-wrap gap-1">{BARRAS.map((b) => interruptor(barras, setBarras, b))}</div>
           <div className="mb-2 flex flex-wrap gap-1">{LINEAS.map((l) => interruptor(lineas, setLineas, l))}</div>
           <div ref={caja} style={{ width: '100%', height: 340 }} data-testid="treasury-drain-chart" />
-          <p className="mt-2 text-[12px] text-slate-400">
+          <p className="mt-2 text-[length:var(--fs-xs)] text-slate-400">
             En el tramo: bonos {mm(-tot.bonos)} · letras {mm(-tot.letras)} (de ellas {mm(-tot.rrp)} cubiertas con RRP, sin efecto sobre la liquidez). Negativo = el Tesoro absorbe efectivo; positivo = lo devuelve.
           </p>
-          <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+          <p className="mt-1 text-[length:var(--fs-2xs)] leading-relaxed text-slate-500">
             Es la emisión neta (emisiones − vencimientos) del Estado diario del Tesoro: cuando el Tesoro coloca más deuda de la que vence, el efectivo sale del sistema hacia su cuenta en la Fed (TGA).
             Las letras compradas con efectivo que estaba en el RRP no restan reservas; esa parte es una estimación diaria. Las líneas se rebasan a 100 al inicio del tramo (eje derecho).
             {' '}{d.aviso}

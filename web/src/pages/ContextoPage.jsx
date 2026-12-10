@@ -41,7 +41,9 @@ export default function ContextoPage() {
     <LtShell title="Contexto" activeHref="/contexto/">
       <LtTabs tabs={PESTANAS} active={activa} onChange={cambiar} />
 
-      {activa === 'informe' ? <InformeContent /> : activa === 'macro' ? <MacroLiquidez /> : <CycleContent />}
+      <div key={activa} className="lt-fade">
+        {activa === 'informe' ? <InformeContent /> : activa === 'macro' ? <MacroLiquidez /> : <CycleContent />}
+      </div>
     </LtShell>
   );
 }
