@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import AppShell, { Card } from '../components/shell/AppShell.jsx';
-import KpiCard, { KpiGrid } from '../components/ui/KpiCard.jsx';
-import Badge from '../components/ui/Badge.jsx';
+import { InformeHero, Seccion, Metricas, Metrica, num } from '../components/lt/InformeLectura.jsx';
 import SignalChecklist from '../components/cycle/SignalChecklist.jsx';
 import GexProfile from '../components/cycle/GexProfile.jsx';
-import Icon from '../components/ui/Icon.jsx';
 import Estado from '../components/lt/Estado.jsx';
 import { useMarketSync } from '../hooks/useMarketSync.js';
 import {
@@ -111,179 +109,154 @@ export function CycleContent() {
   const hashLabel =
     oc.hashState === 'cross' ? '✚ Cruce alcista' : oc.hashState === 'above' ? 'SMA30 > SMA60 · sana' : 'Capitulación de mineros';
 
+  const nFloor = floor.filter(([, on]) => on).length;
+  const nTop = top.filter(([, on]) => on).length;
+  const hora = new Date(d.updatedAt).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+  const tonoVar = (v) => (v == null ? undefined : v >= 0 ? 'pos' : 'neg');
+  const miradas = [
+    {
+      clave: 'fondo', titulo: 'Tendencia de fondo',
+      actual: { up: 'alcista', down: 'bajista' }[regime?.trend] ?? 'sin definir',
+      si: fondoTxt?.linea,
+    },
+    { clave: 'suelo', titulo: 'Señales de suelo', actual: `${nFloor} / ${floor.length}` },
+    { clave: 'techo', titulo: 'Señales de techo', actual: `${nTop} / ${top.length}` },
+  ];
+  if (fondoTxt?.revision) miradas.push({ clave: 'rev', titulo: 'En revisión', actual: '', si: fondoTxt.revision, tono: 'warn' });
+  if (regime?.reg && prev?.reg && prev.reg !== regime.reg) {
+    miradas.push({ clave: 'cambio', titulo: 'Cambió el régimen', actual: `${prev.reg} → ${regime.reg}`, tono: 'warn' });
+  }
+  const nota = `${regime?.reg ? regime.note : `INDETERMINADO — ${regime?.note ?? ''}`}${!regime?.reg && prev?.reg ? ` Se mantiene la última postura determinada: ${prev.reg}.` : ''}`;
+  const contexto = [
+    `Actualizado ${hora}`,
+    `Drivers — Mayer ${m.mayer != null ? m.mayer.toFixed(3) : '—'} · NUPL ${oc.nupl != null ? oc.nupl.toFixed(3) : '—'}${oc.stale ? ` (NUPL/MVRV/Z del ${(oc.fetchedAt || '').slice(0, 10)}: la fuente gratuita no respondió)` : ''}`,
+    'R1 y R3 salen de contar señales de suelo y de techo (4 o más); R2 y R4 de la tendencia de fondo',
+  ].join(' · ');
+  const fuentes = Object.entries(d.sources ?? {});
+
   return (
-    <>
-      <div className="space-y-4">
-        <span className="text-[length:var(--fs-2xs)] text-faint">
-          Actualizado {new Date(d.updatedAt).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}
-        </span>
+    <div className="space-y-4">
+      <InformeHero
+        idPrefijo="ciclo"
+        rotuloIzq="Régimen de ciclo"
+        rotuloDer="Cómo se llegó a esta lectura"
+        regimen={{
+          status: regime?.reg ?? 'Indeterminado',
+          sub: regime?.reg ? REGIMES[regime.reg] : (prev?.reg ? `última postura: ${prev.reg}` : undefined),
+          color: regime?.reg ? 'var(--warn)' : 'var(--accent)',
+          note: nota,
+        }}
+        miradas={miradas}
+        contexto={contexto}
+      />
+      {oc.stale && <p className="lt-seccion__aviso" role="note">On-chain desactualizado: la fuente gratuita no respondió.</p>}
 
-        {/* ── Régimen: el veredicto arriba ── */}
-        <Card icon="regime" title="Régimen de ciclo">
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            {Object.entries(REGIMES).map(([key, label]) => {
-              const active = regime?.reg === key;
-              // Indeterminado: se resalta en azul la ÚLTIMA postura conocida,
-              // en vez de dejar las cuatro apagadas como si no supiéramos nada.
-              const lastKnown = !regime?.reg && prev?.reg === key;
-              return (
-                <div
-                  key={key}
-                  className={`rounded-lg border p-3 transition-colors ${
-                    active ? 'border-warn/50 bg-warn-soft' : lastKnown ? 'border-info/40 bg-info-soft' : 'border-line-soft bg-surface-2'
-                  }`}
-                >
-                  <div className={`font-display text-sm font-bold ${active ? 'text-warn' : lastKnown ? 'text-info' : 'text-faint'}`}>
-                    {key}
-                  </div>
-                  <div className={`mt-0.5 text-[length:var(--fs-2xs)] leading-snug ${active || lastKnown ? 'text-txt' : 'text-faint'}`}>
-                    {label}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+      <ol className="lt-regimenes" aria-label="Regímenes de ciclo">
+        {Object.entries(REGIMES).map(([key, label]) => {
+          const active = regime?.reg === key;
+          const lastKnown = !regime?.reg && prev?.reg === key;
+          return (
+            <li key={key} aria-current={active ? 'true' : undefined} data-ultimo={lastKnown ? '' : undefined}>
+              <b>{key}</b>{label}{lastKnown && <span className="lt-sr"> (última postura conocida)</span>}
+            </li>
+          );
+        })}
+      </ol>
 
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            {!regime?.reg && <Badge tone="info">INDETERMINADO</Badge>}
-            {regime?.reg && prev?.reg && prev.reg !== regime.reg && (
-              <Badge tone="warn" className="gap-1">
-                <Icon name="warning" className="h-3 w-3" /> cambió desde {prev.reg}
-              </Badge>
-            )}
-            <Badge tone="muted">tendencia de fondo: {{ up: 'alcista', down: 'bajista' }[regime?.trend] ?? 'sin definir'}</Badge>
-            {fondoTxt?.revision && <Badge tone="warn">en revisión</Badge>}
-            {oc.stale && <Badge tone="warn">on-chain desactualizado</Badge>}
-          </div>
-
-          <p className="mt-2 text-[length:var(--fs-2xs)] leading-relaxed text-dim">
-            {regime?.reg ? regime.note : `INDETERMINADO — ${regime?.note ?? ''}`}
-            {!regime?.reg && prev?.reg && ` Se mantiene la última postura determinada: ${prev.reg}.`}
-          </p>
-          {fondoTxt && <p className="mt-1.5 text-[length:var(--fs-2xs)] leading-relaxed text-dim">{fondoTxt.linea}</p>}
-          {fondoTxt?.revision && <p className="mt-1 text-[length:var(--fs-2xs)] leading-relaxed text-warn">{fondoTxt.revision}</p>}
-          <p className="mt-1.5 text-[length:var(--fs-2xs)] text-faint">
-            Drivers — Mayer {m.mayer != null ? m.mayer.toFixed(3) : '—'} · NUPL {oc.nupl != null ? oc.nupl.toFixed(3) : '—'}
-            {oc.stale && ` (NUPL/MVRV/Z del ${(oc.fetchedAt || '').slice(0, 10)}: la fuente gratuita no respondió)`}.
-            {' '}R1 y R3 salen de contar señales de suelo y de techo (4 o más); R2 y R4 de la tendencia de fondo.
-          </p>
-        </Card>
-
-        {/* ── Checklists auto-evaluados ── */}
-        <div className="grid gap-4 lg:grid-cols-2">
-          <Card icon="chevronDown" title="Señales de suelo macro">
+      <div className="lt-informe-cuerpo">
+        <div className="lt-seccion-doble">
+          <Seccion titulo="Señales de suelo macro" indice={1}>
             <SignalChecklist title="Suelo" signals={floor} tone="bull" />
-          </Card>
-          <Card icon="chevronUp" title="Señales de techo parabólico">
+          </Seccion>
+          <Seccion titulo="Señales de techo parabólico" indice={2}>
             <SignalChecklist title="Techo" signals={top} tone="bear" />
-          </Card>
+          </Seccion>
         </div>
 
-        <Card icon="price" title="Precio y tendencia">
-          <KpiGrid>
-            <KpiCard label="BTC / USD" value={`$${fmt(m.price)}`} delta={m.chg24h} />
-            <KpiCard label="Mayer Multiple" value={m.mayer?.toFixed(3) ?? '—'} info={GLOSARIO.mayer}
-              delta={m.mayer != null ? (m.mayer < 0.8 ? 'zona de suelo' : m.mayer > 2.4 ? 'zona de techo' : 'zona media') : null} />
-            <KpiCard label="SMA 200d" value={m.sma200 ? `$${fmt(m.sma200)}` : '—'} />
-            <KpiCard label="WMA 200 sem." value={m.wma200 ? `$${fmt(m.wma200)}` : '—'} info={GLOSARIO.wma}
-              delta={m.wmaDist != null ? `${pct(m.wmaDist, 1)} arriba` : null} />
-            <KpiCard label="RSI" value={m.rsi?.toFixed(1) ?? '—'} info={GLOSARIO.rsi}
-              delta={m.rsi != null ? (m.rsi > 80 ? 'sobrecompra extrema' : m.rsi < 30 ? 'sobreventa' : 'zona media') : null} />
-          </KpiGrid>
-        </Card>
+        <Seccion titulo="Precio y tendencia" indice={3}>
+          <Metricas>
+            <Metrica rotulo="BTC / USD" valor={m.price != null ? `$${num(m.price)}` : null}
+              nota={m.chg24h != null ? `${m.chg24h >= 0 ? '▲' : '▼'} ${pct(m.chg24h, 2)} en 24 h` : null} tono={tonoVar(m.chg24h)} />
+            <Metrica rotulo="Mayer multiple" valor={m.mayer != null ? num(m.mayer, 3) : null} ayuda={GLOSARIO.mayer}
+              nota={m.mayer != null ? (m.mayer < 0.8 ? 'zona de suelo' : m.mayer > 2.4 ? 'zona de techo' : 'zona media') : null} />
+            <Metrica rotulo="SMA 200 d" valor={m.sma200 ? `$${num(m.sma200)}` : null} />
+            <Metrica rotulo="WMA 200 sem." valor={m.wma200 ? `$${num(m.wma200)}` : null} ayuda={GLOSARIO.wma}
+              nota={m.wmaDist != null ? `${pct(m.wmaDist, 1)} arriba` : null} />
+            <Metrica rotulo="RSI" valor={m.rsi != null ? num(m.rsi, 1) : null} ayuda={GLOSARIO.rsi}
+              nota={m.rsi != null ? (m.rsi > 80 ? 'sobrecompra extrema' : m.rsi < 30 ? 'sobreventa' : 'zona media') : null} />
+          </Metricas>
+        </Seccion>
 
-        <Card icon="onchain" title="On-chain">
-          <KpiGrid>
-            <KpiCard label="MVRV Z-Score" value={oc.z?.toFixed(3) ?? '—'} info={GLOSARIO.mvrv} />
-            <KpiCard label="MVRV" value={oc.mvrv?.toFixed(3) ?? '—'} />
-            <KpiCard label="NUPL" value={oc.nupl?.toFixed(3) ?? '—'} info={GLOSARIO.nupl} />
-            <KpiCard label="Realized Price" value={oc.realizedPrice ? `$${fmt(oc.realizedPrice)}` : '—'}
-              info={GLOSARIO.realized}
-              delta={s?.rpDist != null ? `${pct(s.rpDist, 1)} ${s.rpDist >= 0 ? 'sobre' : 'bajo'}` : null} />
-            <KpiCard label="Puell Multiple" value={oc.puell?.toFixed(3) ?? '—'} info={GLOSARIO.puell} />
-            <KpiCard label="Hash Ribbon" value={hashLabel} info={GLOSARIO.hash}
-              status={oc.hashState === 'cross' ? 'señal' : null} statusTone="bull" />
-          </KpiGrid>
-        </Card>
+        <Seccion titulo="On-chain" indice={4}>
+          <Metricas>
+            <Metrica rotulo="MVRV Z-Score" valor={oc.z != null ? num(oc.z, 3) : null} ayuda={GLOSARIO.mvrv} vieja={!!oc.stale} />
+            <Metrica rotulo="MVRV" valor={oc.mvrv != null ? num(oc.mvrv, 3) : null} vieja={!!oc.stale} />
+            <Metrica rotulo="NUPL" valor={oc.nupl != null ? num(oc.nupl, 3) : null} ayuda={GLOSARIO.nupl} vieja={!!oc.stale} />
+            <Metrica rotulo="Realized price" valor={oc.realizedPrice ? `$${num(oc.realizedPrice)}` : null} ayuda={GLOSARIO.realized}
+              nota={s?.rpDist != null ? `${pct(s.rpDist, 1)} ${s.rpDist >= 0 ? 'sobre' : 'bajo'}` : null} />
+            <Metrica rotulo="Puell multiple" valor={oc.puell != null ? num(oc.puell, 3) : null} ayuda={GLOSARIO.puell} />
+            <Metrica rotulo="Hash ribbon" valor={hashLabel} ayuda={GLOSARIO.hash} nota={oc.hashState === 'cross' ? 'señal de recuperación' : null} tono={oc.hashState === 'cross' ? 'pos' : undefined} />
+          </Metricas>
+        </Seccion>
 
-        <Card icon="derivatives" title="Derivados y sentimiento">
-          <KpiGrid>
-            <KpiCard label="Funding" value={f.fundingPct != null ? `${f.fundingPct.toFixed(4)}%` : '—'} info={GLOSARIO.funding} />
-            <KpiCard label="Open Interest" value={fmt(f.oiBtc)} unit="BTC"
-              delta={f.oiUsd != null ? `$${fmt(f.oiUsd / 1e9, 2)}B` : null} />
-            <KpiCard label="OI / Market Cap" value={f.oiPctOfMc != null ? `${f.oiPctOfMc.toFixed(3)}%` : '—'} info={GLOSARIO.oi}
-              delta={f.oiPctOfMc != null && f.oiPctOfMc > 1.2 ? 'apalancamiento excesivo' : null} />
-            <KpiCard label="DVOL" value={dv.dvol?.toFixed(1) ?? '—'} />
-            <KpiCard label="Put/Call" value={dv.putCall?.toFixed(2) ?? '—'} />
-            <KpiCard label="Fear & Greed" value={d.fng?.value ?? '—'} status={d.fng?.label} statusTone="muted" />
-          </KpiGrid>
-        </Card>
+        <Seccion titulo="Derivados y sentimiento" indice={5}>
+          <Metricas>
+            <Metrica rotulo="Funding" valor={f.fundingPct != null ? `${num(f.fundingPct, 4)}%` : null} ayuda={GLOSARIO.funding} />
+            <Metrica rotulo="Open interest" valor={f.oiBtc != null ? num(f.oiBtc) : null} unidad="BTC"
+              nota={f.oiUsd != null ? `$${num(f.oiUsd / 1e9, 2)} B` : null} />
+            <Metrica rotulo="OI / market cap" valor={f.oiPctOfMc != null ? `${num(f.oiPctOfMc, 3)}%` : null} ayuda={GLOSARIO.oi}
+              nota={f.oiPctOfMc != null && f.oiPctOfMc > 1.2 ? 'apalancamiento excesivo' : null} />
+            <Metrica rotulo="DVOL" valor={dv.dvol != null ? num(dv.dvol, 1) : null} />
+            <Metrica rotulo="Put/Call" valor={dv.putCall != null ? num(dv.putCall, 2) : null} />
+            <Metrica rotulo="Miedo y codicia" valor={d.fng?.value != null ? String(d.fng.value) : null} nota={d.fng?.label} />
+          </Metricas>
+        </Seccion>
 
-        <Card icon="gamma" title="Gamma Exposure (Deribit, estimado)">
+        <Seccion titulo="Gamma exposure (Deribit, estimado)" indice={6}>
           {d.gex ? (
             <>
-              <KpiGrid>
-                <KpiCard
-                  label="GEX neto (por 1% mov.)"
-                  value={fmtCompactUsd(d.gex.net_gex_usd)}
-                  info={GLOSARIO.gex}
-                  status={d.gex.net_gex_usd >= 0 ? 'chain completo: largos' : 'chain completo: cortos'}
-                  statusTone={d.gex.net_gex_usd >= 0 ? 'bull' : 'bear'}
-                />
-                <KpiCard label="Gamma de calls" value={fmtCompactUsd(d.gex.call_gex_usd)} />
-                <KpiCard label="Gamma de puts" value={fmtCompactUsd(d.gex.put_gex_usd)} />
-                <KpiCard
-                  label="Flip de gamma"
-                  value={d.gex.flip_price ? `$${fmt(d.gex.flip_price)}` : '—'}
-                  info={GLOSARIO.gexFlip}
-                  delta={
-                    d.gex.flip_price && m.price
-                      ? `precio ${pct((m.price / d.gex.flip_price - 1) * 100)} del flip`
-                      : null
-                  }
-                  status={
-                    d.gex.flip_price && m.price
-                      ? m.price < d.gex.flip_price
-                        ? 'hoy: MM cortos gamma'
-                        : 'hoy: MM largos gamma'
-                      : null
-                  }
-                  statusTone={
-                    d.gex.flip_price && m.price ? (m.price < d.gex.flip_price ? 'bear' : 'bull') : undefined
-                  }
-                />
-              </KpiGrid>
+              <Metricas>
+                <Metrica rotulo="GEX neto (por 1% de mov.)" valor={fmtCompactUsd(d.gex.net_gex_usd)}
+                  nota={d.gex.net_gex_usd >= 0 ? 'cadena completa: largos' : 'cadena completa: cortos'} tono={d.gex.net_gex_usd >= 0 ? 'pos' : 'neg'} />
+                <Metrica rotulo="Gamma de calls" valor={fmtCompactUsd(d.gex.call_gex_usd)} />
+                <Metrica rotulo="Gamma de puts" valor={fmtCompactUsd(d.gex.put_gex_usd)} />
+                <Metrica rotulo="Flip de gamma" valor={d.gex.flip_price ? `$${num(d.gex.flip_price)}` : null}
+                  nota={d.gex.flip_price && m.price
+                    ? `precio ${pct((m.price / d.gex.flip_price - 1) * 100)} del flip · hoy: MM ${m.price < d.gex.flip_price ? 'cortos' : 'largos'} gamma`
+                    : null}
+                  tono={d.gex.flip_price && m.price ? (m.price < d.gex.flip_price ? 'neg' : 'pos') : undefined} />
+              </Metricas>
               <GexProfile profile={d.gex.profile} spot={m.price} />
-              <p className="mt-2 text-[length:var(--fs-2xs)] text-faint">
-                {d.gex.n_instruments} instrumentos con open interest. Convención de signo tomada de SPX,
-                sin validar para BTC — ver (?) de arriba.
+              <p className="lt-seccion__pie">
+                {d.gex.n_instruments} instrumentos con open interest. Convención de signo tomada de SPX, sin validar para BTC.
               </p>
+              <details className="lt-explica">
+                <summary>Qué significa y qué límites tiene</summary>
+                <p><b>GEX.</b> {GLOSARIO.gex}</p>
+                <p><b>Flip de gamma.</b> {GLOSARIO.gexFlip}</p>
+              </details>
             </>
           ) : (
             <Estado tipo="vacio" compacto titulo="Sin datos de opciones todavía" texto="El colector aún no publicó la cadena de opciones." />
           )}
-        </Card>
+        </Seccion>
 
-        <Card icon="macro" title="Macro">
-          <KpiGrid>
-            <KpiCard label="UST 10Y" value={d.macro?.us10y != null ? `${d.macro.us10y.toFixed(2)}%` : '—'} />
-            <KpiCard label="Fed Funds Rate" value={d.macro?.ffr != null ? `${d.macro.ffr.toFixed(2)}%` : '—'} />
-            <KpiCard label="DXY (proxy Fed)" value={d.macro?.dxyProxy?.toFixed(1) ?? '—'} />
-          </KpiGrid>
-        </Card>
-
-        <Card title="Fuentes">
-          <div className="flex flex-wrap gap-x-3 gap-y-1 text-[length:var(--fs-2xs)] text-faint">
-            {Object.entries(d.sources ?? {}).map(([k, v]) => (
-              <span key={k} className="inline-flex items-center gap-1">
-                {k}
-                <Icon name={v === 'ok' ? 'check' : 'x'} className={`h-3 w-3 ${v === 'ok' ? 'text-bull' : 'text-bear'}`} />
-              </span>
-            ))}
-          </div>
-        </Card>
+        <Seccion titulo="Macro" indice={7}>
+          <Metricas>
+            <Metrica rotulo="UST 10Y" valor={d.macro?.us10y != null ? `${num(d.macro.us10y, 2)}%` : null} />
+            <Metrica rotulo="Fed funds rate" valor={d.macro?.ffr != null ? `${num(d.macro.ffr, 2)}%` : null} />
+            <Metrica rotulo="DXY (proxy Fed)" valor={d.macro?.dxyProxy != null ? num(d.macro.dxyProxy, 1) : null} />
+          </Metricas>
+          {fuentes.length > 0 && (
+            <p className="lt-seccion__pie">
+              Fuentes: {fuentes.map(([k, v], i) => (
+                <span key={k}>{i > 0 && ' · '}{k} <span aria-label={v === 'ok' ? 'ok' : 'falló'} className={v === 'ok' ? 'lt-pos' : 'lt-neg'}>{v === 'ok' ? '✓' : '✕'}</span></span>
+              ))}
+            </p>
+          )}
+        </Seccion>
       </div>
-    </>
+    </div>
   );
 }
 

@@ -1,3 +1,4 @@
+import { Seccion, Metricas, Metrica } from './lt/InformeLectura.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { AreaSeries, ColorType, CrosshairMode, createChart } from 'lightweight-charts';
 import SerieSvg from './graficos/SerieSvg.jsx';
@@ -116,11 +117,11 @@ function Explica({ tema, titulo = '¿Cómo funciona y cómo se lee?' }) {
   const e = EXPLICACIONES[tema];
   if (!e) return null;
   return (
-    <details className="mt-3 rounded-lg border border-line-soft px-3 py-2 text-xs text-dim" data-testid={`explica-${tema}`}>
-      <summary className="cursor-pointer font-semibold text-gray-300">{titulo}</summary>
-      <p className="mt-2"><b className="text-gray-200">Qué es. </b>{e.que}</p>
-      <p className="mt-1.5"><b className="text-gray-200">Cómo leerlo. </b>{e.como}</p>
-      <p className="mt-1.5"><b className="text-gray-200">Ojo. </b>{e.ojo}</p>
+    <details className="lt-explica" data-testid={`explica-${tema}`}>
+      <summary>{titulo}</summary>
+      <p><b>Qué es. </b>{e.que}</p>
+      <p><b>Cómo leerlo. </b>{e.como}</p>
+      <p><b>Ojo. </b>{e.ojo}</p>
     </details>
   );
 }
@@ -135,59 +136,47 @@ function Spark({ serie, col = 1, alto = 64, cero = false, etiqueta }) {
   );
 }
 
-function LecturaConjunto({ d }) {
-  const ls = senales(d);
-  const b = balance(ls);
+const CLASE_ESTADO = { favorable: 'pos', neutral: 'warn', adverso: 'neg', 'sin-dato': '' };
+
+function LecturaConjunto({ ls }) {
   const grupos = [...new Set(ls.map((l) => l.grupo))];
   return (
-    <Card title="Lectura de conjunto" icon="regime">
-      <div className="flex flex-wrap items-center gap-3 text-sm">
-        <span className="font-semibold text-gray-100" data-testid="macro-balance-texto">{b.texto}</span>
-        <span className="flex items-center gap-3 text-xs text-dim">
-          <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-bull" />{b.favorable} favorables</span>
-          <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-warn" />{b.neutral} neutrales</span>
-          <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-bear" />{b.adverso} adversas</span>
-        </span>
-      </div>
-      <p className="mt-2 text-[length:var(--fs-2xs)] text-faint">
+    <Seccion titulo="Lectura de conjunto" indice={1}>
+      <p className="lt-seccion__pie" style={{ marginTop: 0 }}>
         Cada fila convierte un dato en un estado con una regla fija y visible (umbrales de uso común, no calibrados contra BTC). Describen cómo está hoy el clima
         de liquidez y de riesgo; no predicen el precio. Tocá una fila para ver la regla y cómo se lee el dato.
       </p>
-      <div className="mt-3 flex flex-col gap-4">
-        {grupos.map((g) => (
-          <div key={g}>
-            <h3 className="mb-1 text-[length:var(--fs-2xs)] font-semibold uppercase tracking-wider text-faint">{g}</h3>
-            <div className="flex flex-col divide-y divide-line-soft rounded-lg border border-line-soft">
-              {ls.filter((l) => l.grupo === g).map((l) => {
-                const e = EXPLICACIONES[l.tema];
-                return (
-                  <details key={l.id} className="group px-3 py-2" data-testid={`lectura-${l.id}`}>
-                    <summary className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                      <span className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${PUNTO[l.estado]}`} />
-                      <span className="min-w-[200px] font-semibold text-gray-200">{l.titulo}</span>
-                      <span className="tabular text-dim">{l.valor}</span>
-                      <span className={`ml-auto font-semibold ${TEXTO[l.estado]}`}>{ESTADOS[l.estado]}</span>
-                    </summary>
-                    <div className="mt-2 text-xs text-dim">
-                      <p className="text-gray-300">{l.lectura}</p>
-                      {l.regla && <p className="mt-1"><b className="text-gray-200">Regla. </b>{l.regla}</p>}
-                      {l.percentil != null && <p className="mt-1"><b className="text-gray-200">Contra su historia. </b>percentil {l.percentil.toFixed(0)} (el {l.percentil.toFixed(0)} % de las observaciones fue igual o menor).</p>}
-                      {e && (
-                        <>
-                          <p className="mt-1.5"><b className="text-gray-200">Qué es. </b>{e.que}</p>
-                          <p className="mt-1.5"><b className="text-gray-200">Cómo leerlo. </b>{e.como}</p>
-                          <p className="mt-1.5"><b className="text-gray-200">Ojo. </b>{e.ojo}</p>
-                        </>
-                      )}
-                    </div>
-                  </details>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-      </div>
-    </Card>
+      {grupos.map((g) => (
+        <div key={g} className="lt-lectura__grupo">
+          <p className="lt-eyebrow">{g}</p>
+          {ls.filter((l) => l.grupo === g).map((l) => {
+            const e = EXPLICACIONES[l.tema];
+            return (
+              <details key={l.id} className={`lt-lectura lt-lectura--${CLASE_ESTADO[l.estado] || 'nd'}`} data-testid={`lectura-${l.id}`}>
+                <summary>
+                  <span className="lt-lectura__punto" aria-hidden="true" />
+                  <span className="lt-lectura__titulo">{l.titulo}</span>
+                  <span className="lt-lectura__valor">{l.valor}</span>
+                  <span className="lt-lectura__estado">{ESTADOS[l.estado]}</span>
+                </summary>
+                <div className="lt-lectura__det lt-fade">
+                  <p>{l.lectura}</p>
+                  {l.regla && <p><b>Regla. </b>{l.regla}</p>}
+                  {l.percentil != null && <p><b>Contra su historia. </b>percentil {l.percentil.toFixed(0)} (el {l.percentil.toFixed(0)} % de las observaciones fue igual o menor).</p>}
+                  {e && (
+                    <>
+                      <p><b>Qué es. </b>{e.que}</p>
+                      <p><b>Cómo leerlo. </b>{e.como}</p>
+                      <p><b>Ojo. </b>{e.ojo}</p>
+                    </>
+                  )}
+                </div>
+              </details>
+            );
+          })}
+        </div>
+      ))}
+    </Seccion>
   );
 }
 
@@ -412,22 +401,19 @@ function CardCredito({ c }) {
   const fmtU = (it, v) => (it.unidad === 'millones USD' ? Math.round(v).toLocaleString('es-ES') : Math.abs(v) >= 100 ? v.toFixed(1) : v.toFixed(2));
   return (
     <Card title="Crédito, volatilidad y dólar" icon="warning">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <Metricas>
         {c.items.map((it) => {
           const p = percentil(it.ultimo, it.serie.map((x) => x[1]));
+          const cambio = it.cambio_4 == null ? '—' : sgn(it.cambio_4, Math.abs(it.cambio_4) >= 100 ? 0 : 2);
           return (
-            <div key={it.id} className="rounded-lg border border-line-soft p-3" data-testid={`credito-${it.id}`}>
-              <div className="text-[length:var(--fs-2xs)] text-faint">{it.nombre}</div>
-              <div className="tabular mt-1 text-lg font-semibold text-gray-100">{fmtU(it, it.ultimo)} <span className="text-[length:var(--fs-2xs)] font-normal text-faint">{it.unidad}</span></div>
-              <div className="tabular text-[length:var(--fs-2xs)] text-dim">
-                4 obs. {it.cambio_4 == null ? '—' : sgn(it.cambio_4, Math.abs(it.cambio_4) >= 100 ? 0 : 2)} · {p == null ? 'sin percentil' : `percentil ${p.toFixed(0)}`}
-              </div>
-              <div className="mt-2"><Spark serie={it.serie} alto={44} etiqueta={`${it.nombre}, historia semanal`} /></div>
-              <div className="text-[length:var(--fs-2xs)] text-faint">dato del {it.fecha}{it.nota ? ` · ${it.nota}` : ''}</div>
+            <div key={it.id} data-testid={`credito-${it.id}`}>
+              <Metrica rotulo={it.nombre} valor={fmtU(it, it.ultimo)} unidad={it.unidad}
+                serie={it.serie.map((x) => x[1])}
+                nota={`4 obs. ${cambio} · ${p == null ? 'sin percentil' : `percentil ${p.toFixed(0)}`} · dato del ${it.fecha}${it.nota ? ` · ${it.nota}` : ''}`} />
             </div>
           );
         })}
-      </div>
+      </Metricas>
       {c.fallas && Object.keys(c.fallas).length > 0 && <p className="mt-2 text-[length:var(--fs-2xs)] text-warn">No se pudieron actualizar: {Object.keys(c.fallas).join(', ')}.</p>}
       <p className="mt-2 text-[length:var(--fs-2xs)] text-faint">Historia semanal de 5 años (los índices de crédito de FRED sólo traen unos 3). El percentil compara con esa ventana.</p>
       <div className="mt-1 flex flex-wrap gap-1" role="group" aria-label="Explicaciones">
@@ -495,17 +481,35 @@ export default function MacroLiquidez() {
   const mercados = d.cot?.mercados ?? {};
   const tenores = d.cot_ust?.mercados ?? {};
   const serie = tramo(liq?.serie ?? [], cual);
+  const lecturas = senales(d);
+  const bal = balance(lecturas);
   const desact = (s) => s?.desactualizado && <Badge tone="warn" size="sm">desactualizado</Badge>;
 
   return (
     <div className="flex flex-col gap-4">
-      <Card>
-        <p className="text-sm text-gray-300">{d.aviso}</p>
-        <p className="mt-1 text-[length:var(--fs-2xs)] text-faint">Generado el {d.generado_at} UTC. Fuentes: FRED (Reserva Federal de St. Louis), NY Fed, OFR, CFTC y Yahoo Finance (sólo el MOVE), series públicas.</p>
-        {d.errores && <p className="mt-1 text-[length:var(--fs-2xs)] text-warn">Algunas fuentes fallaron en la última corrida: {Object.keys(d.errores).join(', ')}.</p>}
-      </Card>
+      <header className="lt-informe-hero lt-entra" style={{ '--i': 0 }}>
+        <section aria-labelledby="macro-clima">
+          <p className="lt-eyebrow" id="macro-clima">Clima de liquidez y riesgo</p>
+          <p className="lt-informe-hero__valor lt-informe-hero__valor--medio" data-testid="macro-balance-texto">{bal.texto}</p>
+          <p className="lt-informe-nota lt-puntos">
+            <span><i className="lt-punto lt-punto--pos" />{bal.favorable} favorables</span>
+            <span><i className="lt-punto lt-punto--warn" />{bal.neutral} neutrales</span>
+            <span><i className="lt-punto lt-punto--neg" />{bal.adverso} adversas</span>
+          </p>
+        </section>
+        <section className="lt-informe-hero__tesis" aria-labelledby="macro-leer">
+          <p className="lt-eyebrow" id="macro-leer">Cómo leerlo</p>
+          <p className="lt-informe-nota" style={{ marginTop: 'var(--sp-3)' }}>{d.aviso}</p>
+        </section>
+        <p className="lt-informe-ctx">
+          Generado el {d.generado_at} UTC. Fuentes: FRED (Reserva Federal de St. Louis), NY Fed, OFR, CFTC y Yahoo Finance (sólo el MOVE), series públicas.
+          {d.errores && <span style={{ color: 'var(--warn)' }}> Algunas fuentes fallaron en la última corrida: {Object.keys(d.errores).join(', ')}.</span>}
+        </p>
+      </header>
 
-      <LecturaConjunto d={d} />
+      <div className="lt-informe-cuerpo">
+        <LecturaConjunto ls={lecturas} />
+      </div>
       <AnalisisSemanal />
       <AnalisisMensual />
       <Escenarios d={d} />

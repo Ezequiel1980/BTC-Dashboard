@@ -24,18 +24,19 @@ export function dinero(n, dec = 1, conSigno = true) {
 
 const estilo = (i) => ({ '--i': i });
 
-export function InformeHero({ regimen, miradas, contexto }) {
+export function InformeHero({ regimen, miradas, contexto, rotuloIzq = 'Régimen', rotuloDer = 'Qué mirar hoy', idPrefijo = 'inf' }) {
   return (
     <header className="lt-informe-hero lt-entra" style={estilo(0)}>
-      <section aria-labelledby="inf-regimen">
-        <p className="lt-eyebrow" id="inf-regimen">Régimen</p>
-        <p className="lt-informe-hero__valor" style={{ color: TONO_VAR[toneForStatus(regimen?.status)] }}>
+      <section aria-labelledby={`${idPrefijo}-regimen`}>
+        <p className="lt-eyebrow" id={`${idPrefijo}-regimen`}>{rotuloIzq}</p>
+        <p className="lt-informe-hero__valor" style={{ color: regimen?.color ?? TONO_VAR[toneForStatus(regimen?.status)] }}>
           {regimen?.status ?? 'SIN DATO'}
         </p>
+        {regimen?.sub && <span className="lt-informe-hero__sub">{regimen.sub}</span>}
         {regimen?.note && <p className="lt-informe-nota">{regimen.note}</p>}
       </section>
-      <section className="lt-informe-hero__tesis" aria-labelledby="inf-mirar">
-        <p className="lt-eyebrow" id="inf-mirar">Qué mirar hoy</p>
+      <section className="lt-informe-hero__tesis" aria-labelledby={`${idPrefijo}-mirar`}>
+        <p className="lt-eyebrow" id={`${idPrefijo}-mirar`}>{rotuloDer}</p>
         {miradas?.length > 0 ? (
           <ul className="lt-mirar">
             {miradas.map((m) => (
@@ -44,7 +45,7 @@ export function InformeHero({ regimen, miradas, contexto }) {
                   <span className="lt-mirar__titulo">{m.titulo}</span>
                   <span className="lt-mirar__actual">{m.actual}</span>
                 </span>
-                <span className="lt-mirar__si">{m.si}</span>
+                {m.si && <span className={`lt-mirar__si${m.tono === 'warn' ? ' lt-mirar__si--warn' : ''}`}>{m.si}</span>}
               </li>
             ))}
           </ul>
@@ -55,10 +56,15 @@ export function InformeHero({ regimen, miradas, contexto }) {
   );
 }
 
-export function Seccion({ titulo, aviso, indice = 1, children }) {
+export function Seccion({ titulo, aviso, indice = 1, acciones, children }) {
   return (
     <section className="lt-seccion lt-entra" style={estilo(indice)}>
-      <h3 className="lt-seccion__titulo">{titulo}</h3>
+      {acciones ? (
+        <div className="lt-seccion__cab">
+          <h3 className="lt-seccion__titulo">{titulo}</h3>
+          {acciones}
+        </div>
+      ) : <h3 className="lt-seccion__titulo">{titulo}</h3>}
       {children}
       {aviso && <p className="lt-seccion__aviso" role="note">{aviso}</p>}
     </section>
