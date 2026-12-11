@@ -761,3 +761,21 @@ h4.lt-eyebrow { margin: var(--sp-4) 0 var(--sp-1); }
 .lt-informe-cuerpo .lt-table th { font-size: 13px; }
 .lt-informe-cuerpo .lt-table td { font-size: 14px; }
 .lt-informe-cuerpo .lt-btn { font-size: 14px; min-height: 36px; }
+
+/* Bot y Smart Money: letra de lectura más grande (vista cansada). Sólo texto; sin tocar tokens ni el mapa.
+   Pisa las utilidades de Tailwind (text-xs, text-sm, text-[11px], text-[length:var(--fs-2xs)]) dentro de estas páginas. */
+.lt-leer .text-xs, .lt-leer [class*="text-[length:var(--fs-xs)]"] { font-size: 14px; line-height: 1.5; }
+.lt-leer .text-sm { font-size: 15px; line-height: 1.55; }
+.lt-leer [class*="--fs-2xs"], .lt-leer [class*="text-[10px]"], .lt-leer [class*="text-[11px]"], .lt-leer [class*="text-[12px]"] { font-size: 13px; line-height: 1.5; }
+.lt-leer .text-faint, .lt-leer .text-dim { color: var(--tx-secondary); }
+.lt-leer .lt-table { font-size: 14px; }
+.lt-leer .lt-table th { font-size: 13px; }
+.lt-leer .lt-table td { font-size: 14px; }
+.lt-leer .lt-btn { font-size: 14px; min-height: 36px; }
+.lt-leer .lt-chip { font-size: 13px; }
+.lt-leer .lt-posicion, .lt-leer .lt-dl { font-size: 14px; }
+.lt-leer .lt-eyebrow { font-size: 13px; }
+.lt-leer [class*="text-[9"], .lt-leer [class*="text-[10"], .lt-leer [class*="text-[11"], .lt-leer [class*="text-[12"] { font-size: 13px; line-height: 1.5; }
+.lt-leer .lt-stat__label, .lt-leer .lt-stat__meta, .lt-leer .lt-tab__sub, .lt-leer .lt-posicion__pie, .lt-leer .lt-stale, .lt-leer .lt-muted { font-size: 13px; }
+.lt-leer .lt-stat__meta, .lt-leer .lt-tab__sub, .lt-leer .lt-posicion__pie { color: var(--tx-secondary); }
+.lt-leer .lt-dl dt, .lt-leer .lt-dl small { font-size: 13px; }

@@ -25,6 +25,9 @@ const ICONOS = {
   '/investigacion/': 'flask',
 };
 
+// Páginas con letra de lectura más grande (ver bloque "lt-leer" en lt.css).
+const PAGINAS_LEER = ['/bot/', '/smart-money/'];
+
 const fmtUsd = (n, d = 0) =>
   n == null ? '—' : n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 
@@ -110,7 +113,7 @@ export default function LtShell({ title, activeHref, children, wide = false }) {
           </div>
         </header>
         <Senales />
-        <main className={`lt-content${wide ? ' lt-content--wide' : ''}`}>{children}</main>
+        <main className={`lt-content${wide ? ' lt-content--wide' : ''}${PAGINAS_LEER.includes(activeHref) ? ' lt-leer' : ''}`}>{children}</main>
       </div>
     </div>
   );
