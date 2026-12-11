@@ -717,3 +717,8 @@ html.lt-sin-movimiento .lt-fade { animation: none; }
 .lt-lectura > summary { grid-template-columns: 8px minmax(0, 1.2fr) minmax(0, 1.6fr) 88px; }
 .lt-lectura__estado { text-align: right; }
 @media (max-width: 720px) { .lt-lectura > summary { grid-template-columns: 8px minmax(0, 1fr) 88px; } }
+
+/* Macro: grupos de botones dentro de una sección */
+.lt-segmento { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); margin: var(--sp-2) 0; }
+.lt-seccion__cab .lt-segmento { margin: 0; }
+h4.lt-eyebrow { margin: var(--sp-4) 0 var(--sp-1); }

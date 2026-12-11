@@ -7,7 +7,6 @@ import { Card } from './shell/AppShell.jsx';
 import Badge from './ui/Badge.jsx';
 import Estado from './lt/Estado.jsx';
 import TreasuryDrain from './TreasuryDrain.jsx';
-import KpiCard, { KpiGrid } from './ui/KpiCard.jsx';
 import { percentil, resumenCot, tramo } from '../lib/macroContexto.js';
 import { ESTADOS, EXPLICACIONES, balance, escenariosLiquidez, senales } from '../lib/macroSenales.js';
 import { edadDias, mesesDisponibles, nombreMes, nombreSemana } from '../lib/analisisMacro.js';
@@ -331,12 +330,13 @@ function Escenarios({ d }) {
   const e = escenariosLiquidez(d);
   if (!e) return null;
   return (
-    <Card title="Escenarios de liquidez (aritmética, no pronóstico)" icon="liquidity">
-      <p className="text-xs text-dim">
+    <Seccion titulo="Escenarios de liquidez (aritmética, no pronóstico)" indice={1}
+      aviso="No sabemos cuál de estos escenarios va a ocurrir, ni cuánto de un cambio de liquidez llega a los precios de los activos: esa relación no está medida acá. Una proyección de precio basada en estos datos sería una opinión, no un cálculo.">
+      <p className="lt-informe-nota">
         La liquidez neta es una resta: balance de la Fed − cuenta del Tesoro − reverse repo. Esa cuenta permite responder &quot;¿cuánto valdría si…?&quot; sin adivinar
         nada: sólo muestra el efecto mecánico de que la cuenta del Tesoro se mueva, dejando lo demás igual.
       </p>
-      <div className="mt-3 overflow-x-auto">
+      <div className="lt-table-wrap">
         <table className="lt-table lt-table--compact">
           <thead>
             <tr>
@@ -358,41 +358,38 @@ function Escenarios({ d }) {
           </tbody>
         </table>
       </div>
-      <p className="mt-2 text-[length:var(--fs-2xs)] text-faint">
-        No sabemos cuál de estos escenarios va a ocurrir, ni cuánto de un cambio de liquidez llega a los precios de los activos: esa relación no está medida acá. Una
-        proyección de precio basada en estos datos sería una opinión, no un cálculo.
-      </p>
-    </Card>
+    </Seccion>
   );
 }
 
 function CardFondeo({ f }) {
   const col = (i) => (f.serie ?? []).map((x) => [x[0], x[i]]);
   return (
-    <Card title="Fricción en el repo (NY Fed)" icon="derivatives">
-      <KpiGrid min={170}>
-        <KpiCard label="SOFR" value={`${f.sofr}%`} status={`IORB ${f.iorb}% · dato del ${f.fecha}`} />
-        <KpiCard label="TGCR (repo con Tesoros)" value={`${f.tgcr}%`} />
-        <KpiCard label="BGCR" value={f.bgcr == null ? '—' : `${f.bgcr}%`} empty={f.bgcr == null} />
-        <KpiCard label="SOFR − IORB" value={`${sgn(f.sofr_iorb_pb, 1)} pb`} info="Cuánto paga el repo por encima de lo que la Fed paga por las reservas." />
-        <KpiCard label="Cola p99 − IORB" value={`${sgn(f.p99_iorb_pb, 1)} pb`} info="El 1 % que más paga en el día. Es lo primero que se mueve cuando falta efectivo." />
-        <KpiCard label="SOFR − TGCR" value={`${sgn(f.sofr_tgcr_pb, 1)} pb`} info="Fricción de colateral: cuánto más caro es el repo general que el garantizado sólo con Tesoros." />
-        <KpiCard label="Abanico p99 − p1" value={`${f.dispersion_pb.toFixed(1)} pb`} info="Ancho del rango de tasas del día: se abre cuando el mercado se fragmenta." />
-        <KpiCard label="Volumen SOFR" value={`${Math.round(f.volumen_sofr_mm).toLocaleString('es-ES')} mM`} status={f.volumen_vs_media60 == null ? undefined : `${pc(f.volumen_vs_media60 - 1, 0)} vs media 60 d`} info="Miles de millones de USD operados en el día." />
-      </KpiGrid>
-      <div className="mt-4 grid gap-4 md:grid-cols-2">
+    <Seccion titulo="Fricción en el repo (NY Fed)" indice={4}>
+      <Metricas>
+        <Metrica rotulo="SOFR" valor={`${f.sofr}%`} nota={`IORB ${f.iorb}% · dato del ${f.fecha}`} />
+        <Metrica rotulo="TGCR (repo con Tesoros)" valor={`${f.tgcr}%`} />
+        <Metrica rotulo="BGCR" valor={f.bgcr == null ? '—' : `${f.bgcr}%`} />
+        <Metrica rotulo="SOFR − IORB" valor={sgn(f.sofr_iorb_pb, 1)} unidad="pb" ayuda="Cuánto paga el repo por encima de lo que la Fed paga por las reservas." />
+        <Metrica rotulo="Cola p99 − IORB" valor={sgn(f.p99_iorb_pb, 1)} unidad="pb" ayuda="El 1 % que más paga en el día. Es lo primero que se mueve cuando falta efectivo." />
+        <Metrica rotulo="SOFR − TGCR" valor={sgn(f.sofr_tgcr_pb, 1)} unidad="pb" ayuda="Fricción de colateral: cuánto más caro es el repo general que el garantizado sólo con Tesoros." />
+        <Metrica rotulo="Abanico p99 − p1" valor={f.dispersion_pb.toFixed(1)} unidad="pb" ayuda="Ancho del rango de tasas del día: se abre cuando el mercado se fragmenta." />
+        <Metrica rotulo="Volumen SOFR" valor={Math.round(f.volumen_sofr_mm).toLocaleString('es-ES')} unidad="mM" ayuda="Miles de millones de USD operados en el día."
+          nota={f.volumen_vs_media60 == null ? undefined : `${pc(f.volumen_vs_media60 - 1, 0)} vs media 60 d`} />
+      </Metricas>
+      <div className="lt-seccion-doble">
         <div>
-          <h3 className="mb-1 text-[length:var(--fs-2xs)] uppercase tracking-wider text-faint">Cola p99 − IORB, 6 meses (pb)</h3>
+          <h4 className="lt-eyebrow">Cola p99 − IORB, 6 meses (pb)</h4>
           <Spark serie={col(2)} cero etiqueta="Percentil 99 de SOFR menos IORB, seis meses" />
         </div>
         <div>
-          <h3 className="mb-1 text-[length:var(--fs-2xs)] uppercase tracking-wider text-faint">SOFR − TGCR, 6 meses (pb)</h3>
+          <h4 className="lt-eyebrow">SOFR − TGCR, 6 meses (pb)</h4>
           <Spark serie={col(3)} cero etiqueta="SOFR menos TGCR, seis meses" />
         </div>
       </div>
       <Explica tema="fondeo" />
       <Explica tema="curva" titulo="¿Y la curva de tasas 10 − 2?" />
-    </Card>
+    </Seccion>
   );
 }
 
@@ -400,7 +397,7 @@ function CardCredito({ c }) {
   const [tema, setTema] = useState(null);
   const fmtU = (it, v) => (it.unidad === 'millones USD' ? Math.round(v).toLocaleString('es-ES') : Math.abs(v) >= 100 ? v.toFixed(1) : v.toFixed(2));
   return (
-    <Card title="Crédito, volatilidad y dólar" icon="warning">
+    <Seccion titulo="Crédito, volatilidad y dólar" indice={5}>
       <Metricas>
         {c.items.map((it) => {
           const p = percentil(it.ultimo, it.serie.map((x) => x[1]));
@@ -422,28 +419,28 @@ function CardCredito({ c }) {
         ))}
       </div>
       {tema && <Explica tema={tema} titulo="Cómo funciona y cómo se lee" />}
-    </Card>
+    </Seccion>
   );
 }
 
 function CardMmf({ m }) {
   const ids = Object.keys(m.series);
   return (
-    <Card title="Fondos del mercado monetario (OFR)" icon="flows">
-      <KpiGrid min={190}>
+    <Seccion titulo="Fondos del mercado monetario (OFR)" indice={6}>
+      <Metricas>
         {ids.map((id) => {
           const s = m.series[id];
-          return <KpiCard key={id} label={s.nombre} value={t2(s.ultimo_t)} status={s.cambio_3m_t == null ? `mes de ${s.fecha}` : `3 meses ${sgn(s.cambio_3m_t, 2)} T · ${s.fecha}`} statusTone={undefined} />;
+          return <Metrica key={id} rotulo={s.nombre} valor={t2(s.ultimo_t)} nota={s.cambio_3m_t == null ? `mes de ${s.fecha}` : `3 meses ${sgn(s.cambio_3m_t, 2)} T · ${s.fecha}`} />;
         })}
-      </KpiGrid>
+      </Metricas>
       {m.series.total && (
         <>
-          <h3 className="mb-1 mt-4 text-[length:var(--fs-2xs)] uppercase tracking-wider text-faint">Activos totales, 5 años (billones de USD, mensual)</h3>
+          <h4 className="lt-eyebrow">Activos totales, 5 años (billones de USD, mensual)</h4>
           <Spark serie={m.series.total.serie} alto={70} etiqueta="Activos totales de fondos monetarios" />
         </>
       )}
       <Explica tema="mmf" />
-    </Card>
+    </Seccion>
   );
 }
 
@@ -512,75 +509,73 @@ export default function MacroLiquidez() {
       </div>
       <AnalisisSemanal />
       <AnalisisMensual />
-      <Escenarios d={d} />
 
-      <Card title="Liquidez neta de la Fed" icon="liquidity" actions={desact(liq)}>
-        {!res ? <Estado tipo="vacio" compacto titulo="Sin datos de liquidez neta" texto="La última lectura no trae esta serie." /> : (
-          <>
-            <KpiGrid min={170}>
-              <KpiCard label="Liquidez neta" value={t2(res.neta_t)} status={`dato del ${res.as_of}`} info="Activos de la Fed (WALCL) − cuenta del Tesoro (WTREGEN) − reverse repo (RRPONTSYD), en billones de dólares (T = 10^12). Se publica por semana (miércoles)." />
-              <KpiCard label="Cambio 4 semanas" value={`${sgn(res.cambio_4s_t, 3)} T`} status={res.direccion_4s ?? undefined} statusTone={res.cambio_4s_t > 0 ? 'bull' : res.cambio_4s_t < 0 ? 'bear' : undefined} />
-              <KpiCard label="Cambio 13 semanas" value={res.cambio_13s_t == null ? '—' : `${sgn(res.cambio_13s_t, 3)} T`} empty={res.cambio_13s_t == null} />
-              <KpiCard label="Balance de la Fed" value={t2(res.componentes.walcl_t)} />
-              <KpiCard label="Cuenta del Tesoro" value={t2(res.componentes.tga_t)} />
-              <KpiCard label="Reverse repo" value={t2(res.componentes.rrp_t)} />
-            </KpiGrid>
-            <div className="mb-2 mt-4 flex gap-1" role="group" aria-label="Tramo del gráfico">
-              {TRAMOS.map((o) => (
-                <button key={o.id} type="button" className={`lt-btn${cual === o.id ? ' is-active' : ''}`} aria-pressed={cual === o.id} onClick={() => setCual(o.id)}>{o.t}</button>
-              ))}
-            </div>
-            <GraficoLiquidez serie={serie} />
-            {!res.en_rango_sano && <p className="mt-2 text-[length:var(--fs-2xs)] text-warn">El valor cae fuera del rango esperado (3–9 T): revisar las unidades antes de usarlo.</p>}
-            <Explica tema="liquidez" />
-          </>
-        )}
-      </Card>
+      <div className="lt-informe-cuerpo">
+        <Escenarios d={d} />
+        <Seccion titulo="Liquidez neta de la Fed" indice={2} acciones={desact(liq)}>
+          {!res ? <Estado tipo="vacio" compacto titulo="Sin datos de liquidez neta" texto="La última lectura no trae esta serie." /> : (
+            <>
+              <Metricas>
+                <Metrica rotulo="Liquidez neta" valor={t2(res.neta_t)} nota={`dato del ${res.as_of}`} ayuda="Activos de la Fed (WALCL) − cuenta del Tesoro (WTREGEN) − reverse repo (RRPONTSYD), en billones de dólares (T = 10^12). Se publica por semana (miércoles)." />
+                <Metrica rotulo="Cambio 4 semanas" valor={`${sgn(res.cambio_4s_t, 3)} T`} nota={res.direccion_4s ?? undefined} tono={res.cambio_4s_t > 0 ? 'pos' : res.cambio_4s_t < 0 ? 'neg' : undefined} />
+                <Metrica rotulo="Cambio 13 semanas" valor={res.cambio_13s_t == null ? '—' : `${sgn(res.cambio_13s_t, 3)} T`} />
+                <Metrica rotulo="Balance de la Fed" valor={t2(res.componentes.walcl_t)} />
+                <Metrica rotulo="Cuenta del Tesoro" valor={t2(res.componentes.tga_t)} />
+                <Metrica rotulo="Reverse repo" valor={t2(res.componentes.rrp_t)} />
+              </Metricas>
+              <div className="lt-segmento" role="group" aria-label="Tramo del gráfico">
+                {TRAMOS.map((o) => (
+                  <button key={o.id} type="button" className={`lt-btn${cual === o.id ? ' is-active' : ''}`} aria-pressed={cual === o.id} onClick={() => setCual(o.id)}>{o.t}</button>
+                ))}
+              </div>
+              <GraficoLiquidez serie={serie} />
+              {!res.en_rango_sano && <p className="lt-seccion__aviso">El valor cae fuera del rango esperado (3–9 T): revisar las unidades antes de usarlo.</p>}
+              <Explica tema="liquidez" />
+            </>
+          )}
+        </Seccion>
+      </div>
 
       <TreasuryDrain />
 
-      <Card title="Mercado de fondeo y tasas" icon="derivatives" actions={desact(ta)}>
-        {!ta ? <Estado tipo="vacio" compacto titulo="Sin datos de fondeo y tasas" texto="La última lectura no trae estas series." /> : (
-          <>
-            <KpiGrid min={170}>
-              <KpiCard label="SOFR − IORB" value={`${sgn(ta.spread_sofr_iorb_pb, 1)} pb`} status={`SOFR ${ta.sofr}% · IORB ${ta.iorb}%`} info="Cuánto paga el mercado de repos por encima de lo que la Fed paga a los bancos por sus reservas. Valores altos y persistentes indican escasez de efectivo." />
-              <KpiCard label="Bono a 2 años" value={ta.us2y == null ? '—' : `${ta.us2y}%`} empty={ta.us2y == null} />
-              <KpiCard label="Bono a 10 años" value={ta.us10y == null ? '—' : `${ta.us10y}%`} empty={ta.us10y == null} />
-              <KpiCard label="Curva 10 − 2" value={ta.curva_10_2_pb == null ? '—' : `${sgn(ta.curva_10_2_pb, 0)} pb`} status={`dato del ${ta.fecha}`} empty={ta.curva_10_2_pb == null} />
-            </KpiGrid>
-            <h3 className="mb-1 mt-4 text-[length:var(--fs-2xs)] uppercase tracking-wider text-faint">SOFR − IORB, últimos 12 meses (puntos básicos)</h3>
-            <SerieSpread serie={ta.serie_spread_pb} />
-          </>
+      <div className="lt-informe-cuerpo">
+        <Seccion titulo="Mercado de fondeo y tasas" indice={3} acciones={desact(ta)}>
+          {!ta ? <Estado tipo="vacio" compacto titulo="Sin datos de fondeo y tasas" texto="La última lectura no trae estas series." /> : (
+            <>
+              <Metricas>
+                <Metrica rotulo="SOFR − IORB" valor={sgn(ta.spread_sofr_iorb_pb, 1)} unidad="pb" nota={`SOFR ${ta.sofr}% · IORB ${ta.iorb}%`} ayuda="Cuánto paga el mercado de repos por encima de lo que la Fed paga a los bancos por sus reservas. Valores altos y persistentes indican escasez de efectivo." />
+                <Metrica rotulo="Bono a 2 años" valor={ta.us2y == null ? '—' : `${ta.us2y}%`} />
+                <Metrica rotulo="Bono a 10 años" valor={ta.us10y == null ? '—' : `${ta.us10y}%`} />
+                <Metrica rotulo="Curva 10 − 2" valor={ta.curva_10_2_pb == null ? '—' : sgn(ta.curva_10_2_pb, 0)} unidad={ta.curva_10_2_pb == null ? undefined : 'pb'} nota={`dato del ${ta.fecha}`} />
+              </Metricas>
+              <h4 className="lt-eyebrow">SOFR − IORB, últimos 12 meses (puntos básicos)</h4>
+              <SerieSpread serie={ta.serie_spread_pb} />
+            </>
+          )}
+        </Seccion>
+
+        {d.fondeo && <CardFondeo f={d.fondeo} />}
+        {d.credito && <CardCredito c={d.credito} />}
+        {d.fondos_monetarios && <CardMmf m={d.fondos_monetarios} />}
+
+        {Object.keys(tenores).length > 0 && (
+          <Seccion titulo="Bonos del Tesoro: fondos apalancados (CFTC)" indice={7}
+            acciones={<div className="lt-segmento">{desact(d.cot_ust)}{Object.keys(tenores).map((k) => (
+              <button key={k} type="button" className={`lt-btn${tenor === k ? ' is-active' : ''}`} aria-pressed={tenor === k} onClick={() => setTenor(k)}>{k}</button>
+            ))}</div>}>
+            {tenores[tenor] ? <CotTabla mercado={tenores[tenor]} simbolo={`Bono del Tesoro a ${tenor}`} /> : <Estado tipo="vacio" compacto titulo={`Sin datos del COT para el bono a ${tenor}`} texto="El informe de posicionamiento no trae este plazo en la última lectura." />}
+            <Explica tema="cotUst" />
+          </Seccion>
         )}
-      </Card>
 
-      {d.fondeo && <CardFondeo f={d.fondeo} />}
-      {d.credito && <CardCredito c={d.credito} />}
-      {d.fondos_monetarios && <CardMmf m={d.fondos_monetarios} />}
-
-      {Object.keys(tenores).length > 0 && (
-        <Card
-          title="Bonos del Tesoro: fondos apalancados (CFTC)"
-          icon="warning"
-          actions={<div className="flex items-center gap-2">{desact(d.cot_ust)}{Object.keys(tenores).map((k) => (
-            <button key={k} type="button" className={`lt-btn${tenor === k ? ' is-active' : ''}`} aria-pressed={tenor === k} onClick={() => setTenor(k)}>{k}</button>
-          ))}</div>}
-        >
-          {tenores[tenor] ? <CotTabla mercado={tenores[tenor]} simbolo={`Bono del Tesoro a ${tenor}`} /> : <Estado tipo="vacio" compacto titulo={`Sin datos del COT para el bono a ${tenor}`} texto="El informe de posicionamiento no trae este plazo en la última lectura." />}
-          <Explica tema="cotUst" />
-        </Card>
-      )}
-
-      <Card
-        title="Posicionamiento CME (CFTC)"
-        icon="flows"
-        actions={<div className="flex items-center gap-2">{desact(d.cot)}{Object.keys(mercados).map((k) => (
-          <button key={k} type="button" className={`lt-btn${mercado === k ? ' is-active' : ''}`} aria-pressed={mercado === k} onClick={() => setMercado(k)}>{k}</button>
-        ))}</div>}
-      >
-        {mercados[mercado] ? <CotTabla mercado={mercados[mercado]} simbolo={mercado} /> : <Estado tipo="vacio" compacto titulo={`Sin datos del COT para ${mercado}`} texto="El informe de posicionamiento no trae este mercado en la última lectura." />}
-        <Explica tema="cotCripto" />
-      </Card>
+        <Seccion titulo="Posicionamiento CME (CFTC)" indice={8}
+          acciones={<div className="lt-segmento">{desact(d.cot)}{Object.keys(mercados).map((k) => (
+            <button key={k} type="button" className={`lt-btn${mercado === k ? ' is-active' : ''}`} aria-pressed={mercado === k} onClick={() => setMercado(k)}>{k}</button>
+          ))}</div>}>
+          {mercados[mercado] ? <CotTabla mercado={mercados[mercado]} simbolo={mercado} /> : <Estado tipo="vacio" compacto titulo={`Sin datos del COT para ${mercado}`} texto="El informe de posicionamiento no trae este mercado en la última lectura." />}
+          <Explica tema="cotCripto" />
+        </Seccion>
+      </div>
     </div>
   );
 }
