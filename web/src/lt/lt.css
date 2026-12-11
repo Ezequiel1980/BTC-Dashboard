@@ -722,3 +722,42 @@ html.lt-sin-movimiento .lt-fade { animation: none; }
 .lt-segmento { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); margin: var(--sp-2) 0; }
 .lt-seccion__cab .lt-segmento { margin: 0; }
 h4.lt-eyebrow { margin: var(--sp-4) 0 var(--sp-1); }
+
+/* Macro: análisis semanal y mensual */
+.lt-informe-nota--chica { font-size: var(--fs-xs); color: var(--tx-muted); margin-bottom: var(--sp-3); }
+.lt-analisis__meta { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); margin: 0 0 var(--sp-2); font-size: var(--fs-xs); color: var(--tx-muted); }
+.lt-analisis__meta b { color: var(--tx-primary); font-weight: 600; }
+.lt-analisis__titulo { margin: var(--sp-2) 0 var(--sp-1); font-size: var(--fs-lg); font-weight: 600; color: var(--tx-primary); }
+.lt-temas { list-style: none; margin: var(--sp-4) 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--sp-10); }
+.lt-tema { display: flex; flex-direction: column; gap: var(--sp-1); padding-block: var(--sp-3); border-top: 1px solid var(--bd-subtle); min-width: 0; }
+.lt-tema__cab { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-2); }
+.lt-tema__nombre { font-size: var(--fs-sm); font-weight: 600; color: var(--tx-primary); }
+.lt-tema__estado { font-size: var(--fs-2xs); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--tx-muted); white-space: nowrap; }
+.lt-tema__estado--favorable { color: var(--pos); } .lt-tema__estado--adverso { color: var(--neg); }
+.lt-tema__estado--neutral, .lt-tema__estado--mixto { color: var(--warn); }
+.lt-tema__lectura { font-size: var(--fs-sm); line-height: 1.5; color: var(--tx-secondary); overflow-wrap: anywhere; }
+.lt-tema__evid, .lt-lista { margin: 0; padding-left: var(--sp-4); font-size: var(--fs-xs); line-height: 1.5; color: var(--tx-muted); }
+.lt-lista { font-size: var(--fs-sm); color: var(--tx-secondary); display: flex; flex-direction: column; gap: var(--sp-1); }
+.lt-lista b { color: var(--tx-primary); font-weight: 600; }
+.lt-tema__matiz, .lt-escenarios__lim { font-size: var(--fs-xs); color: var(--tx-muted); }
+.lt-escenarios { list-style: none; margin: 0; padding: 0; }
+.lt-escenarios > li { display: flex; flex-direction: column; gap: 2px; padding-block: var(--sp-3); border-top: 1px solid var(--bd-subtle); font-size: var(--fs-sm); color: var(--tx-secondary); overflow-wrap: anywhere; }
+.lt-escenarios b { color: var(--tx-primary); font-weight: 600; }
+.lt-escenarios i { font-style: normal; font-size: var(--fs-xs); color: var(--tx-muted); }
+@media (max-width: 760px) { .lt-temas { grid-template-columns: 1fr; } }
+
+/* Lectura cómoda (vista cansada): en las páginas de lectura nada baja de 13 px y el cuerpo va en 15 px.
+   Sólo clases del informe; no cambia tokens ni el mapa. */
+.lt-informe-cuerpo, .lt-informe-hero { --leer-min: 13px; --leer-cuerpo: 15px; }
+.lt-eyebrow, .lt-informe-ctx, .lt-seccion__aviso, .lt-seccion__pie, .lt-metrica__rotulo, .lt-metrica__unidad,
+.lt-metrica__nota, .lt-grafico__cab, .lt-grafico__leyenda, .lt-mirar__si, .lt-lectura__valor, .lt-lectura__estado,
+.lt-seccion__estado, .lt-news__src, .lt-news__fuente, .lt-news__tag, .lt-tema__estado, .lt-tema__evid, .lt-tema__matiz,
+.lt-escenarios__lim, .lt-escenarios i, .lt-analisis__meta, .lt-informe-nota--chica { font-size: var(--leer-min, 13px); }
+.lt-informe-nota, .lt-informe-hero__sub, .lt-seccion__titulo, .lt-mirar__titulo, .lt-mirar__actual, .lt-metrica__rotulo,
+.lt-lectura__det, .lt-explica, .lt-tema__lectura, .lt-lista, .lt-escenarios > li { font-size: var(--leer-cuerpo, 15px); line-height: 1.55; }
+.lt-seccion__titulo { font-size: 16px; }
+.lt-metrica__nota, .lt-informe-ctx, .lt-seccion__pie, .lt-analisis__meta, .lt-informe-nota--chica, .lt-tema__evid, .lt-tema__matiz,
+.lt-escenarios__lim, .lt-mirar__si, .lt-grafico__cab, .lt-grafico__leyenda { color: var(--tx-secondary); line-height: 1.5; }
+.lt-informe-cuerpo .lt-table th { font-size: 13px; }
+.lt-informe-cuerpo .lt-table td { font-size: 14px; }
+.lt-informe-cuerpo .lt-btn { font-size: 14px; min-height: 36px; }

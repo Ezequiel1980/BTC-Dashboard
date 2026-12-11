@@ -180,7 +180,6 @@ function LecturaConjunto({ ls }) {
 }
 
 
-const TONO_TEMA = { favorable: 'text-bull', neutral: 'text-warn', adverso: 'text-bear', mixto: 'text-warn', 'sin-dato': 'text-faint' };
 const ETIQUETA_TEMA = { favorable: 'Favorable', neutral: 'Neutral', adverso: 'Adverso', mixto: 'Mixto', 'sin-dato': 'Sin dato' };
 
 /**
@@ -230,99 +229,99 @@ function AnalisisCard({ cfg }) {
   const a = m?.analisis;
 
   return (
-    <Card
-      title={cfg.titulo}
-      icon="regime"
-      actions={r.meses.length > 1 ? (
-        <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Mes del análisis">
-          {r.meses.map((x) => (
-            <button key={x.mes} type="button" className={`lt-btn${m.mes === x.mes ? ' is-active' : ''}`} aria-pressed={m.mes === x.mes} onClick={() => setMesSel(x.mes)}>{x.mes}</button>
-          ))}
-        </div>
-      ) : null}
-    >
-      <p className="text-[length:var(--fs-2xs)] text-faint">{cfg.intro}</p>
-
-      {!a && (
-        <p className="mt-3 text-sm text-dim" data-testid="analisis-vacio">
-          {r.estado === 'pendiente-clave' && cfg.vacioClave ? cfg.vacioClave
-            : r.estado === 'error' || r.estado === 'pendiente-clave' ? `El último intento falló${r.error?.mensaje ? ` (${r.error.mensaje})` : ''}. ${cfg.vacioError}`
-              : cfg.vacioNuevo}
-        </p>
-      )}
-
-      {a && (
-        <div className="mt-3 flex flex-col gap-4" data-testid="analisis-contenido">
-          <div>
-            <div className="flex flex-wrap items-center gap-2 text-[length:var(--fs-2xs)] text-faint">
-              <span className="font-semibold text-gray-200">{cfg.nombre(m.mes)}</span>
-              <span>· generado el {m.generadoAt ?? '—'}{dias != null ? ` (hace ${dias} ${dias === 1 ? 'día' : 'días'})` : ''}</span>
-              {m.datosHasta && <span>· datos del {m.datosHasta}</span>}
-              {m.modelo && <span>· {m.modelo}</span>}
-              {m.uso?.costo_estimado_usd != null && <span>· ~US$ {m.uso.costo_estimado_usd}</span>}
-            </div>
-            {dias != null && dias > cfg.maxDias && <p className="mt-1 text-[length:var(--fs-2xs)] text-warn">{cfg.vencido}</p>}
-            {r.error && r.estado === 'ok' && r.error.cuando && r.error.cuando > (m.generadoAt ?? '') && (
-              <p className="mt-1 text-[length:var(--fs-2xs)] text-warn">El último intento de actualizar falló ({r.error.mensaje}); se muestra el anterior.</p>
-            )}
-            {m.advertencias.length > 0 && (
-              <p className="mt-1 text-[length:var(--fs-2xs)] text-warn">Aviso: el texto incluye frases que suenan a pronóstico o consejo ({m.advertencias.join(', ')}). Leelo como opinión, no como predicción.</p>
-            )}
-            <h3 className="mt-2 text-base font-semibold text-gray-100">{a.titulo}</h3>
-            <p className="mt-1 text-sm text-gray-300">{a.resumen}</p>
-          </div>
-
-          <div className="grid gap-3 md:grid-cols-2">
-            {a.temas.map((t) => (
-              <div key={t.nombre} className="rounded-lg border border-line-soft p-3" data-testid="analisis-tema">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-gray-200">{t.nombre}</span>
-                  <span className={`text-[length:var(--fs-2xs)] font-semibold ${TONO_TEMA[t.estado]}`}>{ETIQUETA_TEMA[t.estado]}</span>
-                </div>
-                <p className="mt-1 text-xs text-gray-300">{t.lectura}</p>
-                {t.evidencia.length > 0 && <ul className="mt-1.5 list-disc pl-4 text-[length:var(--fs-2xs)] text-dim">{t.evidencia.map((e) => <li key={e}>{e}</li>)}</ul>}
-                {t.matiz && <p className="mt-1.5 text-[length:var(--fs-2xs)] text-faint">Matiz: {t.matiz}</p>}
-              </div>
+    <div className="lt-informe-cuerpo">
+      <Seccion
+        titulo={cfg.titulo}
+        indice={1}
+        acciones={r.meses.length > 1 ? (
+          <div className="lt-segmento" role="group" aria-label="Mes del análisis">
+            {r.meses.map((x) => (
+              <button key={x.mes} type="button" className={`lt-btn${m.mes === x.mes ? ' is-active' : ''}`} aria-pressed={m.mes === x.mes} onClick={() => setMesSel(x.mes)}>{x.mes}</button>
             ))}
           </div>
+        ) : null}
+      >
+        <p className="lt-informe-nota lt-informe-nota--chica">{cfg.intro}</p>
 
-          {a.tensiones.length > 0 && (
-            <div>
-              <h4 className="mb-1 text-[length:var(--fs-2xs)] font-semibold uppercase tracking-wider text-faint">Tensiones entre indicadores</h4>
-              <ul className="list-disc pl-4 text-xs text-gray-300">{a.tensiones.map((x) => <li key={x}>{x}</li>)}</ul>
-            </div>
-          )}
-          {a.escenarios.length > 0 && (
-            <div>
-              <h4 className="mb-1 text-[length:var(--fs-2xs)] font-semibold uppercase tracking-wider text-faint">Escenarios condicionales (si… entonces…, sin decir si van a ocurrir)</h4>
-              <div className="flex flex-col gap-2">
-                {a.escenarios.map((e) => (
-                  <div key={e.condicion} className="rounded-lg border border-line-soft px-3 py-2 text-xs">
-                    <p><b className="text-gray-200">Si </b><span className="text-gray-300">{e.condicion}</span></p>
-                    <p className="mt-0.5"><b className="text-gray-200">entonces </b><span className="text-gray-300">{e.efecto}</span> <span className="text-[length:var(--fs-2xs)] text-faint">({e.tipo})</span></p>
-                    {e.limite && <p className="mt-0.5 text-[length:var(--fs-2xs)] text-faint">Límite: {e.limite}</p>}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-          {a.vigilar.length > 0 && (
-            <div>
-              <h4 className="mb-1 text-[length:var(--fs-2xs)] font-semibold uppercase tracking-wider text-faint">Qué vigilar</h4>
-              <ul className="flex flex-col gap-1 text-xs text-gray-300">
-                {a.vigilar.map((v) => <li key={v.dato}><b className="text-gray-200">{v.dato}.</b> {v.porQue}{v.umbral ? <span className="text-dim"> Umbral: {v.umbral}.</span> : null}</li>)}
-              </ul>
-            </div>
-          )}
-          {a.limites.length > 0 && (
-            <details className="rounded-lg border border-line-soft px-3 py-2 text-xs text-dim">
-              <summary className="cursor-pointer font-semibold text-gray-300">Límites de los datos</summary>
-              <ul className="mt-2 list-disc pl-4">{a.limites.map((x) => <li key={x}>{x}</li>)}</ul>
-            </details>
-          )}
-        </div>
-      )}
-    </Card>
+        {!a && (
+          <p className="lt-informe-nota" data-testid="analisis-vacio">
+            {r.estado === 'pendiente-clave' && cfg.vacioClave ? cfg.vacioClave
+              : r.estado === 'error' || r.estado === 'pendiente-clave' ? `El último intento falló${r.error?.mensaje ? ` (${r.error.mensaje})` : ''}. ${cfg.vacioError}`
+                : cfg.vacioNuevo}
+          </p>
+        )}
+
+        {a && (
+          <div data-testid="analisis-contenido">
+            <p className="lt-analisis__meta">
+              <b>{cfg.nombre(m.mes)}</b>
+              <span>generado el {m.generadoAt ?? '—'}{dias != null ? ` (hace ${dias} ${dias === 1 ? 'día' : 'días'})` : ''}</span>
+              {m.datosHasta && <span>datos del {m.datosHasta}</span>}
+              {m.modelo && <span>{m.modelo}</span>}
+              {m.uso?.costo_estimado_usd != null && <span>~US$ {m.uso.costo_estimado_usd}</span>}
+            </p>
+            {dias != null && dias > cfg.maxDias && <p className="lt-seccion__aviso">{cfg.vencido}</p>}
+            {r.error && r.estado === 'ok' && r.error.cuando && r.error.cuando > (m.generadoAt ?? '') && (
+              <p className="lt-seccion__aviso">El último intento de actualizar falló ({r.error.mensaje}); se muestra el anterior.</p>
+            )}
+            {m.advertencias.length > 0 && (
+              <p className="lt-seccion__aviso">Aviso: el texto incluye frases que suenan a pronóstico o consejo ({m.advertencias.join(', ')}). Leelo como opinión, no como predicción.</p>
+            )}
+            <h4 className="lt-analisis__titulo">{a.titulo}</h4>
+            <p className="lt-informe-nota">{a.resumen}</p>
+
+            <ul className="lt-temas">
+              {a.temas.map((t) => (
+                <li key={t.nombre} className="lt-tema" data-testid="analisis-tema">
+                  <span className="lt-tema__cab">
+                    <span className="lt-tema__nombre">{t.nombre}</span>
+                    <span className={`lt-tema__estado lt-tema__estado--${t.estado}`}>{ETIQUETA_TEMA[t.estado]}</span>
+                  </span>
+                  <span className="lt-tema__lectura">{t.lectura}</span>
+                  {t.evidencia.length > 0 && <ul className="lt-tema__evid">{t.evidencia.map((e) => <li key={e}>{e}</li>)}</ul>}
+                  {t.matiz && <span className="lt-tema__matiz">Matiz: {t.matiz}</span>}
+                </li>
+              ))}
+            </ul>
+
+            {a.tensiones.length > 0 && (
+              <>
+                <h4 className="lt-eyebrow">Tensiones entre indicadores</h4>
+                <ul className="lt-lista">{a.tensiones.map((x) => <li key={x}>{x}</li>)}</ul>
+              </>
+            )}
+            {a.escenarios.length > 0 && (
+              <>
+                <h4 className="lt-eyebrow">Escenarios condicionales (si… entonces…, sin decir si van a ocurrir)</h4>
+                <ul className="lt-escenarios">
+                  {a.escenarios.map((e) => (
+                    <li key={e.condicion}>
+                      <span><b>Si </b>{e.condicion}</span>
+                      <span><b>entonces </b>{e.efecto} <i>({e.tipo})</i></span>
+                      {e.limite && <span className="lt-escenarios__lim">Límite: {e.limite}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {a.vigilar.length > 0 && (
+              <>
+                <h4 className="lt-eyebrow">Qué vigilar</h4>
+                <ul className="lt-lista">
+                  {a.vigilar.map((v) => <li key={v.dato}><b>{v.dato}.</b> {v.porQue}{v.umbral ? <span className="lt-muted"> Umbral: {v.umbral}.</span> : null}</li>)}
+                </ul>
+              </>
+            )}
+            {a.limites.length > 0 && (
+              <details className="lt-explica">
+                <summary>Límites de los datos</summary>
+                <ul className="lt-lista">{a.limites.map((x) => <li key={x}>{x}</li>)}</ul>
+              </details>
+            )}
+          </div>
+        )}
+      </Seccion>
+    </div>
   );
 }
 
