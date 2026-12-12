@@ -427,6 +427,10 @@ function DetalleTrade({ t, publico }) {
   const requerida = liq?.profundidad_requerida_usd;
   const noEjecutada = t.r_multiple == null && t.pnl_usd == null && /cancel|no se llen|prueba de circuito|descart/i.test(t.motivo_cierre || '');
   const NA = 'no aplica: la orden no se ejecutó';
+  // Valor de la posición: riesgo / distancia al stop. Sólo si el stop no se ajustó (si no, el stop original no es el final).
+  const distStop = entrada != null && atr.stop_original != null && entrada !== 0 ? Math.abs(entrada - atr.stop_original) / entrada : null;
+  const valorPos = !publico && t.riesgo_usd > 0 && distStop > 0 && atr.ajustado === false ? t.riesgo_usd / distStop : null;
+  const varsEst = t.variantes && Object.keys(t.variantes).length ? Object.entries(t.variantes) : [];
   const vars = t.variantes ? Object.entries(t.variantes).filter(([, on]) => on).map(([k]) => k).join(', ') : '';
 
   return (
@@ -446,6 +450,8 @@ function DetalleTrade({ t, publico }) {
           <Dato k="Salida" v={t.salida != null ? px(t.salida) : noEjecutada ? NA : null} />
           <Dato k="R:R planeado" v={t.rr_planeado != null ? nf(t.rr_planeado, 2) : null} />
           <Dato k="Riesgo" v={t.riesgo_usd != null ? fmtUsd(t.riesgo_usd) : null} />
+          <Dato k="Valor de la posición" v={valorPos != null ? `≈ ${fmtUsd(valorPos)}` : null}
+            ayuda="Estimado: riesgo ÷ distancia al stop. El bot guarda el valor exacto, pero el panel todavía no lo recibe." />
           <Dato k="Resultado" v={t.r_multiple != null ? fmtR(t.r_multiple) : noEjecutada ? NA : null} tono={t.r_multiple == null ? undefined : t.r_multiple >= 0 ? 'pos' : 'neg'} />
           <Dato k="P&L" v={t.pnl_usd != null ? `${t.pnl_usd > 0 ? '+' : ''}${fmtUsd(t.pnl_usd)}` : noEjecutada ? NA : null} tono={t.pnl_usd == null ? undefined : t.pnl_usd >= 0 ? 'pos' : 'neg'} />
         </dl>
@@ -458,10 +464,11 @@ function DetalleTrade({ t, publico }) {
           <Dato k="Símbolo 1h" v={textoSesgo(sym['1h'])} />
           <Dato k="Símbolo 4h" v={textoSesgo(sym['4h'])} />
           <Dato k="BTC" v={sesgoBtc} />
+          {varsEst.length > 0 && <Dato k="Filtros de sesgo que pasó" v={varsEst.map(([k, on]) => `${k} ${on ? 'sí' : 'no'}`).join(' · ')} ayuda="V1–V4 son los cuatro filtros de dirección que se miden en paralelo; cuáles lo habrían dejado entrar." />}
           <Dato k="Régimen del informe" v={d.regimen_informe} />
           <Dato k="Correlación con BTC" v={d.correlacion_btc != null ? nf(d.correlacion_btc, 2) : null} />
         </dl>
-        {sinSesgo && <p className="lt-det__nota">El bot decide con el sesgo de 1h y 4h, pero no lo guarda en el registro de la operación: no se puede reconstruir después.</p>}
+        {sinSesgo && <p className="lt-det__nota">El bot calcula el sesgo de 1h y 4h y lo usa para decidir, pero al registrar la operación sólo anota qué filtros pasó, no el sesgo en sí.</p>}
       </section>
 
       <section className="lt-det__grupo">
