@@ -270,6 +270,14 @@ function Corte({ titulo, datos }) {
   );
 }
 
+/** Palanca efectiva de una posición: nocional / margen (null si falta alguno). */
+function palanca(p) {
+  const n = Number(p?.nocional_usd); const m = Number(p?.margen_usd);
+  if (!(n > 0) || !(m > 0)) return null;
+  const x = n / m;
+  return Number.isInteger(Math.round(x * 10) / 10) ? Math.round(x) : (Math.round(x * 10) / 10).toLocaleString('es-AR');
+}
+
 /** Posiciones abiertas, leídas del exchange. */
 function Posiciones({ ps, publico }) {
   if (!Array.isArray(ps)) return <p className="text-sm text-slate-500">no se pudieron leer</p>;
@@ -287,6 +295,7 @@ function Posiciones({ ps, publico }) {
               <Lado v={p.side} />
               <Etiqueta tono="neutro">Setup {p.setup || '?'}</Etiqueta>
               <Variantes v={p.variantes} />
+              {palanca(p) != null && <Etiqueta tono="alerta" titulo="Nocional dividido por el margen de esta posición">Palanca {palanca(p)}x</Etiqueta>}
               {!p.conocida_por_el_bot && (
                 <Etiqueta tono="malo" titulo="El bot no la abrio: deberia haber disparado el kill switch">DESCONOCIDA</Etiqueta>
               )}
@@ -1025,6 +1034,11 @@ export default function BotPage() {
             <span className="lt-stat__label">Acierto (reales)</span>
             <span className="lt-stat__value">{est.acierto_pct != null ? `${est.acierto_pct}%` : '—'}</span>
             <span className="lt-stat__meta">{est.trades ?? 0} trades &middot; {est.ganadores ?? 0}G / {est.perdedores ?? 0}P</span>
+          </div>
+          <div className="lt-stat">
+            <span className="lt-stat__label">Apalancamiento</span>
+            <span className="lt-stat__value">{res.capital?.apalancamiento != null ? `${res.capital.apalancamiento}x` : '—'}</span>
+            <span className="lt-stat__meta">margen {((res.capital?.margen_pct ?? 0) * 100).toFixed(0)}% del capital · nocional {fmtUsd(res.capital?.nocional_por_trade)}</span>
           </div>
           <div className="lt-stat">
             <span className="lt-stat__label">Posiciones abiertas</span>
