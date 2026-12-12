@@ -26,7 +26,7 @@ const ICONOS = {
 };
 
 // Páginas con letra de lectura más grande (ver bloque "lt-leer" en lt.css).
-const PAGINAS_LEER = ['/bot/', '/smart-money/'];
+const PAGINAS_LEER = ['/bot/', '/smart-money/', '/journal/', '/investigacion/', '/brief/'];
 
 const fmtUsd = (n, d = 0) =>
   n == null ? '—' : n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });

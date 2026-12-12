@@ -779,3 +779,6 @@ h4.lt-eyebrow { margin: var(--sp-4) 0 var(--sp-1); }
 .lt-leer .lt-stat__label, .lt-leer .lt-stat__meta, .lt-leer .lt-tab__sub, .lt-leer .lt-posicion__pie, .lt-leer .lt-stale, .lt-leer .lt-muted { font-size: 13px; }
 .lt-leer .lt-stat__meta, .lt-leer .lt-tab__sub, .lt-leer .lt-posicion__pie { color: var(--tx-secondary); }
 .lt-leer .lt-dl dt, .lt-leer .lt-dl small { font-size: 13px; }
+.lt-leer table, .lt-leer table th, .lt-leer table td { font-size: 14px; }
+.lt-leer table th { font-size: 13px; }
+.lt-leer .text-slate-400, .lt-leer .text-slate-500 { color: var(--tx-secondary); }
