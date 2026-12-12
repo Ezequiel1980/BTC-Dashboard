@@ -782,3 +782,12 @@ h4.lt-eyebrow { margin: var(--sp-4) 0 var(--sp-1); }
 .lt-leer table, .lt-leer table th, .lt-leer table td { font-size: 14px; }
 .lt-leer table th { font-size: 13px; }
 .lt-leer .text-slate-400, .lt-leer .text-slate-500 { color: var(--tx-secondary); }
+
+/* Mapas: letra más grande sólo en controles HTML (botones, desplegables, tablas, textos de panel).
+   Nunca dentro de un <svg> ni del lienzo del gráfico: el dibujo queda idéntico. */
+.lt-leer-ctl :is(button, select, option, label, input, summary, th, td, .text-xs):not(svg *) { font-size: 14px; }
+.lt-leer-ctl .text-sm:not(svg *) { font-size: 15px; }
+.lt-leer-ctl :is([class*="text-[9"], [class*="text-[10"], [class*="text-[11"], [class*="text-[12"], [class*="--fs-2xs"], .mp-zonas__d, .mp-zonas__p):not(svg *) { font-size: 13px; }
+.lt-leer-ctl :is(.text-faint, .text-dim):not(svg *) { color: var(--tx-secondary); }
+.lt-leer-ctl :is(.mp-hud, .mp-lect, .mp-puntero, .mp-niv, .mp-zonas) :is(span, p, li, h4, b, small):not(svg *) { font-size: 13px; line-height: 1.5; }
+.lt-leer-ctl .mp-lect p { font-size: 14px; }

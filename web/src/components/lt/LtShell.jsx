@@ -26,7 +26,9 @@ const ICONOS = {
 };
 
 // Páginas con letra de lectura más grande (ver bloque "lt-leer" en lt.css).
-const PAGINAS_LEER = ['/bot/', '/smart-money/', '/journal/', '/investigacion/', '/brief/'];
+const PAGINAS_LEER = ['/bot/', '/smart-money/', '/journal/', '/investigacion/', '/brief/', '/repeticion/'];
+// Mapas: sólo los controles HTML de afuera del dibujo (botones, desplegables, tablas); ver "lt-leer-ctl" en lt.css.
+const PAGINAS_LEER_CTL = ['/mapa-avanzado/', '/mapa-pro/'];
 
 const fmtUsd = (n, d = 0) =>
   n == null ? '—' : n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -113,7 +115,7 @@ export default function LtShell({ title, activeHref, children, wide = false }) {
           </div>
         </header>
         <Senales />
-        <main className={`lt-content${wide ? ' lt-content--wide' : ''}${PAGINAS_LEER.includes(activeHref) ? ' lt-leer' : ''}`}>{children}</main>
+        <main className={`lt-content${wide ? ' lt-content--wide' : ''}${PAGINAS_LEER.includes(activeHref) ? ' lt-leer' : ''}${PAGINAS_LEER_CTL.includes(activeHref) ? ' lt-leer-ctl' : ''}`}>{children}</main>
       </div>
     </div>
   );
