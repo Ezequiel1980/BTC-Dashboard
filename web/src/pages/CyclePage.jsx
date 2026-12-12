@@ -6,7 +6,7 @@ import GexProfile from '../components/cycle/GexProfile.jsx';
 import Estado from '../components/lt/Estado.jsx';
 import { useMarketSync } from '../hooks/useMarketSync.js';
 import {
-  REGIMES, floorSignals, topSignals, classifyRegime, toSignalInput, loadPrevRegime, savePrevRegime, explicarFondo,
+  REGIMES, floorSignals, topSignals, classifyRegime, toSignalInput, loadPrevRegime, savePrevRegime, explicarFondo, explicarEstructura,
 } from '../lib/cycleSignals.js';
 import { fmt, pct } from '../lib/informeReadings.js';
 
@@ -105,7 +105,9 @@ export function CycleContent() {
   const oc = d.onchain ?? {};
   const f = d.futures ?? {};
   const dv = d.derivs ?? {};
-  const fondoTxt = explicarFondo(m.fondo, (x) => (x ? x.split('-').reverse().slice(0, 2).join('/') : '—'));
+  const fmtDM = (x) => (x ? x.split('-').reverse().slice(0, 2).join('/') : '—');
+  const fondoTxt = explicarFondo(m.fondo, fmtDM);
+  const estructuraTxt = explicarEstructura(m.estructura, fmtDM);
   const hashLabel =
     oc.hashState === 'cross' ? '✚ Cruce alcista' : oc.hashState === 'above' ? 'SMA30 > SMA60 · sana' : 'Capitulación de mineros';
 
@@ -119,6 +121,7 @@ export function CycleContent() {
       actual: ({ up: 'alcista', down: 'bajista' }[regime?.trend] ?? 'sin definir') + (fondoTxt?.revision ? ', en revisión' : ''),
       si: fondoTxt?.linea,
     },
+    ...(estructuraTxt ? [{ clave: 'estructura', titulo: 'Estructura de precio', actual: estructuraTxt.actual, si: estructuraTxt.linea }] : []),
     { clave: 'suelo', titulo: 'Señales de suelo', actual: `${nFloor} / ${floor.length}` },
     { clave: 'techo', titulo: 'Señales de techo', actual: `${nTop} / ${top.length}` },
   ];

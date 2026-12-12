@@ -183,6 +183,26 @@ export function explicarFondo(fondo, fmtFecha = (x) => x) {
   return { linea, revision };
 }
 
+/**
+ * La estructura de precio (máximos y mínimos semanales), en palabras. Es una línea aparte de la tendencia de fondo:
+ * no alimenta el régimen y puede discrepar con ella (cierra al romperse el último pivote, no por la SMA200).
+ * Devuelve { actual, linea } o null si el servidor no la mandó.
+ */
+export function explicarEstructura(est, fmtFecha = (x) => x) {
+  if (!est?.estado) return null;
+  const baja = est.estado === 'down';
+  const lado = baja ? 'por debajo' : 'por encima';
+  const nivel = est.nivel_roto?.precio?.toLocaleString('es-AR');
+  return {
+    actual: baja ? 'bajista' : 'alcista',
+    linea:
+      `Desde el ${fmtFecha(est.desde)} un cierre semanal quedó ${lado} del último ${baja ? 'mínimo' : 'máximo'} relevante ` +
+      `(${nivel}) y rompió la estructura. Pasa a ${baja ? 'alcista' : 'bajista'} si un cierre semanal rompe ` +
+      `${baja ? `por encima el último máximo (${est.ultimo_maximo?.precio?.toLocaleString('es-AR')})` : `por debajo el último mínimo (${est.ultimo_minimo?.precio?.toLocaleString('es-AR')})`}. ` +
+      `Confirma tarde y cambia de lado más que la tendencia de fondo.`,
+  };
+}
+
 export function savePrevRegime(v) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(v));

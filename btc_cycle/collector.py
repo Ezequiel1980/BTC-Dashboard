@@ -169,6 +169,49 @@ def tendencia_de_fondo(fechas: list, closes: list) -> dict:
     }
 
 
+ESTRUCTURA_K = 2  # semanas a cada lado para confirmar un pivote
+
+
+def estructura_de_precio(fechas: list, altos: list, bajos: list, cierres: list) -> dict | None:
+    """
+    Estructura de precio semanal, como línea APARTE de la tendencia de fondo (no alimenta el régimen R1-R4).
+
+    Reglas (fijadas 2026-12-12 antes de probarlas; probadas en 4 mercados bajistas, no es mejor que la de fondo):
+      * pivote = semana cuyo máximo (mínimo) es el mayor (menor) de las 2 semanas a cada lado, confirmado 2 semanas después;
+      * pasa a BAJISTA cuando el cierre semanal rompe por debajo el último pivote-mínimo;
+        pasa a ALCISTA cuando el cierre semanal rompe por encima el último pivote-máximo;
+      * sin estado hasta la primera ruptura.
+    Cierra tarde (mide cuando la estructura ya se rompió) y cambia de lado más que la tendencia de fondo.
+    """
+    n = len(cierres)
+    if n < 3 * ESTRUCTURA_K + 2:
+        return None
+    k = ESTRUCTURA_K
+    estado, desde, precio_desde, roto = None, None, None, None
+    maxs, mins = [], []
+    for i in range(n):
+        j = i - k
+        if j >= k:
+            if altos[j] == max(altos[j - k:j + k + 1]):
+                maxs.append((fechas[j], altos[j]))
+            if bajos[j] == min(bajos[j - k:j + k + 1]):
+                mins.append((fechas[j], bajos[j]))
+        if mins and maxs:
+            if estado != "down" and cierres[i] < mins[-1][1]:
+                estado, desde, precio_desde, roto = "down", fechas[i], cierres[i], mins[-1]
+            elif estado != "up" and cierres[i] > maxs[-1][1]:
+                estado, desde, precio_desde, roto = "up", fechas[i], cierres[i], maxs[-1]
+    if estado is None:
+        return None
+    return {
+        "estado": estado, "desde": desde.isoformat(), "precio_desde": round(precio_desde),
+        "nivel_roto": {"fecha": roto[0].isoformat(), "precio": round(roto[1])},
+        "ultimo_maximo": {"fecha": maxs[-1][0].isoformat(), "precio": round(maxs[-1][1])},
+        "ultimo_minimo": {"fecha": mins[-1][0].isoformat(), "precio": round(mins[-1][1])},
+        "reglas": f"cierre semanal que rompe el último pivote ({k} semanas a cada lado)",
+    }
+
+
 def get_binance() -> dict:
     kd = get_json("https://api.binance.com/api/v3/klines",
                    {"symbol": "BTCUSDT", "interval": "1d", "limit": 1000})
@@ -185,6 +228,18 @@ def get_binance() -> dict:
     wc = np.array([float(k[4]) for k in kw])
     w200 = sma(wc, min(200, len(wc)))
     wma_dist = (price / w200 - 1) * 100
+
+    # Estructura de precio: sólo velas semanales CERRADAS (la de la semana en curso no cuenta).
+    # Es dato de contexto: si falla, se pierde sólo esta línea.
+    estructura_semanal = None
+    try:
+        ahora_ms = datetime.now(timezone.utc).timestamp() * 1000
+        cerradas = [k for k in kw if float(k[6]) < ahora_ms]
+        estructura_semanal = estructura_de_precio(
+            [(datetime.fromtimestamp(k[0] / 1000, timezone.utc) + timedelta(days=6)).date() for k in cerradas],  # el domingo
+            [float(k[2]) for k in cerradas], [float(k[3]) for k in cerradas], [float(k[4]) for k in cerradas])
+    except Exception as e:
+        logger.warning(f"Estructura de precio no disponible: {e}")
 
     # RSI(14): mismo esquema de suavizado que el original (Wilder aproximado,
     # semilla con la media simple de las primeras 14 diferencias). Puerto
@@ -227,6 +282,7 @@ def get_binance() -> dict:
         "wmaDist": wma_dist, "wma200": w200, "rsi": rsi,
         "vol24hUsd": vol24h_usd,
         "fondo": tendencia_de_fondo(fechas_d, closes.tolist()),
+        "estructura": estructura_semanal,
         "spark": {"cs": cs.tolist(), "smas": smas},
     }
 
