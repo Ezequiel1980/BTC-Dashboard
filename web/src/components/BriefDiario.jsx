@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Card } from './shell/AppShell.jsx';
 import LtIcon from './lt/LtIcon.jsx';
-import { diasDisponibles, edadDias, esVariacion, etiquetaDia, eventosHoyAlto, partirActivos, sinDato } from '../lib/briefDiario.js';
+import { diasDisponibles, edadDias, esVariacion, eventosHoyAlto, rotuloArchivo, partirActivos, sinDato } from '../lib/briefDiario.js';
 
 /**
  * Reporte matutino: lo genera la tarea de Claude web (artefacto "Brief Matinal Ezequiel") y se importa con brief_importar.py a /api/brief-diario.json.
@@ -227,6 +227,7 @@ export default function BriefDiario() {
   const r = diasDisponibles(j);
   const d = r.dias.find((x) => x.fecha === sel) ?? r.dias[0];
   const dias = d ? edadDias(d.fecha) : null;
+  const esUltimo = !d || d.fecha === r.dias[0].fecha;
   const b = d?.brief;
 
   return (
@@ -243,17 +244,23 @@ export default function BriefDiario() {
           <header className="flex flex-col gap-3">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
+                <p className="mb-2 flex flex-wrap items-center gap-2" data-testid="brief-rotulo">
+                  {esUltimo
+                    ? <span className={`lt-chip ${dias === 0 ? 'lt-chip--pos' : ''}`}>{dias === 0 ? 'HOY' : `ÚLTIMO REPORTE · HACE ${dias} ${dias === 1 ? 'DÍA' : 'DÍAS'}`}</span>
+                    : <><span className="lt-chip">ARCHIVO</span><button type="button" className="lt-btn" onClick={() => setSel(null)}>Volver al último</button></>}
+                </p>
                 <h2 className="text-3xl font-bold text-gray-100 md:text-4xl">{b.dia} {b.fecha}</h2>
                 <p className="mt-1 text-sm text-dim">{b.generado && <>Generado {b.generado}</>}{d.importadoAt && <> · cargado el {d.importadoAt}</>}</p>
               </div>
               {r.dias.length > 1 && (
-                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Día del reporte">
-                  {r.dias.slice(0, 10).map((x) => (
-                    <button key={x.fecha} type="button" className={`lt-btn${d.fecha === x.fecha ? ' is-active' : ''}`} aria-pressed={d.fecha === x.fecha} onClick={() => setSel(x.fecha)}>
-                      {etiquetaDia(x.fecha, x.brief.dia)}
-                    </button>
-                  ))}
-                </div>
+                <label className="lt-select" data-testid="brief-archivo">
+                  <span className="sr-only">Reportes anteriores</span>
+                  <select value={esUltimo ? '' : d.fecha} onChange={(e) => setSel(e.target.value || null)} aria-label="Reportes anteriores">
+                    <option value="">Reportes anteriores ({r.dias.length - 1})</option>
+                    {r.dias.slice(1).map((x) => <option key={x.fecha} value={x.fecha}>{rotuloArchivo(x.fecha, x.brief.dia, x.brief.veredicto.regimen)}</option>)}
+                  </select>
+                  <LtIcon name="chevronDown" />
+                </label>
               )}
             </div>
             {dias != null && dias >= 1 && (

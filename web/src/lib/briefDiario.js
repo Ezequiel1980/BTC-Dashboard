@@ -64,7 +64,8 @@ export function edadDias(fechaIso, ahora = new Date()) {
 export function diasDisponibles(j) {
   if (!j || typeof j !== 'object' || !('actual' in j)) return { estado: 'sin-archivo', dias: [] };
   const crudos = [j.actual, ...lista(j.anteriores)].filter((x) => x && esTexto(x.fecha));
-  const dias = crudos.map((x) => ({ fecha: x.fecha, importadoAt: x.importado_at ?? null, brief: normalizarBrief(x.brief) })).filter((x) => x.brief);
+  const dias = crudos.map((x) => ({ fecha: x.fecha, importadoAt: x.importado_at ?? null, brief: normalizarBrief(x.brief) })).filter((x) => x.brief)
+    .sort((a, b) => (a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : 0));   // el más nuevo primero, sin depender del orden del archivo
   return { estado: dias.length ? 'ok' : 'error', dias };
 }
 
@@ -87,6 +88,13 @@ export function etiquetaDia(fechaIso, dia) {
   const m = /^\d{4}-\d{2}-(\d{2})$/.exec(fechaIso ?? '');
   if (!m) return String(fechaIso ?? '');
   return `${esTexto(dia) ? dia.slice(0, 3) : ''} ${m[1]}`.trim();
+}
+
+/** Rótulo de un reporte archivado en el desplegable: "Dom 06/12 · Neutral". */
+export function rotuloArchivo(fechaIso, dia, regimen) {
+  const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(fechaIso ?? '');
+  const base = m ? `${esTexto(dia) ? dia.slice(0, 3) + ' ' : ''}${m[2]}/${m[1]}` : String(fechaIso ?? '');
+  return esTexto(regimen) ? `${base} · ${regimen}` : base;
 }
 
 /** "2026-12-01" -> "01/12". */

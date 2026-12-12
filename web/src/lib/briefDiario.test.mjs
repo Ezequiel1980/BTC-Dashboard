@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { normalizarBrief, diasDisponibles, edadDias, fechaCorta, partirActivos, sinDato, eventosHoyAlto, esVariacion, etiquetaDia } from './briefDiario.js';
+import { normalizarBrief, diasDisponibles, edadDias, fechaCorta, partirActivos, sinDato, eventosHoyAlto, esVariacion, etiquetaDia, rotuloArchivo } from './briefDiario.js';
 
 // El ejemplo de desarrollo es el brief real del artefacto de Claude web importado con brief_importar.py.
 const ejemplo = JSON.parse(fs.readFileSync(new URL('../../dev-data/brief-diario.json', import.meta.url), 'utf8'));
@@ -70,4 +70,9 @@ assert.ok(esVariacion('−0,4%') && esVariacion('+6,9%') && esVariacion('-1') &&
 assert.equal(etiquetaDia('2026-11-13', 'Viernes'), 'Vie 13');
 assert.equal(etiquetaDia('2026-11-13', ''), '13');
 assert.equal(etiquetaDia('basura', 'Lunes'), 'basura');
+// Desplegable de reportes anteriores y orden: el más nuevo primero aunque el archivo venga desordenado
+assert.equal(rotuloArchivo('2026-12-06', 'Domingo', 'Neutral'), 'Dom 06/12 · Neutral');
+assert.equal(rotuloArchivo('2026-12-06', '', ''), '06/12');
+const desord = diasDisponibles({ estado: 'ok', actual: { fecha: '2026-12-06', brief: ejemplo.actual.brief }, anteriores: [{ fecha: '2026-12-12', brief: ejemplo.actual.brief }, { fecha: '2026-11-13', brief: ejemplo.actual.brief }] });
+assert.deepEqual(desord.dias.map((x) => x.fecha), ['2026-12-12', '2026-12-06', '2026-11-13']);
 console.log('briefDiario ok');
