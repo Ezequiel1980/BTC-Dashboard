@@ -1014,6 +1014,64 @@ def test_el_trade_guarda_la_trazabilidad(datos_aislados, monkeypatch):
 
 # ── Alerta de sesgo direccional ────────────────────────────────────────────
 
+
+def test_la_trazabilidad_guarda_sesgo_y_usa_los_nombres_que_escribe_el_motor(datos_aislados, monkeypatch):
+    """
+    El motor escribe regimen_btc, scorecard_setup, correlacionado_btc y sesgo;
+    el registro leía otros nombres y quedaba en null. Ahora toma los reales.
+    """
+    monkeypatch.setenv("BYBIT_ENV", "demo")
+    import importlib
+    from execution import ordenes
+    importlib.reload(ordenes)
+
+    s = señal_falsa()
+    s["context"]["regimen_btc"] = "bajista"
+    s["context"]["scorecard_setup"] = {"veredicto": "sin_evidencia", "n_efectivo": 12}
+    s["context"]["correlacionado_btc"] = False
+    s["context"]["sesgo"] = {"symbol": {"1h": {"sesgo": "alcista", "dist_atr": 0.4},
+                                         "4h": {"sesgo": "lateral", "dist_atr": 0.1}},
+                             "btc": None, "variantes": {"V1": {"pasa": True}},
+                             "activa": "V1", "pasa_activa": True}
+    s["context"]["tamaño"] = {"capital_bot_usd": 1000.0, "riesgo_pct_capital": 0.05}
+
+    ordenes.colocar(s, {"ejecutar": True, "modo": "PAPER", "real": False})
+    tr = ordenes.abiertos()[0]["trazabilidad"]
+
+    assert tr["sesgo_btc"] == "bajista"
+    assert tr["scorecard"]["n_efectivo"] == 12
+    assert tr["correlacion_btc"] is False
+    assert tr["sesgo"]["symbol"]["1h"]["sesgo"] == "alcista"
+    assert tr["tamano"]["capital_bot_usd"] == 1000.0
+
+
+def test_el_historial_exporta_stop_objetivos_y_tamano(monkeypatch):
+    """El panel recibe lo que el bot ya guardaba: stop, objetivos, cantidad, nocional y margen."""
+    from execution import reporte
+    monkeypatch.setattr(reporte, "PUBLICO", False)
+    trade = {"order_link_id": "x", "estado": "cerrado", "symbol": "ETHUSDT", "setup": "A", "side": "short",
+             "abierto_at": "2026-12-11T13:16:00Z", "cerrado_at": "2026-12-11T17:18:00Z",
+             "entry": 1452.52, "stop": 1466.58, "targets": [1402.0], "qty": 3.9, "notional_usd": 5664.8,
+             "margen_usd": 1888.27, "entry_type": "limit", "config_version": "v8", "model_version": "m1",
+             "riesgo_usd": 54.8, "trazabilidad": {"sesgo": {"symbol": {}}, "tamano": {"x": 1}}}
+    monkeypatch.setattr(reporte, "_trades", lambda: [trade])
+    h = reporte.historial()[0]
+    assert (h["stop"], h["objetivos"], h["cantidad"]) == (1466.58, [1402.0], 3.9)
+    assert (h["nocional_usd"], h["margen_usd"]) == (5664.8, 1888.27)
+    assert h["config_version"] == "v8"
+    assert h["detalle"]["sesgo"] == {"symbol": {}} and h["detalle"]["tamano"] == {"x": 1}
+
+
+def test_el_historial_oculta_stop_y_tamano_en_modo_publico(monkeypatch):
+    from execution import reporte
+    monkeypatch.setattr(reporte, "PUBLICO", True)
+    trade = {"order_link_id": "x", "estado": "cerrado", "symbol": "ETHUSDT", "side": "short",
+             "entry": 1452.52, "stop": 1466.58, "targets": [1402.0], "qty": 3.9, "notional_usd": 5664.8,
+             "margen_usd": 1888.27, "trazabilidad": {}}
+    monkeypatch.setattr(reporte, "_trades", lambda: [trade])
+    h = reporte.historial()[0]
+    assert h["stop"] is None and h["objetivos"] is None and h["nocional_usd"] is None and h["margen_usd"] is None
+
 def test_siete_dias_del_mismo_lado_avisa(datos_aislados):
     from execution import resumen
 

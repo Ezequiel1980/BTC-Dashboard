@@ -454,6 +454,15 @@ def historial(limite: int = 300) -> List[Dict]:
             "pnl_usd": t.get("pnl_usd"),
             "riesgo_usd": _oculto(t.get("riesgo_usd")),
             "duracion_horas": dur,
+            # Lo que el bot ya guardaba del dimensionamiento y no se mostraba.
+            "stop": _oculto(t.get("stop")),
+            "objetivos": _oculto(t.get("targets")),
+            "cantidad": _oculto(t.get("qty")),
+            "nocional_usd": _oculto(t.get("notional_usd")),
+            "margen_usd": _oculto(t.get("margen_usd")),
+            "tipo_entrada": t.get("entry_type"),
+            "config_version": t.get("config_version"),
+            "model_version": t.get("model_version"),
             "detalle": {
                 "atr": tr.get("atr"),
                 "sesgo": tr.get("sesgo"),
@@ -467,6 +476,7 @@ def historial(limite: int = 300) -> List[Dict]:
                 "confluencias": tr.get("confluencias"),
                 "liquidez": tr.get("liquidez"),
                 "libro_en_entrada": _oculto(tr.get("libro_en_entrada")),
+                "tamano": tr.get("tamano"),
             },
         })
     return out

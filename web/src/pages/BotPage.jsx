@@ -429,7 +429,10 @@ function DetalleTrade({ t, publico }) {
   const NA = 'no aplica: la orden no se ejecutó';
   // Valor de la posición: riesgo / distancia al stop. Sólo si el stop no se ajustó (si no, el stop original no es el final).
   const distStop = entrada != null && atr.stop_original != null && entrada !== 0 ? Math.abs(entrada - atr.stop_original) / entrada : null;
-  const valorPos = !publico && t.riesgo_usd > 0 && distStop > 0 && atr.ajustado === false ? t.riesgo_usd / distStop : null;
+  const valorEstimado = !publico && t.riesgo_usd > 0 && distStop > 0 && atr.ajustado === false ? t.riesgo_usd / distStop : null;
+  const valorExacto = t.nocional_usd != null ? t.nocional_usd : null;
+  const palancaReal = t.nocional_usd > 0 && t.margen_usd > 0 ? t.nocional_usd / t.margen_usd : null;
+  const objetivos = Array.isArray(t.objetivos) ? t.objetivos : t.objetivos != null ? [t.objetivos] : [];
   const varsEst = t.variantes && Object.keys(t.variantes).length ? Object.entries(t.variantes) : [];
   const vars = t.variantes ? Object.entries(t.variantes).filter(([, on]) => on).map(([k]) => k).join(', ') : '';
 
@@ -446,12 +449,17 @@ function DetalleTrade({ t, publico }) {
           <Dato k="Entrada planeada" v={px(t.entrada_planeada)} />
           <Dato k="Entrada real" v={noEjecutada ? NA : px(t.entrada_real)} />
           <Dato k="Deslizamiento" v={t.slippage_pct != null ? fmtPct(t.slippage_pct, 4) : noEjecutada ? NA : '0 (entró al precio planeado)'} />
-          <Dato k="Stop original" v={px(atr.stop_original)} ayuda="Antes de cualquier ajuste por ATR." />
+          <Dato k="Stop" v={t.stop != null ? px(t.stop) : px(atr.stop_original)} ayuda={t.stop != null ? 'Stop colocado.' : 'Stop original, antes de cualquier ajuste por ATR.'} />
+          <Dato k="Objetivo" v={objetivos.length ? objetivos.map((o) => String(o)).join(' · ') : null} />
+          <Dato k="Tipo de entrada" v={t.tipo_entrada} />
           <Dato k="Salida" v={t.salida != null ? px(t.salida) : noEjecutada ? NA : null} />
           <Dato k="R:R planeado" v={t.rr_planeado != null ? nf(t.rr_planeado, 2) : null} />
           <Dato k="Riesgo" v={t.riesgo_usd != null ? fmtUsd(t.riesgo_usd) : null} />
-          <Dato k="Valor de la posición" v={valorPos != null ? `≈ ${fmtUsd(valorPos)}` : null}
-            ayuda="Estimado: riesgo ÷ distancia al stop. El bot guarda el valor exacto, pero el panel todavía no lo recibe." />
+          <Dato k="Valor de la posición" v={valorExacto != null ? fmtUsd(valorExacto) : valorEstimado != null ? `≈ ${fmtUsd(valorEstimado)}` : null}
+            ayuda={valorExacto != null ? 'Nocional registrado por el bot.' : 'Estimado: riesgo ÷ distancia al stop (esta operación es anterior al registro del valor exacto).'} />
+          <Dato k="Margen" v={t.margen_usd != null ? fmtUsd(t.margen_usd) : null} />
+          <Dato k="Palanca" v={palancaReal != null ? `${nf(palancaReal, palancaReal % 1 ? 1 : 0)}x` : null} />
+          <Dato k="Cantidad" v={t.cantidad != null ? String(t.cantidad) : null} />
           <Dato k="Resultado" v={t.r_multiple != null ? fmtR(t.r_multiple) : noEjecutada ? NA : null} tono={t.r_multiple == null ? undefined : t.r_multiple >= 0 ? 'pos' : 'neg'} />
           <Dato k="P&L" v={t.pnl_usd != null ? `${t.pnl_usd > 0 ? '+' : ''}${fmtUsd(t.pnl_usd)}` : noEjecutada ? NA : null} tono={t.pnl_usd == null ? undefined : t.pnl_usd >= 0 ? 'pos' : 'neg'} />
         </dl>
@@ -463,12 +471,14 @@ function DetalleTrade({ t, publico }) {
         <dl>
           <Dato k="Símbolo 1h" v={textoSesgo(sym['1h'])} />
           <Dato k="Símbolo 4h" v={textoSesgo(sym['4h'])} />
-          <Dato k="BTC" v={sesgoBtc} />
+          {btc['1h'] && <Dato k="BTC 1h" v={textoSesgo(btc['1h'])} />}
+          {btc['4h'] && <Dato k="BTC 4h" v={textoSesgo(btc['4h'])} />}
+          {!btc['1h'] && !btc['4h'] && <Dato k="BTC" v={sesgoBtc ?? (t.symbol && t.symbol.startsWith('BTC') ? 'es BTC' : null)} />}
           {varsEst.length > 0 && <Dato k="Filtros de sesgo que pasó" v={varsEst.map(([k, on]) => `${k} ${on ? 'sí' : 'no'}`).join(' · ')} ayuda="V1–V4 son los cuatro filtros de dirección que se miden en paralelo; cuáles lo habrían dejado entrar." />}
           <Dato k="Régimen del informe" v={d.regimen_informe} />
           <Dato k="Correlación con BTC" v={d.correlacion_btc != null ? nf(d.correlacion_btc, 2) : null} />
         </dl>
-        {sinSesgo && <p className="lt-det__nota">El bot calcula el sesgo de 1h y 4h y lo usa para decidir, pero al registrar la operación sólo anota qué filtros pasó, no el sesgo en sí.</p>}
+        {sinSesgo && <p className="lt-det__nota">Esta operación es anterior al registro del sesgo: el bot lo usó para decidir, pero entonces sólo anotaba qué filtros pasó. Las nuevas lo traen completo.</p>}
       </section>
 
       <section className="lt-det__grupo">
@@ -518,7 +528,14 @@ function DetalleTrade({ t, publico }) {
           <Dato k="Veredicto del scorecard" v={sc?.veredicto} />
           <Dato k="N efectivo" v={sc?.n_efectivo} />
         </dl>
-        {!sc && <p className="lt-det__nota">Esta operación se tomó sin un veredicto de scorecard guardado.</p>}
+        {!sc && <p className="lt-det__nota">Esta operación es anterior al registro del scorecard.</p>}
+        {d.tamano && (
+          <dl>
+            <Dato k="Capital del bot al entrar" v={d.tamano.capital_bot_usd != null ? fmtUsd(d.tamano.capital_bot_usd) : null} />
+            <Dato k="Riesgo / capital" v={d.tamano.riesgo_pct_capital != null ? `${nf(d.tamano.riesgo_pct_capital, 3)}%` : null} />
+            <Dato k="Tope de riesgo aplicado" v={d.tamano.tope_riesgo_aplicado == null ? null : d.tamano.tope_riesgo_aplicado ? 'sí' : 'no'} />
+          </dl>
+        )}
         {(d.confluencias || []).length > 0 ? (
           <ul className="lt-lista">
             {d.confluencias.map((c, i) => (

@@ -152,13 +152,21 @@ def _registro_base(señal: Dict, modo: str, order_link_id: str) -> Dict:
         # Trazabilidad: por qué se tomó ESTA señal, no una parecida.
         "trazabilidad": {
             "atr": ctx.get("volatilidad"),
-            "sesgo_btc": ctx.get("sesgo_btc"),
+            # El sesgo calculado para el símbolo y para BTC (1h/4h) y el detalle de
+            # las cuatro variantes: antes sólo se guardaba el resultado (pasa/no pasa).
+            "sesgo": ctx.get("sesgo"),
+            # Los nombres de abajo no coincidían con los que escribe el motor
+            # (regimen_btc, scorecard_setup, correlacionado_btc): quedaban en null.
+            "sesgo_btc": ctx.get("sesgo_btc") or ctx.get("regimen_btc"),
             "regimen_informe": ctx.get("regimen_informe"),
             "basis": ctx.get("basis"),
             "nivel_medido": ctx.get("nivel_medido"),
             "nivel": ctx.get("nivel_barrido") or ctx.get("nivel_objetivo"),
-            "correlacion_btc": ctx.get("correlacion_btc"),
-            "scorecard": ctx.get("scorecard"),
+            "correlacion_btc": (ctx.get("correlacion_btc")
+                                if ctx.get("correlacion_btc") is not None
+                                else ctx.get("correlacionado_btc")),
+            "scorecard": ctx.get("scorecard") or ctx.get("scorecard_setup"),
+            "tamano": ctx.get("tamaño"),
             "confluencias": señal.get("confluences"),
             # Liquidez mediana (la que decidió) y foto del libro en el
             # instante de la entrada (la que explica el slippage después).
