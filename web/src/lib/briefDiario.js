@@ -90,10 +90,10 @@ export function etiquetaDia(fechaIso, dia) {
   return `${esTexto(dia) ? dia.slice(0, 3) : ''} ${m[1]}`.trim();
 }
 
-/** Rótulo de un reporte archivado en el desplegable: "Dom 06/12 · Neutral". */
+/** Rótulo de un reporte archivado en el desplegable: "06/12 · Dom · Neutral". */
 export function rotuloArchivo(fechaIso, dia, regimen) {
   const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(fechaIso ?? '');
-  const base = m ? `${esTexto(dia) ? dia.slice(0, 3) + ' ' : ''}${m[2]}/${m[1]}` : String(fechaIso ?? '');
+  const base = m ? `${m[2]}/${m[1]}${esTexto(dia) ? ' · ' + dia.slice(0, 3) : ''}` : String(fechaIso ?? '');
   return esTexto(regimen) ? `${base} · ${regimen}` : base;
 }
 
