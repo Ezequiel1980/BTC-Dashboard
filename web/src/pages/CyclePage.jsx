@@ -116,7 +116,7 @@ export function CycleContent() {
   const miradas = [
     {
       clave: 'fondo', titulo: 'Tendencia de fondo',
-      actual: { up: 'alcista', down: 'bajista' }[regime?.trend] ?? 'sin definir',
+      actual: ({ up: 'alcista', down: 'bajista' }[regime?.trend] ?? 'sin definir') + (fondoTxt?.revision ? ', en revisión' : ''),
       si: fondoTxt?.linea,
     },
     { clave: 'suelo', titulo: 'Señales de suelo', actual: `${nFloor} / ${floor.length}` },
