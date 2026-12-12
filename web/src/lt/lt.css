@@ -791,3 +791,16 @@ h4.lt-eyebrow { margin: var(--sp-4) 0 var(--sp-1); }
 .lt-leer-ctl :is(.text-faint, .text-dim):not(svg *) { color: var(--tx-secondary); }
 .lt-leer-ctl :is(.mp-hud, .mp-lect, .mp-puntero, .mp-niv, .mp-zonas) :is(span, p, li, h4, b, small):not(svg *) { font-size: 13px; line-height: 1.5; }
 .lt-leer-ctl .mp-lect p { font-size: 14px; }
+
+/* Detalle de una operación del historial */
+.lt-det { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--sp-6) var(--sp-8); padding-top: var(--sp-4); white-space: normal; }
+.lt-det__grupo { min-width: 0; }
+.lt-det__grupo dl { margin: var(--sp-2) 0 0; }
+.lt-det__fila { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-3); padding-block: 5px; border-bottom: 1px solid var(--bd-subtle); }
+.lt-det__fila dt { color: var(--tx-secondary); }
+.lt-det__fila dd { margin: 0; text-align: right; color: var(--tx-primary); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.lt-det__nd { color: var(--tx-muted); font-style: italic; }
+.lt-det__nota { margin: var(--sp-2) 0 0; color: var(--tx-secondary); line-height: 1.5; }
+.lt-det__nota b { color: var(--tx-primary); font-weight: 600; }
+.lt-det h4.lt-eyebrow { margin: var(--sp-4) 0 0; }
+.lt-det__grupo > h4.lt-eyebrow:first-child { margin-top: 0; }

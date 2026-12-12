@@ -375,64 +375,151 @@ function Pendientes({ os, publico }) {
   );
 }
 
-/** El detalle que se abre al hacer clic en una fila del historial. */
+/** Importe corto en USD: 25,2 M / 1,59 B / 850 mil. */
+function usdCorto(v) {
+  if (v == null || Number.isNaN(Number(v))) return null;
+  const n = Number(v); const a = Math.abs(n);
+  const f = (x, d) => x.toLocaleString('es-AR', { minimumFractionDigits: d, maximumFractionDigits: d });
+  if (a >= 1e9) return `$${f(n / 1e9, 2)} B`;
+  if (a >= 1e6) return `$${f(n / 1e6, 1)} M`;
+  if (a >= 1e3) return `$${f(n / 1e3, 0)} mil`;
+  return `$${f(n, 2)}`;
+}
+
+/** Dato que el bot no guardó en esa operación: se dice, no se deja un guion mudo. */
+function ND({ porque = 'El bot no guardó este dato en esta operación.' }) {
+  return <span className="lt-det__nd" title={porque}>no registrado</span>;
+}
+
+function Dato({ k, v, tono, ayuda }) {
+  const vacio = v === null || v === undefined || v === '';
+  return (
+    <div className="lt-det__fila" title={ayuda}>
+      <dt>{k}</dt>
+      <dd className={tono ? `lt-${tono}` : undefined}>{vacio ? <ND /> : v}</dd>
+    </div>
+  );
+}
+
+const nf = (v, d = 2) => (v == null ? null : Number(v).toLocaleString('es-AR', { minimumFractionDigits: d, maximumFractionDigits: d }));
+
+function textoSesgo(x) {
+  if (x == null) return null;
+  if (typeof x === 'string') return x;
+  if (typeof x === 'object' && x.sesgo != null) return `${x.sesgo}${x.dist_atr != null ? ` (${nf(x.dist_atr, 2)} ATR)` : ''}${x.fuerte ? ' · FUERTE' : ''}`;
+  return null;
+}
+
+/** El detalle que se abre al hacer clic en una fila del historial: todo lo que el bot guardó de la operación. */
 function DetalleTrade({ t, publico }) {
   const d = t.detalle || {};
-  const sesgo = d.sesgo || {};
-  const sym = sesgo.symbol || {};
-  const btc = sesgo.btc || {};
+  const sym = d.sesgo && typeof d.sesgo === 'object' ? (d.sesgo.symbol || d.sesgo) : {};
+  const btc = d.sesgo && typeof d.sesgo === 'object' && d.sesgo.btc ? d.sesgo.btc : {};
+  const atr = d.atr || {};
+  const liq = d.liquidez || null;
+  const libro = d.libro_en_entrada || null;
+  const sc = d.scorecard || null;
+  const entrada = t.entrada_real ?? t.entrada_planeada;
+  const distNivel = entrada != null && d.nivel != null && entrada !== 0 ? ((d.nivel - entrada) / entrada) * 100 : null;
+  const px = (v) => (v == null ? null : <Valor v={v} fmt={(x) => String(x)} publico={publico} />);
+  const sesgoBtc = textoSesgo(d.sesgo_btc) ?? textoSesgo(btc['4h']);
+  const sinSesgo = !textoSesgo(sym['1h']) && !textoSesgo(sym['4h']);
+  const requerida = liq?.profundidad_requerida_usd;
+  const noEjecutada = t.r_multiple == null && t.pnl_usd == null && /cancel|no se llen|prueba de circuito|descart/i.test(t.motivo_cierre || '');
+  const NA = 'no aplica: la orden no se ejecutó';
+  const vars = t.variantes ? Object.entries(t.variantes).filter(([, on]) => on).map(([k]) => k).join(', ') : '';
 
   return (
-    <div className="grid gap-4 text-xs sm:grid-cols-3">
-      <div className="space-y-1">
-        <p className="font-medium uppercase tracking-wide text-slate-400">Sesgo</p>
-        <Fila k="simbolo 1h" v={`${sym['1h']?.sesgo ?? '\u2014'} (${sym['1h']?.dist_atr ?? '\u2014'} ATR)`} />
-        <Fila
-          k="simbolo 4h"
-          v={`${sym['4h']?.sesgo ?? '\u2014'} (${sym['4h']?.dist_atr ?? '\u2014'} ATR)${sym['4h']?.fuerte ? ' FUERTE' : ''}`}
-        />
-        {btc['1h'] && <Fila k="BTC 1h" v={`${btc['1h'].sesgo} (${btc['1h'].dist_atr} ATR)`} />}
-        {btc['4h'] && (
-          <Fila k="BTC 4h" v={`${btc['4h'].sesgo} (${btc['4h'].dist_atr} ATR)${btc['4h'].fuerte ? ' FUERTE' : ''}`} />
+    <div className="lt-det">
+      <section className="lt-det__grupo">
+        <h4 className="lt-eyebrow">Operación</h4>
+        <dl>
+          <Dato k="Modo" v={t.modo} />
+          <Dato k="Setup" v={t.setup ? `${t.setup}${vars ? ` · ${vars}` : ''}` : null} />
+          <Dato k="Abierta" v={t.abierto} />
+          <Dato k="Cerrada" v={t.cerrado ?? (noEjecutada ? 'nunca se abrió' : null)} />
+          <Dato k="Duración" v={t.duracion_horas != null ? `${nf(t.duracion_horas, 2)} h` : noEjecutada ? NA : null} />
+          <Dato k="Entrada planeada" v={px(t.entrada_planeada)} />
+          <Dato k="Entrada real" v={noEjecutada ? NA : px(t.entrada_real)} />
+          <Dato k="Deslizamiento" v={t.slippage_pct != null ? fmtPct(t.slippage_pct, 4) : noEjecutada ? NA : '0 (entró al precio planeado)'} />
+          <Dato k="Stop original" v={px(atr.stop_original)} ayuda="Antes de cualquier ajuste por ATR." />
+          <Dato k="Salida" v={t.salida != null ? px(t.salida) : noEjecutada ? NA : null} />
+          <Dato k="R:R planeado" v={t.rr_planeado != null ? nf(t.rr_planeado, 2) : null} />
+          <Dato k="Riesgo" v={t.riesgo_usd != null ? fmtUsd(t.riesgo_usd) : null} />
+          <Dato k="Resultado" v={t.r_multiple != null ? fmtR(t.r_multiple) : noEjecutada ? NA : null} tono={t.r_multiple == null ? undefined : t.r_multiple >= 0 ? 'pos' : 'neg'} />
+          <Dato k="P&L" v={t.pnl_usd != null ? `${t.pnl_usd > 0 ? '+' : ''}${fmtUsd(t.pnl_usd)}` : noEjecutada ? NA : null} tono={t.pnl_usd == null ? undefined : t.pnl_usd >= 0 ? 'pos' : 'neg'} />
+        </dl>
+        {t.motivo_cierre && <p className="lt-det__nota"><b>Motivo del cierre.</b> {t.motivo_cierre}</p>}
+      </section>
+
+      <section className="lt-det__grupo">
+        <h4 className="lt-eyebrow">Sesgo y régimen</h4>
+        <dl>
+          <Dato k="Símbolo 1h" v={textoSesgo(sym['1h'])} />
+          <Dato k="Símbolo 4h" v={textoSesgo(sym['4h'])} />
+          <Dato k="BTC" v={sesgoBtc} />
+          <Dato k="Régimen del informe" v={d.regimen_informe} />
+          <Dato k="Correlación con BTC" v={d.correlacion_btc != null ? nf(d.correlacion_btc, 2) : null} />
+        </dl>
+        {sinSesgo && <p className="lt-det__nota">El bot decide con el sesgo de 1h y 4h, pero no lo guarda en el registro de la operación: no se puede reconstruir después.</p>}
+      </section>
+
+      <section className="lt-det__grupo">
+        <h4 className="lt-eyebrow">Nivel y volatilidad</h4>
+        <dl>
+          <Dato k="Nivel de liquidez" v={px(d.nivel)} />
+          <Dato k="Distancia a la entrada" v={distNivel != null ? fmtPct(distNivel, 2) : null} />
+          <Dato k="Nivel medido" v={d.nivel_medido == null ? null : d.nivel_medido ? 'sí' : 'no (estimado por volumen)'} />
+          <Dato k="ATR 15m" v={atr.atr_pct != null ? `${nf(atr.atr_pct, 3)}%${atr.atr != null ? ` · ${nf(atr.atr, 2)}` : ''}` : null} />
+          <Dato k="Stop en ATR" v={atr.stop_en_atr != null ? `${nf(atr.stop_en_atr, 2)}×` : null} />
+          <Dato k="Stop ajustado" v={atr.ajustado == null ? null : atr.ajustado ? 'sí' : 'no'} />
+          <Dato k="R:R final" v={atr.rr_final != null ? nf(atr.rr_final, 2) : null} />
+          <Dato k="Basis (futuro vs spot)" v={d.basis != null ? `${nf(d.basis * 100, 4)}%` : null} />
+        </dl>
+      </section>
+
+      <section className="lt-det__grupo">
+        <h4 className="lt-eyebrow">Liquidez al decidir</h4>
+        {liq ? (
+          <dl>
+            <Dato k="Volumen 24 h" v={usdCorto(liq.volumen_24h_usd)} />
+            <Dato k="Spread mediano" v={liq.spread_pct != null ? `${nf(liq.spread_pct, 4)}%` : null} />
+            <Dato k="Profundidad compradores" v={usdCorto(liq.profundidad_bids_usd)} />
+            <Dato k="Profundidad vendedores" v={usdCorto(liq.profundidad_asks_usd)} />
+            <Dato k="Peor lado" v={usdCorto(liq.profundidad_peor_lado_usd)} />
+            <Dato k="Exigido" v={requerida == null ? null : requerida > 0 ? usdCorto(requerida) : 'ninguno (tamaño chico frente al libro)'} />
+            <Dato k="Inclinación del libro" v={liq.sesgo_libro != null ? nf(liq.sesgo_libro, 3) : null} ayuda="Fracción de la profundidad que está del lado comprador: 0,5 es equilibrado." />
+            <Dato k="Muestras" v={liq.muestras != null ? `${liq.muestras} en ${liq.ventana_min ?? '?'} min` : null} />
+          </dl>
+        ) : <p className="lt-det__nota">No se guardó la medición de liquidez de esta operación.</p>}
+        {libro && (
+          <>
+            <h4 className="lt-eyebrow">Libro en el instante de entrada</h4>
+            <dl>
+              <Dato k="Precio medio" v={px(libro.mid)} />
+              <Dato k="Compra / venta" v={libro.bid != null ? <>{px(libro.bid)} / {px(libro.ask)}</> : null} />
+              <Dato k="Spread" v={libro.spread_pct != null ? `${nf(libro.spread_pct, 4)}%` : null} />
+              <Dato k="Compradores / vendedores" v={libro.bids_usd != null ? `${usdCorto(libro.bids_usd)} / ${usdCorto(libro.asks_usd)}` : null} />
+            </dl>
+          </>
         )}
-        <Fila k="regimen informe" v={d.regimen_informe ?? '\u2014'} />
-      </div>
+      </section>
 
-      <div className="space-y-1">
-        <p className="font-medium uppercase tracking-wide text-slate-400">Contexto</p>
-        <Fila k="ATR 15m" v={d.atr?.atr_pct != null ? `${d.atr.atr_pct}%` : '\u2014'} />
-        <Fila k="stop en ATR" v={d.atr?.stop_en_atr ?? '\u2014'} />
-        <Fila k="stop ajustado" v={d.atr?.ajustado ? 'si' : 'no'} />
-        <Fila k="nivel" v={<Valor v={d.nivel} fmt={(x) => String(x)} publico={publico} />} />
-        <Fila k="nivel medido" v={d.nivel_medido === false ? 'NO (estimado)' : 'si'} />
-        <Fila k="basis" v={d.basis != null ? `${(d.basis * 100).toFixed(4)}%` : '\u2014'} />
-      </div>
-
-      <div className="space-y-1">
-        <p className="font-medium uppercase tracking-wide text-slate-400">Liquidez y evidencia</p>
-        <Fila k="spread mediano" v={d.liquidez?.spread_pct != null ? `${d.liquidez.spread_pct}%` : '\u2014'} />
-        <Fila
-          k="profundidad"
-          v={
-            d.liquidez?.profundidad_peor_lado_usd != null
-              ? `${(d.liquidez.profundidad_peor_lado_usd / 1e3).toFixed(0)}k / ${((d.liquidez.profundidad_requerida_usd || 0) / 1e3).toFixed(0)}k req`
-              : '\u2014'
-          }
-        />
-        <Fila k="scorecard" v={d.scorecard?.veredicto ?? '\u2014'} />
-        <Fila k="n efectivo" v={d.scorecard?.n_efectivo ?? '\u2014'} />
-        {(d.confluencias || []).length > 0 && (
-          <div className="pt-1">
+      <section className="lt-det__grupo">
+        <h4 className="lt-eyebrow">Evidencia</h4>
+        <dl>
+          <Dato k="Veredicto del scorecard" v={sc?.veredicto} />
+          <Dato k="N efectivo" v={sc?.n_efectivo} />
+        </dl>
+        {!sc && <p className="lt-det__nota">Esta operación se tomó sin un veredicto de scorecard guardado.</p>}
+        {(d.confluencias || []).length > 0 ? (
+          <ul className="lt-lista">
             {d.confluencias.map((c, i) => (
-              <div key={i} className="text-slate-500">
-                {typeof c === 'object'
-                  ? `${c.nombre}: ${c.detalle}${c.suma ? '' : ' [no suma]'}`
-                  : String(c)}
-              </div>
+              <li key={i}>{typeof c === 'object' ? `${c.nombre}: ${c.detalle}${c.suma ? '' : ' [no suma]'}` : String(c)}</li>
             ))}
-          </div>
-        )}
-      </div>
+          </ul>
+        ) : <p className="lt-det__nota">Sin confluencias adicionales registradas.</p>}
+      </section>
     </div>
   );
 }
