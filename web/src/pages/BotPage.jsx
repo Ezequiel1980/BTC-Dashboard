@@ -375,6 +375,42 @@ function Pendientes({ os, publico }) {
   );
 }
 
+/**
+ * Cuánto se alejó la salida REAL del nivel planeado. Positivo = peor que el nivel (en un stop, salió más allá del stop;
+ * en un objetivo, se llenó por debajo del objetivo). En operaciones en vivo `salida` es el precio promedio de ejecución que
+ * informa Bybit (closed-pnl), no un cierre de vela. En R: desvío dividido por la distancia al stop.
+ */
+function desvioSalida(t) {
+  if (t?.salida == null || t.stop == null) return null;
+  const e = t.entrada_real ?? t.entrada_planeada;
+  const motivo = (t.motivo_cierre || '').toLowerCase();
+  const long = t.side === 'long';
+  let nivel; let tipo;
+  if (motivo.includes('stop')) { nivel = t.stop; tipo = 'stop'; }
+  else if (motivo.includes('objetivo') && Array.isArray(t.objetivos) && t.objetivos.length === 1) { nivel = t.objetivos[0]; tipo = 'objetivo'; }
+  else return null;
+  if (!(nivel > 0) || !(e > 0)) return null;
+  const pct = tipo === 'stop'
+    ? ((long ? nivel - t.salida : t.salida - nivel) / nivel) * 100
+    : ((long ? nivel - t.salida : t.salida - nivel) / nivel) * 100;
+  const dist = (Math.abs(e - t.stop) / e) * 100;
+  return { tipo, pct, r: dist > 0 ? pct / dist : null };
+}
+
+/** Resumen de cómo salieron los stops reales: desvío contra el stop planeado y R medio de esas pérdidas. */
+function resumenSalidas(historial) {
+  const filas = (historial || []).filter((t) => t.modo === 'LIVE' && !t.virtual).map((t) => ({ t, d: desvioSalida(t) })).filter((x) => x.d?.tipo === 'stop');
+  if (!filas.length) return null;
+  const pcts = filas.map((x) => x.d.pct).sort((a, b) => a - b);
+  const media = pcts.reduce((a, b) => a + b, 0) / pcts.length;
+  const rs = filas.map((x) => x.t.r_multiple).filter((r) => r != null);
+  return {
+    n: filas.length, media, mediana: pcts[Math.floor(pcts.length / 2)], max: pcts[pcts.length - 1],
+    mediaR: filas.filter((x) => x.d.r != null).reduce((a, x) => a + x.d.r, 0) / Math.max(1, filas.filter((x) => x.d.r != null).length),
+    rMedio: rs.length ? rs.reduce((a, b) => a + b, 0) / rs.length : null,
+  };
+}
+
 /** Importe corto en USD: 25,2 M / 1,59 B / 850 mil. */
 function usdCorto(v) {
   if (v == null || Number.isNaN(Number(v))) return null;
@@ -427,6 +463,7 @@ function DetalleTrade({ t, publico }) {
   const requerida = liq?.profundidad_requerida_usd;
   const noEjecutada = t.r_multiple == null && t.pnl_usd == null && /cancel|no se llen|prueba de circuito|descart/i.test(t.motivo_cierre || '');
   const NA = 'no aplica: la orden no se ejecutó';
+  const desv = desvioSalida(t);
   // Valor de la posición: riesgo / distancia al stop. Sólo si el stop no se ajustó (si no, el stop original no es el final).
   const distStop = entrada != null && atr.stop_original != null && entrada !== 0 ? Math.abs(entrada - atr.stop_original) / entrada : null;
   const valorEstimado = !publico && t.riesgo_usd > 0 && distStop > 0 && atr.ajustado === false ? t.riesgo_usd / distStop : null;
@@ -452,7 +489,12 @@ function DetalleTrade({ t, publico }) {
           <Dato k="Stop" v={t.stop != null ? px(t.stop) : px(atr.stop_original)} ayuda={t.stop != null ? 'Stop colocado.' : 'Stop original, antes de cualquier ajuste por ATR.'} />
           <Dato k="Objetivo" v={objetivos.length ? objetivos.map((o) => String(o)).join(' · ') : null} />
           <Dato k="Tipo de entrada" v={t.tipo_entrada} />
-          <Dato k="Salida" v={t.salida != null ? px(t.salida) : noEjecutada ? NA : null} />
+          <Dato k="Salida real" v={t.salida != null ? px(t.salida) : noEjecutada ? NA : null}
+            ayuda="Precio promedio al que Bybit ejecutó el cierre (no un cierre de vela)." />
+          {desv && <Dato k={`Desvío vs ${desv.tipo === 'stop' ? 'el stop' : 'el objetivo'}`}
+            v={`${desv.pct > 0 ? '+' : desv.pct < 0 ? '−' : ''}${nf(Math.abs(desv.pct), 3)}%${desv.r != null ? ` (${desv.pct >= 0 ? '+' : '−'}${nf(Math.abs(desv.r), 2)}R)` : ''} ${desv.pct > 0.0005 ? 'peor' : desv.pct < -0.0005 ? 'mejor' : 'exacto'}`}
+            tono={desv.pct > 0.0005 ? 'neg' : desv.pct < -0.0005 ? 'pos' : undefined}
+            ayuda="Distancia entre el precio real de salida y el nivel planeado. En R se divide por la distancia al stop." />}
           <Dato k="R:R planeado" v={t.rr_planeado != null ? nf(t.rr_planeado, 2) : null} />
           <Dato k="Riesgo" v={t.riesgo_usd != null ? fmtUsd(t.riesgo_usd) : null} />
           <Dato k="Valor de la posición" v={valorExacto != null ? fmtUsd(valorExacto) : valorEstimado != null ? `≈ ${fmtUsd(valorEstimado)}` : null}
@@ -709,7 +751,8 @@ function Historial({ hs, publico, whitelist }) {
 }
 
 /** Calidad de ejecución, con la alerta roja de stops faltantes. */
-function Calidad({ c }) {
+function Calidad({ c, historial }) {
+  const sal = resumenSalidas(historial);
   if (!c || c.error) return <Estado tipo="vacio" compacto titulo="Sin datos de calidad de ejecución" texto={c?.error ? `No se pudo calcular: ${c.error}` : 'El bot todavía no publicó esta medición.'} />;
   return (
     <>
@@ -739,6 +782,9 @@ function Calidad({ c }) {
         />
         <Fila k="ordenes vencidas sin llenar" v={c.ordenes_limite?.vencidas ?? 0} />
         <Fila k="ordenes rechazadas" v={c.fallidas ?? 0} />
+        {sal && <Fila k={`salida de stops vs stop planeado (n ${sal.n})`}
+          v={`media +${nf(sal.media, 3)}% (+${nf(sal.mediaR, 2)}R) · mediana +${nf(sal.mediana, 3)}% · máx +${nf(sal.max, 3)}%`} />}
+        {sal?.rMedio != null && <Fila k="R medio de las pérdidas por stop" v={`${fmtR(sal.rMedio)} (−1R ideal; el resto son comisiones y desvío)`} />}
         <Fila k="latencia a Bybit" v={c.latencia_ms != null ? `${c.latencia_ms} ms` : '\u2014'} />
         <Fila
           k="trades sin SL nativo"
@@ -1363,7 +1409,7 @@ export default function BotPage() {
           titulo="Calidad de ejecucion"
           nota="Separado del scorecard a proposito: una estrategia buena con ejecucion mala pierde plata igual, y el scorecard no sabe distinguir una cosa de la otra."
         >
-          <Calidad c={d.calidad} />
+          <Calidad c={d.calidad} historial={d.historial} />
         </Tarjeta>
 
         {/* 5 \u2014 Historial */}
