@@ -39,7 +39,7 @@ BASES = {
     "testnet": "https://api-testnet.bybit.com",
 }
 
-RECV_WINDOW = "5000"
+RECV_WINDOW = "20000"   # tolera ~5 s de atraso del reloj de la VM (13/12/2026: 5,4 s frenaron el bot)
 
 
 def base() -> str:

@@ -78,7 +78,7 @@ def ip_publica() -> Optional[str]:
     return None
 
 
-def _firmar(params: str, timestamp: str, recv: str = "5000") -> str:
+def _firmar(params: str, timestamp: str, recv: str = "20000") -> str:
     """Firma V5 de Bybit: HMAC-SHA256 sobre timestamp + key + recv + query."""
     crudo = f"{timestamp}{API_KEY}{recv}{params}"
     return hmac.new(API_SECRET.encode(), crudo.encode(), hashlib.sha256).hexdigest()
@@ -100,7 +100,7 @@ def probar_auth() -> Dict:
     cabeceras = {
         "X-BAPI-API-KEY": API_KEY,
         "X-BAPI-TIMESTAMP": ts,
-        "X-BAPI-RECV-WINDOW": "5000",
+        "X-BAPI-RECV-WINDOW": "20000",
         "X-BAPI-SIGN": _firmar(params, ts),
     }
 
