@@ -125,6 +125,54 @@ def _periodo(trades: List[Dict], desde: Optional[datetime]) -> Dict:
     return {"n": len(sel), "r": round(sum(rs), 3), "usd": round(usd, 2)}
 
 
+RENDIMIENTO_MIN_DIAS = 30        # antes de esto no se muestra: un mes de datos no dice nada anualizado
+RENDIMIENTO_MUESTRA_DIAS = 90    # por debajo de esto, o de N_MUESTRA operaciones, se marca como muestra corta
+RENDIMIENTO_MUESTRA_N = 100
+
+
+def rendimiento_anual(trades: List[Dict], pnl_usd: float, base_usd: Optional[float],
+                      ahora: Optional[datetime] = None) -> Optional[Dict]:
+    """
+    Ritmo anual aritmético con lo medido hasta hoy: P&L / capital inicial, llevado a 365 días.
+
+    Es una extrapolación lineal SIN reinversión, no una predicción: supone que el próximo año
+    rinde igual que el período medido. `trades` son los reales ya cerrados; `desde` es la apertura
+    del primero. Devuelve None si no hay base de capital ni operaciones.
+    """
+    ahora = ahora or _ahora()
+    inicios = [_parsear(t.get("abierto_at")) for t in trades
+               if t.get("estado") == "cerrado" and t.get("r_multiple") is not None]
+    inicios = [i for i in inicios if i]
+    if not inicios or not base_usd or base_usd <= 0:
+        return None
+    desde = min(inicios)
+    dias = max((ahora - desde).total_seconds() / 86400, 0.0)
+    pct = 100.0 * pnl_usd / base_usd
+    disponible = dias >= RENDIMIENTO_MIN_DIAS
+    return {
+        "desde": desde.strftime("%Y-%m-%d"),
+        "dias": round(dias, 1),
+        "n": len(inicios),
+        "base_usd": round(base_usd, 2),
+        "pnl_usd": round(pnl_usd, 2),
+        "pct_periodo": round(pct, 2),
+        "anual_pct": round(pct * 365.0 / dias, 1) if disponible else None,
+        "disponible": disponible,
+        "dias_min": RENDIMIENTO_MIN_DIAS,
+        "muestra_corta": dias < RENDIMIENTO_MUESTRA_DIAS or len(inicios) < RENDIMIENTO_MUESTRA_N,
+    }
+
+
+def _base_capital_inicial() -> Optional[float]:
+    """Saldo en USDT del primer registro del historial: el capital con el que arrancó el bot."""
+    from . import pausas
+    for r in pausas.historial():
+        u = r.get("usdt")
+        if u:
+            return float(u)
+    return None
+
+
 def _drawdown(rs: List[float]) -> Dict:
     acum = pico = peor = 0.0
     for r in rs:
@@ -229,6 +277,7 @@ def resumen() -> Dict:
             "mes": _periodo(trades, ahora - timedelta(days=30)),
             "total": total,
         },
+        "rendimiento": rendimiento_anual(trades, pnl_bruto, _base_capital_inicial(), ahora),
         "estadisticas": {
             "trades": len(cerrados),
             "ganadores": len(ganadores),

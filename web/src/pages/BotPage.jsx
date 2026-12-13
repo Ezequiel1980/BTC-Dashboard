@@ -1320,6 +1320,40 @@ export default function BotPage() {
                 ))}
               </tbody>
             </table>
+            {res.rendimiento && (
+              <div className="mt-2 border-t border-slate-800 pt-2 text-xs">
+                <p className="text-slate-400">Ritmo anual con lo medido</p>
+                {res.rendimiento.disponible ? (
+                  <>
+                    <p className={`text-lg font-semibold font-mono ${res.rendimiento.anual_pct >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
+                      {res.rendimiento.anual_pct >= 0 ? '+' : ''}
+                      {Number(res.rendimiento.anual_pct).toLocaleString('es-AR', { maximumFractionDigits: 1 })} %
+                      <span className="ml-1 text-xs font-normal text-slate-500">por año</span>
+                    </p>
+                    <p className="text-slate-500">
+                      {Math.round(res.rendimiento.dias)} días · {res.rendimiento.n} operaciones ·{' '}
+                      {res.rendimiento.pct_periodo >= 0 ? '+' : ''}
+                      {Number(res.rendimiento.pct_periodo).toLocaleString('es-AR', { maximumFractionDigits: 2 })} % sobre{' '}
+                      {fmtUsd(res.rendimiento.base_usd)} USD
+                    </p>
+                    {res.rendimiento.muestra_corta && (
+                      <p className="mt-0.5 text-amber-300">
+                        Muestra corta: con tan pocos días y operaciones, la cifra cambia mucho de una semana a otra.
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <p className="text-slate-500">
+                    Se muestra desde los {res.rendimiento.dias_min} días de datos
+                    (van {Math.floor(res.rendimiento.dias)}).
+                  </p>
+                )}
+                <p className="mt-0.5 text-[length:var(--fs-2xs)] leading-relaxed text-slate-500">
+                  Cuenta aritmética, sin reinversión: supone que el año rinde igual que el período
+                  medido. No es una predicción.
+                </p>
+              </div>
+            )}
             <p className="mt-1.5 text-[length:var(--fs-2xs)] leading-relaxed text-slate-500">
               Sólo lo que movió plata de la cuenta. No incluye el efecto del precio del BTC y
               el ETH de la billetera.
