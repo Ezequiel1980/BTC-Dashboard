@@ -15,6 +15,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -25,6 +26,8 @@ LOG = DIR / "brief_local.log"
 ESTADO = DIR / "ultimo_importado.txt"
 TRABAJO = DIR / "work"          # carpeta vacía: claude no carga el contexto del repo
 SIN_VENTANA = 0x08000000 if sys.platform == "win32" else 0   # CREATE_NO_WINDOW: que no parpadee una consola
+INTENTOS = 3
+PAUSA_INTENTOS = 30   # segundos entre intentos
 HERRAMIENTA = "mcp__claude-artifacts__read_artifact"
 PROMPT = (
     f"Usá la herramienta read_artifact con slug {ARTEFACTO} y SIN offset ni limit. "
@@ -96,19 +99,27 @@ def main() -> int:
         log(f"ya importado el de {hoy}: nada que hacer")
         return 0
 
-    log("leyendo el artefacto con claude -p")
-    r = subprocess.run(
-        ["claude", "-p", PROMPT, "--allowedTools", HERRAMIENTA, "--model", "haiku",
-         "--output-format", "stream-json", "--verbose"],
-        cwd=TRABAJO, capture_output=True, creationflags=SIN_VENTANA, text=True, encoding="utf-8", timeout=600, shell=sys.platform == "win32",
-    )
-    if r.returncode != 0:
-        log(f"claude falló ({r.returncode}): {r.stderr.strip()[:300]}")
-        return 1
-    try:
-        brief = extraer_json(r.stdout)
-    except Exception as e:  # noqa: BLE001 - se informa y se corta, no se importa nada a medias
-        log(f"no se pudo extraer el brief: {e}")
+    # La lectura falla de vez en cuando (el modelo no trae el bloque a la primera y
+    # sí al reintentar): se reintenta acá mismo antes de dar el día por perdido.
+    brief = None
+    for intento in range(1, INTENTOS + 1):
+        log(f"leyendo el artefacto con claude -p (intento {intento}/{INTENTOS})")
+        r = subprocess.run(
+            ["claude", "-p", PROMPT, "--allowedTools", HERRAMIENTA, "--model", "haiku",
+             "--output-format", "stream-json", "--verbose"],
+            cwd=TRABAJO, capture_output=True, creationflags=SIN_VENTANA, text=True, encoding="utf-8", timeout=600, shell=sys.platform == "win32",
+        )
+        if r.returncode != 0:
+            log(f"claude falló ({r.returncode}): {r.stderr.strip()[:300]}")
+        else:
+            try:
+                brief = extraer_json(r.stdout)
+                break
+            except Exception as e:  # noqa: BLE001 - se informa y se reintenta, no se importa nada a medias
+                log(f"no se pudo extraer el brief: {e}")
+        if intento < INTENTOS:
+            time.sleep(PAUSA_INTENTOS)
+    if brief is None:
         return 1
 
     fecha = str(brief.get("fecha_iso", ""))
