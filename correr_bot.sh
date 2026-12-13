@@ -24,7 +24,8 @@
 set -euo pipefail
 
 DIR="${HOME}/liq-collector"
-ENV_FILE="${HOME}/liq-bot/.env"
+# LIQ_ENV_FILE permite que otra instancia (el bot real, ver deploy/bot_real/) use su propio .env.
+ENV_FILE="${LIQ_ENV_FILE:-${HOME}/liq-bot/.env}"
 ALERTAS_ENV="${DIR}/alertas.env"
 PY="${DIR}/venv/bin/python3"
 

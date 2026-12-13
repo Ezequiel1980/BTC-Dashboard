@@ -67,6 +67,12 @@ APALANCAMIENTO = float(os.environ.get("BOT_APALANCAMIENTO", "3"))
 # Ezequiel quiere que se parezca todo trade, sea del símbolo que sea.
 RIESGO_MAX_USD = float(os.environ.get("BOT_RIESGO_MAX_USD", "55"))
 
+# Alternativa al tope fijo: el tope de riesgo como % del capital del bot, recalculado en cada entrada.
+# Es lo que hace que el tamaño crezca y baje con el capital (interés compuesto) y que el riesgo por
+# operación sea el MISMO porcentaje sea cual sea el tamaño de la cuenta, que es lo que ven los
+# seguidores de un copy trading. Vacío o 0 = no se usa y manda RIESGO_MAX_USD (el bot demo).
+RIESGO_PCT_CAPITAL = float(os.environ.get("BOT_RIESGO_PCT_CAPITAL", "0") or 0)
+
 # Cuántas veces más lejos tiene que estar la liquidación que el stop.
 MULTIPLO_LIQUIDACION = float(os.environ.get("BOT_MULTIPLO_LIQUIDACION", "3"))
 
@@ -116,6 +122,8 @@ def calcular(entrada: float, stop: float, symbol: str,
     # El tope de riesgo. `None` toma el de entorno y 0 lo desactiva, que es lo
     # que usan los tests que fijan la mecánica pura del margen.
     tope = RIESGO_MAX_USD if riesgo_max_usd is None else riesgo_max_usd
+    if riesgo_max_usd is None and RIESGO_PCT_CAPITAL > 0:
+        tope = capital_bot * RIESGO_PCT_CAPITAL / 100.0
     tope_aplicado = False
     if tope and tope > 0:
         nocional_por_riesgo = tope / distancia_pct

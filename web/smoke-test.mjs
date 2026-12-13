@@ -116,7 +116,9 @@ const PAGES = [
 const bot = PAGES.find((p) => p.entry === 'src/main-bot.jsx');
 PAGES.push({ ...bot, label: 'LIQ-Bot · Análisis', hash: '#analisis', debeContener: null },
            // Investigación vive en su propia página; reusa los JSON del bot (el shell pide los mismos).
-           { entry: 'src/main-investigacion.jsx', label: 'Investigación', fixtures: bot.fixtures });
+           { entry: 'src/main-investigacion.jsx', label: 'Investigación', fixtures: bot.fixtures },
+           // Instancia real del bot: misma página, su propio JSON (acá, el mismo ejemplo del demo).
+           { ...bot, entry: 'src/main-bot-real.jsx', label: 'LIQ-Bot real', fixtures: { ...bot.fixtures, '/api/bot-real-status.json': 'dev-data/bot-status.json' }, debeContener: null });
 // Mapa avanzado: la pestaña "calor" viaja en el hash; la de por defecto (simple) no ejercita el código de la otra.
 const fx = (extra) => ({
   '/api/liq-levels.json': 'dev-data/liq-levels.json', '/api/informe.json': 'dev-data/informe-data.json', '/api/ciclo.json': 'dev-data/cycle-data.json',

@@ -125,6 +125,19 @@ def es_resultado_del_bot(trade: Dict) -> bool:
 
 BYBIT_ENV = os.environ.get("BYBIT_ENV", "demo").lower()
 
+# ANULACIÓN EXPLÍCITA DEL PORTÓN (sólo para la instancia paralela del bot real).
+# Con BOT_GATING_OVERRIDE=1 el modo LIVE en mainnet NO exige EDGE PROBABLE y no se degrada a PAPER:
+# esa instancia opera igual y los resultados se miran a mano. Es una decisión del dueño del bot,
+# no un default: sin la variable todo sigue como antes. Queda a la vista en `resumen()`.
+GATING_ANULADO = os.environ.get("BOT_GATING_OVERRIDE", "").strip().lower() in ("1", "true", "yes", "si")
+if GATING_ANULADO:
+    logger.warning("BOT_GATING_OVERRIDE activo: el portón del scorecard está ANULADO en esta instancia")
+
+
+def gating_aplica() -> bool:
+    """El portón del scorecard sólo se aplica en mainnet y mientras nadie lo haya anulado a propósito."""
+    return BYBIT_ENV == "mainnet" and not GATING_ANULADO
+
 # Modo por defecto de cada setup. En demo se arranca en PAPER y se sube a
 # LIVE explícitamente; nunca al revés.
 MODO_DEFECTO = os.environ.get("BOT_MODO_DEFECTO", PAPER).upper()
@@ -187,7 +200,7 @@ def fijar_modo(setup: str, modo: str, motivo: str = "manual") -> Dict:
     if modo not in MODOS:
         return {"ok": False, "motivo": f"modo '{modo}' no existe"}
 
-    if modo == LIVE and BYBIT_ENV == "mainnet":
+    if modo == LIVE and gating_aplica():
         permiso = puede_ir_live(setup)
         if not permiso["ok"]:
             return {"ok": False, "motivo": permiso["motivo"]}
@@ -275,7 +288,7 @@ def revisar_degradacion() -> list:
     que alguien lo note: vuelve solo y avisa. En demo no hace nada, porque
     ahí el portón no aplica.
     """
-    if BYBIT_ENV != "mainnet":
+    if not gating_aplica():
         return []
 
     cambios = []
@@ -305,7 +318,7 @@ def puede_ejecutar(setup: str) -> Dict:
         return {"ejecutar": True, "modo": PAPER, "real": False}
 
     # LIVE: en demo pasa siempre; en mainnet exige el portón.
-    if BYBIT_ENV != "mainnet":
+    if not gating_aplica():
         return {"ejecutar": True, "modo": LIVE, "real": True, "entorno": BYBIT_ENV}
 
     permiso = puede_ir_live(setup)
@@ -323,6 +336,7 @@ def resumen() -> Dict:
         "entorno": BYBIT_ENV,
         "modos": {s: setups.get(s, MODO_INICIAL_SETUPS_NUEVOS.get(s, MODO_DEFECTO))
                   for s in SETUPS},
-        "gating_activo": BYBIT_ENV == "mainnet",
+        "gating_activo": gating_aplica(),
+        "gating_anulado": GATING_ANULADO,
         "ultimos_cambios": (estado.get("historial") or [])[-5:],
     }

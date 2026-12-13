@@ -40,6 +40,7 @@ logger = logging.getLogger(__name__)
 
 TOKEN = os.environ.get("LIQ_TELEGRAM_BOT_TOKEN") or ""
 CHAT = os.environ.get("LIQ_TELEGRAM_CHAT_ID") or ""
+NOMBRE_INSTANCIA = (os.environ.get("BOT_NOMBRE") or "").strip()
 
 TELEGRAM_API = "https://api.telegram.org"
 
@@ -60,6 +61,10 @@ def _mandar(texto: str) -> bool:
     Que Telegram esté caído no es razón para no operar ni para frenar el bot:
     el aviso es para la persona, la decisión ya la tomó el código.
     """
+    # La instancia paralela del bot real (BOT_NOMBRE=REAL) marca sus mensajes para no confundirlos con los del bot demo.
+    if NOMBRE_INSTANCIA:
+        texto = f"[{NOMBRE_INSTANCIA}] {texto}"
+
     if not (TOKEN and CHAT):
         logger.info(f"[sin Telegram configurado] {texto[:200]}")
         return False

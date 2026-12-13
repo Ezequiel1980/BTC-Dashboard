@@ -107,6 +107,9 @@ PARAMETROS = {
     "BOT_APALANCAMIENTO": "3",
     "BOT_MULTIPLO_LIQUIDACION": "3",
     "BOT_RIESGO_MAX_USD": "55",
+    # Opcionales: sólo entran al hash si están definidos (el bot demo no los define y su hash no cambia).
+    "BOT_RIESGO_PCT_CAPITAL": None,
+    "BOT_GATING_OVERRIDE": None,
     # Qué setups operan
     "BOT_SETUP_B": "off",
     # Reglas duras
@@ -151,6 +154,9 @@ PARAMETROS = {
 }
 
 
+OPCIONALES = ("BOT_RIESGO_PCT_CAPITAL", "BOT_GATING_OVERRIDE")
+
+
 def valores() -> Dict[str, str]:
     """Los valores efectivos de cada parámetro, ordenados."""
     out = {}
@@ -165,6 +171,8 @@ def valores() -> Dict[str, str]:
                 out[clave] = ",".join(sorted(WHITELIST))
             except Exception:  # noqa: BLE001
                 out[clave] = os.environ.get(clave, "") or ""
+            continue
+        if defecto is None and clave in OPCIONALES and not os.environ.get(clave):
             continue
         out[clave] = os.environ.get(clave, defecto if defecto is not None else "")
     return out

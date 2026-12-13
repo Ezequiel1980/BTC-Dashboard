@@ -53,6 +53,7 @@ function devApi() {
       serveDevDataFile(server, '/api/rescates.json', 'rescates.json', 'Ejemplo de desarrollo; el real lo escribe la VM');
       serveDevDataFile(server, '/api/otros-bots.json', 'otros-bots.json', 'Ejemplo de desarrollo; el real lo escribe otros_bots.py en la VM');
       serveDevDataFile(server, '/api/bot-status.json', 'bot-status.json', 'Ejemplo de desarrollo; el real lo escribe el bot en la VM');
+      serveDevDataFile(server, '/api/bot-real-status.json', 'bot-status.json', 'Ejemplo de desarrollo (el mismo del bot demo); el real lo escribe la instancia real en la VM');
       serveDevDataFile(server, '/api/treasury-drain.json', 'treasury-drain.json', 'Generalo con: python treasury_drain.py (o copialo de la VM)');
       serveDevDataFile(server, '/api/analisis-macro.json', 'analisis-macro.json', 'Ejemplo de desarrollo; el real lo escribe analisis_macro_mensual.py en la VM');
       serveDevDataFile(server, '/api/analisis-macro-semanal.json', 'analisis-macro-semanal.json', 'Ejemplo de desarrollo; el real lo escribe analisis_macro_semanal.py en la VM');
@@ -186,6 +187,8 @@ export default defineConfig(() => {
           // Estado del LIQ-Bot. Página de sólo lectura: no tiene controles
           // para frenar ni reanudar, eso se hace desde la VM a propósito.
           bot: fileURLToPath(new URL('./bot/index.html', import.meta.url)),
+          // Instancia paralela del bot con la cuenta real (misma página, otro estado).
+          'bot-real': fileURLToPath(new URL('./bot-real/index.html', import.meta.url)),
           // Sombras y experimentos preregistrados (antes una pestaña de /bot/).
           investigacion: fileURLToPath(new URL('./investigacion/index.html', import.meta.url)),
           // Brief matinal: el reporte diario (noticias, calendario, tablero, oportunidades condicionales). Lo escribe brief_diario.py.

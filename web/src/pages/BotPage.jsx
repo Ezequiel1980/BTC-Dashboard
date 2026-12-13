@@ -1042,7 +1042,12 @@ function pestanaInicial() {
   return PESTANAS.some((x) => x.id === h) ? h : 'operativa';
 }
 
-export default function BotPage() {
+/** `real`: la instancia paralela con la cuenta real (/bot-real/). Mismo panel, su propio estado y sin el botón de
+ *  reanudar (ese apunta al bot demo; el real se reanuda por la VM). */
+export default function BotPage({ real = false }) {
+  const FUENTE = real ? '/api/bot-real-status.json' : '/api/bot-status.json';
+  const TITULO = real ? 'LIQ-Bot real' : 'LIQ-Bot';
+  const HREF = real ? '/bot-real/' : '/bot/';
   const [tab, setTab] = useState(pestanaInicial);
   const cambiarTab = (id) => {
     setTab(id);
@@ -1059,7 +1064,7 @@ export default function BotPage() {
     let vivo = true;
     const cargar = async () => {
       try {
-        const r = await fetch('/api/bot-status.json', { cache: 'no-store' });
+        const r = await fetch(FUENTE, { cache: 'no-store' });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const j = await r.json();
         if (vivo) { setD(j); setError(null); }
@@ -1070,11 +1075,11 @@ export default function BotPage() {
     cargar();
     const t = setInterval(cargar, REFRESCO_MS);
     return () => { vivo = false; clearInterval(t); };
-  }, []);
+  }, [FUENTE]);
 
   if (error && !d) {
     return (
-      <LtShell title="LIQ-Bot" activeHref="/bot/">
+      <LtShell title={TITULO} activeHref={HREF}>
         <Estado tipo="error" titulo="No se pudo leer el estado del bot" texto="Si el bot nunca corrió, el archivo todavía no existe. La lectura se vuelve a intentar sola cada 30 s." detalle={error} />
       </LtShell>
     );
@@ -1082,7 +1087,7 @@ export default function BotPage() {
 
   if (!d) {
     return (
-      <LtShell title="LIQ-Bot" activeHref="/bot/">
+      <LtShell title={TITULO} activeHref={HREF}>
         <Estado tipo="cargando" titulo="Cargando el estado del bot…" filas={6} />
       </LtShell>
     );
@@ -1097,7 +1102,7 @@ export default function BotPage() {
   const cv = d.config_version || {};
 
   return (
-    <LtShell title="LIQ-Bot" activeHref="/bot/">
+    <LtShell title={TITULO} activeHref={HREF}>
       <div className="space-y-4">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -1151,7 +1156,7 @@ export default function BotPage() {
                 correr_bot.sh reanudar
               </code>.
             </p>
-            {!publico && <BotonReanudar />}
+            {!publico && !real && <BotonReanudar />}
           </div>
         )}
 

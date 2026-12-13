@@ -51,6 +51,7 @@ export const MODULES = [
     items: [
       { label: 'Trading Journal', href: '/journal/' },
       { label: 'LIQ-Bot', href: '/bot/' },
+      { label: 'LIQ-Bot real', href: '/bot-real/' },
     ],
   },
   {

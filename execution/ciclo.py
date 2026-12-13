@@ -574,7 +574,8 @@ def publicar_estado(ultima: Optional[Dict] = None) -> Dict:
             "pausa_pct": pausas_estado().get("topes") or {},
         },
         "modos": modos.resumen()["modos"],
-        "gating_activo": BYBIT_ENV == "mainnet",
+        "gating_activo": modos.gating_aplica(),
+        "gating_anulado": modos.GATING_ANULADO,
         "r_hoy": d.get("r_hoy"),
         "r_semana": d.get("r_semana"),
         # Los tres números del sizing, no uno. "Capital contabilizado: —"

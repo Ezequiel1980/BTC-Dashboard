@@ -22,11 +22,12 @@ const ICONOS = {
   '/mapa-avanzado/': 'waves',
   '/mapa-pro/': 'layers',
   '/bot/': 'bot',
+  '/bot-real/': 'bot',
   '/investigacion/': 'flask',
 };
 
 // Páginas con letra de lectura más grande (ver bloque "lt-leer" en lt.css).
-const PAGINAS_LEER = ['/bot/', '/smart-money/', '/journal/', '/investigacion/', '/brief/', '/repeticion/'];
+const PAGINAS_LEER = ['/bot/', '/bot-real/', '/smart-money/', '/journal/', '/investigacion/', '/brief/', '/repeticion/'];
 // Mapas: sólo los controles HTML de afuera del dibujo (botones, desplegables, tablas); ver "lt-leer-ctl" en lt.css.
 const PAGINAS_LEER_CTL = ['/mapa-avanzado/', '/mapa-pro/'];
 
