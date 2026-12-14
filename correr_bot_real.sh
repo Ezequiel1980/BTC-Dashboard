@@ -18,11 +18,40 @@ REAL="${HOME}/liq-real"
 
 mkdir -p "${REAL}"
 
+# GUARDAS DE AISLAMIENTO. Esta instancia opera dinero real: si algo de su configuración pudiera
+# arrastrarla a los datos del demo o a otro modo, mejor no arrancar.
+ENV_REAL="${REAL}/.env"
+ALERTAS="${COLECTOR}/alertas.env"
+abortar() { echo "correr_bot_real: ABORTO — $1" >&2; exit 78; }
+_define() { grep -Eq "^[[:space:]]*(export[[:space:]]+)?$2=" "$1" 2>/dev/null; }
+_valor()  { grep -E "^[[:space:]]*(export[[:space:]]+)?$2=" "$1" | tail -1 | sed -E 's/^[^=]*=//; s/\r$//; s/^["'"'"']//; s/["'"'"']$//'; }
+if [ -f "${ENV_REAL}" ]; then
+    [ "$(tr -cd '\r' < "${ENV_REAL}" | wc -c)" -eq 0 ] || abortar "${ENV_REAL} tiene fines de línea de Windows (CRLF): convertilo con dos2unix"
+    for v in LIQ_DATA_DIR LIQ_ENV_FILE; do
+        _define "${ENV_REAL}" "$v" && abortar "${ENV_REAL} define $v: lo fija este script, no el .env"
+    done
+    [ "$(_valor "${ENV_REAL}" BYBIT_ENV)" = "mainnet" ] || abortar "BYBIT_ENV de ${ENV_REAL} debe ser exactamente 'mainnet'"
+    if _define "${ENV_REAL}" BOT_MODO_DEFECTO; then
+        case "$(_valor "${ENV_REAL}" BOT_MODO_DEFECTO | tr a-z A-Z)" in
+            PAPER|OFF) ;;
+            *) abortar "BOT_MODO_DEFECTO debe ser PAPER u OFF; el paso a LIVE se hace con 'modo A LIVE', nunca por defecto" ;;
+        esac
+    fi
+fi
+# alertas.env lo comparten el demo y el real y se carga DESPUÉS del .env de la instancia: lo único que puede
+# traer son las credenciales de Telegram. Cualquier otra variable pisaría en silencio la configuración del real.
+if [ -f "${ALERTAS}" ]; then
+    ajenas="$(grep -Eo '^[[:space:]]*(export[[:space:]]+)?[A-Za-z_][A-Za-z0-9_]*=' "${ALERTAS}" | sed -E 's/^[[:space:]]*(export[[:space:]]+)?//; s/=$//' | grep -v '^LIQ_TELEGRAM_' || true)"
+    [ -z "${ajenas}" ] || abortar "${ALERTAS} define variables que no son de Telegram ($(echo ${ajenas} | tr '
+' ' ')): pisarían la configuración del real"
+fi
+
 # Datos de mercado del colector: enlaces de sólo lectura. Se refrescan en cada corrida porque
-# aparecen símbolos nuevos (liq_heatmap_<símbolo>.json). NUNCA se enlaza nada que empiece con bot_.
-for f in "${COLECTOR}"/liq_heatmap_*.json "${COLECTOR}/liq_levels.json" \
-         "${COLECTOR}/liq_listener_status.json" "${COLECTOR}/calendario_macro.json" \
-         "${COLECTOR}/informe_data.json"; do
+# aparecen símbolos nuevos. NUNCA se enlaza nada que empiece con bot_. La lista es EXACTAMENTE lo que
+# el bot lee de su carpeta de datos (signals/ y execution/): calendario, liq_levels, liq_heatmap_<símbolo> y
+# niveles_del_dia_<símbolo> (más su índice, que mira signals/salud.py). Sin los niveles del día el motor no
+# generaría ninguna señal.
+for f in "${COLECTOR}"/liq_heatmap_*.json "${COLECTOR}"/niveles_del_dia_*.json          "${COLECTOR}/liq_levels.json" "${COLECTOR}/liq_listener_status.json"          "${COLECTOR}/calendario_macro.json" "${COLECTOR}/informe_data.json"; do
     [ -e "$f" ] && ln -sfn "$f" "${REAL}/$(basename "$f")"
 done
 # El libro de muestras de liquidez arranca con una copia del demo (acumula su propia historia desde ahí).

@@ -1,6 +1,13 @@
 # Crons de la instancia REAL del LIQ-Bot. NO están instalados: se agregan a mano (crontab -e) cuando
-# ~/liq-real/.env tenga las claves. Minutos corridos respecto del bot demo para no pegarle a Binance/Bybit a la vez.
-8,23,38,53 * * * * flock -n /tmp/liq-real-senales.lock -c '/home/ubuntu/liq-collector/correr_bot_real.sh senales >> /home/ubuntu/liq-real/bot_signals.log 2>&1'
-3,18,33,48 * * * * flock -n /tmp/liq-real-ciclo.lock -c '/home/ubuntu/liq-collector/correr_bot_real.sh ciclo >> /home/ubuntu/liq-real/bot.log 2>&1'
-4-59/10 * * * * flock -n /tmp/liq-real-vigia.lock -c '/home/ubuntu/liq-collector/correr_bot_real.sh vigia >> /home/ubuntu/liq-real/bot_vigia.log 2>&1'
-4-59/5 * * * * flock -n /tmp/liq-real-vencidas.lock -c 'timeout 300 /home/ubuntu/liq-collector/correr_bot_real.sh vencidas >> /home/ubuntu/liq-real/bot_vencidas.log 2>&1'
+# ~/liq-real/.env tenga las claves.
+#
+# Minutos elegidos tras comparar con el crontab vivo de la VM (14/12/2026), para no coincidir con los trabajos
+# que le pegan a Binance/Bybit: bot demo (senales 6,21,36,51 · ciclo 1,16,31,46 · vigia */10 · vencidas 3-58/5),
+# sombra (3,18,33,48), colector (13,28,43,58), niveles_del_dia (9,39), cache_velas (4-59/5 y 8,38),
+# flujos (3-58/5) y ciclo_eventos / journal_feed (2-57/5).
+# Los de la instancia real: senales 14,29,44,59 · ciclo 12,27,42,57 · vigia 7-59/10 · vencidas 1-56/5.
+# Si cambia el crontab de la VM, volver a mirar esta tabla antes de instalarlos.
+14,29,44,59 * * * * flock -n /tmp/liq-real-senales.lock -c '/home/ubuntu/liq-collector/correr_bot_real.sh senales >> /home/ubuntu/liq-real/bot_signals.log 2>&1'
+12,27,42,57 * * * * flock -n /tmp/liq-real-ciclo.lock -c '/home/ubuntu/liq-collector/correr_bot_real.sh ciclo >> /home/ubuntu/liq-real/bot.log 2>&1'
+7-59/10 * * * * flock -n /tmp/liq-real-vigia.lock -c '/home/ubuntu/liq-collector/correr_bot_real.sh vigia >> /home/ubuntu/liq-real/bot_vigia.log 2>&1'
+1-56/5 * * * * flock -n /tmp/liq-real-vencidas.lock -c 'timeout 300 /home/ubuntu/liq-collector/correr_bot_real.sh vencidas >> /home/ubuntu/liq-real/bot_vencidas.log 2>&1'

@@ -11,6 +11,11 @@
 # parsea Docker. Sin estas reglas, `* text=auto` de abajo se los da a git para
 # que los convierta a CRLF en un checkout de Windows.
 Dockerfile      text eol=lf
+# Los archivos de ejemplo de entorno y los crontabs se copian tal cual a la VM: un CRLF rompe `. archivo` en bash
+# (BYBIT_ENV="mainnet") y el `flock -c '...'` de cada línea de cron.
+*.example       text eol=lf
+deploy/crontab* text eol=lf
+deploy/bot_real/*.txt text eol=lf
 *.yml           text eol=lf
 *.yaml          text eol=lf
 
