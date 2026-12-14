@@ -231,3 +231,47 @@ def test_el_modulo_no_tiene_ninguna_ruta_de_escritura():
     # ni funciones públicas cuyo nombre sugiera operar
     publicas = [n for n, v in vars(bx).items() if callable(v) and not n.startswith("_")]
     assert not [n for n in publicas if any(x in n.lower() for x in ("orden_nueva", "colocar", "place", "cancel", "cerrar", "post", "mandar", "enviar"))]
+
+
+# ── Formato REAL observado el 14/12/2026 (posición corta mínima abierta a mano en BTCUSDT) ──
+
+POSICION_REAL = {
+    "positionId": "2808096119597876592", "symbol": "BTCUSDT", "marginCoin": None, "qty": "0.0001",
+    "entryValue": "4.55943", "side": "SELL", "marginMode": "ISOLATION", "positionMode": "HEDGE", "leverage": 1,
+    "fee": "-0.0011398575", "funding": "0", "realizedPNL": "-0.0011398575", "margin": "4.5648999485128718",
+    "unrealizedPNL": "-0.00395", "liqPrice": "91083.7", "avgOpenPrice": "45594.3", "marginRate": "0.0031",
+    "ctime": "1797291249000", "mtime": "1797291249000", "subAccountId": "413452651"}
+
+
+def test_posicion_real_con_side_sell_es_corto(monkeypatch):
+    _red(monkeypatch, lambda *a: ok([POSICION_REAL]))
+    (p,) = bx.posiciones()["posiciones"]
+    assert p["side"] == "short" and p["qty"] == 0.0001 and p["entrada"] == 45594.3
+    assert p["liquidacion"] == 91083.7 and p["id"] == "2808096119597876592" and p["apalancamiento"] == 1
+
+
+@pytest.mark.parametrize("valor,esperado", [("LONG", "long"), ("BUY", "long"), ("buy", "long"), ("SHORT", "short"),
+                                            ("SELL", "short"), (" sell ", "short"), ("", None), (None, None),
+                                            ("OTRA_COSA", None)])
+def test_el_lado_acepta_las_dos_formas_y_no_adivina(valor, esperado):
+    assert bx._lado(valor) == esperado
+
+
+def test_una_posicion_con_side_buy_es_larga(monkeypatch):
+    """El caso que el código viejo leía al revés: sólo LONG era largo, así que BUY salía 'short'."""
+    _red(monkeypatch, lambda *a: ok([dict(POSICION_REAL, side="BUY"), dict(POSICION_REAL, positionId="2", side="LONG")]))
+    a, b = bx.posiciones()["posiciones"]
+    assert a["side"] == "long" and b["side"] == "long"
+
+
+def test_una_posicion_con_lado_desconocido_queda_sin_sentido(monkeypatch):
+    _red(monkeypatch, lambda *a: ok([dict(POSICION_REAL, side="RARO")]))
+    assert bx.posiciones()["posiciones"][0]["side"] is None
+
+
+def test_una_orden_sell_es_corta_y_buy_larga(monkeypatch):
+    _red(monkeypatch, lambda *a: ok({"total": 2, "orderList": [
+        {"orderId": "1", "symbol": "BTCUSDT", "side": "SELL", "qty": "0.1", "status": "NEW"},
+        {"orderId": "2", "symbol": "BTCUSDT", "side": "BUY", "qty": "0.1", "status": "NEW"}]}))
+    a, b = bx.ordenes_abiertas()["ordenes"]
+    assert (a["side"], b["side"]) == ("short", "long")

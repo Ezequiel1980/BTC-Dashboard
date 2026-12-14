@@ -137,6 +137,20 @@ def _get(ruta: str, params: Optional[Dict[str, Any]] = None) -> Dict:
 
 # ── Lecturas ───────────────────────────────────────────────────────────────
 
+def _lado(valor) -> Optional[str]:
+    """
+    'long' / 'short' desde lo que informa Bitunix. La doc dice LONG/SHORT para posiciones y BUY/SELL para órdenes, pero
+    una posición real (14/12/2026) llegó con "SELL": se aceptan las dos formas. Un valor desconocido da None en vez de
+    adivinar un sentido, porque un lado mal leído invierte la exposición que el bot cree tener.
+    """
+    v = str(valor or "").strip().upper()
+    if v in ("LONG", "BUY"):
+        return "long"
+    if v in ("SHORT", "SELL"):
+        return "short"
+    return None
+
+
 def _numero(x) -> float:
     try:
         return float(x)
@@ -178,7 +192,7 @@ def posiciones(symbol: Optional[str] = None) -> Dict:
         out.append({
             "id": p.get("positionId"),
             "symbol": p.get("symbol"),
-            "side": "long" if str(p.get("side")).upper() == "LONG" else "short",
+            "side": _lado(p.get("side")),
             "qty": _numero(p.get("qty")),
             "entrada": _numero(p.get("avgOpenPrice")),
             "apalancamiento": p.get("leverage"),
@@ -202,7 +216,7 @@ def ordenes_abiertas(symbol: Optional[str] = None, limite: int = 100) -> Dict:
             "id": o.get("orderId"),
             "client_id": o.get("clientId"),
             "symbol": o.get("symbol"),
-            "side": "long" if str(o.get("side")).upper() == "BUY" else "short",
+            "side": _lado(o.get("side")),
             "tipo": o.get("orderType") or o.get("type"),
             "qty": _numero(o.get("qty")),
             "llenado": _numero(o.get("tradeQty")),
