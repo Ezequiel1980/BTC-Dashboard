@@ -74,3 +74,38 @@ def exclusivo(nombre: str = "bot_trades.lock", esperar_seg: float = 120.0):
             _soltar(f)
     finally:
         f.close()
+
+
+class TradesIlegibles(Exception):
+    """bot_trades.json existe pero no se puede leer: NO equivale a "no hay trades"."""
+
+
+def leer_trades_estricto(ruta: Path) -> dict:
+    """
+    Lee bot_trades.json. Si no existe, es la primera corrida: {"trades": []}.
+    Si existe y no se puede leer (JSON roto, vacío, forma inesperada) levanta
+    TradesIlegibles: tratarlo como vacío haría que el bot crea que no tiene
+    operaciones vivas (abre duplicadas) y que el siguiente guardado pise todo
+    el historial con una sola fila. Antes de levantar, deja una copia del
+    archivo roto para poder recuperarlo.
+    """
+    import json
+    import shutil
+
+    if not ruta.exists():
+        return {"trades": []}
+    try:
+        d = json.loads(ruta.read_text(encoding="utf-8"))
+        if not isinstance(d, dict) or not isinstance(d.get("trades"), list):
+            raise ValueError("no tiene la forma {'trades': [...]}")
+        return d
+    except Exception as e:  # noqa: BLE001
+        copia = ruta.with_name(ruta.name + ".ilegible")
+        try:
+            if not copia.exists():
+                shutil.copy2(ruta, copia)
+        except Exception:  # noqa: BLE001
+            pass
+        logger.error(f"{ruta.name} ilegible ({e}); copia en {copia.name}")
+        raise TradesIlegibles(f"{ruta.name} ilegible: {e}") from e
+

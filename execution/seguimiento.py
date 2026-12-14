@@ -163,12 +163,9 @@ def _parsear(s: Optional[str]) -> Optional[datetime]:
 
 
 def _leer() -> Dict:
-    try:
-        if TRADES.exists():
-            return json.loads(TRADES.read_text(encoding="utf-8"))
-    except Exception as e:  # noqa: BLE001
-        logger.error(f"bot_trades.json ilegible: {e}")
-    return {"trades": []}
+    """Estricto: si el archivo existe y no se lee, levanta TradesIlegibles (ver bloqueo)."""
+    from .bloqueo import leer_trades_estricto
+    return leer_trades_estricto(TRADES)
 
 
 def _guardar(d: Dict) -> None:

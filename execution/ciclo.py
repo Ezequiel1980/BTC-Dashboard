@@ -251,6 +251,21 @@ def correr(*, saltear_horario: bool = False,
         _publicar_sin_romper(out)
         return out
 
+    # 2b — el registro de operaciones tiene que poder leerse.
+    #
+    # Si bot_trades.json existe pero está roto, el bot no sabe qué tiene abierto:
+    # seguir lo haría abrir duplicadas y el próximo guardado pisaría el historial.
+    # Se PAUSA (no latcha): cuando el archivo se repara, el ciclo siguiente sigue
+    # solo. Queda una copia del roto en bot_trades.json.ilegible.
+    try:
+        ordenes._leer_trades()
+    except Exception as e:  # noqa: BLE001
+        logger.error(f"registro de operaciones ilegible: {e!r}")
+        out.update({"ejecutado": False, "pausado": True,
+                    "motivo": f"el registro de operaciones no se puede leer: {e}"})
+        _publicar_sin_romper(out)
+        return out
+
     # 3 y 4 — reconciliación, feed, equity, degradación
     #
     # Si un dato no se pudo obtener, su condición del kill switch no se evalúa.

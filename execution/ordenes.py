@@ -81,12 +81,9 @@ def _version_config() -> Optional[str]:
 
 
 def _leer_trades() -> Dict:
-    try:
-        if TRADES.exists():
-            return json.loads(TRADES.read_text(encoding="utf-8"))
-    except Exception as e:  # noqa: BLE001
-        logger.error(f"bot_trades.json ilegible: {e}")
-    return {"trades": []}
+    """Estricto: si el archivo existe y no se lee, levanta TradesIlegibles (ver bloqueo)."""
+    from .bloqueo import leer_trades_estricto
+    return leer_trades_estricto(TRADES)
 
 
 def _guardar_trade(registro: Dict) -> None:
@@ -382,7 +379,20 @@ def _colocar_real(señal: Dict, registro: Dict, olid: str,
     resultado = resp.get("result") or {}
     registro["estado"] = "colocada"
     registro["order_id"] = resultado.get("orderId")
-    _guardar_trade(registro)
+    try:
+        _guardar_trade(registro)
+    except Exception as e:  # noqa: BLE001
+        # La orden YA está en el exchange y no se pudo anotar: se deja el
+        # registro completo en el log y se frena el bot hasta que alguien lo
+        # concilie a mano. Callarlo dejaría una posición real sin seguimiento.
+        logger.critical(f"ORDEN REAL SIN REGISTRAR ({e!r}): "
+                        + json.dumps(registro, ensure_ascii=False, default=str))
+        kill_switch.disparar(
+            f"orden real {olid} colocada pero no se pudo registrar: {e!r}",
+            {"registro": registro})
+        return {"ok": False, "modo": "LIVE", "sin_registrar": True,
+                "motivo": f"orden colocada pero no registrada: {e!r}",
+                "order_link_id": olid, "orden_id": resultado.get("orderId")}
 
     logger.info(f"ORDEN · {señal.get('symbol')} {lado} {qty} @ "
                 f"{señal.get('entry')} sl {señal.get('stop')} "
