@@ -138,9 +138,36 @@ def gating_aplica() -> bool:
     """El portón del scorecard sólo se aplica en mainnet y mientras nadie lo haya anulado a propósito."""
     return BYBIT_ENV == "mainnet" and not GATING_ANULADO
 
+def _modo_o_off(valor, donde: str) -> str:
+    """
+    Un modo que no sea exactamente OFF, PAPER o LIVE (un error de tipeo, 'PAPPER', una edición a mano de
+    bot_modos.json) NO se interpreta: se trata como OFF, que no opera, y se deja un error en el log. Antes
+    cualquier valor desconocido caía en la rama de LIVE de `puede_ejecutar` y mandaba órdenes reales.
+    Mayúsculas/minúsculas y espacios sí se toleran: 'paper' es PAPER.
+    """
+    v = str(valor).strip().upper()
+    if v in MODOS:
+        return v
+    logger.error(f"modo inválido {valor!r} en {donde}: se trata como OFF (el setup no opera)")
+    return OFF
+
+
+def _modo_defecto_desde_entorno() -> str:
+    """
+    El modo por defecto sólo puede ser OFF o PAPER. 'LIVE' como valor por defecto contradice la regla de abajo
+    (se arranca en PAPER y se sube a LIVE con un comando explícito, nunca por defecto) y haría operar con plata
+    real a todo setup que no tenga modo guardado: se rechaza y queda en OFF.
+    """
+    v = _modo_o_off(os.environ.get("BOT_MODO_DEFECTO", PAPER), "BOT_MODO_DEFECTO")
+    if v == LIVE:
+        logger.error("BOT_MODO_DEFECTO=LIVE no se admite (LIVE se fija siempre con `modo <setup> LIVE`): se trata como OFF")
+        return OFF
+    return v
+
+
 # Modo por defecto de cada setup. En demo se arranca en PAPER y se sube a
 # LIVE explícitamente; nunca al revés.
-MODO_DEFECTO = os.environ.get("BOT_MODO_DEFECTO", PAPER).upper()
+MODO_DEFECTO = _modo_defecto_desde_entorno()
 
 # TODOS los setups que existen, en un solo lugar.
 #
@@ -186,7 +213,10 @@ def _guardar_estado(estado: Dict) -> None:
 
 def modo_de(setup: str) -> str:
     por_defecto = MODO_INICIAL_SETUPS_NUEVOS.get(setup, MODO_DEFECTO)
-    return (_leer_estado().get("setups") or {}).get(setup, por_defecto)
+    guardado = (_leer_estado().get("setups") or {}).get(setup)
+    if guardado is None:
+        return por_defecto
+    return _modo_o_off(guardado, f"bot_modos.json[{setup}]")
 
 
 def fijar_modo(setup: str, modo: str, motivo: str = "manual") -> Dict:
@@ -196,9 +226,13 @@ def fijar_modo(setup: str, modo: str, motivo: str = "manual") -> Dict:
     Subir a LIVE en mainnet exige EDGE PROBABLE; el cambio se rechaza si no
     lo tiene. Bajar nunca se rechaza: siempre se puede frenar.
     """
-    modo = modo.upper()
+    modo = str(modo).strip().upper()
     if modo not in MODOS:
         return {"ok": False, "motivo": f"modo '{modo}' no existe"}
+    # Sólo se exige que el setup exista para SUBIR a LIVE: bajar (a OFF o PAPER) no se rechaza nunca, ni siquiera para un
+    # nombre raro que haya quedado guardado (siempre se tiene que poder frenar).
+    if modo == LIVE and setup not in SETUPS:
+        return {"ok": False, "motivo": f"setup '{setup}' no existe (hay {', '.join(SETUPS)})"}
 
     if modo == LIVE and gating_aplica():
         permiso = puede_ir_live(setup)
@@ -207,7 +241,7 @@ def fijar_modo(setup: str, modo: str, motivo: str = "manual") -> Dict:
 
     estado = _leer_estado()
     setups = estado.setdefault("setups", {})
-    anterior = setups.get(setup, MODO_DEFECTO)
+    anterior = modo_de(setup)
     setups[setup] = modo
 
     estado.setdefault("historial", []).append({
@@ -292,12 +326,16 @@ def revisar_degradacion() -> list:
         return []
 
     cambios = []
-    for setup, modo in (_leer_estado().get("setups") or {}).items():
-        if modo != LIVE:
+    for setup in list((_leer_estado().get("setups") or {}).keys()):
+        if modo_de(setup) != LIVE:           # con el modo normalizado: un 'live' escrito a mano también pasa por el portón
             continue
         permiso = puede_ir_live(setup)
         if not permiso["ok"]:
-            fijar_modo(setup, PAPER, f"degradación automática: {permiso['motivo']}")
+            r = fijar_modo(setup, PAPER, f"degradación automática: {permiso['motivo']}")
+            if not r.get("ok"):
+                # No debería pasar (bajar no se rechaza), pero si pasa el setup SIGUE en LIVE: que no quede dicho "bajó a PAPER".
+                logger.error(f"{setup}: la degradación a PAPER NO se aplicó ({r.get('motivo')}); sigue en LIVE")
+                continue
             cambios.append({"setup": setup, "motivo": permiso["motivo"]})
             logger.warning(f"{setup} bajó a PAPER: {permiso['motivo']}")
     return cambios
@@ -317,6 +355,11 @@ def puede_ejecutar(setup: str) -> Dict:
     if modo == PAPER:
         return {"ejecutar": True, "modo": PAPER, "real": False}
 
+    # Sólo se llega acá con LIVE (modo_de ya devuelve únicamente OFF, PAPER o LIVE). Defensa en profundidad: lo que no sea
+    # LIVE exacto no ejecuta, aunque alguien cambie modo_de.
+    if modo != LIVE:
+        return {"ejecutar": False, "modo": OFF, "motivo": f"{setup}: modo '{modo}' no reconocido"}
+
     # LIVE: en demo pasa siempre; en mainnet exige el portón.
     if not gating_aplica():
         return {"ejecutar": True, "modo": LIVE, "real": True, "entorno": BYBIT_ENV}
@@ -334,8 +377,7 @@ def resumen() -> Dict:
     setups = estado.get("setups") or {}
     return {
         "entorno": BYBIT_ENV,
-        "modos": {s: setups.get(s, MODO_INICIAL_SETUPS_NUEVOS.get(s, MODO_DEFECTO))
-                  for s in SETUPS},
+        "modos": {s: modo_de(s) for s in SETUPS},
         "gating_activo": gating_aplica(),
         "gating_anulado": GATING_ANULADO,
         "ultimos_cambios": (estado.get("historial") or [])[-5:],
