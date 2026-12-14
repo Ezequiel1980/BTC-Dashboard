@@ -1587,9 +1587,11 @@ def main() -> int:
         "symbols": [{"symbol": s} for s in existentes],
     }
     try:
-        ruta.write_text(json.dumps(indice, ensure_ascii=False, indent=1),
-                        encoding="utf-8")
-        os.chmod(ruta, 0o644)
+        # Atómica (tmp + replace): el front lee este índice para el selector de símbolos y no debe verlo a medias.
+        tmp = ruta.with_suffix(".tmp")
+        tmp.write_text(json.dumps(indice, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, ruta)
     except Exception as e:  # noqa: BLE001
         logger.warning(f"índice: {e}")
 

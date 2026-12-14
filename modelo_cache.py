@@ -67,3 +67,8 @@ def guardar(data_dir: Path, nombre: str, obj: dict) -> None:
         os.replace(tmp, d / f"{nombre}.json")
     except OSError as e:
         logger.warning(f"no se pudo guardar el caché {nombre}: {e}")
+        # Sin esto, un disco lleno dejaba un `<nombre>.<pid>.tmp` por ciclo (cada uno con otro pid) acumulándose sin límite.
+        try:
+            tmp.unlink(missing_ok=True)
+        except (OSError, NameError):
+            pass

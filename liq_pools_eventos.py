@@ -1281,9 +1281,12 @@ def main() -> int:
         ],
     }
     try:
-        (DATA_DIR / "liq_pools_eventos_index.json").write_text(
-            json.dumps(indice, ensure_ascii=False, indent=1), encoding="utf-8")
-        os.chmod(DATA_DIR / "liq_pools_eventos_index.json", 0o644)
+        # Atómica (tmp + replace) como el resto de los JSON: el front lee este índice para el selector de símbolos y no debe verlo a medias.
+        destino = DATA_DIR / "liq_pools_eventos_index.json"
+        tmp = destino.with_suffix(".tmp")
+        tmp.write_text(json.dumps(indice, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, destino)
     except Exception as e:  # noqa: BLE001
         logger.warning(f"índice: {e}")
 
