@@ -135,3 +135,45 @@ def test_publicar_estado_no_depende_de_los_topes_en_r_del_kill_switch(datos_aisl
     topes = json.loads((datos_aislados / "bot_status.json").read_text(encoding="utf-8"))["topes"]
     assert set(topes["freno_r"]) == {"piso_micro_usd", "feed_seg", "errores"}
     assert topes["pausa_pct"]["diaria_r"] == 3.0 and topes["pausa_pct"]["semanal_r"] == 8.0
+
+
+# ── Fail-open: no poder medir NO es "no hay pérdidas" ────────────────────────────────
+
+def test_registro_de_trades_roto_pausa_en_vez_de_dar_cero(datos_aislados, pausas):
+    (datos_aislados / "bot_trades.json").write_text("{ roto", encoding="utf-8")
+    r = pausas.revisar(1000.0, 900.0)
+    assert r["pausado"] is True
+    assert "no se pueden medir las pérdidas" in r["motivos"][0]
+
+
+def test_registro_roto_pausa_tambien_sin_capital(datos_aislados, pausas):
+    (datos_aislados / "bot_trades.json").write_text("", encoding="utf-8")
+    assert pausas.revisar(None)["pausado"] is True
+
+
+def test_estado_de_pausas_roto_pausa_y_no_reinicia_el_maximo(datos_aislados, pausas):
+    pausas.revisar(1000.0, 900.0)  # crea el estado con maximo 1000
+    ruta = datos_aislados / "bot_pausas.json"
+    assert ruta.exists()
+    ruta.write_text("{ roto", encoding="utf-8")
+    r = pausas.revisar(850.0, 750.0)
+    assert r["pausado"] is True and "no se pueden medir" in r["motivos"][0]
+    assert ruta.read_text(encoding="utf-8") == "{ roto"            # no lo pisó
+    assert (datos_aislados / "bot_pausas.json.ilegible").exists()  # y dejó copia
+
+
+def test_sin_archivos_todo_sigue_normal(datos_aislados, pausas):
+    """Primera corrida: no hay trades ni estado, y eso es normal."""
+    r = pausas.revisar(1000.0, 900.0)
+    assert r["pausado"] is False and r["pnl_dia_usd"] == 0.0
+
+
+def test_r_del_periodo_estricto_levanta_y_el_comun_sigue_dando_cero(datos_aislados):
+    from execution import kill_switch
+    from execution.bloqueo import TradesIlegibles
+    importlib.reload(kill_switch)
+    (datos_aislados / "bot_trades.json").write_text("{ roto", encoding="utf-8")
+    desde = datetime.now(timezone.utc) - timedelta(days=1)
+    assert kill_switch.r_del_periodo(desde) == 0.0          # para mostrar en panel/resumen
+    with pytest.raises(TradesIlegibles):
+        kill_switch.r_del_periodo(desde, estricto=True)     # para decidir pausas

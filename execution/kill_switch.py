@@ -168,19 +168,27 @@ def limpiar_errores() -> None:
 
 # ── Las revisiones ─────────────────────────────────────────────────────────
 
-def r_del_periodo(desde: datetime) -> float:
+def r_del_periodo(desde: datetime, estricto: bool = False) -> float:
     """
     Suma de R de los trades cerrados desde una fecha.
 
     Sólo los del bot: las VIRTUAL son señales que no se tomaron y frenar por
     ellas sería frenar por una hipótesis. Ver `modos.es_resultado_del_bot`.
+
+    `estricto=True` levanta en vez de devolver 0.0 si el registro no se puede leer.
     """
     from . import modos
 
-    try:
-        d = json.loads((DATA_DIR / "bot_trades.json").read_text(encoding="utf-8"))
-    except Exception:  # noqa: BLE001
-        return 0.0
+    if estricto:
+        # Quien decide una PAUSA no puede tomar "no pude leer" por "no perdí nada":
+        # levanta TradesIlegibles y que decida el que llama.
+        from .bloqueo import leer_trades_estricto
+        d = leer_trades_estricto(DATA_DIR / "bot_trades.json")
+    else:
+        try:
+            d = json.loads((DATA_DIR / "bot_trades.json").read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            return 0.0
 
     total = 0.0
     for t in d.get("trades") or []:

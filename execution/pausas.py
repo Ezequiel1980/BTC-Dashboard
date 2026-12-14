@@ -70,6 +70,36 @@ def _leer() -> Dict:
     return {}
 
 
+class EstadoIlegible(Exception):
+    """bot_pausas.json existe pero no se puede leer: el máximo histórico se perdió."""
+
+
+def _leer_estricto() -> Dict:
+    """
+    Como `_leer`, pero un archivo presente y roto levanta en vez de devolver {}.
+
+    Con {} el máximo histórico se "reinicia" al capital de hoy y el drawdown da 0:
+    la pausa por drawdown se apaga en silencio justo cuando el bot venía perdiendo.
+    """
+    if not ESTADO_PATH.exists():
+        return {}
+    try:
+        d = json.loads(ESTADO_PATH.read_text(encoding="utf-8"))
+        if not isinstance(d, dict):
+            raise ValueError("no es un objeto JSON")
+        return d
+    except Exception as e:  # noqa: BLE001
+        copia = ESTADO_PATH.with_name(ESTADO_PATH.name + ".ilegible")
+        try:
+            if not copia.exists():
+                import shutil
+                shutil.copy2(ESTADO_PATH, copia)
+        except Exception:  # noqa: BLE001
+            pass
+        logger.error(f"{ESTADO_PATH.name} ilegible ({e}); copia en {copia.name}")
+        raise EstadoIlegible(f"{ESTADO_PATH.name} ilegible: {e}") from e
+
+
 def _guardar(d: Dict) -> None:
     try:
         tmp = ESTADO_PATH.with_suffix(".tmp")
@@ -93,10 +123,9 @@ def _pnl_usd_desde(desde: datetime) -> float:
     """
     from . import modos
 
-    try:
-        d = json.loads((DATA_DIR / "bot_trades.json").read_text(encoding="utf-8"))
-    except Exception:  # noqa: BLE001
-        return 0.0
+    # Estricto: un registro ilegible NO es "no perdí nada" (levanta TradesIlegibles).
+    from .bloqueo import leer_trades_estricto
+    d = leer_trades_estricto(DATA_DIR / "bot_trades.json")
 
     total = 0.0
     for t in d.get("trades") or []:
@@ -133,7 +162,7 @@ def registrar_equity(capital_bot: Optional[float], equity_usdt: Optional[float] 
     precio del BTC y el ETH que hay en la billetera) y el del SALDO EN USDT (que sólo se
     mueve por lo que hace el bot). El drawdown que pausa las entradas usa el segundo.
     """
-    d = _leer()
+    d = _leer_estricto()
     if not capital_bot:
         return d
 
@@ -157,8 +186,8 @@ def registrar_equity(capital_bot: Optional[float], equity_usdt: Optional[float] 
 def _motivos_en_r(ahora: datetime) -> Dict:
     """Pérdida en R del día y de la semana de calendario, y los motivos de pausa si pasan el tope."""
     from . import kill_switch, modos
-    r_hoy = kill_switch.r_del_periodo(modos.inicio_del_dia(ahora))
-    r_semana = kill_switch.r_del_periodo(modos.inicio_de_semana(ahora))
+    r_hoy = kill_switch.r_del_periodo(modos.inicio_del_dia(ahora), estricto=True)
+    r_semana = kill_switch.r_del_periodo(modos.inicio_de_semana(ahora), estricto=True)
     motivos: List[str] = []
     if r_hoy <= -MAX_PERDIDA_DIARIA_R:
         motivos.append(f"pérdida diaria {r_hoy:.2f}R (tope {-MAX_PERDIDA_DIARIA_R}R): se rearma al cambiar el día")
@@ -180,6 +209,22 @@ def revisar(capital_bot: Optional[float], equity_usdt: Optional[float] = None) -
     ellas se dispara justo cuando no se puede leer la cuenta.
     """
     ahora = _ahora()
+    try:
+        return _revisar(ahora, capital_bot, equity_usdt)
+    except Exception as e:  # noqa: BLE001
+        # No poder MEDIR no es "no hay nada que pausar": se pausan las entradas
+        # hasta que se pueda medir. Se pausa, no se frena: no cierra posiciones.
+        from .bloqueo import TradesIlegibles
+        if not isinstance(e, (TradesIlegibles, EstadoIlegible)):
+            logger.error(f"pausas.revisar falló: {e!r}")
+        motivo = f"no se pueden medir las pérdidas ({e}): entradas pausadas hasta repararlo"
+        logger.error(motivo)
+        return {"pausado": True, "motivos": [motivo], "sin_evaluar": str(e),
+                "revisado_at": _ts(ahora)}
+
+
+def _revisar(ahora: datetime, capital_bot: Optional[float],
+             equity_usdt: Optional[float]) -> Dict:
     en_r = _motivos_en_r(ahora)            # no necesita el capital: se evalúa siempre
     if not capital_bot:
         return {"pausado": bool(en_r["motivos"]), "motivos": en_r["motivos"],
