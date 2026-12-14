@@ -31,10 +31,12 @@ import { BarraV } from '../components/graficos/Barra.jsx';
 const REFRESCO_MS = 30_000;
 
 /** USD con separador de miles y dos decimales, o un guion si no hay dato. */
-function fmtUsd(v) {
+// Devuelve el número con su unidad ("1.234,50 USD"): quien lo llama NO debe agregar otro " USD".
+// `dec` son los decimales (2 por defecto; las comisiones y el funding se muestran con 4).
+function fmtUsd(v, dec = 2) {
   if (v === null || v === undefined || Number.isNaN(v)) return '—';
   return `${Number(v).toLocaleString('es-AR', {
-    minimumFractionDigits: 2, maximumFractionDigits: 2,
+    minimumFractionDigits: dec, maximumFractionDigits: dec,
   })} USD`;
 }
 
@@ -165,11 +167,11 @@ function Curva({ datos, campo, color, etiqueta }) {
       <div className="mb-1 flex justify-between text-xs text-slate-500">
         <span>{etiqueta}</span>
         <span className={ultimo >= 0 ? 'text-emerald-300' : 'text-rose-300'}>
-          {campo === 'r' ? fmtR(ultimo) : `${fmtUsd(ultimo)} USD`}
+          {campo === 'r' ? fmtR(ultimo) : fmtUsd(ultimo)}
         </span>
       </div>
       <SerieSvg datos={vals} fechas={datos.map((d) => d.t)} altura={110} cero color={color} etiqueta={etiqueta}
-                formato={(v) => (campo === 'r' ? fmtR(v) : `${fmtUsd(v)} USD`)} />
+                formato={(v) => (campo === 'r' ? fmtR(v) : fmtUsd(v))} />
     </div>
   );
 }
@@ -203,11 +205,11 @@ function CurvaCuenta({ datos, campo, color, etiqueta }) {
       <div className="mb-1 flex justify-between text-xs text-slate-500">
         <span>{etiqueta}</span>
         <span className={cambio >= 0 ? 'text-emerald-300' : 'text-rose-300'}>
-          {fmtUsd(ultimo)} USD ({cambio >= 0 ? '+' : ''}{fmtUsd(cambio)})
+          {fmtUsd(ultimo)} ({cambio >= 0 ? '+' : ''}{fmtUsd(cambio)})
         </span>
       </div>
       <SerieSvg datos={vals} fechas={datos.map((d) => d.t)} altura={110} color={color} cortes={cortes} suave={false} etiqueta={etiqueta}
-                formato={(v) => `${fmtUsd(v)} USD`} />
+                formato={(v) => fmtUsd(v)} />
       {huecos.length > 0 && (
         <p className="mt-0.5 text-[length:var(--fs-2xs)] text-amber-300/70">
           Línea punteada: sin registros ({datos[huecos[0][0]].t} a {datos[huecos[0][1]].t}). La VM estuvo suspendida ~13 h
@@ -640,7 +642,7 @@ function Historial({ hs, publico, whitelist }) {
   if (!todos.length) {
     return (
       <p className="text-sm text-slate-500">
-        Todavia no hay trades cerrados de la cuenta demo.{ocultas > 0 ? ` (${ocultas} virtuales no se listan: no movieron plata.)` : ''}
+        Todavía no hay trades cerrados de la cuenta del bot.{ocultas > 0 ? ` (${ocultas} virtuales no se listan: no movieron plata.)` : ''}
       </p>
     );
   }
@@ -666,7 +668,7 @@ function Historial({ hs, publico, whitelist }) {
           {filtrados.length} de {todos.length}
         </span>
         {ocultas > 0 && (
-          <span className="self-center text-xs text-slate-500" title="Las virtuales no se ejecutaron en la cuenta demo; se miden igual en el scorecard y en las variantes de sesgo.">
+          <span className="self-center text-xs text-slate-500" title="Las virtuales no se ejecutaron en la cuenta del bot; se miden igual en el scorecard y en las variantes de sesgo.">
             · {ocultas} virtuales no se listan
           </span>
         )}
@@ -1059,28 +1061,58 @@ export default function BotPage({ real = false }) {
   };
   const [d, setD] = useState(null);
   const [error, setError] = useState(null);
+  // 404 = el archivo todavía no existe (la instancia nunca corrió): es un estado VACÍO esperado, no un error.
+  const [sinArchivo, setSinArchivo] = useState(false);
+  const [okEn, setOkEn] = useState(null);       // ISO de la última lectura correcta
+  const [intento, setIntento] = useState(0);    // subirlo fuerza una lectura inmediata (botón Reintentar)
 
   useEffect(() => {
     let vivo = true;
     const cargar = async () => {
       try {
         const r = await fetch(FUENTE, { cache: 'no-store' });
+        if (r.status === 404) {
+          if (vivo) { setSinArchivo(true); setError('HTTP 404'); }
+          return;
+        }
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        const j = await r.json();
-        if (vivo) { setD(j); setError(null); }
+        let j;
+        try {
+          j = await r.json();
+        } catch {
+          // nginx devuelve el index.html con 200 cuando falta una ruta: no es JSON.
+          throw new Error('la respuesta no es JSON (el servidor devolvió otra cosa, p. ej. una página)');
+        }
+        if (vivo) { setD(j); setError(null); setSinArchivo(false); setOkEn(new Date().toISOString()); }
       } catch (e) {
-        if (vivo) setError(e.message);
+        if (vivo) { setError(e.message); setSinArchivo(false); }
       }
     };
     cargar();
     const t = setInterval(cargar, REFRESCO_MS);
     return () => { vivo = false; clearInterval(t); };
-  }, [FUENTE]);
+  }, [FUENTE, intento]);
+  const reintentar = () => setIntento((n) => n + 1);
+
+  if (sinArchivo && !d) {
+    return (
+      <LtShell title={TITULO} activeHref={HREF}>
+        <Estado
+          tipo="vacio"
+          titulo={real ? 'La instancia real todavía no corrió' : 'El bot todavía no publicó su estado'}
+          texto={real
+            ? 'Esta página se llena sola cuando la instancia real corra por primera vez en la VM. Hace falta ~/liq-real/.env con las claves de la subcuenta y los crons de deploy/bot_real. Se vuelve a leer cada 30 s.'
+            : 'El archivo de estado todavía no existe: aparece cuando el bot corra su primer ciclo. Se vuelve a leer cada 30 s.'}
+          onReintentar={reintentar}
+        />
+      </LtShell>
+    );
+  }
 
   if (error && !d) {
     return (
       <LtShell title={TITULO} activeHref={HREF}>
-        <Estado tipo="error" titulo="No se pudo leer el estado del bot" texto="Si el bot nunca corrió, el archivo todavía no existe. La lectura se vuelve a intentar sola cada 30 s." detalle={error} />
+        <Estado tipo="error" titulo="No se pudo leer el estado del bot" texto="La lectura se vuelve a intentar sola cada 30 s." detalle={error} onReintentar={reintentar} />
       </LtShell>
     );
   }
@@ -1093,7 +1125,8 @@ export default function BotPage({ real = false }) {
     );
   }
 
-  const enDemo = d.entorno !== 'mainnet';
+  const entornoConocido = d.entorno != null && d.entorno !== '';
+  const enDemo = entornoConocido && d.entorno !== 'mainnet';
   const sc = d.scorecard || {};
   const res = d.resumen || {};
   const est = res.estadisticas || {};
@@ -1104,9 +1137,19 @@ export default function BotPage({ real = false }) {
   return (
     <LtShell title={TITULO} activeHref={HREF}>
       <div className="space-y-4">
+        {error && (
+          <Estado
+            tipo="error"
+            compacto
+            titulo="No se pudo actualizar el estado"
+            texto={`Se muestran los últimos datos recibidos${okEn ? ` (lectura de las ${new Date(okEn).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })})` : ''}. Se reintenta solo cada 30 s.`}
+            detalle={error}
+            onReintentar={reintentar}
+          />
+        )}
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-xl font-semibold text-slate-100">LIQ-Bot</h1>
+            <h2 className="text-xl font-semibold text-slate-100">{TITULO}</h2>
             <p className="text-xs text-slate-500">
               <Frescura iso={d.generado_at} cadaMin={15} /> &middot; el bot lo renueva cada 15 min, esta página lo revisa cada 30 s
               {cv.hash && (
@@ -1124,8 +1167,8 @@ export default function BotPage({ real = false }) {
               ? <Etiqueta tono="malo">FRENADO</Etiqueta>
               : <Etiqueta tono="ok">OPERANDO</Etiqueta>}
             {res.pausa?.pausado && <Etiqueta tono="alerta">ENTRADAS PAUSADAS</Etiqueta>}
-            <Etiqueta tono={enDemo ? 'alerta' : 'malo'}>
-              {enDemo ? `DEMO (${d.entorno})` : 'MAINNET'}
+            <Etiqueta tono={enDemo || !entornoConocido ? 'alerta' : 'malo'}>
+              {!entornoConocido ? 'ENTORNO DESCONOCIDO' : enDemo ? `DEMO (${d.entorno})` : 'MAINNET'}
             </Etiqueta>
             {Object.entries(d.modos || {}).map(([s, m]) => (
               <Etiqueta key={s} tono={m === 'LIVE' ? 'alerta' : 'neutro'}>
@@ -1150,11 +1193,23 @@ export default function BotPage({ real = false }) {
             </p>
             <p className="mt-1 text-sm text-rose-100/80">{d.motivo_freno}</p>
             <p className="mt-2 text-xs text-rose-200/60">
-              No se reanuda solo: hay que revisar qué lo disparó. Se levanta desde acá, con el botón, o a
-              mano desde la VM con{' '}
-              <code className="rounded bg-black/30 px-1">
-                correr_bot.sh reanudar
-              </code>.
+              No se reanuda solo: hay que revisar qué lo disparó.{' '}
+              {real ? (
+                <>
+                  Se levanta a mano desde la VM, con los chequeos, con{' '}
+                  <code className="rounded bg-black/30 px-1">
+                    correr_bot_real.sh reanudar-seguro
+                  </code>
+                  {' '}(el botón del panel es del bot demo y acá no está).
+                </>
+              ) : (
+                <>
+                  Se levanta desde acá, con el botón, o a mano desde la VM con{' '}
+                  <code className="rounded bg-black/30 px-1">
+                    correr_bot.sh reanudar
+                  </code>.
+                </>
+              )}
             </p>
             {!publico && !real && <BotonReanudar />}
           </div>
@@ -1218,8 +1273,7 @@ export default function BotPage({ real = false }) {
             ) : (
               <>
                 <p className="text-2xl font-semibold text-slate-100">
-                  {fmtUsd(res.capital?.capital_bot)}{' '}
-                  <span className="text-sm text-slate-500">USD</span>
+                  {fmtUsd(res.capital?.capital_bot)}
                 </p>
                 <ul className="mt-1 space-y-0.5 text-xs text-slate-500">
                   <li>
@@ -1277,7 +1331,7 @@ export default function BotPage({ real = false }) {
                           (en amarillo) se revalúa con el mercado: el capital sube y baja con el
                           precio del BTC y el ETH <b>aunque el bot no opere</b>. Si se mueven 10%,
                           el capital del bot cambia{' '}
-                          {fmtUsd(res.capital.composicion.capital_por_10pct)} USD.
+                          {fmtUsd(res.capital.composicion.capital_por_10pct)}.
                         </p>
                       )
                     )}
@@ -1339,7 +1393,7 @@ export default function BotPage({ real = false }) {
                       {Math.round(res.rendimiento.dias)} días · {res.rendimiento.n} operaciones ·{' '}
                       {res.rendimiento.pct_periodo >= 0 ? '+' : ''}
                       {Number(res.rendimiento.pct_periodo).toLocaleString('es-AR', { maximumFractionDigits: 2 })} % sobre{' '}
-                      {fmtUsd(res.rendimiento.base_usd)} USD
+                      {fmtUsd(res.rendimiento.base_usd)}
                     </p>
                     {res.rendimiento.muestra_corta && (
                       <p className="mt-0.5 text-amber-300">
@@ -1406,13 +1460,13 @@ export default function BotPage({ real = false }) {
                 <li>
                   comisiones:{' '}
                   <span className="text-rose-300">
-                    {fmtUsd(res.costos?.comisiones_usd, 4)} USD
+                    {fmtUsd(res.costos?.comisiones_usd, 4)}
                   </span>
                 </li>
                 <li>
                   funding:{' '}
                   <span className={(res.costos?.funding_usd ?? 0) >= 0 ? 'text-emerald-300' : 'text-rose-300'}>
-                    {fmtUsd(res.costos?.funding_usd, 4)} USD
+                    {fmtUsd(res.costos?.funding_usd, 4)}
                   </span>
                 </li>
                 <li className="pt-1">
@@ -1454,7 +1508,7 @@ export default function BotPage({ real = false }) {
         {/* 5 \u2014 Historial */}
         <Tarjeta
           titulo="Historial"
-          nota="Operaciones de la cuenta demo. Clic en una fila para ver el contexto completo de la senal. Las virtuales (la variante activa no las tomo, se miden igual para comparar las cuatro sobre la misma muestra) no se listan aca: no movieron plata; siguen en el scorecard y en Variantes de sesgo."
+          nota="Operaciones de la cuenta del bot. Clic en una fila para ver el contexto completo de la senal. Las virtuales (la variante activa no las tomo, se miden igual para comparar las cuatro sobre la misma muestra) no se listan aca: no movieron plata; siguen en el scorecard y en Variantes de sesgo."
         >
           <Historial hs={d.historial} publico={publico}
                      whitelist={d.whitelist?.whitelist} />
@@ -1479,8 +1533,8 @@ export default function BotPage({ real = false }) {
                          etiqueta="equity total (incluye BTC y ETH)" />
           </div>
           <p className="mt-1 text-[length:var(--fs-2xs)] text-slate-500">
-            Si el equity total baja pero el saldo USDT no, el cambio es de precio (BTC/ETH de la billetera
-            demo), no del bot.
+            Si el equity total baja pero el saldo USDT no, el cambio es de precio (BTC/ETH de la billetera),
+            no del bot.
           </p>
           <div className="mt-4">
             <p className="mb-1 text-xs uppercase tracking-wide text-slate-500">
@@ -1559,7 +1613,9 @@ export default function BotPage({ real = false }) {
           nota={
             d.gating_activo
               ? 'En mainnet un setup sólo puede estar en LIVE con EDGE PROBABLE y un intervalo de confianza que no cruce el cero. Si baja, vuelve solo a PAPER.'
-              : 'En demo el portón no aplica: el objetivo acá es juntar muestra con ejecución real. El gating está implementado y testeado para cuando pase a mainnet.'
+              : d.gating_anulado
+                ? 'El portón del scorecard está anulado en esta instancia (decisión del dueño): opera LIVE aunque el edge no esté probado. La evidencia de abajo sirve para juzgar los resultados a mano.'
+                : 'En demo el portón no aplica: el objetivo acá es juntar muestra con ejecución real. El gating está implementado y testeado para cuando pase a mainnet.'
           }
         >
           {Object.keys(sc).length === 0 ? (

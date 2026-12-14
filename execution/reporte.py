@@ -130,22 +130,50 @@ RENDIMIENTO_MUESTRA_DIAS = 90    # por debajo de esto, o de N_MUESTRA operacione
 RENDIMIENTO_MUESTRA_N = 100
 
 
+def _base_en(desde: datetime, filas: List[Dict]) -> Optional[Dict]:
+    """
+    Capital (saldo en USDT) con el que se mide el rendimiento: el de la primera fila del historial a partir de
+    `desde` (la apertura del primer trade). Si el historial es más viejo que el primer trade se usa la fila más
+    cercana por delante; si ya no hay ninguna posterior, la última con saldo. Devuelve {"usdt", "ts"} o None.
+    """
+    anterior = None
+    for r in sorted(filas, key=lambda r: r.get("ts") or ""):
+        u, ts = r.get("usdt"), _parsear(r.get("ts"))
+        if not u or not ts or u <= 0:
+            continue
+        if ts >= desde:
+            return {"usdt": float(u), "ts": r["ts"]}
+        anterior = {"usdt": float(u), "ts": r["ts"]}
+    return anterior
+
+
 def rendimiento_anual(trades: List[Dict], pnl_usd: float, base_usd: Optional[float],
-                      ahora: Optional[datetime] = None) -> Optional[Dict]:
+                      ahora: Optional[datetime] = None,
+                      filas_historial: Optional[List[Dict]] = None) -> Optional[Dict]:
     """
     Ritmo anual aritmético con lo medido hasta hoy: P&L / capital inicial, llevado a 365 días.
 
     Es una extrapolación lineal SIN reinversión, no una predicción: supone que el próximo año
     rinde igual que el período medido. `trades` son los reales ya cerrados; `desde` es la apertura
     del primero. Devuelve None si no hay base de capital ni operaciones.
+
+    La base es `base_usd` si se pasa; si no, el saldo del historial en el momento de `desde` (ver `_base_en`),
+    para que el capital y la ventana midan lo mismo y el porcentaje no se infle si el historial arrancó tarde.
     """
     ahora = ahora or _ahora()
     inicios = [_parsear(t.get("abierto_at")) for t in trades
                if t.get("estado") == "cerrado" and t.get("r_multiple") is not None]
     inicios = [i for i in inicios if i]
-    if not inicios or not base_usd or base_usd <= 0:
+    if not inicios:
         return None
     desde = min(inicios)
+    base_ts = None
+    if base_usd is None and filas_historial:
+        b = _base_en(desde, filas_historial)
+        if b:
+            base_usd, base_ts = b["usdt"], b["ts"]
+    if not base_usd or base_usd <= 0:
+        return None
     dias = max((ahora - desde).total_seconds() / 86400, 0.0)
     pct = 100.0 * pnl_usd / base_usd
     disponible = dias >= RENDIMIENTO_MIN_DIAS
@@ -154,6 +182,7 @@ def rendimiento_anual(trades: List[Dict], pnl_usd: float, base_usd: Optional[flo
         "dias": round(dias, 1),
         "n": len(inicios),
         "base_usd": round(base_usd, 2),
+        "base_ts": base_ts,
         "pnl_usd": round(pnl_usd, 2),
         "pct_periodo": round(pct, 2),
         "anual_pct": round(pct * 365.0 / dias, 1) if disponible else None,
@@ -163,14 +192,9 @@ def rendimiento_anual(trades: List[Dict], pnl_usd: float, base_usd: Optional[flo
     }
 
 
-def _base_capital_inicial() -> Optional[float]:
-    """Saldo en USDT del primer registro del historial: el capital con el que arrancó el bot."""
+def _historial_equity() -> List[Dict]:
     from . import pausas
-    for r in pausas.historial():
-        u = r.get("usdt")
-        if u:
-            return float(u)
-    return None
+    return pausas.historial()
 
 
 def _drawdown(rs: List[float]) -> Dict:
@@ -277,7 +301,7 @@ def resumen() -> Dict:
             "mes": _periodo(trades, ahora - timedelta(days=30)),
             "total": total,
         },
-        "rendimiento": rendimiento_anual(trades, pnl_bruto, _base_capital_inicial(), ahora),
+        "rendimiento": rendimiento_anual(trades, pnl_bruto, None, ahora, _historial_equity()),
         "estadisticas": {
             "trades": len(cerrados),
             "ganadores": len(ganadores),
