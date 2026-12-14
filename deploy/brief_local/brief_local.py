@@ -117,6 +117,8 @@ def main() -> int:
                 break
             except Exception as e:  # noqa: BLE001 - se informa y se reintenta, no se importa nada a medias
                 log(f"no se pudo extraer el brief: {e}")
+                # Se guarda la salida cruda para diagnosticar después (14/12: 6 fallos seguidos sin causa visible).
+                (DIR / f"fallo_{datetime.now():%Y%m%d_%H%M%S}_{intento}.jsonl").write_text(r.stdout, encoding="utf-8")
         if intento < INTENTOS:
             time.sleep(PAUSA_INTENTOS)
     if brief is None:
