@@ -45,6 +45,7 @@
   ["vm/liq-collector/brief_importar.py", "liq", "brief_importar.py"],
   ["vm/liq-collector/brief_desde_html.py", "liq", "brief_desde_html.py"],
   ["correr_bot.sh", "liq", "correr_bot.sh"],
+  ["correr_bot_real.sh", "liq", "correr_bot_real.sh"],
   ["correr_sombra.sh", "liq", "correr_sombra.sh"],
   ["deploy/escanear_secretos.py", "liq", "escanear_secretos.py"],
   ["estrategias.py", "liq", "estrategias.py"],
@@ -111,6 +112,6 @@
   {"repo": "bot_cron.sh", "destino": "liq", "ruta": "bot_cron.sh", "motivo": "No se usa (el crontab llama a correr_bot.sh) y ejecutarlo borra las líneas de correr_bot.sh. La copia de la VM es vieja a propósito: no subirla."},
   {"repo": "btc_cycle/collector.py", "destino": "ciclo", "ruta": "collector.py", "motivo": "La VM usa la versión SIN binance_cliente: en btc-cycle-collector no existe ese módulo. Subir la del repo rompería el colector."}
  ],
- "protegidos": ["execution/*", "signals/*", "bot_*.py", "correr_bot.sh", "correr_sombra.sh", "sombra_*.py", "h72_sombra.py", "tendencia_*.py", "carry_sombra.py", "transversal_estudio.py", "gestion_salidas_test.py", "mae_estudio.py", "starter_somosbulls_test.py", "scorecard_bot.py", "no_llenadas.py", "liq_pools_eventos.py", "liq_pools_eventos_render.py", "modelo_cache.py", "mapa_largo_generar.py", "mapa_largo_prototipo.py", "simbolos_mapa.py", "validacion.py"],
+ "protegidos": ["execution/*", "signals/*", "bot_*.py", "correr_bot.sh", "correr_bot_real.sh", "correr_sombra.sh", "sombra_*.py", "h72_sombra.py", "tendencia_*.py", "carry_sombra.py", "transversal_estudio.py", "gestion_salidas_test.py", "mae_estudio.py", "starter_somosbulls_test.py", "scorecard_bot.py", "no_llenadas.py", "liq_pools_eventos.py", "liq_pools_eventos_render.py", "modelo_cache.py", "mapa_largo_generar.py", "mapa_largo_prototipo.py", "simbolos_mapa.py", "validacion.py"],
  "protegidos_motivo": "Bot, motor y sombras están congelados hasta sus veredictos; el modelo del mapa debe ser idéntico byte a byte (qa/modelo_identico.py). Cambiarlos exige --incluir-protegidos."
 }

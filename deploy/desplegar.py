@@ -133,13 +133,41 @@ def bloqueados_por_proteccion(plan: dict, incluir_protegidos: bool) -> List[str]
     return sorted(e["repo"] for e in plan["actualizar"] + plan["nuevo"] if e["protegido"])
 
 
+# Líneas del crontab de la VM que son de la instancia REAL del bot (correr_bot_real.sh, datos en ~/liq-real). No viven en
+# deploy/crontab.vm: se agregan a mano cuando la instancia real se habilita (ver deploy/bot_real/crontab-bot-real.txt). Sin esta
+# protección, `--cron` reemplazaba TODO el crontab por crontab.vm y las borraba: el bot real dejaba de correr sin ningún aviso.
+MARCAS_CRON_REAL = ("correr_bot_real.sh", "/liq-real/", "liq-real-")
+
+
+def es_cron_real(linea: str) -> bool:
+    return any(m in linea for m in MARCAS_CRON_REAL)
+
+
+def _lineas_cron(t: str) -> List[str]:
+    return [l.strip() for l in t.splitlines() if l.strip() and not l.strip().startswith("#")]
+
+
+def crons_reales(actual: str) -> List[str]:
+    """Las líneas de cron de la instancia real que hay hoy en la VM (se preservan al instalar)."""
+    return [l for l in _lineas_cron(actual) if es_cron_real(l)]
+
+
 def diferencias_crontab(actual: str, deseado: str) -> dict:
-    """Compara líneas de cron (sin comentarios ni vacías, sin importar el orden)."""
-    def lineas(t: str) -> List[str]:
-        return [l.strip() for l in t.splitlines() if l.strip() and not l.strip().startswith("#")]
-    a, d = lineas(actual), lineas(deseado)
-    return {"solo_en_vm": sorted(set(a) - set(d)), "solo_en_archivo": sorted(set(d) - set(a)),
+    """Compara líneas de cron (sin comentarios ni vacías, sin importar el orden). Las de la instancia real no cuentan como
+    "sólo en la VM": son esperadas y se preservan."""
+    a, d = _lineas_cron(actual), _lineas_cron(deseado)
+    return {"solo_en_vm": sorted({l for l in a if not es_cron_real(l)} - set(d)), "solo_en_archivo": sorted(set(d) - set(a)),
             "duplicadas_en_vm": sorted({l for l in a if a.count(l) > 1})}
+
+
+def crontab_a_instalar(actual: str, deseado: str) -> str:
+    """crontab.vm más, al final, las líneas de la instancia real que ya estaban en la VM (para no borrarlas)."""
+    ya = set(_lineas_cron(deseado))
+    reales = [l for l in crons_reales(actual) if l not in ya]
+    if not reales:
+        return deseado
+    cabecera = "# --- instancia REAL del bot: líneas preservadas de la VM (no se gestionan desde crontab.vm) ---"
+    return deseado.rstrip("\n") + "\n" + cabecera + "\n" + "\n".join(reales) + "\n"
 
 
 # ───────────────────────────── transporte ─────────────────────────────
@@ -259,6 +287,8 @@ def _imprimir(plan: dict, bloqueados: List[str], cron: Optional[dict]) -> None:
         print("\nCRONTAB vs deploy/crontab.vm:")
         if not (cron["solo_en_vm"] or cron["solo_en_archivo"] or cron["duplicadas_en_vm"]):
             print("  idéntico")
+        if cron.get("reales_en_vm"):
+            print(f"  ({len(cron['reales_en_vm'])} línea(s) de la instancia REAL: se preservan, no se tocan)")
         for k, t in (("solo_en_vm", "sólo en la VM"), ("solo_en_archivo", "sólo en el archivo"), ("duplicadas_en_vm", "duplicadas en la VM")):
             for l in cron[k]:
                 print(f"  {t}: {l}")
@@ -286,6 +316,8 @@ def main(argv: Optional[List[str]] = None, fabrica=None) -> int:
         vm_hashes, inventario = vm.leer_estado(pedidos)
         plan = armar_plan(man["items"], man["excluidos"], repo_hashes, vm_hashes, inventario, a.solo)
         cron = diferencias_crontab(vm.crontab(), CRONTAB_VM.read_text(encoding="utf-8")) if CRONTAB_VM.exists() else None
+        if cron is not None:
+            cron["reales_en_vm"] = crons_reales(vm.crontab())
     except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 2
@@ -322,7 +354,11 @@ def main(argv: Optional[List[str]] = None, fabrica=None) -> int:
         print(f"\nBackup de lo reemplazado en la VM: ~/{backup}/")
     if a.cron and CRONTAB_VM.exists() and hay_cron:
         try:
-            vm.instalar_crontab(CRONTAB_VM.read_text(encoding="utf-8"), f"crontab.bak-{sello}")
+            deseado = CRONTAB_VM.read_text(encoding="utf-8")
+            actual = vm.crontab()
+            vm.instalar_crontab(crontab_a_instalar(actual, deseado), f"crontab.bak-{sello}")
+            if crons_reales(actual):
+                print(f"  OK    {len(crons_reales(actual))} línea(s) de cron de la instancia REAL preservadas")
             de = diferencias_crontab(vm.crontab(), CRONTAB_VM.read_text(encoding="utf-8"))
             if de["solo_en_vm"] or de["solo_en_archivo"]:
                 print("  ERROR el crontab instalado no coincide con deploy/crontab.vm", file=sys.stderr)

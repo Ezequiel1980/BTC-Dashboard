@@ -231,9 +231,53 @@ def test_el_manifiesto_real_es_valido():
     real = Path(__file__).resolve().parent.parent
     man = D.cargar_manifiesto(real / "deploy" / "manifiesto.json", real)
     repos = {i["repo"]: i for i in man["items"]}
-    for ruta in ("execution/ciclo.py", "signals/motor.py", "bot_signals.py", "correr_bot.sh", "liq_pools_eventos.py", "mapa_largo_generar.py", "validacion.py"):
+    for ruta in ("execution/ciclo.py", "signals/motor.py", "bot_signals.py", "correr_bot.sh", "correr_bot_real.sh", "liq_pools_eventos.py", "mapa_largo_generar.py", "validacion.py"):
         assert repos[ruta]["protegido"], ruta
     for ruta in ("vm/home/healthcheck.py", "vm/liq-collector/contexto_macro.py", "vm/liq-collector/archivar_mapa_largo.py", "qa/captura.py"):
         assert ruta in repos and not repos[ruta]["protegido"], ruta
     assert "bot_cron.sh" not in repos and "btc_cycle/collector.py" not in repos             # excluidos con motivo
     assert all(e["motivo"] for e in man["excluidos"])
+
+
+# ── Crons de la instancia REAL: `--cron` no puede borrarlos ──────────────────────────────
+
+REAL1 = "14,29,44,59 * * * * flock -n /tmp/liq-real-senales.lock -c '/home/ubuntu/liq-collector/correr_bot_real.sh senales >> /home/ubuntu/liq-real/bot_signals.log 2>&1'"
+REAL2 = "12,27,42,57 * * * * flock -n /tmp/liq-real-ciclo.lock -c '/home/ubuntu/liq-collector/correr_bot_real.sh ciclo >> /home/ubuntu/liq-real/bot.log 2>&1'"
+DEMO = "3-58/5 * * * * timeout 300 /home/ubuntu/liq-collector/correr_bot.sh vencidas >> /home/ubuntu/liq-collector/bot_vencidas.log 2>&1"
+
+
+def test_aplicar_cron_preserva_las_lineas_de_la_instancia_real(entorno):
+    vm = vm_igual()
+    vm.cron = f"* * * * * uno\n9 9 * * * extra\n{REAL1}\n{REAL2}\n"
+    assert correr(["--aplicar", "--cron"], vm, entorno) == 0
+    assert REAL1 in vm.cron and REAL2 in vm.cron                  # no se borraron
+    assert "9 9 * * * extra" not in vm.cron                       # lo demás sigue gestionado por crontab.vm
+    assert "5 * * * * dos" in vm.cron
+    assert vm.cron_backup[1].count("correr_bot_real.sh") == 2     # y el crontab anterior quedó respaldado entero
+
+
+def test_las_lineas_reales_no_cuentan_como_deriva(entorno):
+    """Si sólo difieren las reales, el plan no pide reinstalar el crontab ni marca 'sólo en la VM'."""
+    vm = vm_igual()
+    vm.cron = f"* * * * * uno\n5 * * * * dos\n{REAL1}\n"
+    assert correr(["--aplicar", "--cron"], vm, entorno) == 0 and vm.cron_backup is None
+    d = D.diferencias_crontab(vm.cron, (entorno[1] / "crontab.vm").read_text())
+    assert d["solo_en_vm"] == [] and d["solo_en_archivo"] == []
+
+
+def test_el_cron_del_bot_demo_no_se_confunde_con_el_real(entorno):
+    """correr_bot.sh (demo) NO es una marca de la instancia real: si no está en crontab.vm, se saca como siempre."""
+    assert not D.es_cron_real(DEMO) and D.es_cron_real(REAL1) and D.es_cron_real(REAL2)
+    vm = vm_igual()
+    vm.cron = f"* * * * * uno\n5 * * * * dos\n{DEMO}\n"
+    assert correr(["--aplicar", "--cron"], vm, entorno) == 0
+    assert DEMO not in vm.cron
+
+
+def test_crontab_a_instalar():
+    deseado = "# c\na\nb\n"
+    assert D.crontab_a_instalar("a\n", deseado) == deseado                        # sin reales: igual que antes
+    out = D.crontab_a_instalar(f"a\n{REAL1}\n", deseado)
+    assert out.startswith(deseado.rstrip("\n")) and out.rstrip("\n").endswith(REAL1) and "preservadas" in out
+    # si crontab.vm ya la trae, no se duplica
+    assert D.crontab_a_instalar(f"{REAL1}\n", deseado + REAL1 + "\n").count(REAL1) == 1

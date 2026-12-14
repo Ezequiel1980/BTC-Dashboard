@@ -5,7 +5,7 @@
 # Uso:
 #   bash deploy/deploy.sh                      # deploy completo
 #   VM_HOST=otra-vm bash deploy/deploy.sh      # a otra máquina
-#   bash deploy/deploy.sh --web-only           # sólo el front, sin tocar nginx
+#   bash deploy/deploy.sh --web-only           # SOLO el front: no toca nginx, ni el código de la VM, ni el crontab
 #
 # Qué hace:
 #   1. Buildea web/ localmente
@@ -55,9 +55,13 @@ fuente() {
 
 SKIP_NGINX=0
 FORCE_NGINX=0
+# --web-only: SOLO el front. No sube código de la VM (bot, motor, informe, sombras) ni toca el crontab. Antes sólo omitía nginx y los
+# daemons, y de todas formas copiaba signals/ y execution/ enteros y reescribía el crontab: un "deploy del front" podía poner en
+# producción un cambio sin commitear del bot congelado.
+WEB_ONLY=0
 for arg in "$@"; do
     case "$arg" in
-        --web-only) SKIP_NGINX=1 ;;
+        --web-only) SKIP_NGINX=1; WEB_ONLY=1 ;;
         --nginx)    FORCE_NGINX=1 ;;
         *) echo "Argumento desconocido: $arg" >&2; exit 1 ;;
     esac
@@ -513,6 +517,11 @@ if [ "${SKIP_NGINX}" -eq 0 ]; then
     $SSH "cd ${COLLECTOR_DIR} && ./venv/bin/python3 liq_heatmap.py >> ${COLLECTOR_DIR}/liq_heatmap.log 2>&1"         && echo "      primera corrida OK"         || echo "      ⚠ la primera corrida falló — ver ${COLLECTOR_DIR}/liq_heatmap.log"
 fi
 
+if [ "${WEB_ONLY}" -eq 1 ]; then
+    echo ""
+    echo "[3e-3g/5] código de la VM y crontab: omitidos (--web-only). Para subirlos: deploy.sh sin --web-only, o deploy/desplegar.py."
+else
+
 # --- 3e. LIQ-Bot (signals/ + execution/) --------------------------------------
 # El bot NO se instala en cron acá. Se sube el código y se corren los tests; el
 # cron del ciclo se habilita aparte, a mano, porque empezar a ejecutar órdenes
@@ -735,6 +744,7 @@ $SSH "
     [ -s /tmp/cron_con_flock.txt ] && [ \"\$(wc -l < /tmp/cron_con_flock.txt)\" = \"\$(wc -l < ~/crontab-antes-flock.bak)\" ]         && crontab /tmp/cron_con_flock.txt && echo '      crontab con candados' || echo '      ⚠ crontab sin cambios (el filtro no devolvió lo esperado)'
     rm -f /tmp/cron_flock.py /tmp/cron_con_flock.txt
 "
+fi
 
 echo "[4/5] Ajustando permisos de lectura para nginx..."
 $SSH "
