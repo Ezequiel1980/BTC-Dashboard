@@ -260,6 +260,36 @@ def colocar(señal: Dict, permiso: Dict) -> Dict:
     return _colocar_real(señal, registro, olid, permiso)
 
 
+def _es_incierta(resp: Dict) -> bool:
+    """True si no sabemos si el exchange procesó el pedido (no hubo un rechazo explícito)."""
+    if resp.get("ok"):
+        return False
+    if resp.get("código") is not None and int(resp.get("http") or 200) < 500:
+        return False  # el exchange contestó con un retCode: rechazo claro
+    # Sin credenciales nunca se mandó nada: no hay nada que confirmar.
+    return not str(resp.get("motivo", "")).startswith("sin credenciales")
+
+
+def _consultar_por_link_id(symbol, olid: str) -> Dict:
+    """
+    Pregunta al exchange si existe una orden con ese orderLinkId.
+    {"consulta_ok": bool, "existe": bool, "orderId": str|None}. Mira las órdenes
+    recientes (realtime incluye las ya llenadas/canceladas) y, si no está, el historial.
+    """
+    from signals import bybit_auth
+
+    ok = False
+    for ruta in ("/v5/order/realtime", "/v5/order/history"):
+        r = bybit_auth.get(ruta, {"category": "linear", "symbol": symbol, "orderLinkId": olid})
+        if not r.get("ok"):
+            continue
+        ok = True
+        for o in (r.get("result") or {}).get("list") or []:
+            if o.get("orderLinkId") == olid:
+                return {"consulta_ok": True, "existe": True, "orderId": o.get("orderId")}
+    return {"consulta_ok": ok, "existe": False, "orderId": None}
+
+
 def _colocar_real(señal: Dict, registro: Dict, olid: str,
                   permiso: Dict) -> Dict:
     from signals import bybit_auth
@@ -302,6 +332,39 @@ def _colocar_real(señal: Dict, registro: Dict, olid: str,
         cuerpo["tpTriggerBy"] = "MarkPrice"
 
     resp = bybit_auth.post("/v5/order/create", cuerpo)
+
+    # RESPUESTA INCIERTA (timeout, corte, respuesta que no es JSON, HTTP 5xx): el
+    # exchange pudo haber recibido y ejecutado la orden aunque nosotros no
+    # lo sepamos. Marcarla "fallida" sin mirar deja una posición real que el bot
+    # no sigue. Se pregunta por el orderLinkId antes de decidir.
+    incierta = False
+    if not resp.get("ok") and _es_incierta(resp):
+        estado_ex = _consultar_por_link_id(señal.get("symbol"), olid)
+        if estado_ex.get("existe"):
+            logger.warning(f"orden {olid}: sin respuesta al crear, pero el exchange SÍ la tiene "
+                           f"({estado_ex.get('orderId')}); se registra como colocada")
+            resp = {"ok": True, "result": {"orderId": estado_ex.get("orderId")}}
+            registro["confirmada_tras_incierto"] = True
+        elif estado_ex.get("consulta_ok"):
+            registro["incierta_descartada"] = resp.get("motivo")  # confirmado: no existe
+        else:
+            incierta = True
+
+    if incierta:
+        # No se pudo confirmar ni descartar. Se deja como colocada para que el
+        # seguimiento la resuelva contra el exchange (la cancela si no existe,
+        # la sigue si existe) y se cuenta como error para el kill switch.
+        motivo = resp.get("motivo") or "respuesta incierta"
+        registro["estado"] = "colocada"
+        registro["sin_confirmar"] = True
+        registro["error"] = motivo
+        _guardar_trade(registro)
+        kill_switch.registrar_error(
+            f"{señal.get('symbol')} {señal.get('side')}: {motivo} (orden sin confirmar)")
+        logger.error(f"orden {olid} SIN CONFIRMAR · {señal.get('symbol')}: {motivo}; "
+                     "queda registrada para que el seguimiento la resuelva")
+        return {"ok": False, "modo": "LIVE", "motivo": f"{motivo} (sin confirmar)",
+                "sin_confirmar": True}
 
     if not resp.get("ok"):
         motivo = resp.get("motivo") or "error desconocido"
