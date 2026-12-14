@@ -91,7 +91,32 @@ export function moverAncla(d, anclaId, punto) {
   } else {
     poner(i, punto);
   }
+  // Una posición sólo tiene sentido con el orden stop < entrada < objetivo (long) o al revés (short): arrastrando una
+  // manija al otro lado de la entrada el R:R seguía pareciendo válido (usa valores absolutos). Si el arrastre rompe
+  // el orden, el precio de esa manija no se mueve (el tiempo sí).
+  if (d.type === 'posicion' && pts.length >= 3 && !ordenValido(d.side, pts[0].price, pts[1].price, pts[2].price)) {
+    pts[i].price = d.points[i].price;
+  }
   return { ...d, points: pts };
+}
+
+/**
+ * ¿Es un dibujo guardado utilizable? Lo que viene de localStorage puede estar viejo, a medio escribir o editado a mano:
+ * un elemento sin `points` (o con un punto sin tiempo/precio) tiraba un TypeError dentro del pintado de lightweight-charts
+ * y dejaba el gráfico roto también después de recargar. Sólo se mira la forma; el tipo lo resuelve el dibujo.
+ */
+export function dibujoValido(d) {
+  if (!d || typeof d !== 'object' || typeof d.id !== 'string' || !d.id || typeof d.type !== 'string' || !d.type) return false;
+  if (!Array.isArray(d.points) || d.points.length === 0) return false;
+  return d.points.every((p) => p && typeof p === 'object'
+    && Number.isFinite(p.price)
+    && ((typeof p.time === 'number' && Number.isFinite(p.time)) || (typeof p.time === 'string' && p.time !== '')));
+}
+
+/** ¿Es coherente el orden de precios de una posición? `side` 'short' invierte el de 'long'. */
+export function ordenValido(side, entrada, objetivo, stop) {
+  if (![entrada, objetivo, stop].every(Number.isFinite)) return false;
+  return side === 'short' ? objetivo < entrada && entrada < stop : stop < entrada && entrada < objetivo;
 }
 
 /**

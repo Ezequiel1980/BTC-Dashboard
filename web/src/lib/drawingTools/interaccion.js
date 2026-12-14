@@ -31,13 +31,15 @@ export function instalarEdicion({
     return { x: ev.clientX - r.left, y: ev.clientY - r.top };
   };
 
-  const aTP = (x, y) => {
+  // `conIman` = false cuando se MUEVE el cuerpo de un dibujo: el imán engancha cada punto a su vela por separado y deformaba
+  // la figura (cambiaba la pendiente de una línea y el R:R de una posición). El imán sólo vale al poner o al arrastrar una manija.
+  const aTP = (x, y, conIman = true) => {
     const chart = getChart(), series = getSeries();
     if (!chart || !series) return null;
     const time = chart.timeScale().coordinateToTime(x);
     let price = series.coordinateToPrice(y);
     if (time === null || price === null) return null;
-    if (getIman()) {
+    if (conIman && getIman()) {
       price = imanPrecio(velaMasCercana(getVelas(), time), price, (p) => series.priceToCoordinate(p));
     }
     return { time, price };
@@ -111,7 +113,7 @@ export function instalarEdicion({
         const p = aTP(x, y);
         if (p) nuevo = moverAncla(drag.original, drag.anclaId, p);
       } else if (drag.ptsOrigen) {
-        nuevo = trasladar(drag.original, drag.ptsOrigen, x - drag.x0, y - drag.y0, aTP);
+        nuevo = trasladar(drag.original, drag.ptsOrigen, x - drag.x0, y - drag.y0, (px, py) => aTP(px, py, false));
       }
       if (nuevo) {
         drag.ultimo = nuevo;

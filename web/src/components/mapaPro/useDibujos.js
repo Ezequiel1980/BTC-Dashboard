@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { nuevoId } from '../../lib/drawingTools/edicion.js';
+import { dibujoValido, nuevoId } from '../../lib/drawingTools/edicion.js';
 
 /**
  * El estado de las herramientas de dibujo de Mapa Pro: la MISMA lógica que el mapa principal (LiquidationChart.jsx) —lista de dibujos, selección, herramienta
@@ -73,7 +73,8 @@ export function useDibujos(simbolo) {
       const crudo = window.localStorage.getItem(`liqmap.dibujos.${simbolo}`);
       if (crudo) lista = JSON.parse(crudo);
     } catch { /* sin almacenamiento se arranca vacío */ }
-    const limpia = Array.isArray(lista) ? lista : [];
+    // Sólo los dibujos con forma válida: uno corrupto no debe romper el pintado (ver dibujoValido).
+    const limpia = Array.isArray(lista) ? lista.filter(dibujoValido) : [];
     const r = refs.current;
     r.dibujos = limpia; r.pasado = []; r.futuro = [];
     setDibujos(limpia);

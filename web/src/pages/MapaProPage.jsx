@@ -75,7 +75,10 @@ export default function MapaProPage() {
   const [datos, setDatos] = useState(null);
   const [velas, setVelas] = useState([]);
   const [origenVelas, setOrigenVelas] = useState(null);
-  const [error, setError] = useState(null);
+  // Dos orígenes de error independientes: que las velas carguen bien no debe borrar el aviso del modelo (ni al revés).
+  const [errorModelo, setErrorModelo] = useState(null);
+  const [errorVelas, setErrorVelas] = useState(null);
+  const error = errorModelo || errorVelas;
   const [hud, setHud] = useState({ ms: 0, fps: 0, columnas: 0, filas: 0 });
   const [estilo, setEstilo] = useState(() => { try { return window.localStorage.getItem('lt.mapaPro.estilo') === 'clasico' ? 'clasico' : 'terminal'; } catch { return 'terminal'; } });
   const [mostrarNiveles, setMostrarNiveles] = useState(estilo !== 'terminal');
@@ -127,7 +130,7 @@ export default function MapaProPage() {
     let ultimaCarga = 0;
     let conMarca = false;
     setDatos(null);
-    setError(null);
+    setErrorModelo(null);
     const pedir = () => {
       if (!conMarca && ultimaCarga && Date.now() - ultimaCarga < POLL_MODELO_SIN_ETAG_MS) return;
       return fetch(`/api/liq-eventos-${cfg.simbolo}.json`, { cache: 'no-cache' })
@@ -136,12 +139,13 @@ export default function MapaProPage() {
           const marca = r.headers.get('etag') || r.headers.get('last-modified');
           conMarca = !!marca;
           ultimaCarga = Date.now();
+          if (vivo) setErrorModelo(null);                              // contestó bien (aunque sea 304): un corte pasajero no queda pegado
           if (marca && marca === ultimaMarca) return null;            // no cambió: no se procesa
           ultimaMarca = marca;
           return r.json();
         })
-        .then((j) => { if (vivo && j) { setDatos(j); setError(null); } })
-        .catch((e) => { if (vivo) setError(`no se pudo leer el mapa de ${cfg.simbolo}: ${e.message}`); });
+        .then((j) => { if (vivo && j) setDatos(j); })
+        .catch((e) => { if (vivo) setErrorModelo(`no se pudo leer el mapa de ${cfg.simbolo}: ${e.message}`); });
     };
     pedir();
     const id = window.setInterval(pedir, POLL_MODELO_MS);
@@ -149,22 +153,34 @@ export default function MapaProPage() {
   }, [cfg.simbolo]);
 
   const tf = datos?.timeframes?.[cfg.tf] ?? null;
+  // El reloj de la página: sin esto `enVivo` sólo se evaluaba al llegar un modelo nuevo y, con la VM caída, seguía en true
+  // pasadas las 3 h (precio vivo aplicado sobre un mapa viejo y el aviso de datos viejos nunca aparecía).
+  const [ahora, setAhora] = useState(() => Date.now());
+  useEffect(() => { const id = window.setInterval(() => setAhora(Date.now()), 60_000); return () => window.clearInterval(id); }, []);
   const enVivo = useMemo(() => {
     const t = Date.parse(datos?.generado_at ?? '');
-    return Number.isFinite(t) && Date.now() - t < FRESCO_MS;
-  }, [datos]);
+    return Number.isFinite(t) && ahora - t < FRESCO_MS;
+  }, [datos, ahora]);
 
   // las velas: las del archivo de la VM (como el mapa principal); se releen cada minuto si el modelo es fresco
+  // Dos efectos a propósito: cambiar de símbolo o timeframe VACÍA el gráfico y carga; pasar de "viejo" a "en vivo" (o al revés)
+  // sólo enciende o apaga el refresco, sin vaciar las velas (antes parpadeaba y pedía el archivo dos veces).
+  const pedirVelas = useCallback((activo) => cargarVelas({ simbolo: cfg.simbolo, tf: cfg.tf })
+    .then((v) => { if (activo.vivo) { setVelas(precioTickRef.current ? aplicarTick(v, precioTickRef.current, Math.floor(Date.now() / 1000), SEG_TF[cfg.tf]) : v); setOrigenVelas('vm'); setErrorVelas(null); } })
+    .catch((e) => { if (activo.vivo) setErrorVelas(`no se pudieron leer las velas: ${e.message}`); }), [cfg.simbolo, cfg.tf]);
   useEffect(() => {
-    let vivo = true;
-    const pedir = () => cargarVelas({ simbolo: cfg.simbolo, tf: cfg.tf })
-      .then((v) => { if (vivo) { setVelas(precioTickRef.current ? aplicarTick(v, precioTickRef.current, Math.floor(Date.now() / 1000), SEG_TF[cfg.tf]) : v); setOrigenVelas('vm'); } })
-      .catch((e) => { if (vivo) setError(`no se pudieron leer las velas: ${e.message}`); });
+    const activo = { vivo: true };
     setVelas([]);
-    pedir();
-    const id = enVivo ? window.setInterval(pedir, POLL_VELAS_MS) : null;
-    return () => { vivo = false; if (id) window.clearInterval(id); };
-  }, [cfg.simbolo, cfg.tf, enVivo]);
+    setErrorVelas(null);
+    pedirVelas(activo);
+    return () => { activo.vivo = false; };
+  }, [pedirVelas]);
+  useEffect(() => {
+    if (!enVivo) return undefined;
+    const activo = { vivo: true };
+    const id = window.setInterval(() => pedirVelas(activo), POLL_VELAS_MS);
+    return () => { activo.vivo = false; window.clearInterval(id); };
+  }, [pedirVelas, enVivo]);
 
   // El precio EN VIVO: el mismo stream de Binance que usa el mapa principal (WebSocket @trade, que no consume peso de la API REST). Cada tick extiende la última
   // vela o abre una nueva; el spot, las etiquetas y las lecturas siguen al precio. Sólo si el modelo es fresco: con un archivo de hace días un precio en vivo

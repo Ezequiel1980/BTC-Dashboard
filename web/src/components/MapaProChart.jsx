@@ -785,8 +785,17 @@ const MapaProChart = forwardRef(function MapaProChart({
     tip.style.top = `${Math.max(4, y)}px`;
   }
 
+  // El calor se dibuja sólo si la primera columna del modelo cae sobre una vela cargada. Si no (el archivo de velas no llega tan atrás
+  // como la ventana del modelo, o hay un desfase), el canvas quedaba sin calor y sin explicación: parecía un bug de datos.
+  const calorSinAlinear = !!mapa && velas.length > 0 && alineacion != null && alineacion.idx0 < 0;
+
   return (
     <div ref={caja} className="mp-caja" data-testid="mapa-pro-grafico">
+      {calorSinAlinear && (
+        <div className="lt-alert lt-alert--warn" role="status" style={{ position: 'absolute', top: 8, left: 8, right: 8, zIndex: 5, pointerEvents: 'none' }}>
+          El mapa de calor no se dibuja: su período no coincide con las velas cargadas (faltan velas anteriores o están desfasadas). Los precios y el perfil siguen siendo válidos.
+        </div>
+      )}
       <canvas ref={calorEl} className="mp-capa" aria-hidden="true" />
       <div ref={ecEl} className="mp-capa mp-ec" />
       <canvas ref={capaEl} className="mp-capa mp-sinmouse" aria-hidden="true" />

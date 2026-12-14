@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { anclas, anclaEn, moverAncla, trasladar, cuerpoEn, imanPrecio, velaMasCercana, nuevoId } from './edicion.js';
+import { anclas, anclaEn, moverAncla, trasladar, cuerpoEn, imanPrecio, velaMasCercana, nuevoId, ordenValido, dibujoValido } from './edicion.js';
 
 // --- anclas por tipo ---
 const lin = { id: 'a', type: 'linea', points: [{ time: 1, price: 10 }, { time: 5, price: 20 }] };
@@ -28,6 +28,29 @@ const pos2 = moverAncla(pos, 'p1', { time: 99, price: 120 });
 assert.deepEqual(pos2.points[1], { time: 3, price: 120 });
 const pos3 = moverAncla(pos, 'p0', { time: 2, price: 101 });
 assert.deepEqual(pos3.points[0], { time: 2, price: 101 });
+// el arrastre no puede cruzar la entrada: el stop de un long no pasa por encima de la entrada (el tiempo sí se mueve)
+const pos4 = moverAncla(pos, 'p2', { time: 7, price: 105 });
+assert.equal(pos4.points[2].price, 95, 'stop por encima de la entrada: se queda donde estaba');
+assert.equal(pos4.points[2].time, 3, 'el tiempo de un stop/objetivo no cambia (comparten el de la entrada)');
+const pos5 = moverAncla(pos, 'p1', { time: 3, price: 99 });
+assert.equal(pos5.points[1].price, 110, 'objetivo por debajo de la entrada: se queda');
+const pos6 = moverAncla(pos, 'p0', { time: 2, price: 120 });
+assert.equal(pos6.points[0].price, 100, 'entrada por encima del objetivo: se queda');
+const corto = { id: 's', type: 'posicion', side: 'short', points: [{ time: 1, price: 100 }, { time: 3, price: 90 }, { time: 3, price: 105 }] };
+assert.equal(moverAncla(corto, 'p2', { time: 3, price: 95 }).points[2].price, 105, 'short: el stop no baja de la entrada');
+assert.equal(moverAncla(corto, 'p1', { time: 3, price: 80 }).points[1].price, 80, 'short: objetivo más abajo es válido');
+assert.ok(ordenValido('long', 100, 110, 95) && !ordenValido('long', 100, 95, 110));
+assert.ok(ordenValido('short', 100, 90, 105) && !ordenValido('short', 100, 105, 90));
+assert.ok(!ordenValido('long', 100, NaN, 95));
+
+// --- dibujos guardados: sólo los de forma válida ---
+assert.ok(dibujoValido(lin) && dibujoValido(pos) && dibujoValido({ id: 'x', type: 'rayoH', points: [{ time: 'abc', price: 5 }] }));
+for (const malo of [null, 7, {}, { id: 'a', type: 'linea' }, { id: 'a', type: 'linea', points: null }, { id: 'a', type: 'linea', points: [] },
+  { id: 'a', type: 'linea', points: [{ time: 1 }] }, { id: 'a', type: 'linea', points: [{ price: 3 }] }, { id: 'a', type: 'linea', points: [null] },
+  { id: 'a', type: 'linea', points: [{ time: NaN, price: 3 }] }, { id: 'a', type: 'linea', points: [{ time: 1, price: '3' }] },
+  { type: 'linea', points: [{ time: 1, price: 3 }] }, { id: 'a', points: [{ time: 1, price: 3 }] }]) {
+  assert.ok(!dibujoValido(malo), `debería rechazar ${JSON.stringify(malo)}`);
+}
 
 // --- trasladar ---
 const aTP = (x, y) => ({ time: x / 10, price: 1000 - y });
