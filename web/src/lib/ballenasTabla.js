@@ -123,3 +123,41 @@ export function filtrarEstilo(filas, estilo) {
   if (estilo === 'direccional') return filas.filter((f) => !f.carry);
   return filas;
 }
+
+/** Cortes por dinero abierto de la ballena, en USD. Se definen acá, sobre nuestra muestra: no son los de HyperTracker. */
+export const TRAMOS_TAMANO = [
+  { id: 'menos1', t: 'Menos de $1M', desde: 0, hasta: 1e6 },
+  { id: '1a10', t: '$1M a $10M', desde: 1e6, hasta: 10e6 },
+  { id: '10a50', t: '$10M a $50M', desde: 10e6, hasta: 50e6 },
+  { id: 'mas50', t: 'Más de $50M', desde: 50e6, hasta: Infinity },
+];
+
+/** Con menos ballenas que esto en un tramo se marca "pocas": el sesgo de 2 o 3 cuentas no dice nada del grupo. */
+export const MIN_BALLENAS_TRAMO = 5;
+
+/** El tramo (por `abierto`, desde inclusive y hasta exclusive) al que pertenece una fila; null si no tiene dinero abierto. */
+export function tramoDe(fila) {
+  if (!fin(fila?.abierto) || !(fila.abierto > 0)) return null;
+  return TRAMOS_TAMANO.find((t) => fila.abierto >= t.desde && fila.abierto < t.hasta)?.id ?? null;
+}
+
+/**
+ * Una fila por tramo de tamaño: cuántas ballenas, cuánto dinero abierto y qué parte de ese dinero está largo (ponderado
+ * por dólares, no por cuentas). Los tramos vacíos también salen, con n = 0, para que la tabla no cambie de forma.
+ */
+export function resumenPorTramo(filas) {
+  return TRAMOS_TAMANO.map((t) => {
+    const del = (filas ?? []).filter((f) => tramoDe(f) === t.id);
+    const largo = del.reduce((s, f) => s + (f.largo || 0), 0);
+    const corto = del.reduce((s, f) => s + (f.corto || 0), 0);
+    const abierto = largo + corto;
+    const pctLargo = abierto > 0 ? (largo / abierto) * 100 : null;
+    const sesgo = etiquetaSesgo(pctLargo);
+    return { ...t, n: del.length, abierto, pctLargo, sesgo, flecha: flechaSesgo(sesgo), pocas: del.length > 0 && del.length < MIN_BALLENAS_TRAMO };
+  });
+}
+
+/** Deja sólo las ballenas de un tramo; sin tramo (null) devuelve todas. */
+export function filtrarTramo(filas, id) {
+  return id ? filas.filter((f) => tramoDe(f) === id) : filas;
+}

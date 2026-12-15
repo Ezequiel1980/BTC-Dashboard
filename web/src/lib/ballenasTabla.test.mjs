@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { flechaSesgo, marcasPorActivo, etiquetaSesgo, liqMasCercana, filaBallena, ordenarFilas, filtrarEstilo } from './ballenasTabla.js';
+import { flechaSesgo, marcasPorActivo, etiquetaSesgo, liqMasCercana, filaBallena, ordenarFilas, filtrarEstilo, tramoDe, resumenPorTramo, filtrarTramo } from './ballenasTabla.js';
 
 // Etiqueta de sesgo: bordes exactos.
 assert.equal(etiquetaSesgo(80), 'muy largo');
@@ -91,5 +91,25 @@ const fs = [{ carry: true }, { carry: false }, { carry: false }];
 assert.equal(filtrarEstilo(fs, 'direccional').length, 2);
 assert.equal(filtrarEstilo(fs, 'carry').length, 1);
 assert.equal(filtrarEstilo(fs, 'todas').length, 3);
+
+// Tramos de tamaño: bordes (desde inclusive, hasta exclusive), vacíos y ponderación por dólares.
+const F = (abierto, largo, corto) => ({ abierto, largo, corto });
+assert.equal(tramoDe(F(0, 0, 0)), null);
+assert.equal(tramoDe(F(999999, 0, 0)), 'menos1');
+assert.equal(tramoDe(F(1e6, 0, 0)), '1a10');
+assert.equal(tramoDe(F(10e6, 0, 0)), '10a50');
+assert.equal(tramoDe(F(50e6, 0, 0)), 'mas50');
+assert.equal(tramoDe(null), null);
+const filasT = [F(2e6, 1.5e6, 0.5e6), F(3e6, 0, 3e6), F(60e6, 60e6, 0)];
+const rt = resumenPorTramo(filasT);
+assert.equal(rt.length, 4);
+assert.equal(rt[0].n, 0); assert.equal(rt[0].pctLargo, null); assert.equal(rt[0].pocas, false);
+assert.equal(rt[1].n, 2); assert.equal(rt[1].abierto, 5e6); assert.equal(rt[1].pctLargo, 30); assert.equal(rt[1].sesgo, 'corto'); assert.equal(rt[1].flecha, '↘'); assert.equal(rt[1].pocas, true);
+assert.equal(rt[3].pctLargo, 100); assert.equal(rt[3].sesgo, 'muy largo');
+const cinco = resumenPorTramo(Array.from({ length: 5 }, () => F(2e6, 1e6, 1e6)));
+assert.equal(cinco[1].pocas, false); assert.equal(cinco[1].sesgo, 'parejo');
+assert.equal(filtrarTramo(filasT, '1a10').length, 2);
+assert.equal(filtrarTramo(filasT, null).length, 3);
+assert.equal(filtrarTramo(filasT, 'menos1').length, 0);
 
 console.log('ballenasTabla: ok');
