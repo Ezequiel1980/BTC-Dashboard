@@ -14,7 +14,9 @@ verificados del exchange. Ver db.py para por qué están separadas.
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import logging
+import os
 from contextlib import asynccontextmanager
 from typing import Optional
 from urllib.parse import urlsplit
@@ -110,6 +112,55 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Trading Journal", version="1.0.0", lifespan=lifespan)
+
+
+# ── defensa contra DNS rebinding: sólo se atiende a un Host conocido ────────
+
+# Nombres (no IP) con los que se puede llegar al servicio. Las IP se aceptan siempre (ver host_permitido). Se pueden agregar
+# más con JOURNAL_ALLOWED_HOSTS="nombre1,nombre2" (se lee en cada petición, así que no hace falta reconstruir para probar).
+_HOSTS_POR_DEFECTO = {"localhost", "openclaw-vm2"}
+
+
+def host_permitido(host: str) -> bool:
+    """
+    ¿Este Host (con o sin puerto) es uno de los nuestros?
+
+    EL PROBLEMA. La defensa de abajo (solo_mismo_origen) compara el Origin de una escritura con el Host. Un atacante que
+    controla un dominio (evil.example) puede hacer que ese nombre resuelva, primero a su servidor y después a la IP de la VM
+    ("DNS rebinding"): la página sigue en evil.example, así que el navegador manda Origin: http://evil.example y
+    Host: evil.example, que COINCIDEN, y la escritura pasa. También podría LEER todos los datos con un GET.
+
+    LA SALIDA. Un navegador siempre manda como Host el nombre con el que se navegó. Si es una IP, el atacante no puede
+    haberlo logrado por rebinding (el nombre es lo que controla); si es un nombre, tiene que ser uno de los nuestros.
+    """
+    h = (host or "").strip().lower()
+    if not h:
+        return False
+    if h.startswith("["):                       # [::1]:8091
+        fin = h.find("]")
+        if fin == -1:
+            return False
+        h = h[1:fin]
+    elif h.count(":") == 1:                     # nombre:puerto o 1.2.3.4:puerto
+        h = h.split(":", 1)[0]
+    try:
+        ipaddress.ip_address(h)
+        return True
+    except ValueError:
+        pass
+    extra = {x.strip().lower() for x in os.environ.get("JOURNAL_ALLOWED_HOSTS", "").split(",") if x.strip()}
+    return h in (_HOSTS_POR_DEFECTO | extra)
+
+
+@app.middleware("http")
+async def solo_host_conocido(request: Request, call_next):
+    """Rechaza (403) cualquier petición, de lectura o escritura, cuyo Host no sea uno de los nuestros."""
+    host = request.headers.get("host") or ""
+    if not host_permitido(host):
+        logger.warning("host no permitido: %s %s host=%r", request.method, request.url.path, host)
+        return JSONResponse({"detail": "host no permitido (agregarlo a JOURNAL_ALLOWED_HOSTS si es legítimo)"},
+                            status_code=403)
+    return await call_next(request)
 
 
 # ── defensa contra escrituras de otro origen ──────────────────────────────

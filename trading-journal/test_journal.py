@@ -13,9 +13,13 @@ Uso:  python test_journal.py
 from __future__ import annotations
 
 import hashlib
+import os
 import sys
 import tempfile
 from pathlib import Path
+
+# El servicio sólo atiende a un Host conocido (anti DNS rebinding); el cliente de pruebas llega como "testserver".
+os.environ.setdefault("JOURNAL_ALLOWED_HOSTS", "testserver")
 
 sys.path.insert(0, str(Path(__file__).parent))
 
@@ -756,6 +760,56 @@ def test_solo_mismo_origen() -> None:
             check("GET sin Origin sigue andando", r.status_code == 200)
 
 
+def test_host_conocido() -> None:
+    print("\nHost conocido (anti DNS rebinding)")
+    import os
+    previo = os.environ.pop("JOURNAL_ALLOWED_HOSTS", None)
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["JOURNAL_DB_PATH"] = str(Path(tmp) / "hosts.db")
+            for mod in [m for m in list(sys.modules) if m.startswith("app.")]:
+                del sys.modules[mod]
+            try:
+                from fastapi.testclient import TestClient  # noqa: PLC0415
+                from app.main import app, host_permitido  # noqa: PLC0415
+            except ImportError as e:
+                print(f"  (saltado: falta una dependencia del servicio — {e.name})")
+                return
+
+            for h in ("172.26.176.8", "172.26.176.8:80", "127.0.0.1:8091", "localhost", "localhost:8091", "OpenClaw-VM2",
+                      "openclaw-vm2:80", "[::1]:8091", "[fe80::1]", "::1", "192.168.1.50"):
+                check(f"permitido: {h}", host_permitido(h))
+            for h in ("", "evil.example", "evil.example:80", "172.26.176.8.evil.example", "localhost.evil.example",
+                      "openclaw-vm2.evil.example", "testserver", "[::1", "1.2.3.4.5"):
+                check(f"rechazado: {h!r}", not host_permitido(h))
+
+            os.environ["JOURNAL_ALLOWED_HOSTS"] = " mi-pc , OTRO.lan "
+            check("JOURNAL_ALLOWED_HOSTS agrega nombres (sin importar mayúsculas ni espacios)",
+                  host_permitido("mi-pc:80") and host_permitido("otro.lan") and not host_permitido("evil.example"))
+            os.environ.pop("JOURNAL_ALLOWED_HOSTS")
+
+            with TestClient(app) as c:
+                # el caso del ataque: el Origin COINCIDE con el Host porque ambos son el dominio del atacante
+                r = c.post("/api/sync", headers={"Host": "evil.example", "Origin": "http://evil.example"})
+                check("rebinding: escritura con Origin=Host de otro dominio: 403", r.status_code == 403)
+                check("   y el motivo es el host, no el origen", "host" in r.json()["detail"])
+                r = c.get("/api/health", headers={"Host": "evil.example"})
+                check("rebinding: la LECTURA tampoco pasa", r.status_code == 403)
+                r = c.get("/api/trades", headers={"Host": "evil.example"})
+                check("rebinding: /api/trades tampoco", r.status_code == 403)
+                r = c.get("/api/health", headers={"Host": "172.26.176.8"})
+                check("por IP, funciona", r.status_code == 200)
+                r = c.get("/api/health", headers={"Host": "localhost:8091"})
+                check("localhost:8091 (el healthcheck del contenedor), funciona", r.status_code == 200)
+                r = c.post("/api/sync", headers={"Host": "172.26.176.8", "Origin": "http://172.26.176.8"})
+                check("escritura legítima por IP con su Origin pasa el filtro", r.status_code != 403)
+    finally:
+        if previo is not None:
+            os.environ["JOURNAL_ALLOWED_HOSTS"] = previo
+        for mod in [m for m in list(sys.modules) if m.startswith("app.")]:
+            sys.modules.pop(mod, None)
+
+
 def _trade_bot(**kw) -> dict:
     t = {"estado": "cerrado", "modo": "LIVE", "order_link_id": "liqAAA", "symbol": "ETHUSDT", "side": "short",
          "setup": "A", "entry": 2385.71, "stop": 2395.72, "targets": [2353.0], "qty": 5.74, "qty_cerrada": 5.74,
@@ -1066,6 +1120,7 @@ if __name__ == "__main__":
     # importados con el suyo.
     test_alta_de_cuenta()
     test_solo_mismo_origen()
+    test_host_conocido()
     test_trades_del_bot()
     test_migrar_clave()
 

@@ -244,3 +244,21 @@ trading-journal/
 │   └── main.py       FastAPI + APScheduler
 └── test_journal.py
 ```
+
+
+---
+
+## Quién puede llegar al servicio
+
+El Journal **no tiene login**: lo protege estar en una red privada. Hay tres capas, de afuera hacia adentro:
+
+1. **nginx** (`/api/journal/`): sólo atiende IP de loopback y de redes privadas (10/8, 172.16/12, 192.168/16, 100.64/10 de
+   Tailscale, fc00::/7). Desde una IP pública da 403. El contenedor además sólo escucha en `127.0.0.1:8091`.
+2. **Host conocido** (`host_permitido` en `app/main.py`): el servicio rechaza (403) cualquier petición, de lectura o de
+   escritura, cuyo `Host` no sea una IP, `localhost` u `openclaw-vm2`. Es la defensa contra *DNS rebinding*: sin ella, una página
+   ajena podía hacer que su dominio apuntara a la VM y entonces `Origin` y `Host` coincidían, así que la escritura pasaba y los
+   datos se podían leer. Si abrís el Journal por otro nombre, agregalo en `~/trading-journal/.env`:
+   `JOURNAL_ALLOWED_HOSTS=nombre1,nombre2` y `docker compose up -d`.
+3. **Mismo origen** (`solo_mismo_origen`): toda escritura tiene que traer un `Origin` igual al `Host`.
+
+Qué NO es: autenticación. Quien esté dentro de la red privada y use un navegador normal puede leer y anotar.

@@ -72,6 +72,9 @@ services:
       JOURNAL_TELEGRAM_BOT_TOKEN: ${JOURNAL_TELEGRAM_BOT_TOKEN:-}
       JOURNAL_TELEGRAM_CHAT_ID: ${JOURNAL_TELEGRAM_CHAT_ID:-}
       JOURNAL_ALERTS: ${JOURNAL_ALERTS:-1}
+      # Nombres (no IP) con los que se puede abrir el Journal, además de localhost y openclaw-vm2. Las IP siempre se aceptan.
+      # Defensa contra DNS rebinding (ver host_permitido en app/main.py). Ej.: JOURNAL_ALLOWED_HOSTS=mi-pc.lan,otro.nombre
+      JOURNAL_ALLOWED_HOSTS: ${JOURNAL_ALLOWED_HOSTS:-}
       TZ: ${TZ:-UTC}
 
     cap_drop:
