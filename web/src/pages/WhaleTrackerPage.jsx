@@ -5,6 +5,7 @@ import Badge from '../components/ui/Badge.jsx';
 import Icon from '../components/ui/Icon.jsx';
 import FlujosOnchain from '../components/FlujosOnchain.jsx';
 import PerfilHyperliquid from '../components/PerfilHyperliquid.jsx';
+import BallenasTabla from '../components/BallenasTabla.jsx';
 import Estado from '../components/lt/Estado.jsx';
 import Frescura from '../components/lt/Frescura.jsx';
 import { useMarketSync } from '../hooks/useMarketSync.js';
@@ -205,7 +206,7 @@ export function WhaleTrackerContent({ vista } = {}) {
 
       {ver('flujos') && <FlujosOnchain data={res.flujos?.data ?? null} />}
 
-      {ver('ballenas') && <PosicionesCard r={posiciones} onReintentar={load} />}
+      {ver('ballenas') && <BallenasTabla r={muestra ?? posiciones} onReintentar={load} />}
 
       {ver('ballenas') && <RankingCard r={res.ranking ?? {}} onReintentar={load} />}
 
@@ -431,123 +432,6 @@ function avisoRecurso(r, onReintentar, titulo) {
   );
 }
 
-const PORCION_POSICIONES = 10;
-
-/**
- * Las ballenas que operan de verdad y lo que tienen abierto AHORA. Sin market makers: esos ganan por
- * spread y su libro (largo y corto casi iguales) no dice hacia dónde van. Orden: direccionales primero,
- * y dentro de cada grupo, mayor exposición. Se muestran las primeras y el resto bajo demanda.
- */
-function PosicionesCard({ r, onReintentar }) {
-  const [todas, setTodas] = useState(false);
-  const data = r?.data;
-  // Primero las que apuestan a una dirección; las de carry (corto en perpetuos cubierto con spot, para
-  // cobrar funding) al final y marcadas: su "corto de $276M" no es una apuesta bajista.
-  const wallets = [...(data?.wallets ?? [])].sort(
-    (a, b) => (a.book_style === 'carry') - (b.book_style === 'carry'),
-  );
-  const visibles = todas ? wallets : wallets.slice(0, PORCION_POSICIONES);
-  const aviso = avisoRecurso(r, onReintentar, 'Posiciones');
-  return (
-    <Card
-      icon="flows"
-      title="Ballenas y sus posiciones"
-      actions={
-        <>
-          <span className="lt-meta-time">{wallets.length} con posiciones abiertas</span>
-          {data?.snapshot_at && <Frescura iso={snapshotIso(data.snapshot_at)} cadaMin={15} etiqueta="snapshot" />}
-        </>
-      }
-    >
-      {aviso}
-      {wallets.length === 0 ? (
-        !r?.error && <Estado tipo="vacio" compacto titulo="Todavía no hay un snapshot de posiciones" texto="El tracker lo arma cada 15 minutos; aparece solo en el próximo ciclo." />
-      ) : (
-        <div className="space-y-2">
-          {visibles.map((w) => {
-            const total = (w.long_usd || 0) + (w.short_usd || 0);
-            const sesgo = total ? ((w.long_usd || 0) / total) * 100 : 50;
-            const pnl = w.unrealized_pnl || 0;
-            return (
-              <details key={w.wallet} className="rounded-md border border-line-soft bg-surface-2/40 px-3 py-2">
-                <summary className="flex cursor-pointer flex-wrap items-center gap-x-4 gap-y-1 text-[length:var(--fs-xs)]">
-                  <a
-                    href={`${EXPLORER_ADDRESS_URL_BASE}${w.wallet}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    onClick={(e) => e.stopPropagation()}
-                    className="font-semibold text-info hover:underline"
-                  >
-                    {fmtAddr(w.wallet)}
-                  </a>
-                  <span className="tabular text-dim">cuenta {fmtUsd(w.perps_account_value)}</span>
-                  <span className="tabular text-dim">expuesta {fmtUsd(total)}</span>
-                  <span className="flex items-center gap-2" title={`Largo ${fmtUsd(w.long_usd)} · Corto ${fmtUsd(w.short_usd)}`}>
-                    <span className="flex w-24 items-center">
-                      <span className="lt-ancho h-1.5 bg-bull" style={{ width: `${sesgo}%` }} />
-                      <span className="lt-ancho h-1.5 bg-bear" style={{ width: `${100 - sesgo}%` }} />
-                    </span>
-                    <span className="tabular text-dim">{Math.round(sesgo)}% largo</span>
-                  </span>
-                  <span className={`tabular font-semibold ${pnl >= 0 ? 'text-bull' : 'text-bear'}`}>
-                    {fmtPnl(w.unrealized_pnl)} no realizado
-                  </span>
-                  <span className="text-faint">{w.n_positions} posiciones</span>
-                  {w.book_style === 'carry' && (
-                    <Badge
-                      tone="muted"
-                      size="sm"
-                      title="Cortos en perpetuos cubiertos con spot para cobrar funding: no es una apuesta a que el precio baje."
-                    >
-                      carry · cubierta
-                    </Badge>
-                  )}
-                </summary>
-                <div className="mt-2 overflow-x-auto">
-                  <table className="lt-table lt-table--compact">
-                    <thead>
-                      <tr>
-                        <th>Activo</th>
-                        <th>Lado</th>
-                        <th className="is-num">Tamaño</th>
-                        <th className="is-num">Entrada</th>
-                        <th className="is-num">Liquidación</th>
-                        <th className="is-num">Apal.</th>
-                        <th className="is-num">PnL no real.</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {w.positions.map((p) => (
-                        <tr key={p.coin}>
-                          <td className="font-semibold">{p.coin}</td>
-                          <td className={`${p.szi>= 0 ? 'lt-pos' : 'lt-neg'}`}>{p.szi >= 0 ? 'largo' : 'corto'}</td>
-                          <td className="tabular is-num">{fmtUsd(p.position_value_usd)}</td>
-                          <td className="tabular is-num lt-muted">{fmtPx(p.entry_px)}</td>
-                          <td className="tabular is-num lt-muted">{fmtPx(p.liquidation_px)}</td>
-                          <td className="tabular is-num lt-muted">{p.leverage != null ? `${p.leverage.toFixed(0)}x` : '—'}</td>
-                          <td className={`tabular is-num ${(p.unrealized_pnl || 0)>= 0 ? 'lt-pos' : 'lt-neg'}`}>{fmtPnl(p.unrealized_pnl)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </details>
-            );
-          })}
-          {wallets.length > PORCION_POSICIONES && (
-            <button type="button" className="lt-btn lt-btn--sm" onClick={() => setTodas((v) => !v)} aria-expanded={todas}>
-              {todas ? `Mostrar sólo las primeras ${PORCION_POSICIONES}` : `Ver las ${wallets.length - PORCION_POSICIONES} restantes`}
-            </button>
-          )}
-        </div>
-      )}
-      <p className="mt-3 text-[length:var(--fs-2xs)] text-faint">
-        Sólo wallets discrecionales: los market makers (alta frecuencia) están excluidos. Primero las direccionales y al final las de carry.
-      </p>
-    </Card>
-  );
-}
-
 const fmtBps = (v) => (v == null ? '—' : `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(0)}`);
 
 /** Lo que dice la prueba de persistencia, en una frase y sin forzarla. */
@@ -670,7 +554,7 @@ function RankingCard({ r, onReintentar }) {
       )}
       {obs.length > 0 && (
         <p className="mt-3 text-[length:var(--fs-2xs)] text-faint">
-          En observación (menos de {data?.min_dias ?? 8} días medibles desde que se las sigue): {obs.length} ballenas.
+          En observación (menos de {data?.min_dias ?? 8} días medibles desde que se las sigue): {obs.length} {obs.length === 1 ? 'ballena' : 'ballenas'}.
           Entran al ranking solas cuando junten datos.
         </p>
       )}
