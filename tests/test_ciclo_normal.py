@@ -251,3 +251,74 @@ def test_un_error_al_cancelar_con_pausa_no_rompe_el_ciclo(a, monkeypatch):
     a.pausa = {"pausado": True, "motivos": ["x"]}
     out = a.correr()
     assert out["pausado"] is True and a.calls[-1] == "publicar"
+
+
+def test_un_cierre_sin_resolver_pausa_el_ciclo_sin_pausa_por_perdida(a, monkeypatch):
+    """Si el exchange no contestó por un cierre, el R medido no lo incluye: no se coloca nada este ciclo, se cancelan las
+    pendientes y NO se manda el aviso de pérdida (no es una pérdida)."""
+    from execution import seguimiento
+    a.seg = {"revisado": 1, "cambios": [], "sin_resolver": [{"symbol": "BTCUSDT", "side": "short", "estado": "colocada",
+                                                              "motivo": "closed-pnl: timeout"}]}
+    cancel = []
+    monkeypatch.setattr(seguimiento, "cancelar_entradas_pendientes", lambda m, origen="": cancel.append(m) or [])
+    a.resultado["señales"] = [señal_falsa()]
+    out = a.correr()
+    assert out["pausado"] is True and out["colocadas"] == [] and not a.hubo("colocar")
+    assert "no se pueden medir las pérdidas" in out["motivo"] and "BTCUSDT" in out["motivo"]
+    assert len(cancel) == 1
+    assert not a.hubo("aviso:pausa_por_perdida_una_vez")
+
+
+def test_si_el_seguimiento_falla_el_ciclo_pausa_y_cancela_en_vez_de_morir(a, monkeypatch):
+    from execution import seguimiento
+    monkeypatch.setattr(seguimiento, "actualizar", lambda: (_ for _ in ()).throw(OSError("disco")))
+    cancel = []
+    monkeypatch.setattr(seguimiento, "cancelar_entradas_pendientes", lambda m, origen="": cancel.append(m) or [])
+    a.resultado["señales"] = [señal_falsa()]
+    out = a.correr()
+    assert out["pausado"] is True and out["colocadas"] == [] and not a.hubo("colocar")
+    assert len(cancel) == 1 and a.calls[-1] == "publicar"
+
+
+def test_si_el_aviso_de_pausa_falla_igual_se_cancela_y_el_ciclo_sigue(a, monkeypatch):
+    from execution import avisos, seguimiento
+    orden = []
+    monkeypatch.setattr(seguimiento, "cancelar_entradas_pendientes", lambda m, origen="": orden.append("cancelar") or [])
+    monkeypatch.setattr(avisos, "pausa_por_perdida_una_vez", lambda p: (_ for _ in ()).throw(OSError("avisos corrupto")))
+    a.pausa = {"pausado": True, "motivos": ["pérdida diaria -4.1R"]}
+    out = a.correr()
+    assert orden == ["cancelar"]
+    assert out["pausado"] is True and a.calls[-1] == "publicar"
+
+
+def test_pausa_por_perdida_cancela_antes_de_avisar(a, monkeypatch):
+    from execution import seguimiento
+    monkeypatch.setattr(seguimiento, "cancelar_entradas_pendientes", lambda m, origen="": a.calls.append("cancelar") or [])
+    a.pausa = {"pausado": True, "motivos": ["x"]}
+    a.correr()
+    assert a.orden("cancelar", "aviso:pausa_por_perdida_una_vez")
+
+
+def test_el_freno_a_mitad_de_la_colocacion_detiene_las_que_faltan(a, monkeypatch):
+    """Antes el kill switch sólo se miraba al principio: un freno que ocurría entre dos órdenes no detenía la segunda."""
+    from execution import kill_switch
+    monkeypatch.setattr(kill_switch, "activo", lambda: a.calls.count("colocar") >= 1)   # se frena justo después de la 1.ª
+    a.resultado["señales"] = [señal_falsa(), señal_falsa()]
+    out = a.correr()
+    assert a.calls.count("colocar") == 1
+    assert len(out["colocadas"]) == 1 and out.get("frenado_durante_la_colocacion") is True
+
+
+def test_si_no_se_puede_leer_el_kill_switch_no_se_coloca(a, monkeypatch):
+    from execution import kill_switch
+    n = {"v": 0}
+
+    def activo():
+        n["v"] += 1
+        if n["v"] > 1:
+            raise OSError("disco")
+        return False
+    monkeypatch.setattr(kill_switch, "activo", activo)
+    a.resultado["señales"] = [señal_falsa()]
+    out = a.correr()
+    assert not a.hubo("colocar") and out.get("frenado_durante_la_colocacion") is True

@@ -31,6 +31,11 @@ if [ -f "${ENV_REAL}" ]; then
         _define "${ENV_REAL}" "$v" && abortar "${ENV_REAL} define $v: lo fija este script, no el .env"
     done
     [ "$(_valor "${ENV_REAL}" BYBIT_ENV)" = "mainnet" ] || abortar "BYBIT_ENV de ${ENV_REAL} debe ser exactamente 'mainnet'"
+    # Sin estas tres variables el real opera DISTINTO sin avisar: sin BOT_ESPEJO_DEMO_DIR calcula su propia estrategia en vez de
+    # copiar al demo; sin BOT_SYMBOLS vuelve al universo por defecto; sin BOT_EXCHANGE habla con el exchange por defecto.
+    for v in BOT_ESPEJO_DEMO_DIR BOT_SYMBOLS BOT_EXCHANGE; do
+        _define "${ENV_REAL}" "$v" || abortar "${ENV_REAL} no define $v: sin eso el real operaría distinto al esperado"
+    done
     if _define "${ENV_REAL}" BOT_MODO_DEFECTO; then
         case "$(_valor "${ENV_REAL}" BOT_MODO_DEFECTO | tr a-z A-Z)" in
             PAPER|OFF) ;;
@@ -55,7 +60,12 @@ for f in "${COLECTOR}"/liq_heatmap_*.json "${COLECTOR}"/niveles_del_dia_*.json  
     # `|| true`: el ciclo y el vigía caen en el mismo minuto (:17 y :47) y los dos corren este bucle a la vez; `ln -sfn` no es
     # atómico y el segundo recibe "File exists". Con `set -e` eso abortaba la corrida entera (15/12/2026: el ciclo de las 12:47 no
     # corrió y el bot real quedó con su registro y sus pausas viejas). El enlace que ya está apunta al mismo archivo.
-    [ -e "$f" ] && { ln -sfn "$f" "${REAL}/$(basename "$f")" || [ -L "${REAL}/$(basename "$f")" ]; }
+    [ -e "$f" ] || continue
+    destino="${REAL}/$(basename "$f")"
+    # Si el enlace ya apunta ahí no se toca: `ln -sfn` lo borra y lo vuelve a crear, y en ese instante otro job que lo
+    # lea ve "no existe" (salud pausa, o el feed queda sin verificar). Sólo se rehace cuando falta o apunta a otro lado.
+    [ "$(readlink "$destino" 2>/dev/null || true)" = "$f" ] && continue
+    ln -sfn "$f" "$destino" || [ -L "$destino" ]
 done
 # EXCEPCIÓN a la regla de no enlazar bot_*: bot_libro_muestras.json. No es estado del bot: lo escribe SOLO el
 # muestreador (muestreador_libro.py, cron de 1 minuto, os.replace atómico) y el bot lo LEE (signals/liquidez.py). Si el real

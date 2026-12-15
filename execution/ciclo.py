@@ -329,7 +329,14 @@ def correr(*, saltear_horario: bool = False,
     # que estar libres para la corrida de este ciclo. Si se hiciera al final,
     # el bot operaría siempre con la foto de exposición del ciclo anterior y
     # perdería una señal por cada trade que cerró.
-    seg = seguimiento.actualizar()
+    try:
+        seg = seguimiento.actualizar()
+    except Exception as e:  # noqa: BLE001
+        # Si el seguimiento no corrió no se sabe qué cerró: se trata como "sin resolver" (pausa este ciclo), en vez de
+        # cortar el ciclo y dejar sin cancelar las entradas pendientes.
+        logger.error(f"seguimiento falló: {e!r}")
+        seg = {"revisado": 0, "cambios": [], "sin_resolver": [{"symbol": "*", "side": None, "estado": None,
+                                                              "motivo": f"el seguimiento falló: {e}"[:200]}]}
     out["seguimiento"] = seg
     for c in seg.get("cambios") or []:
         if c.get("a") in ("cerrado", "cancelado"):
@@ -342,11 +349,22 @@ def correr(*, saltear_horario: bool = False,
     # todavía veía -2,1 R, el bot copió dos órdenes más y las dos se cortaron por stop en segundos: -6,1 R y ~-191 USD.
     # Una pausa NO corta el ciclo: el seguimiento ya corrió y lo único que se impide es abrir algo nuevo.
     pausa = pausas.revisar(equity, equity_usdt)
+    # Un cierre que el seguimiento no pudo resolver (el exchange no respondió) no está en el R que acaba de medir la
+    # pausa: mientras haya alguno no se puede asegurar que el tope no se pasó, así que no se coloca nada. Dura sólo ese
+    # ciclo: si la consulta funciona en el siguiente, se levanta sola. Sin aviso propio (no es una pérdida) y sin tocar
+    # bot_pausas.json, que sigue diciendo lo que midió.
+    sin_resolver = seg.get("sin_resolver") or []
+    if sin_resolver and not pausa.get("pausado"):
+        simbolos = ", ".join(sorted({str(x.get("symbol")) for x in sin_resolver}))
+        pausa = {**pausa, "pausado": True, "sin_medir": True,
+                 "motivos": list(pausa.get("motivos") or []) + [
+                     f"no se pudo confirmar el estado de {len(sin_resolver)} operación(es) ({simbolos}): "
+                     f"no se pueden medir las pérdidas"]}
+        logger.warning("entradas PAUSADAS por no poder resolver: " + " · ".join(
+            f"{x.get('symbol')} {x.get('motivo')}" for x in sin_resolver))
     out["pausa"] = pausa
     _anotar_equity(comp, equity)
     if pausa.get("pausado"):
-        # UNA vez por episodio: el ciclo corre cada 15 min y la pausa dura horas; reenviarla cada vez eran ~96 mensajes iguales por día.
-        avisos.pausa_por_perdida_una_vez(pausa)
         # Una pausa también deja sin efecto lo que ya estaba esperando llenarse: una orden límite colocada antes de la
         # pausa es riesgo nuevo igual que una colocada después. Las posiciones abiertas siguen con su stop y objetivo.
         # Sin mensaje propio: la pausa ya avisa, y esto queda en el log y en el estado del ciclo.
@@ -357,6 +375,14 @@ def correr(*, saltear_horario: bool = False,
                 out["entradas_canceladas"] = canceladas
         except Exception as e:  # noqa: BLE001
             logger.error(f"cancelar entradas con el bot pausado: {e!r}")
+        # El aviso va DESPUÉS de cancelar y protegido: si falla (disco, JSON de avisos), no tiene que dejar las
+        # entradas sin cancelar ni cortar el ciclo.
+        if not pausa.get("sin_medir"):
+            try:
+                # UNA vez por episodio: el ciclo corre cada 15 min y la pausa dura horas; reenviarla cada vez eran ~96 mensajes iguales por día.
+                avisos.pausa_por_perdida_una_vez(pausa)
+            except Exception as e:  # noqa: BLE001
+                logger.error(f"aviso de pausa falló: {e!r}")
     else:
         avisos.olvidar_aviso("pausa")             # se levantó: la próxima pausa vuelve a avisar
 
@@ -419,6 +445,17 @@ def correr(*, saltear_horario: bool = False,
         return out
 
     for señal in resultado.get("señales") or []:
+        # El freno se vuelve a mirar ANTES de cada orden: un tercer error de ejecución o un "frenar" manual a mitad de
+        # este bucle tiene que detener lo que falta colocar, no sólo el ciclo siguiente. Si no se puede leer, no se coloca.
+        try:
+            frenado = kill_switch.activo()
+        except Exception as e:  # noqa: BLE001
+            logger.error(f"no se pudo leer el kill switch antes de colocar: {e!r}")
+            frenado = True
+        if frenado:
+            logger.warning(f"kill switch activo: no se coloca {señal.get('symbol')} ni lo que falte")
+            out["frenado_durante_la_colocacion"] = True
+            break
         permiso = modos.puede_ejecutar(señal.get("setup", ""))
         if not permiso.get("ejecutar"):
             logger.info(f"{señal.get('symbol')}: {permiso.get('motivo')}")

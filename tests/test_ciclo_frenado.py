@@ -18,6 +18,13 @@ def _trade(estado, modo="LIVE", symbol="ETHUSDT", **extra):
             "order_link_id": f"liq-{symbol}-{estado}-{modo}", "abierto_at": "2026-11-13T13:46:14Z", **extra}
 
 
+def _sin_posicion(monkeypatch, ok=True, size="0"):
+    """Lo que dice el exchange sobre la posición del símbolo tras cancelar: ninguna, o una con tamaño."""
+    from signals import bybit_auth     # el módulo real: parchear el proxy de signals.exchange deja un atributo permanente
+    lista = [{"size": size}] if size != "0" else []
+    monkeypatch.setattr(bybit_auth, "posiciones", lambda s: {"ok": ok, "result": {"list": lista}})
+
+
 def _seguimiento(datos_aislados, trades):
     from execution import seguimiento
     importlib.reload(seguimiento)
@@ -28,6 +35,7 @@ def _seguimiento(datos_aislados, trades):
 def test_cancela_la_entrada_pendiente_si_bybit_confirma(datos_aislados, monkeypatch):
     seg = _seguimiento(datos_aislados, [_trade("colocada")])
     monkeypatch.setattr(seg, "_cancelar_orden", lambda t: True)
+    _sin_posicion(monkeypatch)
     r = seg.cancelar_entradas_pendientes("pérdida diaria -3.48R")
     assert [(c["symbol"], c["a"]) for c in r] == [("ETHUSDT", "cancelado")]
     t = json.loads((datos_aislados / "bot_trades.json").read_text(encoding="utf-8"))["trades"][0]
@@ -60,6 +68,7 @@ def test_un_error_al_cancelar_no_rompe_y_sigue_con_las_demas(datos_aislados, mon
             raise OSError("sin red")
         return True
     monkeypatch.setattr(seg, "_cancelar_orden", cancelar)
+    _sin_posicion(monkeypatch)
     assert [c["symbol"] for c in seg.cancelar_entradas_pendientes("x")] == ["BTCUSDT"]
 
 
@@ -73,6 +82,7 @@ def _ciclo_con_freno(datos_aislados, monkeypatch, trades):
     monkeypatch.setattr(kill_switch, "leer", lambda: {"motivo": "pérdida diaria -3.48R (tope -3.0R)"})
     monkeypatch.setattr(seguimiento, "actualizar", lambda: llamadas.append("seguimiento") or {"revisado": 1, "cambios": []})
     monkeypatch.setattr(seguimiento, "_cancelar_orden", lambda t: llamadas.append("cancelar:" + t["symbol"]) or True)
+    _sin_posicion(monkeypatch)
     monkeypatch.setattr(ciclo, "publicar_estado", lambda out=None: llamadas.append("publicar"))
     import signals.motor as motor
     monkeypatch.setattr(motor, "correr", lambda **k: llamadas.append("MOTOR") or {})
@@ -132,6 +142,62 @@ def test_si_no_se_puede_leer_la_cuenta_no_se_anota_nada_ni_se_rompe(datos_aislad
 def test_el_motivo_dice_quien_cancelo(datos_aislados, monkeypatch):
     seg = _seguimiento(datos_aislados, [_trade("colocada")])
     monkeypatch.setattr(seg, "_cancelar_orden", lambda t: True)
+    _sin_posicion(monkeypatch)
     seg.cancelar_entradas_pendientes("pérdida diaria -4.1R", origen="la pausa por pérdida")
     t = json.loads((datos_aislados / "bot_trades.json").read_text(encoding="utf-8"))["trades"][0]
     assert t["motivo_cierre"] == "cancelada por la pausa por pérdida: pérdida diaria -4.1R"
+
+
+def test_orden_llena_a_medias_no_se_marca_cancelada(datos_aislados, monkeypatch):
+    """Cancelar el resto de una orden parcialmente llena deja una posición real: marcarla "cancelado" la escondería de la
+    exposición y de las pérdidas medidas. Se deja como está y el seguimiento la pasa a "abierto"."""
+    seg = _seguimiento(datos_aislados, [_trade("colocada")])
+    monkeypatch.setattr(seg, "_cancelar_orden", lambda t: True)
+    _sin_posicion(monkeypatch, size="0.1")
+    assert seg.cancelar_entradas_pendientes("x") == []
+    t = json.loads((datos_aislados / "bot_trades.json").read_text(encoding="utf-8"))["trades"][0]
+    assert t["estado"] == "colocada"
+
+
+def test_si_no_se_puede_consultar_la_posicion_no_se_marca_cancelada(datos_aislados, monkeypatch):
+    seg = _seguimiento(datos_aislados, [_trade("colocada")])
+    monkeypatch.setattr(seg, "_cancelar_orden", lambda t: True)
+    _sin_posicion(monkeypatch, ok=False)
+    assert seg.cancelar_entradas_pendientes("x") == []
+    t = json.loads((datos_aislados / "bot_trades.json").read_text(encoding="utf-8"))["trades"][0]
+    assert t["estado"] == "colocada"
+
+
+def test_una_cancelacion_que_falla_deja_un_warning(datos_aislados, monkeypatch, caplog):
+    import logging
+    seg = _seguimiento(datos_aislados, [_trade("colocada")])
+    monkeypatch.setattr(seg, "_cancelar_orden", lambda t: False)
+    with caplog.at_level(logging.WARNING):
+        seg.cancelar_entradas_pendientes("x", origen="la pausa por pérdida")
+    assert any("no se confirmó la cancelación" in r.message and r.levelno >= logging.WARNING for r in caplog.records)
+
+
+def test_si_closed_pnl_falla_el_trade_queda_sin_resolver_y_no_como_abierto(datos_aislados, monkeypatch):
+    """Antes `_resolver_live` devolvía None y `actualizar` lo contaba como "sigue abierto": un cierre que el exchange no
+    quiso contestar quedaba fuera del R que mide la pausa."""
+    from signals import bybit_auth
+    seg = _seguimiento(datos_aislados, [_trade("colocada")])
+    monkeypatch.setattr(bybit_auth, "get", lambda *a, **k: {"ok": False, "motivo": "timeout"})
+    r = seg.actualizar()
+    assert r["cambios"] == []
+    assert [(x["symbol"], x["estado"]) for x in r["sin_resolver"]] == [("ETHUSDT", "colocada")]
+    assert "timeout" in r["sin_resolver"][0]["motivo"]
+
+
+def test_una_excepcion_en_un_trade_live_lo_deja_sin_resolver_pero_no_a_un_virtual(datos_aislados, monkeypatch):
+    seg = _seguimiento(datos_aislados, [_trade("abierto", symbol="BTCUSDT"), _trade("abierto", modo="VIRTUAL", symbol="SOLUSDT")])
+    monkeypatch.setattr(seg, "_resolver_live", lambda t, h: (_ for _ in ()).throw(OSError("sin red")))
+    monkeypatch.setattr(seg, "_resolver_paper", lambda t: (_ for _ in ()).throw(ValueError("sin velas")))
+    r = seg.actualizar()
+    assert [x["symbol"] for x in r["sin_resolver"]] == ["BTCUSDT"]
+
+
+def test_un_trade_que_sigue_abierto_sin_error_no_cuenta_como_sin_resolver(datos_aislados, monkeypatch):
+    seg = _seguimiento(datos_aislados, [_trade("abierto")])
+    monkeypatch.setattr(seg, "_resolver_live", lambda t, h: None)
+    assert seg.actualizar()["sin_resolver"] == []

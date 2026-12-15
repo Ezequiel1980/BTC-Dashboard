@@ -586,6 +586,16 @@ def _cierre_por_ordenes(trade: Dict, hermanos: List[Dict]) -> Optional[Dict]:
     }
 
 
+class ConsultaFallida(Exception):
+    """
+    No se pudo saber qué pasó con un trade LIVE (el exchange no respondió, o hay un cierre que no se puede repartir).
+
+    No es lo mismo que "sigue abierto": devolver None ahí dejaba al ciclo medir las pérdidas SIN ese cierre, y el tope
+    diario miraba un R que no era el real (15/12/2026). `actualizar` la anota en `sin_resolver` y el ciclo pausa mientras
+    haya algo sin resolver.
+    """
+
+
 def _resolver_live(trade: Dict, hermanos: Optional[List[Dict]] = None) -> Optional[Dict]:
     """
     Le pregunta al exchange qué pasó con un trade real.
@@ -607,7 +617,7 @@ def _resolver_live(trade: Dict, hermanos: Optional[List[Dict]] = None) -> Option
     })
     if not resp.get("ok"):
         logger.warning(f"closed-pnl de {trade['symbol']}: {resp.get('motivo')}")
-        return None
+        raise ConsultaFallida(f"closed-pnl de {trade['symbol']}: {resp.get('motivo')}")
 
     colocado = _parsear(trade.get("abierto_at"))
     for fila in (resp.get("result") or {}).get("list") or []:
@@ -627,7 +637,7 @@ def _resolver_live(trade: Dict, hermanos: Optional[List[Dict]] = None) -> Option
 
         parte = _reparto_del_cierre(trade, fila, hermanos)
         if parte is None:
-            return None
+            raise ConsultaFallida(f"{trade['symbol']}: hay un cierre en el exchange que no se pudo repartir entre los trades")
 
         riesgo_usd = trade.get("riesgo_usd") or 0
         r = (parte["pnl"] / riesgo_usd) if riesgo_usd else 0.0
@@ -704,9 +714,14 @@ def cancelar_entradas_pendientes(motivo: str, origen: str = "el kill switch") ->
     de ETH, y como el ciclo cortaba en el freno, el vencimiento de 4 h (que hace el seguimiento) nunca corrió: la orden
     siguió viva en Bybit casi 47 horas. Un bot frenado no puede dejar riesgo nuevo esperando llenarse.
 
-    Se marca "cancelado" SÓLO si Bybit confirmó la cancelación. Si no la confirma (por ejemplo porque justo se llenó) no
-    se inventa nada: el seguimiento del próximo ciclo pregunta al exchange qué pasó con ese trade.
+    Se marca "cancelado" SÓLO si el exchange confirmó la cancelación Y no quedó una posición abierta en ese símbolo.
+    Si no la confirma (por ejemplo porque justo se llenó) no se inventa nada: el seguimiento del próximo ciclo pregunta
+    al exchange qué pasó con ese trade. Y si la orden se había llenado a medias, cancelar el resto deja una posición
+    real: marcarla "cancelado" la sacaría de la exposición y de las pérdidas medidas, así que se deja como está y el
+    seguimiento la pasa a "abierto" (misma cautela que `cancelar_entradas_vencidas`).
     """
+    from signals.exchange import bybit_auth
+
     d = _leer()
     canceladas: List[Dict] = []
     for t in d.get("trades") or []:
@@ -718,6 +733,19 @@ def cancelar_entradas_pendientes(motivo: str, origen: str = "el kill switch") ->
             logger.error(f"no se pudo cancelar la entrada de {t.get('symbol')}: {e!r}")
             continue
         if not ok:
+            logger.warning(f"{origen}: no se confirmó la cancelación de {t.get('symbol')} {t.get('side')}; "
+                           f"se reintenta en el próximo ciclo")
+            continue
+        try:
+            pos = bybit_auth.posiciones(t["symbol"])
+            hay_posicion = (not pos.get("ok")) or any(
+                float(p.get("size") or 0) > 0 for p in (pos.get("result") or {}).get("list") or [])
+        except Exception as e:  # noqa: BLE001
+            logger.error(f"{origen}: no se pudo consultar la posición de {t.get('symbol')}: {e!r}")
+            hay_posicion = True
+        if hay_posicion:
+            logger.warning(f"{origen}: {t.get('symbol')} cancelada en el exchange pero hay una posición abierta (o no se "
+                           f"pudo consultar): no se marca cancelada, la resuelve el seguimiento")
             continue
         t.update({"estado": "cancelado", "cerrado_at": _ts(_ahora()),
                   "motivo_cierre": f"cancelada por {origen}: {motivo}", "r_multiple": None})
@@ -791,6 +819,7 @@ def actualizar() -> Dict:
     d = _leer()
     trades = d.get("trades") or []
     cambios = []
+    sin_resolver: List[Dict] = []     # LIVE cuyo estado real no se pudo averiguar este ciclo: el ciclo pausa mientras haya alguno
 
     # Los LIVE vivos, agrupados por símbolo y lado: el exchange los fusiona
     # en una sola posición, así que para resolver uno hay que saber con
@@ -834,6 +863,9 @@ def actualizar() -> Dict:
                 continue
         except Exception as e:  # noqa: BLE001
             logger.error(f"seguimiento de {t.get('symbol')}: {e!r}")
+            if modo == "LIVE":
+                sin_resolver.append({"symbol": t.get("symbol"), "side": t.get("side"), "estado": t.get("estado"),
+                                     "motivo": str(e)[:200]})
             continue
 
         if not r:
@@ -857,7 +889,7 @@ def actualizar() -> Dict:
     if cambios:
         _guardar(d)
 
-    return {"revisado": len(trades), "cambios": cambios}
+    return {"revisado": len(trades), "cambios": cambios, "sin_resolver": sin_resolver}
 
 
 def trabados() -> List[Dict]:
