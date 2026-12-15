@@ -637,7 +637,13 @@ def _resolver_live(trade: Dict, hermanos: Optional[List[Dict]] = None) -> Option
 
         parte = _reparto_del_cierre(trade, fila, hermanos)
         if parte is None:
-            raise ConsultaFallida(f"{trade['symbol']}: hay un cierre en el exchange que no se pudo repartir entre los trades")
+            # Una orden que todavía NO se llenó (pendiente/colocada) puede toparse con la fila de OTRO trade del mismo símbolo
+            # y lado (cantidad distinta): no es "un cierre mío que no puedo medir", y pausar por eso sería para siempre.
+            # Queda como estaba: None, y lo vigila `trabados`. Sólo un trade ya llenado con un cierre imposible de repartir
+            # deja pérdidas sin medir: ahí sí se avisa al ciclo.
+            if trade.get("estado") == "abierto":
+                raise ConsultaFallida(f"{trade['symbol']}: hay un cierre en el exchange que no se pudo repartir entre los trades")
+            return None
 
         riesgo_usd = trade.get("riesgo_usd") or 0
         r = (parte["pnl"] / riesgo_usd) if riesgo_usd else 0.0
@@ -954,3 +960,4 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     print(json.dumps({"actualizar": actualizar(), "trabados": trabados()},
                      ensure_ascii=False, indent=2))
+

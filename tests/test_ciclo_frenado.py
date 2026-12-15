@@ -201,3 +201,29 @@ def test_un_trade_que_sigue_abierto_sin_error_no_cuenta_como_sin_resolver(datos_
     seg = _seguimiento(datos_aislados, [_trade("abierto")])
     monkeypatch.setattr(seg, "_resolver_live", lambda t, h: None)
     assert seg.actualizar()["sin_resolver"] == []
+
+
+def _fila_cierre(size="0.5", symbol="BTCUSDT"):
+    # un cierre de OTRO trade del mismo símbolo y lado (long: el cierre es una venta), posterior a la orden
+    return {"side": "Sell", "closedSize": size, "avgExitPrice": "100", "avgEntryPrice": "101", "closedPnl": "-1",
+            "openFee": "0", "closeFee": "0", "updatedTime": "4102444800000", "orderId": "x", "symbol": symbol}
+
+
+def test_una_orden_sin_llenar_no_queda_sin_resolver_por_el_cierre_de_otro_trade(datos_aislados, monkeypatch):
+    """Regresión de la re-auditoría: una orden `colocada` con cantidad distinta que topa con la fila de otro trade daba
+    ConsultaFallida y pausaba todos los ciclos para siempre. Debe quedar como siempre (None; lo vigila `trabados`)."""
+    from signals import bybit_auth
+    t = _trade("colocada", symbol="BTCUSDT", side="long", qty=0.2, entry=101.0)
+    seg = _seguimiento(datos_aislados, [t])
+    monkeypatch.setattr(bybit_auth, "get", lambda *a, **k: {"ok": True, "result": {"list": [_fila_cierre()]}})
+    r = seg.actualizar()
+    assert r["sin_resolver"] == [] and r["cambios"] == []
+
+
+def test_un_trade_ya_llenado_con_un_cierre_imposible_de_repartir_si_queda_sin_resolver(datos_aislados, monkeypatch):
+    from signals import bybit_auth
+    t = _trade("abierto", symbol="BTCUSDT", side="long", qty=0.2, entry=101.0)
+    seg = _seguimiento(datos_aislados, [t])
+    monkeypatch.setattr(bybit_auth, "get", lambda *a, **k: {"ok": True, "result": {"list": [_fila_cierre()]}})
+    r = seg.actualizar()
+    assert [x["symbol"] for x in r["sin_resolver"]] == ["BTCUSDT"]
