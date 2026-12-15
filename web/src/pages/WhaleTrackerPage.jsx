@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import AppShell, { Card } from '../components/shell/AppShell.jsx';
 import KpiCard, { KpiGrid } from '../components/ui/KpiCard.jsx';
+import NotasBallenas from '../components/NotasBallenas.jsx';
 import Badge from '../components/ui/Badge.jsx';
 import Icon from '../components/ui/Icon.jsx';
 import FlujosOnchain from '../components/FlujosOnchain.jsx';
@@ -190,9 +191,11 @@ export function WhaleTrackerContent({ vista } = {}) {
 
   return shell(
     <div className="space-y-4">
-      <p className="text-[length:var(--fs-xs)] text-dim">
-        Sólo lectura. Contexto de research sobre lo que posiciona el dinero grande en Hyperliquid: no son señales de compra ni de venta.
-      </p>
+      {!ver('ballenas') && (
+        <p className="text-[length:var(--fs-xs)] text-dim">
+          Sólo lectura. Contexto de research sobre lo que posiciona el dinero grande en Hyperliquid: no son señales de compra ni de venta.
+        </p>
+      )}
 
       {ver('ballenas') && (
         <CabeceraActivo
@@ -221,6 +224,8 @@ export function WhaleTrackerContent({ vista } = {}) {
       {ver('ballenas') && <BallenasTabla r={muestra ?? posiciones} onReintentar={load} />}
 
       {ver('ballenas') && <RankingCard r={res.ranking ?? {}} onReintentar={load} />}
+
+      {ver('ballenas') && <NotasBallenas />}
 
       {ver('actividad') && <StatusBar health={health} />}
 
@@ -571,10 +576,7 @@ function RankingCard({ r, onReintentar }) {
         </p>
       )}
       <p className="mt-2 text-[length:var(--fs-2xs)] text-faint">
-        Ventana: {data?.ventana?.desde ?? '—'} a {data?.ventana?.hasta ?? '—'}. Sólo cuentan las entradas hechas
-        DESPUÉS de empezar a seguir a cada wallet (antes fue elegida por haber ganado: eso mediría el filtro, no
-        la habilidad). Orden por el límite inferior de la ventaja a 24 h: pocas entradas no alcanzan para subir.
-        pb = puntos básicos (100 pb = 1%). Material de research, no una recomendación.
+        Ventana: {data?.ventana?.desde ?? '—'} a {data?.ventana?.hasta ?? '—'} · pb = puntos básicos (100 pb = 1 %).
       </p>
     </Card>
   );
@@ -743,11 +745,11 @@ function ConsensusCard({ r, onReintentar }) {
         </div>
       )}
 
-      <p className="mt-3 text-[length:var(--fs-2xs)] leading-relaxed text-faint">
-        {flat.n_wallets > 0 && `${flat.n_wallets} ballenas del top están planas (sin posiciones abiertas). `}
-        Sólo se ven las posiciones de perpetuos: si una mesa está cubierta con spot, esa pata no aparece acá — otro
-        motivo para no leer los cortos de carry como una apuesta a la baja.
-      </p>
+      {flat.n_wallets > 0 && (
+        <p className="mt-3 text-[length:var(--fs-2xs)] text-faint">
+          {flat.n_wallets} ballenas del top están planas (sin posiciones abiertas).
+        </p>
+      )}
     </Card>
   );
 }

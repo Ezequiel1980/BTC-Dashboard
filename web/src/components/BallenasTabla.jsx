@@ -324,11 +324,6 @@ export default function BallenasTabla({ r, onReintentar }) {
           )}
         </>
       )}
-      <p className="mt-3 text-[length:var(--fs-2xs)] leading-relaxed text-faint">
-        Son las ballenas que sigue el tracker (curadas y una muestra de cuentas grandes), no todo Hyperliquid, y sin market makers. El sesgo es la
-        proporción del dinero abierto que está largo: describe cómo está posicionada la cuenta hoy, no hacia dónde va el precio. La distancia a la
-        liquidación usa un precio de marca estimado (entrada + PnL / tamaño), así que es aproximada.
-      </p>
     </Card>
   );
 }

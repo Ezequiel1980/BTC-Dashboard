@@ -25,8 +25,6 @@ const pct = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(v * 100).toFixed(1).replac
  */
 export default function PerfilHyperliquid({ data, error = null, onReintentar, coin: coinProp, onCoin }) {
   const wallets = data?.wallets ?? [];
-  const nMuestra = wallets.filter((w) => w.origen === 'muestra').length;      // sólo viene con /muestra-posiciones
-  const nCuradas = wallets.length - nMuestra;
   const activos = useMemo(() => activosDisponibles(wallets), [wallets]);
   const [coinInterno, setCoinInterno] = useState(null);
   // Controlado desde la página (selector de activo de la cabecera) si llega `coin`; si no, con su propio selector.
@@ -45,6 +43,12 @@ export default function PerfilHyperliquid({ data, error = null, onReintentar, co
     () => (elegido ? perfilReal(wallets, elegido, { incluirCarry: carry, rangoPct: rango, bins: 40 }) : null),
     [wallets, elegido, carry, rango],
   );
+  const ex = perfil?.excluidas;
+  const fuera = ex ? [
+    ex.carry.n > 0 && `Fuera por ser carry: ${ex.carry.n} posiciones, ${usd(ex.carry.usd)}`,
+    ex.sinLiq.n > 0 && `Sin precio de liquidación informado: ${ex.sinLiq.n}, ${usd(ex.sinLiq.usd)}`,
+    ex.fueraRango.n > 0 && `Fuera del rango elegido: ${ex.fueraRango.n}, ${usd(ex.fueraRango.usd)}`,
+  ].filter(Boolean) : [];
   const detalle = perfil && sel != null ? perfil.filas.find((f) => f.desde === sel) ?? null : null;
 
   return (
@@ -137,14 +141,9 @@ export default function PerfilHyperliquid({ data, error = null, onReintentar, co
                 </div>
               )}
 
-              <p className="mt-3 text-[length:var(--fs-2xs)] text-faint">
-                Son las posiciones abiertas de las wallets que sigue el tracker, con el precio de liquidación que informa Hyperliquid: una muestra,
-                no todo el exchange; no se compara en magnitud con el mapa inferido de Binance.
-                {nMuestra > 0 && ` La muestra suma ${nCuradas} wallets curadas y ${nMuestra} cuentas grandes seguidas sólo por sus posiciones (elegidas por tamaño, no por desempeño).`}
-                {perfil.excluidas.carry.n > 0 && ` Fuera por ser carry (cortos cubiertos con spot): ${perfil.excluidas.carry.n} posiciones, ${usd(perfil.excluidas.carry.usd)}.`}
-                {perfil.excluidas.sinLiq.n > 0 && ` Sin precio de liquidación informado: ${perfil.excluidas.sinLiq.n}, ${usd(perfil.excluidas.sinLiq.usd)}.`}
-                {perfil.excluidas.fueraRango.n > 0 && ` Fuera del rango elegido: ${perfil.excluidas.fueraRango.n}, ${usd(perfil.excluidas.fueraRango.usd)}.`}
-              </p>
+              {fuera.length > 0 && (
+                <p className="mt-3 text-[length:var(--fs-2xs)] text-faint">{fuera.join(' · ')}</p>
+              )}
             </>
           )}
         </>
