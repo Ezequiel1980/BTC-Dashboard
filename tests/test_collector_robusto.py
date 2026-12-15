@@ -194,3 +194,21 @@ def test_una_muestra_en_cero_equivale_a_una_muestra_faltante(monkeypatch):
 def test_el_primer_oi_en_cero_tampoco_rompe(monkeypatch):
     velas, oi = _velas_y_oi(cero_en=0)
     assert _construir(monkeypatch, velas, oi) is not None
+
+
+# --- 5. los barridos cubren la ventana más larga que se dibuja ---------------------------------------------
+
+def test_los_barridos_guardados_cubren_la_ventana_del_1d():
+    assert L.BARRIDOS_VENTANA_H >= max(R.VENTANAS_H.values()) + 24
+
+
+def test_un_barrido_de_25_dias_se_guarda_y_uno_de_30_no(monkeypatch):
+    import time
+    ahora = int(time.time() * 1000)
+    def muerto(h):
+        return {"precio": 60_000.0, "lado": "long", "nivel": "x10", "nacido_en": ahora - (h + 5) * 3600_000,
+                "muerto_en": ahora - h * 3600_000, "velas_vivo": 10, "notional_usd": 1000.0}
+    solo_600 = L._agrupar_barridos([muerto(600)], 60_000.0)
+    solo_720 = L._agrupar_barridos([muerto(720)], 60_000.0)
+    assert len(solo_600) == 1, "un barrido de 25 días tiene que guardarse"
+    assert solo_720 == [], "uno de 30 días no entra en ninguna ventana"

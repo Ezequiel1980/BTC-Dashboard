@@ -215,14 +215,16 @@ MAX_POOLS = int(os.environ.get("LIQ_EVENTOS_MAX_POOLS", "250000"))
 MAX_BARRIDOS = int(os.environ.get("LIQ_EVENTOS_MAX_BARRIDOS", "200000"))
 
 # Horas hacia atrás de barridos que se guardan: la ventana más larga que
-# dibuja `liq_pools_eventos_render.py` (4h × 120 columnas = 480 h) más un
-# margen de un día por el desfase entre que se genera el modelo y se lee.
+# dibuja `liq_pools_eventos_render.py` (1D × 28 columnas = 672 h; antes se
+# calculó con la de 4h, 480 h, y la última semana del 1D salía sin barridos)
+# más un margen de un día por el desfase entre que se genera el modelo y se lee.
+# 696 h son los 29 días que da openInterestHist: no hay barridos más viejos.
 #
 # Recortar por acá y no por tamaño. Un barrido que murió hace 25 días no
 # entra en ninguna columna de ningún timeframe: guardarlo no dibuja nada.
 # Ordenar por notional y cortar los más chicos, en cambio, saca pools que SÍ
 # estaban en la foto, y justo los que forman el fondo de una zona.
-BARRIDOS_VENTANA_H = int(os.environ.get("LIQ_EVENTOS_BARRIDOS_H", "504"))
+BARRIDOS_VENTANA_H = int(os.environ.get("LIQ_EVENTOS_BARRIDOS_H", "696"))
 
 # Una vela de 5m en milisegundos: el paso con el que el modelo observa.
 VELA_MS = 300_000
