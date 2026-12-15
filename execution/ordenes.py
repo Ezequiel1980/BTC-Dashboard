@@ -242,6 +242,9 @@ def colocar(señal: Dict, permiso: Dict) -> Dict:
                 "motivo": f"la señal ya se registró en esta vela ({olid})"}
 
     registro = _registro_base(señal, modo, olid)
+    # Instancia REAL que copia al demo (signals/espejo.py): de qué orden del demo viene. Sólo si existe: el registro del demo no cambia.
+    if (señal.get("context") or {}).get("espejo_de"):
+        registro["espejo_de"] = señal["context"]["espejo_de"]
 
     if not permiso.get("real"):
         registro["estado"] = "abierto_paper"

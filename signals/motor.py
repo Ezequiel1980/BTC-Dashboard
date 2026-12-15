@@ -25,7 +25,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from . import bybit, contexto, reglas, sesgo as mod_sesgo, setups, tamano, volatilidad
+from . import bybit, contexto, espejo, reglas, sesgo as mod_sesgo, setups, tamano, volatilidad
 from .modelo import Signal
 
 logger = logging.getLogger(__name__)
@@ -342,30 +342,35 @@ def correr(saltear_horario: bool = False,
     rechazadas: List[Dict] = []
     decisiones: List[Dict] = []
 
+    copiando = espejo.activo()          # instancia REAL: copia las órdenes del demo en vez de recalcular (signals/espejo.py)
+
     for symbol in universo:
         try:
-            for s in evaluar(symbol, sesgo, posiciones, saltear_horario):
-                # El régimen filtra antes que nada: si la dirección no está
-                # permitida, la señal ni se considera.
-                # El filtro de dirección es la variante activa, que se
-                # evalúa por señal y no una vez por corrida: depende del
-                # sesgo DEL SÍMBOLO, no sólo del de BTC.
-                #
-                # Las cuatro variantes se guardan siempre. Las que no
-                # ejecutan se resuelven igual como trades virtuales, así que
-                # al final hay cuatro estrategias medidas sobre la MISMA
-                # muestra — que es la única forma de compararlas sin que la
-                # diferencia venga de haber visto mercados distintos.
-                ctx_sesgo = mod_sesgo.contexto_de(s.symbol, s.side)
-                s.context["sesgo"] = ctx_sesgo
-                s.context["variantes"] = {
-                    v: d["pasa"] for v, d in ctx_sesgo["variantes"].items()
-                }
+            origen = (espejo.evaluar(symbol, posiciones) if copiando
+                      else evaluar(symbol, sesgo, posiciones, saltear_horario))
+            for s in origen:
+                if not copiando:
+                    # El régimen filtra antes que nada: si la dirección no está
+                    # permitida, la señal ni se considera.
+                    # El filtro de dirección es la variante activa, que se
+                    # evalúa por señal y no una vez por corrida: depende del
+                    # sesgo DEL SÍMBOLO, no sólo del de BTC.
+                    #
+                    # Las cuatro variantes se guardan siempre. Las que no
+                    # ejecutan se resuelven igual como trades virtuales, así que
+                    # al final hay cuatro estrategias medidas sobre la MISMA
+                    # muestra — que es la única forma de compararlas sin que la
+                    # diferencia venga de haber visto mercados distintos.
+                    ctx_sesgo = mod_sesgo.contexto_de(s.symbol, s.side)
+                    s.context["sesgo"] = ctx_sesgo
+                    s.context["variantes"] = {
+                        v: d["pasa"] for v, d in ctx_sesgo["variantes"].items()
+                    }
 
-                if not ctx_sesgo["pasa_activa"]:
-                    activa = ctx_sesgo["activa"]
-                    motivo = ctx_sesgo["variantes"][activa]["motivo"]
-                    s.rechazar(f"{activa}: {motivo}")
+                    if not ctx_sesgo["pasa_activa"]:
+                        activa = ctx_sesgo["activa"]
+                        motivo = ctx_sesgo["variantes"][activa]["motivo"]
+                        s.rechazar(f"{activa}: {motivo}")
 
                 d = s.to_dict()
                 decisiones.append(d)
