@@ -13,7 +13,7 @@ COL="${HOME}/liq-collector"; REAL="${HOME}/liq-real"
 echo "== 1) Lectura de saldo (sin escribir nada)"
 "${COL}/correr_bot_real.sh" saldo | grep -E '"(entorno|saldo|disponible)"'
 read -r -p "¿Es el saldo esperado? Escribí SI para seguir: " r
-[ "$r" = "SI" ] || { echo "Cancelado."; exit 1; }
+[ "${r^^}" = "SI" ] || { echo "Cancelado."; exit 1; }
 echo "== 2) Habilitar escritura"
 grep -qE '^BITUNIX_ESCRITURA=1' "${REAL}/.env" || echo 'BITUNIX_ESCRITURA=1' >> "${REAL}/.env"
 echo "== 3) Modo A en LIVE"
