@@ -77,6 +77,7 @@ def bx(monkeypatch):
     M.rutas[A.RUTA_HIST_POSICIONES] = {"ok": True, "data": HIST_POS}
     M.rutas[A.RUTA_HIST_ORDENES] = {"ok": True, "data": HIST_ORD}
     M.rutas[A.RUTA_ORDENES] = {"ok": True, "data": {"orderList": [], "total": 0}}
+    M.rutas[B.RUTA_CONFIG] = {"ok": True, "data": {"marginMode": "ISOLATION", "leverage": 1, "longLeverage": 1, "shortLeverage": 1}}
     return M
 
 
@@ -306,3 +307,119 @@ def test_la_salud_con_bybit_sigue_pidiendo_credenciales(monkeypatch):
     monkeypatch.delenv("BOT_EXCHANGE", raising=False)
     monkeypatch.setattr(salud, "API_KEY", "")
     assert salud.probar_auth()["motivo"] == "sin credenciales configuradas"
+
+
+# --- precios al tick de Bitunix (la regla de volatilidad deja el stop con decimales de más) -------------------------
+
+def _con_ticks(monkeypatch, tick=0.1):
+    import time as _t
+    monkeypatch.setattr(B, "_INSTRUMENTOS", {"BTCUSDT": {"tick_size": tick, "qty_step": 0.0001, "min_qty": 0.0001,
+                                                            "max_leverage": 100.0, "estado": "Trading"}})
+    monkeypatch.setattr(B, "_INSTRUMENTOS_TS", _t.time())
+
+
+def _enviar(bx, lado, **extra):
+    bx.post_resp.append(bx.R({"code": 0, "data": {"orderId": "1", "clientId": "x"}}))
+    c = {"symbol": "BTCUSDT", "side": lado, "orderType": "Limit", "qty": "0.001", "orderLinkId": "liqtick"}
+    c.update(extra)
+    r = B.post("/v5/order/create", c)
+    return r, bx.posts[-1][1]
+
+
+def test_el_stop_de_un_short_se_redondea_hacia_arriba_alejandose_de_la_entrada(bx, monkeypatch):
+    _con_ticks(monkeypatch)
+    r, c = _enviar(bx, "Sell", price="82514.7", stopLoss="82891.7000000001", takeProfit="81163.74")
+    assert r["ok"]
+    assert c["slPrice"] == "82891.8"          # 82891.7000000001 sube un tick: nunca más cerca que lo decidido
+    assert c["tpPrice"] == "81163.8"          # el objetivo, hacia la entrada
+    assert c["price"] == "82514.7"
+
+
+def test_el_stop_de_un_long_se_redondea_hacia_abajo_alejandose_de_la_entrada(bx, monkeypatch):
+    _con_ticks(monkeypatch)
+    r, c = _enviar(bx, "Buy", price="82514.7", stopLoss="82100.0999999", takeProfit="83500.06")
+    assert r["ok"]
+    assert c["slPrice"] == "82100"
+    assert c["tpPrice"] == "83500"
+
+
+def test_un_precio_ya_en_el_tick_no_se_mueve(bx, monkeypatch):
+    _con_ticks(monkeypatch)
+    r, c = _enviar(bx, "Sell", price="82514.7", stopLoss="82891.7", takeProfit="81163.7")
+    assert (c["slPrice"], c["tpPrice"], c["price"]) == ("82891.7", "81163.7", "82514.7")
+
+
+def test_tick_de_cinco_decimales_no_deja_ruido_de_punto_flotante(bx, monkeypatch):
+    _con_ticks(monkeypatch, tick=1e-05)
+    monkeypatch.setitem(B._INSTRUMENTOS, "BTCUSDT", dict(B._INSTRUMENTOS["BTCUSDT"], tick_size=1e-05))
+    r, c = _enviar(bx, "Sell", price="1.23456", stopLoss="1.234567891", takeProfit="1.2")
+    assert c["slPrice"] == "1.23457" and c["price"] == "1.23456"
+
+
+def test_sin_reglas_del_par_el_precio_sale_como_vino(bx, monkeypatch):
+    monkeypatch.setattr(B, "_INSTRUMENTOS", {})
+    bx.rutas[A.RUTA_PARES] = {"ok": True, "data": []}
+    r, c = _enviar(bx, "Sell", price="82514.7", stopLoss="82891.7000000001")
+    assert c["slPrice"] == "82891.7000000001"
+
+
+# --- apalancamiento y margen: se verifican antes de abrir ----------------------------------------------------------
+
+def _config(modo="ISOLATION", largo=10, corto=None):
+    return {"ok": True, "data": {"marginMode": modo, "leverage": largo, "longLeverage": largo,
+                                   "shortLeverage": largo if corto is None else corto}}
+
+
+def test_si_ya_esta_en_10x_aislado_no_escribe_nada_de_configuracion(bx, monkeypatch):
+    monkeypatch.setenv("BITUNIX_APALANCAMIENTO", "10")
+    bx.rutas[B.RUTA_CONFIG] = _config()
+    r, c = _enviar(bx, "Sell", price="82514.7", stopLoss="82891.7")
+    assert r["ok"] and len(bx.posts) == 1 and bx.posts[0][0].endswith("/trade/place_order")
+
+
+def test_si_esta_en_otro_apalancamiento_lo_corrige_y_vuelve_a_leer_antes_de_abrir(bx, monkeypatch):
+    monkeypatch.setenv("BITUNIX_APALANCAMIENTO", "10")
+    estados = [_config(largo=1), _config(largo=10)]
+    bx.rutas[B.RUTA_CONFIG] = lambda p: estados.pop(0)
+    bx.post_resp.append(bx.R({"code": 0, "data": {}}))                       # respuesta de change_leverage
+    r, c = _enviar(bx, "Sell", price="82514.7", stopLoss="82891.7")
+    assert r["ok"]
+    rutas = [u.rsplit("/", 1)[-1] for u, _ in bx.posts]
+    assert rutas == ["change_leverage", "place_order"]
+    assert bx.posts[0][1]["leverage"] == 10
+
+
+def test_si_esta_en_cruzado_lo_pasa_a_aislado(bx, monkeypatch):
+    monkeypatch.setenv("BITUNIX_APALANCAMIENTO", "10")
+    estados = [_config(modo="CROSS"), _config()]
+    bx.rutas[B.RUTA_CONFIG] = lambda p: estados.pop(0)
+    bx.post_resp.append(bx.R({"code": 0, "data": {}}))
+    r, c = _enviar(bx, "Sell", price="82514.7", stopLoss="82891.7")
+    assert r["ok"]
+    assert [u.rsplit("/", 1)[-1] for u, _ in bx.posts] == ["change_margin_mode", "place_order"]
+
+
+def test_si_no_se_puede_corregir_no_abre(bx, monkeypatch):
+    monkeypatch.setenv("BITUNIX_APALANCAMIENTO", "10")
+    bx.rutas[B.RUTA_CONFIG] = _config(largo=1)                              # sigue en 1x después del intento
+    bx.post_resp.append(bx.R({"code": 20006, "msg": "hay órdenes abiertas"}))
+    r = B.post("/v5/order/create", {"symbol": "BTCUSDT", "side": "Sell", "orderType": "Limit", "qty": "0.001",
+                                     "price": "82514.7", "stopLoss": "82891.7", "orderLinkId": "liqx"})
+    assert r["ok"] is False and "No se abre" in r["motivo"]
+    assert all(not u.endswith("place_order") for u, _ in bx.posts)
+
+
+def test_si_no_se_puede_leer_la_configuracion_no_abre(bx, monkeypatch):
+    bx.rutas[B.RUTA_CONFIG] = {"ok": False, "código": None, "motivo": "sin respuesta"}
+    r = B.post("/v5/order/create", {"symbol": "BTCUSDT", "side": "Sell", "orderType": "Limit", "qty": "0.001",
+                                     "price": "82514.7", "stopLoss": "82891.7", "orderLinkId": "liqx"})
+    assert r["ok"] is False and "no se abre sin confirmarlos" in r["motivo"] and bx.posts == []
+
+
+def test_largo_y_corto_distintos_se_corrigen(bx, monkeypatch):
+    monkeypatch.setenv("BITUNIX_APALANCAMIENTO", "10")
+    estados = [_config(largo=10, corto=3), _config()]
+    bx.rutas[B.RUTA_CONFIG] = lambda p: estados.pop(0)
+    bx.post_resp.append(bx.R({"code": 0, "data": {}}))
+    r, c = _enviar(bx, "Sell", price="82514.7", stopLoss="82891.7")
+    assert r["ok"] and bx.posts[0][0].endswith("change_leverage")

@@ -10,7 +10,7 @@ Mismo código, datos separados. Nada de lo que escribe esta instancia toca al bo
 | Panel | `/bot/` | `/bot-real/` (`/api/bot-real-status.json`) |
 | Telegram | sin prefijo | `[REAL]` |
 | Portón del scorecard | aplica | anulado (`BOT_GATING_OVERRIDE=1`) |
-| Riesgo por operación | 55 USD fijos | 0,111 % del saldo en USDT (`BOT_RIESGO_PCT_CAPITAL`) |
+| Riesgo por operación | 55 USD fijos | 0,106 % del saldo en USDT (= 55 USD sobre los 51.858 del demo; sube a 0,55 con 10.000 USDT) (`BOT_RIESGO_PCT_CAPITAL`) |
 
 ## Poner en marcha (lo hace Ezequiel; yo no manejo claves)
 1. En Bybit: subcuenta, API key sólo con "Contract - Orders & Positions" (sin retiros), IP de la VM en la lista.

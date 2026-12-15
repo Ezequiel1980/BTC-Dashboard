@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import os
 import time
+from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP
 from typing import Any, Dict, List, Optional
 
 from signals import bitunix_auth as A
@@ -201,6 +202,71 @@ def _num(x) -> Optional[float]:
     return v if v > 0 else None
 
 
+def _a_tick(valor: Optional[float], tick: Optional[float], modo) -> Optional[float]:
+    """`valor` en un múltiplo exacto de `tick`. Sin tick conocido se devuelve igual (el exchange decidirá)."""
+    if valor is None or not tick or tick <= 0:
+        return valor
+    t = Decimal(str(tick))
+    return float((Decimal(str(valor)) / t).to_integral_value(rounding=modo) * t)
+
+
+def _precios_al_tick(symbol: Optional[str], lado: str, precio, sl, tp):
+    """Bitunix rechaza precios con más decimales que el par. El bot redondea la entrada, el stop y el objetivo al tick
+    de Bybit, pero la regla de volatilidad aleja después el stop y lo deja con hasta 10 decimales (volatilidad.py).
+    Acá se llevan al tick de Bitunix. El stop se redondea ALEJÁNDOSE de la entrada (long hacia abajo, short hacia
+    arriba): nunca queda más cerca de lo que decidió el bot. El objetivo, hacia la entrada (conservador). Sólo en este
+    camino: el de Bybit no cambia."""
+    info = instrumentos().get(symbol or "") or {}
+    tick = info.get("tick_size")
+    lejos = ROUND_FLOOR if lado == "long" else ROUND_CEILING
+    return (_a_tick(precio, tick, ROUND_HALF_UP), _a_tick(sl, tick, lejos), _a_tick(tp, tick, lejos))
+
+
+RUTA_CONFIG = "/api/v1/futures/account/get_leverage_margin_mode"      # lectura; verificada en vivo el 15/12/2026
+
+
+def _configuracion(symbol: Optional[str]) -> Optional[Dict[str, Any]]:
+    """Modo de margen y apalancamiento que tiene HOY el par en Bitunix. None si no se pudo leer o no tiene la forma esperada."""
+    r = A._get(RUTA_CONFIG, {"symbol": symbol, "marginCoin": "USDT"})
+    d = r.get("data") if r.get("ok") else None
+    if not isinstance(d, dict):
+        return None
+    try:
+        base_ = d.get("leverage")
+        return {"modo": str(d.get("marginMode") or "").upper(),
+                "largo": int(d.get("longLeverage") or base_), "corto": int(d.get("shortLeverage") or base_)}
+    except (TypeError, ValueError):
+        return None
+
+
+def _asegurar_configuracion(symbol: Optional[str]) -> Optional[str]:
+    """Antes de ABRIR: el par debe estar en margen aislado y con el apalancamiento pedido (BITUNIX_APALANCAMIENTO).
+    El tamaño de la posición y la distancia a la liquidación (tamano.py) se calculan con esos dos datos: abrir con otros
+    sería operar un riesgo distinto del que el bot cree. Primero se LEE; sólo si difiere se intenta corregir (Bitunix no
+    deja cambiarlo con órdenes o posiciones abiertas en el par) y se vuelve a leer. Devuelve None si está bien, o el motivo
+    por el que la orden NO sale (nunca se abre con una configuración que no se pudo confirmar)."""
+    deseado = apalancamiento()
+
+    def bien(c):
+        return bool(c) and c["modo"] == "ISOLATION" and c["largo"] == deseado and c["corto"] == deseado
+
+    c = _configuracion(symbol)
+    if bien(c):
+        return None
+    if c is None:
+        return f"{symbol}: no se pudo leer el apalancamiento y el modo de margen en Bitunix; no se abre sin confirmarlos"
+    if c["modo"] != "ISOLATION":
+        O.fijar_margen_aislado(symbol)
+    if c["largo"] != deseado or c["corto"] != deseado:
+        O.fijar_apalancamiento(symbol, deseado)
+    c2 = _configuracion(symbol)
+    if bien(c2):
+        return None
+    ahora = c2 or c
+    return (f"{symbol}: Bitunix está en {ahora['modo']} {ahora['largo']}x/{ahora['corto']}x y se pidió ISOLATION {deseado}x; "
+            f"no se pudo corregir (¿hay órdenes o posiciones abiertas en el par?). No se abre.")
+
+
 def _crear_orden(c: Dict[str, Any]) -> Dict:
     if c.get("triggerPrice"):
         return _rechazo("Bitunix no tiene entradas con disparo por precio: la señal de entrada 'stop' no se puede ejecutar")
@@ -211,8 +277,12 @@ def _crear_orden(c: Dict[str, Any]) -> Dict:
     if lado is None or tipo not in ("LIMIT", "MARKET"):
         return _rechazo(f"orden no traducible: side={c.get('side')!r} orderType={c.get('orderType')!r}")
     qty, precio = _num(c.get("qty")), _num(c.get("price"))
-    r = O.colocar_orden(c.get("symbol"), lado, qty or 0.0, tipo=tipo, precio=precio, sl=_num(c.get("stopLoss")),
-                        tp=_num(c.get("takeProfit")), client_id=c.get("orderLinkId"), modo_posicion=_modo_posicion())
+    desvio = _asegurar_configuracion(c.get("symbol"))
+    if desvio:
+        return _rechazo(desvio)
+    precio, sl, tp = _precios_al_tick(c.get("symbol"), lado, precio, _num(c.get("stopLoss")), _num(c.get("takeProfit")))
+    r = O.colocar_orden(c.get("symbol"), lado, qty or 0.0, tipo=tipo, precio=precio, sl=sl,
+                        tp=tp, client_id=c.get("orderLinkId"), modo_posicion=_modo_posicion())
     if r.get("ok"):
         return {"ok": True, "result": {"orderId": r.get("orderId"), "orderLinkId": r.get("clientId")}}
     if r.get("incierta"):

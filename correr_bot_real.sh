@@ -47,15 +47,17 @@ if [ -f "${ALERTAS}" ]; then
 fi
 
 # Datos de mercado del colector: enlaces de sólo lectura. Se refrescan en cada corrida porque
-# aparecen símbolos nuevos. NUNCA se enlaza nada que empiece con bot_. La lista es EXACTAMENTE lo que
+# aparecen símbolos nuevos. NUNCA se enlaza nada que empiece con bot_ (salvo la excepción de más abajo). La lista es EXACTAMENTE lo que
 # el bot lee de su carpeta de datos (signals/ y execution/): calendario, liq_levels, liq_heatmap_<símbolo> y
 # niveles_del_dia_<símbolo> (más su índice, que mira signals/salud.py). Sin los niveles del día el motor no
 # generaría ninguna señal.
-for f in "${COLECTOR}"/liq_heatmap_*.json "${COLECTOR}"/niveles_del_dia_*.json          "${COLECTOR}/liq_levels.json" "${COLECTOR}/liq_listener_status.json"          "${COLECTOR}/calendario_macro.json" "${COLECTOR}/informe_data.json"; do
+for f in "${COLECTOR}"/liq_heatmap_*.json "${COLECTOR}"/niveles_del_dia_*.json          "${COLECTOR}/liq_levels.json" "${COLECTOR}/liq_listener_status.json"          "${COLECTOR}/calendario_macro.json" "${COLECTOR}/informe_data.json"          "${COLECTOR}/bot_libro_muestras.json"; do
     [ -e "$f" ] && ln -sfn "$f" "${REAL}/$(basename "$f")"
 done
-# El libro de muestras de liquidez arranca con una copia del demo (acumula su propia historia desde ahí).
-[ -f "${REAL}/bot_libro_muestras.json" ] || { [ -f "${COLECTOR}/bot_libro_muestras.json" ] && cp "${COLECTOR}/bot_libro_muestras.json" "${REAL}/"; } || true
+# EXCEPCIÓN a la regla de no enlazar bot_*: bot_libro_muestras.json. No es estado del bot: lo escribe SOLO el
+# muestreador (muestreador_libro.py, cron de 1 minuto, os.replace atómico) y el bot lo LEE (signals/liquidez.py). Si el real
+# tuviera su copia, la vería ver '0 muestras' y rechazará toda señal por liquidez, distinto del demo. Enlazado, ve la misma
+# mediana. No hay escritura cruzada: el bot real no escribe ese archivo.
 
 # BITUNIX. Las claves viven en su propio archivo (nunca en el .env de la instancia, que se puede mostrar sin riesgo). Se
 # cargan acá y no en correr_bot.sh para que el demo no las vea jamás. BITUNIX_ESCRITURA=1 (el interruptor que deja salir
