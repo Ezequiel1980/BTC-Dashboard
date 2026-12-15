@@ -43,6 +43,8 @@ RUTA_POSICIONES = "/api/v1/futures/position/get_pending_positions"
 RUTA_ORDENES = "/api/v1/futures/trade/get_pending_orders"
 RUTA_PARES = "/api/v1/futures/market/trading_pairs"
 RUTA_HIST_POSICIONES = "/api/v1/futures/position/get_history_positions"
+RUTA_TPSL_PENDIENTES = "/api/v1/futures/tpsl/get_pending_orders"
+RUTA_TPSL_HISTORIAL = "/api/v1/futures/tpsl/get_history_orders"
 
 # Códigos de error de negocio (HTTP 200 con code != 0) que conviene explicar en castellano.
 MOTIVOS = {
@@ -200,6 +202,54 @@ def posiciones(symbol: Optional[str] = None) -> Dict:
             "liquidacion": (_numero(p.get("liqPrice")) if _numero(p.get("liqPrice")) > 0 else None),  # <= 0: sin precio
             "pnl_no_realizado": _numero(p.get("unrealizedPNL")),
             "abierta_ms": p.get("ctime"),
+        })
+    return {"ok": True, "posiciones": out, "latencia_ms": r.get("latencia_ms")}
+
+
+def tpsl_pendientes(symbol: Optional[str] = None, position_id: Optional[str] = None) -> Dict:
+    """
+    Stops y objetivos VIVOS. Verificado en vivo el 14/12/2026: el slPrice/tpPrice que se manda en place_order NO aparece en
+    la orden ni en `ordenes_abiertas`: nace como dos órdenes TP/SL separadas (una de objetivo, una de stop), atadas al
+    positionId, cada una con su cantidad. Sin tipo de disparo explícito el exchange usa LAST_PRICE. Se cancelan solas
+    (SYSTEM_CANCELED) cuando la posición se cierra.
+    """
+    r = _get(RUTA_TPSL_PENDIENTES, {"symbol": symbol, "positionId": position_id})
+    if not r["ok"]:
+        return r
+    lista = r.get("data") or []
+    out = []
+    for o in lista if isinstance(lista, list) else []:
+        out.append({
+            "id": o.get("id"),
+            "position_id": o.get("positionId"),
+            "symbol": o.get("symbol"),
+            "stop": _numero(o.get("slPrice")) or None,
+            "stop_qty": _numero(o.get("slQty")) or None,
+            "objetivo": _numero(o.get("tpPrice")) or None,
+            "objetivo_qty": _numero(o.get("tpQty")) or None,
+            "disparo": o.get("slStopType") if o.get("slPrice") else o.get("tpStopType"),
+        })
+    return {"ok": True, "ordenes": out, "latencia_ms": r.get("latencia_ms")}
+
+
+def historial_posiciones(symbol: Optional[str] = None, limite: int = 20) -> Dict:
+    """
+    Posiciones ya cerradas. `pnl_neto` es `realizedPNL` tal cual viene: ya descuenta las comisiones (verificado: -0,00166 =
+    +0,00062 bruto - 0,00228 de `fee`, que suma la de entrada y la de salida). `funding` aparte (0 en la prueba).
+    """
+    r = _get(RUTA_HIST_POSICIONES, {"symbol": symbol, "limit": limite})
+    if not r["ok"]:
+        return r
+    data = r.get("data")
+    lista = (data.get("positionList") if isinstance(data, dict) else data) or []
+    out = []
+    for p in lista:
+        out.append({
+            "id": p.get("positionId"), "symbol": p.get("symbol"), "side": _lado(p.get("side")),
+            "qty": _numero(p.get("qty")), "entrada": _numero(p.get("entryPrice")), "cierre": _numero(p.get("closePrice")),
+            "comisiones": _numero(p.get("fee")), "funding": _numero(p.get("funding")),
+            "pnl_neto": _numero(p.get("realizedPNL")), "apalancamiento": p.get("leverage"),
+            "abierta_ms": p.get("ctime"), "cerrada_ms": p.get("mtime"),
         })
     return {"ok": True, "posiciones": out, "latencia_ms": r.get("latencia_ms")}
 

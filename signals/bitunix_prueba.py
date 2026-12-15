@@ -176,7 +176,9 @@ def cmd_estado(a) -> int:
     pos = A.posiciones(a.symbol)
     ords = A.ordenes_abiertas(a.symbol)
     _imprimir("Posiciones", pos.get("posiciones") if pos.get("ok") else pos)
-    _imprimir("Órdenes pendientes (incluye stop y objetivo si cuelgan como órdenes)", ords.get("ordenes") if ords.get("ok") else ords)
+    _imprimir("Órdenes pendientes", ords.get("ordenes") if ords.get("ok") else ords)
+    tpsl = A.tpsl_pendientes(a.symbol)
+    _imprimir("Stop y objetivo vivos (órdenes TP/SL, aparte de las pendientes)", tpsl.get("ordenes") if tpsl.get("ok") else tpsl)
     return 0
 
 

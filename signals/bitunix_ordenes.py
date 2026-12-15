@@ -21,7 +21,8 @@ REGLAS QUE ESTE MÓDULO IMPONE (no son opcionales)
   * Cuenta en HEDGE (la actual): abrir = tradeSide OPEN; cerrar = tradeSide CLOSE + positionId. En ONE_WAY no se manda tradeSide.
 
 NO se manda tpStopType/slStopType: la doc usa "MARK" en los ejemplos y "MARK_PRICE" en las tablas, y no se puede resolver sin
-probar en vivo; se deja el valor por defecto del exchange. Verificar contra la primera orden real (ver docs).
+probar en vivo; se deja el valor por defecto del exchange. VERIFICADO el 14/12/2026 con una orden real: sin tipo explícito el exchange usa LAST_PRICE y la
+orden con slPrice/tpPrice nace protegida (ver bitunix_auth.tpsl_pendientes).
 """
 
 from __future__ import annotations
@@ -228,7 +229,9 @@ def estado_orden(client_id: str) -> Dict:
     if not d or not d.get("orderId"):
         return {"ok": True, "existe": False}
     return {"ok": True, "existe": True, "estado": str(d.get("status") or ""), "orderId": str(d.get("orderId")),
-            "qty": A._numero(d.get("qty")), "ejecutado": A._numero(d.get("tradeQty")), "fee": A._numero(d.get("fee")),
+            "qty": A._numero(d.get("qty")), "ejecutado": A._numero(d.get("tradeQty")),
+            # avgPrice no está en la doc, pero viene en las órdenes reales
+            "precio_medio": A._numero(d.get("avgPrice")) or None, "fee": A._numero(d.get("fee")),
             "pnl": A._numero(d.get("realizedPNL")), "lado": A._lado(d.get("side")), "precio": A._numero(d.get("price")),
             "sl": A._numero(d.get("slPrice")), "tp": A._numero(d.get("tpPrice"))}
 
