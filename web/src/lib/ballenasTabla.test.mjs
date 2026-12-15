@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { marcasPorActivo, etiquetaSesgo, liqMasCercana, filaBallena, ordenarFilas, filtrarEstilo } from './ballenasTabla.js';
+import { flechaSesgo, marcasPorActivo, etiquetaSesgo, liqMasCercana, filaBallena, ordenarFilas, filtrarEstilo } from './ballenasTabla.js';
 
 // Etiqueta de sesgo: bordes exactos.
 assert.equal(etiquetaSesgo(80), 'muy largo');
@@ -13,6 +13,15 @@ assert.equal(etiquetaSesgo(20), 'muy corto');
 assert.equal(etiquetaSesgo(0), 'muy corto');
 assert.equal(etiquetaSesgo(null), '—');
 assert.equal(etiquetaSesgo(NaN), '—');
+
+// Flecha de la escala.
+assert.equal(flechaSesgo('muy largo'), '↗↗');
+assert.equal(flechaSesgo('largo'), '↗');
+assert.equal(flechaSesgo('parejo'), '—');
+assert.equal(flechaSesgo('corto'), '↘');
+assert.equal(flechaSesgo('muy corto'), '↘↘');
+assert.equal(flechaSesgo('—'), '');
+assert.equal(flechaSesgo(undefined), '');
 
 // Marca estimada: entrada + pnl / tamaño. BTC largo: 68000 + 1.500.000/520 = 70884,6
 const btcLargo = { coin: 'BTC', szi: 520, position_value_usd: 38e6, entry_px: 68000, unrealized_pnl: 1.5e6, leverage: 5, liquidation_px: 55000 };

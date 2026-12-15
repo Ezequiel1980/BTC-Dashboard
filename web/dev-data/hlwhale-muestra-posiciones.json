@@ -1,36 +1,1433 @@
 {
- "snapshot_at": "2026-11-13 00:15:00",
- "wallets": [
-  {
-   "wallet": "0x5b5d51203a0f9079f8aeb098a6523a13f298c060",
-   "perps_account_value": 21500000.0,
-   "long_usd": 38000000.0,
-   "short_usd": 4000000.0,
-   "n_positions": 2,
-   "unrealized_pnl": 1250000.0,
-   "book_style": "directional",
-   "rank": 1,
-   "pnl_alltime": 132141688.94,
-   "positions": [
+  "snapshot_at": "2026-11-13 00:15:00",
+  "wallets": [
     {
-     "coin": "BTC",
-     "szi": 520.0,
-     "position_value_usd": 38000000.0,
-     "entry_px": 68000.0,
-     "unrealized_pnl": 1500000.0,
-     "leverage": 5.0,
-     "liquidation_px": 55000.0
+      "wallet": "0x5b5d51203a0f9079f8aeb098a6523a13f298c060",
+      "perps_account_value": 21500000.0,
+      "long_usd": 38000000.0,
+      "short_usd": 4000000.0,
+      "n_positions": 2,
+      "unrealized_pnl": 1250000.0,
+      "book_style": "directional",
+      "rank": 1,
+      "pnl_alltime": 132141688.94,
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": 520.0,
+          "position_value_usd": 38000000.0,
+          "entry_px": 68000.0,
+          "unrealized_pnl": 1500000.0,
+          "leverage": 5.0,
+          "liquidation_px": 55000.0
+        },
+        {
+          "coin": "ETH",
+          "szi": -1200.0,
+          "position_value_usd": 4000000.0,
+          "entry_px": 3300.0,
+          "unrealized_pnl": -250000.0,
+          "leverage": 3.0,
+          "liquidation_px": 4100.0
+        }
+      ]
     },
     {
-     "coin": "ETH",
-     "szi": -1200.0,
-     "position_value_usd": 4000000.0,
-     "entry_px": 3300.0,
-     "unrealized_pnl": -250000.0,
-     "leverage": 3.0,
-     "liquidation_px": 4100.0
+      "wallet": "0x6b0d549b6f03675a1600a35a099950d836f675cc",
+      "perps_account_value": 385813.23,
+      "long_usd": 0,
+      "short_usd": 700000.0,
+      "n_positions": 2,
+      "unrealized_pnl": -15890.09,
+      "book_style": "directional",
+      "rank": 2,
+      "pnl_alltime": null,
+      "origen": "muestra",
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": -7.0537,
+          "position_value_usd": 500000.0,
+          "entry_px": 69393.52,
+          "unrealized_pnl": -10517.65,
+          "leverage": 3,
+          "liquidation_px": 86004.23
+        },
+        {
+          "coin": "ETH",
+          "szi": -93.0233,
+          "position_value_usd": 200000.0,
+          "entry_px": 2092.25,
+          "unrealized_pnl": -5372.44,
+          "leverage": 3,
+          "liquidation_px": 2739.05
+        }
+      ]
+    },
+    {
+      "wallet": "0x0becd7b03898d190f9ebdacc0cb1e29c658cda14",
+      "perps_account_value": 4244702.57,
+      "long_usd": 17000000.0,
+      "short_usd": 0,
+      "n_positions": 2,
+      "unrealized_pnl": -230358.92,
+      "book_style": "directional",
+      "rank": 3,
+      "pnl_alltime": 4925090.45,
+      "origen": null,
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": 70.5372,
+          "position_value_usd": 5000000.0,
+          "entry_px": 69814.51,
+          "unrealized_pnl": 75480.81,
+          "leverage": 15,
+          "liquidation_px": 66412.45
+        },
+        {
+          "coin": "ETH",
+          "szi": 5581.3953,
+          "position_value_usd": 12000000.0,
+          "entry_px": 2204.8,
+          "unrealized_pnl": -305839.73,
+          "leverage": 3,
+          "liquidation_px": 1584.31
+        }
+      ]
+    },
+    {
+      "wallet": "0x6d76b07e881ed162ae2eb1547f15052434b9b5df",
+      "perps_account_value": 1140563.56,
+      "long_usd": 5200000.0,
+      "short_usd": 500000.0,
+      "n_positions": 3,
+      "unrealized_pnl": -211306.18,
+      "book_style": "directional",
+      "rank": 4,
+      "pnl_alltime": null,
+      "origen": "muestra",
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": -7.0537,
+          "position_value_usd": 500000.0,
+          "entry_px": 71461.4,
+          "unrealized_pnl": 4068.59,
+          "leverage": 15,
+          "liquidation_px": 75163.67
+        },
+        {
+          "coin": "HYPE",
+          "szi": 5263.1579,
+          "position_value_usd": 200000.0,
+          "entry_px": 38.62,
+          "unrealized_pnl": -3264.01,
+          "leverage": 20,
+          "liquidation_px": 37.18
+        },
+        {
+          "coin": "ETH",
+          "szi": 2325.5814,
+          "position_value_usd": 5000000.0,
+          "entry_px": 2241.21,
+          "unrealized_pnl": -212110.77,
+          "leverage": 15,
+          "liquidation_px": 2134.39
+        }
+      ]
+    },
+    {
+      "wallet": "0xbabced2057ee05cde00902c77ebff20686734721",
+      "perps_account_value": 4829883.19,
+      "long_usd": 12000000.0,
+      "short_usd": 5000000.0,
+      "n_positions": 2,
+      "unrealized_pnl": -248149.73,
+      "book_style": "directional",
+      "rank": 5,
+      "pnl_alltime": 29665868.99,
+      "origen": null,
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": -70.5372,
+          "position_value_usd": 5000000.0,
+          "entry_px": 76887.69,
+          "unrealized_pnl": 423441.38,
+          "leverage": 8,
+          "liquidation_px": 84335.63
+        },
+        {
+          "coin": "ETH",
+          "szi": 5581.3953,
+          "position_value_usd": 12000000.0,
+          "entry_px": 2270.33,
+          "unrealized_pnl": -671591.11,
+          "leverage": 3,
+          "liquidation_px": 1631.91
+        }
+      ]
+    },
+    {
+      "wallet": "0xd17f9acae01f5057ca02135e92b1d3f28ede0d7a",
+      "perps_account_value": 755529.84,
+      "long_usd": 2200000.0,
+      "short_usd": 0,
+      "n_positions": 2,
+      "unrealized_pnl": 30843.34,
+      "book_style": "directional",
+      "rank": 6,
+      "pnl_alltime": null,
+      "origen": "muestra",
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": 2.8215,
+          "position_value_usd": 200000.0,
+          "entry_px": 71053.77,
+          "unrealized_pnl": -477.31,
+          "leverage": 5,
+          "liquidation_px": 58416.36
+        },
+        {
+          "coin": "ETH",
+          "szi": 930.2326,
+          "position_value_usd": 2000000.0,
+          "entry_px": 2116.33,
+          "unrealized_pnl": 31320.66,
+          "leverage": 20,
+          "liquidation_px": 2040.21
+        }
+      ]
+    },
+    {
+      "wallet": "0xab2cd31ee315128862c33a4fb774eb5248db40af",
+      "perps_account_value": 5879425.43,
+      "long_usd": 1000000.0,
+      "short_usd": 17000000.0,
+      "n_positions": 3,
+      "unrealized_pnl": 188926.08,
+      "book_style": "directional",
+      "rank": 7,
+      "pnl_alltime": 46913725.47,
+      "origen": null,
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": -70.5372,
+          "position_value_usd": 5000000.0,
+          "entry_px": 70837.46,
+          "unrealized_pnl": -3325.2,
+          "leverage": 10,
+          "liquidation_px": 75917.86
+        },
+        {
+          "coin": "HYPE",
+          "szi": 26315.7895,
+          "position_value_usd": 1000000.0,
+          "entry_px": 37.8,
+          "unrealized_pnl": 5180.33,
+          "leverage": 20,
+          "liquidation_px": 36.45
+        },
+        {
+          "coin": "ETH",
+          "szi": -5581.3953,
+          "position_value_usd": 12000000.0,
+          "entry_px": 2183.52,
+          "unrealized_pnl": 187070.95,
+          "leverage": 20,
+          "liquidation_px": 2282.37
+        }
+      ]
+    },
+    {
+      "wallet": "0x72fdf2022a96fb1a14a0f9e77f1b103cdf1582b0",
+      "perps_account_value": 302352.38,
+      "long_usd": 0,
+      "short_usd": 1000000.0,
+      "n_positions": 2,
+      "unrealized_pnl": 34928.29,
+      "book_style": "directional",
+      "rank": 8,
+      "pnl_alltime": null,
+      "origen": "muestra",
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": -7.0537,
+          "position_value_usd": 500000.0,
+          "entry_px": 72457.1,
+          "unrealized_pnl": 11091.95,
+          "leverage": 10,
+          "liquidation_px": 77635.89
+        },
+        {
+          "coin": "ETH",
+          "szi": -232.5581,
+          "position_value_usd": 500000.0,
+          "entry_px": 2252.5,
+          "unrealized_pnl": 23836.34,
+          "leverage": 10,
+          "liquidation_px": 2432.19
+        }
+      ]
+    },
+    {
+      "wallet": "0x3b61867626bb7dbd2d1c9af0153e7c2a26a2c0bd",
+      "perps_account_value": 336072.32,
+      "long_usd": 0,
+      "short_usd": 1500000.0,
+      "n_positions": 2,
+      "unrealized_pnl": 68472.6,
+      "book_style": "directional",
+      "rank": 9,
+      "pnl_alltime": -1372720.89,
+      "origen": null,
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": -7.0537,
+          "position_value_usd": 500000.0,
+          "entry_px": 75411.0,
+          "unrealized_pnl": 31927.98,
+          "leverage": 15,
+          "liquidation_px": 79280.12
+        },
+        {
+          "coin": "ETH",
+          "szi": -465.1163,
+          "position_value_usd": 1000000.0,
+          "entry_px": 2228.57,
+          "unrealized_pnl": 36544.61,
+          "leverage": 10,
+          "liquidation_px": 2437.93
+        }
+      ]
+    },
+    {
+      "wallet": "0xbd628881ad1b72dba7abe1c29e1a8ef4f341e07a",
+      "perps_account_value": 18072620.75,
+      "long_usd": 0,
+      "short_usd": 31500000.0,
+      "n_positions": 3,
+      "unrealized_pnl": 617255.26,
+      "book_style": "carry",
+      "rank": 10,
+      "pnl_alltime": null,
+      "origen": "muestra",
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": -423.2231,
+          "position_value_usd": 30000000.0,
+          "entry_px": 72148.1,
+          "unrealized_pnl": 534741.02,
+          "leverage": 8,
+          "liquidation_px": 79096.7
+        },
+        {
+          "coin": "HYPE",
+          "szi": -13157.8947,
+          "position_value_usd": 500000.0,
+          "entry_px": 37.38,
+          "unrealized_pnl": -8105.35,
+          "leverage": 8,
+          "liquidation_px": 41.37
+        },
+        {
+          "coin": "ETH",
+          "szi": -465.1163,
+          "position_value_usd": 1000000.0,
+          "entry_px": 2344.83,
+          "unrealized_pnl": 90619.59,
+          "leverage": 20,
+          "liquidation_px": 2452.08
+        }
+      ]
+    },
+    {
+      "wallet": "0x1a358ca00d75985d99c94309570dc1951c2442f9",
+      "perps_account_value": 1465640.94,
+      "long_usd": 0,
+      "short_usd": 2200000.0,
+      "n_positions": 2,
+      "unrealized_pnl": -53147.77,
+      "book_style": "directional",
+      "rank": 11,
+      "pnl_alltime": 5865776.48,
+      "origen": null,
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": -28.2149,
+          "position_value_usd": 2000000.0,
+          "entry_px": 69439.54,
+          "unrealized_pnl": -40772.15,
+          "leverage": 10,
+          "liquidation_px": 74480.05
+        },
+        {
+          "coin": "ETH",
+          "szi": -93.0233,
+          "position_value_usd": 200000.0,
+          "entry_px": 2016.96,
+          "unrealized_pnl": -12375.62,
+          "leverage": 5,
+          "liquidation_px": 2343.77
+        }
+      ]
+    },
+    {
+      "wallet": "0x1d87cec31f7296ab7961fd925d39d0a89a2ef80f",
+      "perps_account_value": 563886.86,
+      "long_usd": 1000000.0,
+      "short_usd": 2000000.0,
+      "n_positions": 2,
+      "unrealized_pnl": -163327.26,
+      "book_style": "directional",
+      "rank": 12,
+      "pnl_alltime": null,
+      "origen": "muestra",
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": 14.1074,
+          "position_value_usd": 1000000.0,
+          "entry_px": 72497.04,
+          "unrealized_pnl": -22747.45,
+          "leverage": 3,
+          "liquidation_px": 50298.86
+        },
+        {
+          "coin": "ETH",
+          "szi": -930.2326,
+          "position_value_usd": 2000000.0,
+          "entry_px": 1998.88,
+          "unrealized_pnl": -140579.81,
+          "leverage": 8,
+          "liquidation_px": 2233.46
+        }
+      ]
+    },
+    {
+      "wallet": "0xc215a82a06ec41adea0575438b0d590bb0a844e5",
+      "perps_account_value": 3740494.81,
+      "long_usd": 500000.0,
+      "short_usd": 14000000.0,
+      "n_positions": 3,
+      "unrealized_pnl": -616148.15,
+      "book_style": "directional",
+      "rank": 13,
+      "pnl_alltime": 48882064.62,
+      "origen": null,
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": -28.2149,
+          "position_value_usd": 2000000.0,
+          "entry_px": 70655.43,
+          "unrealized_pnl": -6466.14,
+          "leverage": 3,
+          "liquidation_px": 87990.25
+        },
+        {
+          "coin": "HYPE",
+          "szi": -315789.4737,
+          "position_value_usd": 12000000.0,
+          "entry_px": 36.21,
+          "unrealized_pnl": -564583.46,
+          "leverage": 20,
+          "liquidation_px": 37.55
+        },
+        {
+          "coin": "ETH",
+          "szi": 232.5581,
+          "position_value_usd": 500000.0,
+          "entry_px": 2343.92,
+          "unrealized_pnl": -45098.56,
+          "leverage": 15,
+          "liquidation_px": 2220.41
+        }
+      ]
+    },
+    {
+      "wallet": "0x9cfc865239194242a2eddbbd5464ecc280b0c08b",
+      "perps_account_value": 2523389.58,
+      "long_usd": 13000000.0,
+      "short_usd": 0,
+      "n_positions": 2,
+      "unrealized_pnl": -883461.81,
+      "book_style": "directional",
+      "rank": 14,
+      "pnl_alltime": null,
+      "origen": "muestra",
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": 169.2892,
+          "position_value_usd": 12000000.0,
+          "entry_px": 75781.98,
+          "unrealized_pnl": -829074.23,
+          "leverage": 15,
+          "liquidation_px": 71782.34
+        },
+        {
+          "coin": "ETH",
+          "szi": 465.1163,
+          "position_value_usd": 1000000.0,
+          "entry_px": 2266.93,
+          "unrealized_pnl": -54387.58,
+          "leverage": 15,
+          "liquidation_px": 2140.68
+        }
+      ]
+    },
+    {
+      "wallet": "0x78e4b98d4787f93bca44eb860726e25cfd56a926",
+      "perps_account_value": 11439138.79,
+      "long_usd": 30500000.0,
+      "short_usd": 0,
+      "n_positions": 2,
+      "unrealized_pnl": 1561910.08,
+      "book_style": "directional",
+      "rank": 15,
+      "pnl_alltime": 34011140.97,
+      "origen": null,
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": 423.2231,
+          "position_value_usd": 30000000.0,
+          "entry_px": 67189.92,
+          "unrealized_pnl": 1563673.95,
+          "leverage": 10,
+          "liquidation_px": 61243.83
+        },
+        {
+          "coin": "ETH",
+          "szi": 232.5581,
+          "position_value_usd": 500000.0,
+          "entry_px": 2157.58,
+          "unrealized_pnl": -1763.87,
+          "leverage": 8,
+          "liquidation_px": 1919.51
+        }
+      ]
+    },
+    {
+      "wallet": "0xccb573d95810d60ea72991b9e8c147437abec539",
+      "perps_account_value": 614460.45,
+      "long_usd": 0,
+      "short_usd": 2700000.0,
+      "n_positions": 3,
+      "unrealized_pnl": 110510.12,
+      "book_style": "directional",
+      "rank": 16,
+      "pnl_alltime": null,
+      "origen": "muestra",
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": -28.2149,
+          "position_value_usd": 2000000.0,
+          "entry_px": 75259.11,
+          "unrealized_pnl": 123426.3,
+          "leverage": 20,
+          "liquidation_px": 78822.67
+        },
+        {
+          "coin": "HYPE",
+          "szi": -5263.1579,
+          "position_value_usd": 200000.0,
+          "entry_px": 35.88,
+          "unrealized_pnl": -11181.51,
+          "leverage": 5,
+          "liquidation_px": 41.74
+        },
+        {
+          "coin": "ETH",
+          "szi": -232.5581,
+          "position_value_usd": 500000.0,
+          "entry_px": 2142.54,
+          "unrealized_pnl": -1734.67,
+          "leverage": 15,
+          "liquidation_px": 2272.54
+        }
+      ]
+    },
+    {
+      "wallet": "0x7691b06f6555abfeb8c9817af8be8831f237e45a",
+      "perps_account_value": 1209833.28,
+      "long_usd": 4000000.0,
+      "short_usd": 0,
+      "n_positions": 2,
+      "unrealized_pnl": -228575.33,
+      "book_style": "directional",
+      "rank": 17,
+      "pnl_alltime": 47233444.34,
+      "origen": null,
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": 28.2149,
+          "position_value_usd": 2000000.0,
+          "entry_px": 74886.79,
+          "unrealized_pnl": -112921.15,
+          "leverage": 5,
+          "liquidation_px": 62612.72
+        },
+        {
+          "coin": "ETH",
+          "szi": 930.2326,
+          "position_value_usd": 2000000.0,
+          "entry_px": 2274.33,
+          "unrealized_pnl": -115654.17,
+          "leverage": 8,
+          "liquidation_px": 2069.16
+        }
+      ]
+    },
+    {
+      "wallet": "0x59b44e92effddeeaa842bc19796f74adfaf55496",
+      "perps_account_value": 13853523.82,
+      "long_usd": 500000.0,
+      "short_usd": 30000000.0,
+      "n_positions": 2,
+      "unrealized_pnl": 885837.9,
+      "book_style": "directional",
+      "rank": 18,
+      "pnl_alltime": null,
+      "origen": "muestra",
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": 7.0537,
+          "position_value_usd": 500000.0,
+          "entry_px": 77875.41,
+          "unrealized_pnl": -49311.24,
+          "leverage": 3,
+          "liquidation_px": 58723.57
+        },
+        {
+          "coin": "ETH",
+          "szi": -13953.4884,
+          "position_value_usd": 30000000.0,
+          "entry_px": 2217.02,
+          "unrealized_pnl": 935149.14,
+          "leverage": 15,
+          "liquidation_px": 2351.02
+        }
+      ]
+    },
+    {
+      "wallet": "0x4affdcd13678bc8d40783f0a072a98d23606defc",
+      "perps_account_value": 4660168.98,
+      "long_usd": 0,
+      "short_usd": 17500000.0,
+      "n_positions": 3,
+      "unrealized_pnl": -16416.0,
+      "book_style": "carry",
+      "rank": 19,
+      "pnl_alltime": 37711348.79,
+      "origen": null,
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": -70.5372,
+          "position_value_usd": 5000000.0,
+          "entry_px": 65653.09,
+          "unrealized_pnl": -369016.15,
+          "leverage": 3,
+          "liquidation_px": 85345.5
+        },
+        {
+          "coin": "HYPE",
+          "szi": -315789.4737,
+          "position_value_usd": 12000000.0,
+          "entry_px": 39.14,
+          "unrealized_pnl": 359219.21,
+          "leverage": 15,
+          "liquidation_px": 41.45
+        },
+        {
+          "coin": "ETH",
+          "szi": -232.5581,
+          "position_value_usd": 500000.0,
+          "entry_px": 2121.54,
+          "unrealized_pnl": -6619.06,
+          "leverage": 5,
+          "liquidation_px": 2506.19
+        }
+      ]
+    },
+    {
+      "wallet": "0x8825ae562179b37d806c10b5e0cfab4ceaefc4d2",
+      "perps_account_value": 1374089.61,
+      "long_usd": 0,
+      "short_usd": 3000000.0,
+      "n_positions": 2,
+      "unrealized_pnl": 73860.49,
+      "book_style": "directional",
+      "rank": 20,
+      "pnl_alltime": null,
+      "origen": "muestra",
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": -14.1074,
+          "position_value_usd": 1000000.0,
+          "entry_px": 71513.39,
+          "unrealized_pnl": 8870.55,
+          "leverage": 5,
+          "liquidation_px": 81743.03
+        },
+        {
+          "coin": "ETH",
+          "szi": -930.2326,
+          "position_value_usd": 2000000.0,
+          "entry_px": 2219.86,
+          "unrealized_pnl": 64989.93,
+          "leverage": 15,
+          "liquidation_px": 2339.02
+        }
+      ]
+    },
+    {
+      "wallet": "0x84b28054aead44b0537390e50fcf31ca8e752fdf",
+      "perps_account_value": 180028.72,
+      "long_usd": 500000.0,
+      "short_usd": 200000.0,
+      "n_positions": 2,
+      "unrealized_pnl": 50756.33,
+      "book_style": "directional",
+      "rank": 21,
+      "pnl_alltime": 23089324.72,
+      "origen": null,
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": -2.8215,
+          "position_value_usd": 200000.0,
+          "entry_px": 76169.84,
+          "unrealized_pnl": 14912.22,
+          "leverage": 5,
+          "liquidation_px": 89151.29
+        },
+        {
+          "coin": "ETH",
+          "szi": 232.5581,
+          "position_value_usd": 500000.0,
+          "entry_px": 1995.87,
+          "unrealized_pnl": 35844.1,
+          "leverage": 15,
+          "liquidation_px": 1878.61
+        }
+      ]
+    },
+    {
+      "wallet": "0x8216858f73ccef0346f5a1b4b156d1ad330c16a3",
+      "perps_account_value": 3077093.13,
+      "long_usd": 12000000.0,
+      "short_usd": 0,
+      "n_positions": 3,
+      "unrealized_pnl": 560756.05,
+      "book_style": "directional",
+      "rank": 22,
+      "pnl_alltime": null,
+      "origen": "muestra",
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": 70.5372,
+          "position_value_usd": 5000000.0,
+          "entry_px": 64601.71,
+          "unrealized_pnl": 443177.43,
+          "leverage": 5,
+          "liquidation_px": 54663.0
+        },
+        {
+          "coin": "HYPE",
+          "szi": 131578.9474,
+          "position_value_usd": 5000000.0,
+          "entry_px": 37.64,
+          "unrealized_pnl": 47824.07,
+          "leverage": 3,
+          "liquidation_px": 26.47
+        },
+        {
+          "coin": "ETH",
+          "szi": 930.2326,
+          "position_value_usd": 2000000.0,
+          "entry_px": 2075.01,
+          "unrealized_pnl": 69754.55,
+          "leverage": 15,
+          "liquidation_px": 1957.22
+        }
+      ]
+    },
+    {
+      "wallet": "0x712ea6b36471fde41f229dd06aa8b9e0231b3e14",
+      "perps_account_value": 3422419.98,
+      "long_usd": 0,
+      "short_usd": 10000000.0,
+      "n_positions": 2,
+      "unrealized_pnl": 834256.07,
+      "book_style": "directional",
+      "rank": 23,
+      "pnl_alltime": 32900083.25,
+      "origen": null,
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": -70.5372,
+          "position_value_usd": 5000000.0,
+          "entry_px": 77143.73,
+          "unrealized_pnl": 441501.13,
+          "leverage": 20,
+          "liquidation_px": 80348.29
+        },
+        {
+          "coin": "ETH",
+          "szi": -2325.5814,
+          "position_value_usd": 5000000.0,
+          "entry_px": 2318.88,
+          "unrealized_pnl": 392754.94,
+          "leverage": 5,
+          "liquidation_px": 2740.92
+        }
+      ]
+    },
+    {
+      "wallet": "0x3836e86577bd891ff7b103df23231e1ee2015522",
+      "perps_account_value": 2510252.21,
+      "long_usd": 12000000.0,
+      "short_usd": 200000.0,
+      "n_positions": 2,
+      "unrealized_pnl": -355791.61,
+      "book_style": "directional",
+      "rank": 24,
+      "pnl_alltime": null,
+      "origen": "muestra",
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": -2.8215,
+          "position_value_usd": 200000.0,
+          "entry_px": 66811.43,
+          "unrealized_pnl": -11492.41,
+          "leverage": 8,
+          "liquidation_px": 74294.17
+        },
+        {
+          "coin": "ETH",
+          "szi": 5581.3953,
+          "position_value_usd": 12000000.0,
+          "entry_px": 2211.69,
+          "unrealized_pnl": -344299.2,
+          "leverage": 8,
+          "liquidation_px": 2008.28
+        }
+      ]
+    },
+    {
+      "wallet": "0x70c1dca1756b72898dd63cb95685d62404fcd555",
+      "perps_account_value": 643199.71,
+      "long_usd": 2500000.0,
+      "short_usd": 500000.0,
+      "n_positions": 3,
+      "unrealized_pnl": -188944.03,
+      "book_style": "directional",
+      "rank": 25,
+      "pnl_alltime": 17985917.01,
+      "origen": null,
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": 28.2149,
+          "position_value_usd": 2000000.0,
+          "entry_px": 76341.76,
+          "unrealized_pnl": -153973.15,
+          "leverage": 5,
+          "liquidation_px": 61875.49
+        },
+        {
+          "coin": "HYPE",
+          "szi": 13157.8947,
+          "position_value_usd": 500000.0,
+          "entry_px": 39.57,
+          "unrealized_pnl": -20632.36,
+          "leverage": 15,
+          "liquidation_px": 37.46
+        },
+        {
+          "coin": "ETH",
+          "szi": -232.5581,
+          "position_value_usd": 500000.0,
+          "entry_px": 2088.34,
+          "unrealized_pnl": -14338.52,
+          "leverage": 3,
+          "liquidation_px": 2701.3
+        }
+      ]
+    },
+    {
+      "wallet": "0x212a8d9bc17a9262453bf4912e7a26e9c76c603f",
+      "perps_account_value": 1002120.31,
+      "long_usd": 200000.0,
+      "short_usd": 5000000.0,
+      "n_positions": 2,
+      "unrealized_pnl": -187908.34,
+      "book_style": "directional",
+      "rank": 26,
+      "pnl_alltime": null,
+      "origen": "muestra",
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": -70.5372,
+          "position_value_usd": 5000000.0,
+          "entry_px": 67984.77,
+          "unrealized_pnl": -204545.89,
+          "leverage": 3,
+          "liquidation_px": 84487.22
+        },
+        {
+          "coin": "ETH",
+          "szi": 93.0233,
+          "position_value_usd": 200000.0,
+          "entry_px": 1971.15,
+          "unrealized_pnl": 16637.55,
+          "leverage": 8,
+          "liquidation_px": 1796.23
+        }
+      ]
+    },
+    {
+      "wallet": "0x044f1574f037afc644d82a531289bafae5316960",
+      "perps_account_value": 505169.05,
+      "long_usd": 0,
+      "short_usd": 2200000.0,
+      "n_positions": 2,
+      "unrealized_pnl": -149090.33,
+      "book_style": "directional",
+      "rank": 27,
+      "pnl_alltime": 39684686.76,
+      "origen": null,
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": -28.2149,
+          "position_value_usd": 2000000.0,
+          "entry_px": 65913.72,
+          "unrealized_pnl": -140252.82,
+          "leverage": 15,
+          "liquidation_px": 69616.52
+        },
+        {
+          "coin": "ETH",
+          "szi": -93.0233,
+          "position_value_usd": 200000.0,
+          "entry_px": 2055.0,
+          "unrealized_pnl": -8837.51,
+          "leverage": 20,
+          "liquidation_px": 2131.63
+        }
+      ]
+    },
+    {
+      "wallet": "0xf02905313d0a270bb5a432cf86e3e7260b0f873b",
+      "perps_account_value": 17665968.32,
+      "long_usd": 0,
+      "short_usd": 35200000.0,
+      "n_positions": 3,
+      "unrealized_pnl": -2347847.22,
+      "book_style": "carry",
+      "rank": 28,
+      "pnl_alltime": null,
+      "origen": "muestra",
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": -2.8215,
+          "position_value_usd": 200000.0,
+          "entry_px": 72418.22,
+          "unrealized_pnl": 4327.1,
+          "leverage": 5,
+          "liquidation_px": 82798.01
+        },
+        {
+          "coin": "HYPE",
+          "szi": -789473.6842,
+          "position_value_usd": 30000000.0,
+          "entry_px": 35.12,
+          "unrealized_pnl": -2269934.65,
+          "leverage": 3,
+          "liquidation_px": 44.31
+        },
+        {
+          "coin": "ETH",
+          "szi": -2325.5814,
+          "position_value_usd": 5000000.0,
+          "entry_px": 2114.64,
+          "unrealized_pnl": -82239.67,
+          "leverage": 8,
+          "liquidation_px": 2340.75
+        }
+      ]
+    },
+    {
+      "wallet": "0xcdbde74758d50f1b4540f4262d8ad8c0ac127e93",
+      "perps_account_value": 3793305.36,
+      "long_usd": 1000000.0,
+      "short_usd": 5000000.0,
+      "n_positions": 2,
+      "unrealized_pnl": 349422.31,
+      "book_style": "directional",
+      "rank": 29,
+      "pnl_alltime": 11023335.32,
+      "origen": null,
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": 14.1074,
+          "position_value_usd": 1000000.0,
+          "entry_px": 64510.37,
+          "unrealized_pnl": 89924.06,
+          "leverage": 5,
+          "liquidation_px": 52471.94
+        },
+        {
+          "coin": "ETH",
+          "szi": -2325.5814,
+          "position_value_usd": 5000000.0,
+          "entry_px": 2261.58,
+          "unrealized_pnl": 259498.25,
+          "leverage": 8,
+          "liquidation_px": 2490.97
+        }
+      ]
+    },
+    {
+      "wallet": "0x7eb86c57a81100a16ea330a1a66d58b5d1a4c01e",
+      "perps_account_value": 556036.03,
+      "long_usd": 200000.0,
+      "short_usd": 2000000.0,
+      "n_positions": 2,
+      "unrealized_pnl": -111051.41,
+      "book_style": "directional",
+      "rank": 30,
+      "pnl_alltime": null,
+      "origen": "muestra",
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": 2.8215,
+          "position_value_usd": 200000.0,
+          "entry_px": 74188.96,
+          "unrealized_pnl": -9323.22,
+          "leverage": 15,
+          "liquidation_px": 69517.47
+        },
+        {
+          "coin": "ETH",
+          "szi": -930.2326,
+          "position_value_usd": 2000000.0,
+          "entry_px": 2040.64,
+          "unrealized_pnl": -101728.19,
+          "leverage": 10,
+          "liquidation_px": 2188.91
+        }
+      ]
+    },
+    {
+      "wallet": "0xe13e213ebdaaea00a01d616f121ae3e603a63966",
+      "perps_account_value": 2830004.52,
+      "long_usd": 2000000.0,
+      "short_usd": 5500000.0,
+      "n_positions": 3,
+      "unrealized_pnl": -354763.52,
+      "book_style": "directional",
+      "rank": 31,
+      "pnl_alltime": 6488819.05,
+      "origen": null,
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": -70.5372,
+          "position_value_usd": 5000000.0,
+          "entry_px": 68159.56,
+          "unrealized_pnl": -192216.95,
+          "leverage": 5,
+          "liquidation_px": 81050.03
+        },
+        {
+          "coin": "HYPE",
+          "szi": -13157.8947,
+          "position_value_usd": 500000.0,
+          "entry_px": 40.53,
+          "unrealized_pnl": 33228.65,
+          "leverage": 20,
+          "liquidation_px": 42.31
+        },
+        {
+          "coin": "ETH",
+          "szi": 930.2326,
+          "position_value_usd": 2000000.0,
+          "entry_px": 2360.46,
+          "unrealized_pnl": -195775.23,
+          "leverage": 3,
+          "liquidation_px": 1645.05
+        }
+      ]
+    },
+    {
+      "wallet": "0x00ed6b0272218fdc44df96ff285414242f733b05",
+      "perps_account_value": 6332429.13,
+      "long_usd": 12000000.0,
+      "short_usd": 5000000.0,
+      "n_positions": 2,
+      "unrealized_pnl": -1076832.62,
+      "book_style": "directional",
+      "rank": 32,
+      "pnl_alltime": null,
+      "origen": "muestra",
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": 169.2892,
+          "position_value_usd": 12000000.0,
+          "entry_px": 75722.74,
+          "unrealized_pnl": -819045.56,
+          "leverage": 15,
+          "liquidation_px": 71342.76
+        },
+        {
+          "coin": "ETH",
+          "szi": -2325.5814,
+          "position_value_usd": 5000000.0,
+          "entry_px": 2039.15,
+          "unrealized_pnl": -257787.07,
+          "leverage": 8,
+          "liquidation_px": 2220.46
+        }
+      ]
+    },
+    {
+      "wallet": "0xa7f0c99e80b5244a4767e1fa79823eb21579da0a",
+      "perps_account_value": 2287463.22,
+      "long_usd": 0,
+      "short_usd": 5500000.0,
+      "n_positions": 2,
+      "unrealized_pnl": -190807.71,
+      "book_style": "directional",
+      "rank": 33,
+      "pnl_alltime": 24246253.25,
+      "origen": null,
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": -70.5372,
+          "position_value_usd": 5000000.0,
+          "entry_px": 68382.85,
+          "unrealized_pnl": -176466.11,
+          "leverage": 3,
+          "liquidation_px": 89841.77
+        },
+        {
+          "coin": "ETH",
+          "szi": -232.5581,
+          "position_value_usd": 500000.0,
+          "entry_px": 2088.33,
+          "unrealized_pnl": -14341.61,
+          "leverage": 3,
+          "liquidation_px": 2633.97
+        }
+      ]
+    },
+    {
+      "wallet": "0xc8b6eaffb74b589be48e9e02a854c83427be9ab1",
+      "perps_account_value": 109972.53,
+      "long_usd": 400000.0,
+      "short_usd": 200000.0,
+      "n_positions": 3,
+      "unrealized_pnl": 1769.07,
+      "book_style": "directional",
+      "rank": 34,
+      "pnl_alltime": null,
+      "origen": "muestra",
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": 2.8215,
+          "position_value_usd": 200000.0,
+          "entry_px": 67541.24,
+          "unrealized_pnl": 9433.25,
+          "leverage": 3,
+          "liquidation_px": 50971.88
+        },
+        {
+          "coin": "HYPE",
+          "szi": -5263.1579,
+          "position_value_usd": 200000.0,
+          "entry_px": 37.19,
+          "unrealized_pnl": -4240.85,
+          "leverage": 8,
+          "liquidation_px": 40.8
+        },
+        {
+          "coin": "ETH",
+          "szi": 93.0233,
+          "position_value_usd": 200000.0,
+          "entry_px": 2186.8,
+          "unrealized_pnl": -3423.33,
+          "leverage": 15,
+          "liquidation_px": 2053.65
+        }
+      ]
+    },
+    {
+      "wallet": "0xcfed943bb3783a7cbbddbb9b6de2fb1fa098d691",
+      "perps_account_value": 11126020.4,
+      "long_usd": 0,
+      "short_usd": 42000000.0,
+      "n_positions": 2,
+      "unrealized_pnl": -1895786.17,
+      "book_style": "directional",
+      "rank": 35,
+      "pnl_alltime": 45314157.96,
+      "origen": null,
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": -423.2231,
+          "position_value_usd": 30000000.0,
+          "entry_px": 68419.73,
+          "unrealized_pnl": -1043191.48,
+          "leverage": 10,
+          "liquidation_px": 73464.76
+        },
+        {
+          "coin": "ETH",
+          "szi": -5581.3953,
+          "position_value_usd": 12000000.0,
+          "entry_px": 1997.24,
+          "unrealized_pnl": -852594.69,
+          "leverage": 20,
+          "liquidation_px": 2089.41
+        }
+      ]
+    },
+    {
+      "wallet": "0x0ab7798807fa22f715c891ff3add6527a4946d15",
+      "perps_account_value": 16675247.35,
+      "long_usd": 0,
+      "short_usd": 35000000.0,
+      "n_positions": 2,
+      "unrealized_pnl": 2691916.01,
+      "book_style": "directional",
+      "rank": 36,
+      "pnl_alltime": null,
+      "origen": "muestra",
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": -70.5372,
+          "position_value_usd": 5000000.0,
+          "entry_px": 75632.98,
+          "unrealized_pnl": 334937.59,
+          "leverage": 3,
+          "liquidation_px": 98489.33
+        },
+        {
+          "coin": "ETH",
+          "szi": -13953.4884,
+          "position_value_usd": 30000000.0,
+          "entry_px": 2318.92,
+          "unrealized_pnl": 2356978.42,
+          "leverage": 20,
+          "liquidation_px": 2427.79
+        }
+      ]
+    },
+    {
+      "wallet": "0x80c2b5f1eeb89ff1bf8e51aa11f2d44dcc35e834",
+      "perps_account_value": 3248886.87,
+      "long_usd": 0,
+      "short_usd": 18000000.0,
+      "n_positions": 3,
+      "unrealized_pnl": -970373.24,
+      "book_style": "carry",
+      "rank": 37,
+      "pnl_alltime": 2780980.25,
+      "origen": null,
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": -14.1074,
+          "position_value_usd": 1000000.0,
+          "entry_px": 77399.12,
+          "unrealized_pnl": 91903.21,
+          "leverage": 10,
+          "liquidation_px": 84434.36
+        },
+        {
+          "coin": "HYPE",
+          "szi": -131578.9474,
+          "position_value_usd": 5000000.0,
+          "entry_px": 34.59,
+          "unrealized_pnl": -449219.68,
+          "leverage": 3,
+          "liquidation_px": 44.46
+        },
+        {
+          "coin": "ETH",
+          "szi": -5581.3953,
+          "position_value_usd": 12000000.0,
+          "entry_px": 2040.16,
+          "unrealized_pnl": -613056.77,
+          "leverage": 8,
+          "liquidation_px": 2218.89
+        }
+      ]
+    },
+    {
+      "wallet": "0x75d8d8a4f9c9c679a661f62cbd65680c3b1185d9",
+      "perps_account_value": 8112240.08,
+      "long_usd": 30000000.0,
+      "short_usd": 200000.0,
+      "n_positions": 2,
+      "unrealized_pnl": 1416479.78,
+      "book_style": "directional",
+      "rank": 38,
+      "pnl_alltime": null,
+      "origen": "muestra",
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": -2.8215,
+          "position_value_usd": 200000.0,
+          "entry_px": 74368.26,
+          "unrealized_pnl": 9829.12,
+          "leverage": 10,
+          "liquidation_px": 80042.92
+        },
+        {
+          "coin": "ETH",
+          "szi": 13953.4884,
+          "position_value_usd": 30000000.0,
+          "entry_px": 2049.19,
+          "unrealized_pnl": 1406650.67,
+          "leverage": 20,
+          "liquidation_px": 1958.09
+        }
+      ]
+    },
+    {
+      "wallet": "0xbe437c7ba6caf4a341023aed54ef125a25bda659",
+      "perps_account_value": 1126030.85,
+      "long_usd": 5000000.0,
+      "short_usd": 200000.0,
+      "n_positions": 2,
+      "unrealized_pnl": -133632.44,
+      "book_style": "directional",
+      "rank": 39,
+      "pnl_alltime": 30299839.06,
+      "origen": null,
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": -2.8215,
+          "position_value_usd": 200000.0,
+          "entry_px": 70587.03,
+          "unrealized_pnl": -839.59,
+          "leverage": 20,
+          "liquidation_px": 73311.09
+        },
+        {
+          "coin": "ETH",
+          "szi": 2325.5814,
+          "position_value_usd": 5000000.0,
+          "entry_px": 2207.1,
+          "unrealized_pnl": -132792.84,
+          "leverage": 5,
+          "liquidation_px": 1889.56
+        }
+      ]
+    },
+    {
+      "wallet": "0x4fc9e91833020ccd8c90473ee4c717fdfe48ef63",
+      "perps_account_value": 2236694.53,
+      "long_usd": 12200000.0,
+      "short_usd": 1000000.0,
+      "n_positions": 3,
+      "unrealized_pnl": 671171.44,
+      "book_style": "directional",
+      "rank": 40,
+      "pnl_alltime": null,
+      "origen": "muestra",
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": 2.8215,
+          "position_value_usd": 200000.0,
+          "entry_px": 70635.38,
+          "unrealized_pnl": 703.17,
+          "leverage": 10,
+          "liquidation_px": 65216.28
+        },
+        {
+          "coin": "HYPE",
+          "szi": 315789.4737,
+          "position_value_usd": 12000000.0,
+          "entry_px": 35.85,
+          "unrealized_pnl": 677535.69,
+          "leverage": 10,
+          "liquidation_px": 33.08
+        },
+        {
+          "coin": "ETH",
+          "szi": -465.1163,
+          "position_value_usd": 1000000.0,
+          "entry_px": 2134.81,
+          "unrealized_pnl": -7067.43,
+          "leverage": 10,
+          "liquidation_px": 2325.19
+        }
+      ]
+    },
+    {
+      "wallet": "0x4305e98686292bb5bf5b411b24491df6171e1a8c",
+      "perps_account_value": 207349.45,
+      "long_usd": 0,
+      "short_usd": 1200000.0,
+      "n_positions": 2,
+      "unrealized_pnl": -31046.78,
+      "book_style": "directional",
+      "rank": 41,
+      "pnl_alltime": 4895463.79,
+      "origen": null,
+      "positions": [
+        {
+          "coin": "BTC",
+          "szi": -2.8215,
+          "position_value_usd": 200000.0,
+          "entry_px": 67901.62,
+          "unrealized_pnl": -8416.44,
+          "leverage": 3,
+          "liquidation_px": 88384.69
+        },
+        {
+          "coin": "ETH",
+          "szi": -465.1163,
+          "position_value_usd": 1000000.0,
+          "entry_px": 2101.34,
+          "unrealized_pnl": -22630.33,
+          "leverage": 5,
+          "liquidation_px": 2403.37
+        }
+      ]
     }
-   ]
-  }
- ]
+  ]
 }

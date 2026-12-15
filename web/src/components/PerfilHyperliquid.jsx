@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Card } from './shell/AppShell.jsx';
 import Estado from './lt/Estado.jsx';
 import Frescura from './lt/Frescura.jsx';
+import GraficoLiquidacion from './GraficoLiquidacion.jsx';
 import { snapshotIso } from '../lib/ballenasVista.js';
 import { fmtCorto } from '../lib/mapaSimple.js';
 import { activosDisponibles, perfilReal } from '../lib/perfilHyperliquid.js';
@@ -22,12 +23,16 @@ const pct = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(v * 100).toFixed(1).replac
  * @param error       texto del error si la última consulta falló (se conserva la última lectura buena)
  * @param onReintentar vuelve a pedir los datos
  */
-export default function PerfilHyperliquid({ data, error = null, onReintentar }) {
+export default function PerfilHyperliquid({ data, error = null, onReintentar, coin: coinProp, onCoin }) {
   const wallets = data?.wallets ?? [];
   const nMuestra = wallets.filter((w) => w.origen === 'muestra').length;      // sólo viene con /muestra-posiciones
   const nCuradas = wallets.length - nMuestra;
   const activos = useMemo(() => activosDisponibles(wallets), [wallets]);
-  const [coin, setCoin] = useState(null);
+  const [coinInterno, setCoinInterno] = useState(null);
+  // Controlado desde la página (selector de activo de la cabecera) si llega `coin`; si no, con su propio selector.
+  const controlado = coinProp !== undefined;
+  const coin = controlado ? coinProp : coinInterno;
+  const setCoin = controlado ? (onCoin ?? (() => {})) : setCoinInterno;
   const [carry, setCarry] = useState(false);
   const [rango, setRango] = useState(0.4);
   const [sel, setSel] = useState(null);
@@ -40,12 +45,12 @@ export default function PerfilHyperliquid({ data, error = null, onReintentar }) 
     () => (elegido ? perfilReal(wallets, elegido, { incluirCarry: carry, rangoPct: rango, bins: 40 }) : null),
     [wallets, elegido, carry, rango],
   );
-  const detalle = perfil && sel != null ? perfil.filas[sel] : null;
+  const detalle = perfil && sel != null ? perfil.filas.find((f) => f.desde === sel) ?? null : null;
 
   return (
     <Card
       icon="liquidity"
-      title="Mapa de liquidación real (Hyperliquid)"
+      title={`Liquidación real de ${elegido ?? 'Hyperliquid'} · ${carry ? 'con carry' : 'direccional'} · ±${Math.round(rango * 100)} %`}
       actions={
         <>
           {perfil && <span className="lt-meta-time">muestra de {perfil.muestra.wallets} {perfil.muestra.wallets === 1 ? 'wallet' : 'wallets'}</span>}
@@ -67,18 +72,22 @@ export default function PerfilHyperliquid({ data, error = null, onReintentar }) 
       ) : (
         <>
           <div className="mb-3 flex flex-wrap items-end gap-4">
+            {!controlado && (
             <label className="flex flex-col gap-1">
               <span className="lt-section-label">Activo</span>
               <select value={elegido ?? ''} onChange={(e) => setCoin(e.target.value)} className="rounded border border-line bg-surface-2 px-2 py-1.5 text-[length:var(--fs-xs)] text-txt">
                 {activos.map((a) => <option key={a.coin} value={a.coin}>{a.coin} · {usd(a.usd)}</option>)}
               </select>
             </label>
-            <label className="flex flex-col gap-1">
+            )}
+            <div className="flex flex-col gap-1">
               <span className="lt-section-label">Rango de precio</span>
-              <select value={rango} onChange={(e) => setRango(Number(e.target.value))} className="rounded border border-line bg-surface-2 px-2 py-1.5 text-[length:var(--fs-xs)] text-txt">
-                {RANGOS.map((r) => <option key={r.v} value={r.v}>{r.t}</option>)}
-              </select>
-            </label>
+              <div className="lt-seg" role="group" aria-label="Rango de precio">
+                {RANGOS.map((r) => (
+                  <button key={r.v} type="button" className="lt-seg__btn" aria-pressed={rango === r.v} onClick={() => setRango(r.v)}>{r.t}</button>
+                ))}
+              </div>
+            </div>
             <label className="flex items-center gap-2 text-[length:var(--fs-xs)] text-dim">
               <input type="checkbox" checked={carry} onChange={(e) => setCarry(e.target.checked)} />
               incluir libros de carry (cubiertos)
@@ -91,41 +100,9 @@ export default function PerfilHyperliquid({ data, error = null, onReintentar }) 
             <>
               <div className="text-[length:var(--fs-2xs)] text-dim">
                 Precio de marca estimado <span className="text-txt">{px(perfil.marca)}</span> · en pantalla {usd(perfil.incluidas.usd)} en {perfil.incluidas.n} posiciones
-                {' '}· clic en una fila para ver el detalle
               </div>
-              <div className="mt-2" role="list" aria-label={`Liquidaciones de ${elegido} por precio`}>
-                {perfil.filas.map((f, i) => {
-                  const total = f.long + f.short;
-                  const w = perfil.maxUsd ? (total / perfil.maxUsd) * 100 : 0;
-                  const lw = total ? (f.long / total) * w : 0;
-                  const sw = total ? (f.short / total) * w : 0;
-                  const sobreMarca = f.desde <= perfil.marca && perfil.marca < f.hasta;
-                  return (
-                    <div
-                      key={f.desde}
-                      role="listitem"
-                      onClick={() => f.n && setSel(sel === i ? null : i)}
-                      onKeyDown={(e) => { if (f.n && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setSel(sel === i ? null : i); } }}
-                      tabIndex={f.n ? 0 : undefined}
-                      aria-label={f.n ? `${px((f.desde + f.hasta) / 2)}: ${usd(total)} en ${f.n} posiciones. Enter para ver el detalle` : undefined}
-                      className={`flex items-center gap-2 text-[length:var(--fs-2xs)] ${f.n ? 'cursor-pointer hover:bg-surface-2/60' : ''} ${sel === i ? 'bg-surface-2' : ''}`}
-                      style={{ height: 15, borderTop: sobreMarca ? '1px dashed var(--accent)' : 'none' }}
-                    >
-                      <span className="tabular w-20 shrink-0 text-right text-faint">{px((f.desde + f.hasta) / 2)}</span>
-                      <span className="tabular w-16 shrink-0 text-right text-faint">{pct((f.desde + f.hasta) / 2 / perfil.marca - 1)}</span>
-                      <span className="flex h-[10px] flex-1 items-center">
-                        <span className="lt-ancho h-full bg-bull" style={{ width: `${lw}%` }} />
-                        <span className="lt-ancho h-full bg-bear" style={{ width: `${sw}%` }} />
-                        {total > 0 && <span className="tabular ml-2 text-dim">{usd(total)}</span>}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-              <div className="lt-legend mt-2">
-                <span className="lt-legend__item text-bull"><span className="lt-legend__swatch lt-legend__swatch--box" /><span className="text-dim">largos que se liquidan ahí</span></span>
-                <span className="lt-legend__item text-bear"><span className="lt-legend__swatch lt-legend__swatch--box" /><span className="text-dim">cortos que se liquidan ahí</span></span>
-                <span className="lt-legend__item text-dim"><span className="lt-legend__swatch lt-legend__swatch--dashed" />precio de marca estimado</span>
+              <div className="mt-3">
+                <GraficoLiquidacion perfil={perfil} sel={sel} onSel={setSel} usd={usd} px={px} />
               </div>
 
               {detalle && (

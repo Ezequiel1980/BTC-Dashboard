@@ -6,6 +6,7 @@ import Icon from '../components/ui/Icon.jsx';
 import FlujosOnchain from '../components/FlujosOnchain.jsx';
 import PerfilHyperliquid from '../components/PerfilHyperliquid.jsx';
 import BallenasTabla from '../components/BallenasTabla.jsx';
+import CabeceraActivo from '../components/CabeceraActivo.jsx';
 import Estado from '../components/lt/Estado.jsx';
 import Frescura from '../components/lt/Frescura.jsx';
 import { useMarketSync } from '../hooks/useMarketSync.js';
@@ -118,6 +119,7 @@ export function WhaleTrackerContent({ vista } = {}) {
   const [loading, setLoading] = useState(true);
   const [onlyFlagged, setOnlyFlagged] = useState(true);
   const [styleFilter, setStyleFilter] = useState('');
+  const [coin, setCoin] = useState('BTC');                       // activo elegido: gobierna la cabecera y el mapa de liquidación
 
   const load = useCallback(async () => {
     // Sólo se pide lo que la pestaña muestra: antes cada una disparaba los nueve endpoints.
@@ -192,13 +194,23 @@ export function WhaleTrackerContent({ vista } = {}) {
         Sólo lectura. Contexto de research sobre lo que posiciona el dinero grande en Hyperliquid: no son señales de compra ni de venta.
       </p>
 
-      {ver('ballenas') && <ResumenActivos r={consenso} onReintentar={load} />}
+      {ver('ballenas') && (
+        <CabeceraActivo
+          r={consenso}
+          coin={coin}
+          onCoin={setCoin}
+          nWallets={(muestra ?? posiciones).data?.wallets?.length ?? null}
+          onReintentar={load}
+        />
+      )}
 
       {ver('ballenas') && (
         <PerfilHyperliquid
           data={muestra?.data ?? posiciones.data}
           error={muestra ? res.muestra.error : posiciones.error}
           onReintentar={load}
+          coin={coin}
+          onCoin={setCoin}
         />
       )}
 
@@ -598,63 +610,6 @@ function Info({ text }) {
 }
 
 const sentido = (l) => (l.lado === 'parejo' ? 'parejo' : `${l.pct}% ${l.lado}`);
-
-/**
- * Lo primero que se ve: qué hace el dinero direccional en BTC y ETH ahora. Un número por activo, con el
- * tamaño de la muestra (cuántas ballenas y cuánto dinero) y la concentración al lado, y la frescura del dato.
- * Es el consenso de las ballenas que sigue el tracker, NO todo Hyperliquid. Carry aparte, nunca sumado.
- */
-function ResumenActivos({ r, onReintentar }) {
-  const data = r?.data;
-  const aviso = avisoRecurso(r, onReintentar, 'Consenso');
-  const asset = (coin) => (data?.assets ?? []).find((a) => a.coin === coin);
-  return (
-    <Card
-      icon="derivatives"
-      title="Qué hace el dinero grande en BTC y ETH"
-      actions={data?.snapshot_at && <Frescura iso={snapshotIso(data.snapshot_at)} cadaMin={15} etiqueta="snapshot" />}
-    >
-      {aviso}
-      {!data ? (
-        !r?.error && <Estado tipo="cargando" filas={2} />
-      ) : (
-        <>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {['BTC', 'ETH'].map((coin) => {
-              const l = lecturaActivo(asset(coin));
-              return (
-                <div key={coin} className="rounded-[var(--r-lg)] border border-line-soft bg-surface-2 p-3.5">
-                  <p className="lt-section-label">{coin} · direccional</p>
-                  {!l ? (
-                    <p className="mt-2 text-[length:var(--fs-sm)] text-dim">Ninguna ballena direccional tiene posiciones abiertas en {coin} ahora.</p>
-                  ) : (
-                    <>
-                      <p className="tabular mt-1 text-[length:var(--fs-2xl)] font-semibold text-txt">{sentido(l)}</p>
-                      <SideBar longUsd={asset(coin).dir_long_usd} shortUsd={asset(coin).dir_short_usd} />
-                      <p className="mt-2 text-[length:var(--fs-xs)] text-dim">
-                        {l.nTotal} ballena{l.nTotal === 1 ? '' : 's'} ({l.nLargo} larga{l.nLargo === 1 ? '' : 's'}, {l.nCorto} corta{l.nCorto === 1 ? '' : 's'}) · {fmtUsd(l.total)}
-                      </p>
-                      <p className="mt-0.5 text-[length:var(--fs-xs)] text-faint">
-                        {l.unaSolaBallena
-                          ? `Una sola ballena sostiene el ${l.topPct}%: no es un consenso.`
-                          : l.topPct != null ? `La mayor concentra el ${l.topPct}% del dinero.` : ''}
-                        {l.carryUsd > 0 ? ` Carry aparte: ${fmtUsd(l.carryUsd)}.` : ''}
-                      </p>
-                    </>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-          <p className="mt-3 text-[length:var(--fs-2xs)] text-faint">
-            Muestra: las ballenas con libros mixtos que sigue el tracker, no todo Hyperliquid. Los libros de carry (cortos cubiertos con
-            spot, para cobrar funding) van aparte y no se suman a la dirección. Es contexto, no una señal.
-          </p>
-        </>
-      )}
-    </Card>
-  );
-}
 
 /**
  * Todos los activos: qué están posicionando las ballenas, por activo.

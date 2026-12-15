@@ -33,6 +33,11 @@ export function etiquetaSesgo(pctLargo) {
   return 'muy corto';
 }
 
+/** Flecha de la escala de sesgo (1 a 2 niveles): sube = largo, baja = corto, raya = parejo. Siempre va con la etiqueta de texto. */
+export function flechaSesgo(etiqueta) {
+  return { 'muy largo': '↗↗', largo: '↗', parejo: '—', corto: '↘', 'muy corto': '↘↘' }[etiqueta] ?? '';
+}
+
 /**
  * La posición más cerca de liquidarse: distancia al precio de liquidación como fracción del precio de marca estimado.
  * Una posición sin precio de liquidación informado o sin marca del activo no cuenta. Si la marca estimada ya cruzó la
