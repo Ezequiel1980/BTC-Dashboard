@@ -16,6 +16,7 @@ import json
 import time
 import logging
 import os
+import shutil
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -1487,13 +1488,62 @@ def save_json(path: Path, data: Dict, indent: Optional[int] = None):
         logger.error(f"Error guardando {path.name}: {e}")
 
 
+class EstadoIlegible(Exception):
+    """liq_state.json existe pero no se puede leer, y no hay respaldo bueno."""
+
+
+def _estado_vacio() -> Dict:
+    return {
+        "cohorts": [], "retired": [], "last_kline_ts": None,
+        "pending_evaluations": [], "scorecard": [],
+    }
+
+
+def _leer_estado_estricto(path: Path) -> Dict:
+    """Lee el JSON del estado; si existe y no se puede leer, levanta (no devuelve None)."""
+    with open(path) as f:
+        data = json.load(f)
+    if not isinstance(data, dict):
+        raise ValueError(f"{path.name}: se esperaba un objeto, hay {type(data).__name__}")
+    return data
+
+
 def load_state() -> Dict:
-    state = load_json(STATE_PATH)
-    if not state or "cohorts" not in state:
-        return {
-            "cohorts": [], "retired": [], "last_kline_ts": None,
-            "pending_evaluations": [], "scorecard": [],
-        }
+    """
+    Estado acumulado entre corridas.
+
+    Ausente -> estado vacío (primera corrida). ILEGIBLE -> NO es lo mismo: antes se trataba igual
+    y el ciclo siguiente guardaba un estado vacío encima, borrando el scorecard entero (semanas de
+    evaluaciones). Ahora se guarda una copia del archivo roto (`.ilegible-<ts>`), se intenta el
+    respaldo (`.bak`, la última versión que se leyó bien) y, si tampoco sirve, se levanta
+    EstadoIlegible para que el ciclo aborte sin pisar nada.
+    """
+    bak = STATE_PATH.with_suffix(STATE_PATH.suffix + ".bak")
+    if not STATE_PATH.exists():
+        return _estado_vacio()
+    try:
+        state = _leer_estado_estricto(STATE_PATH)
+    except Exception as e:
+        copia = STATE_PATH.with_name(f"{STATE_PATH.name}.ilegible-{utc_now().strftime('%Y%m%dT%H%M%SZ')}")
+        try:
+            shutil.copy2(STATE_PATH, copia)
+        except OSError as e2:
+            logger.error(f"No se pudo copiar el estado ilegible a {copia.name}: {e2}")
+        logger.error(f"{STATE_PATH.name} ilegible ({e}); copia en {copia.name}")
+        try:
+            state = _leer_estado_estricto(bak)
+        except Exception as e3:
+            raise EstadoIlegible(f"{STATE_PATH.name} ilegible y sin respaldo usable ({e3})") from e
+        logger.error(f"Estado restaurado de {bak.name}: se pierde, como mucho, la última corrida")
+    else:
+        # Lo que se acaba de leer bien es el respaldo de la próxima vez.
+        try:
+            shutil.copy2(STATE_PATH, bak)
+        except OSError as e:
+            logger.warning(f"No se pudo actualizar {bak.name}: {e}")
+
+    if "cohorts" not in state:
+        return _estado_vacio()
     state.setdefault("retired", [])
     state.setdefault("last_kline_ts", None)
     state.setdefault("pending_evaluations", [])
@@ -1503,6 +1553,14 @@ def load_state() -> Dict:
 # ============================================================================
 # MAIN COLLECTOR LOOP
 # ============================================================================
+
+def _servir_cache_stale() -> None:
+    """Publica el último mapa bueno marcado stale (conserva su fecha original). Sin caché no publica nada."""
+    cached = load_json(CACHE_PATH)
+    if cached:
+        cached["stale"] = True
+        save_json(OUTPUT_PATH, cached, indent=2)
+
 
 def collect_and_compute():
     """Ciclo principal: fetch, actualiza estado acumulado, calcula pools."""
@@ -1514,10 +1572,7 @@ def collect_and_compute():
     current_price = fetch_current_price()
     if not current_price:
         logger.error("No se pudo obtener precio actual. Sirviendo cache...")
-        cached = load_json(CACHE_PATH)
-        if cached:
-            cached["stale"] = True
-            save_json(OUTPUT_PATH, cached, indent=2)
+        _servir_cache_stale()
         return
 
     logger.info(f"Precio actual: ${current_price:,.2f}")
@@ -1525,6 +1580,15 @@ def collect_and_compute():
     # 2. Datos históricos
     oi_df = fetch_open_interest_history()
     klines_df = fetch_klines()
+    # Sin OI o sin velas no hay mapa nuevo que valga: antes el ciclo seguía con lo que había en el
+    # estado y publicaba el resultado con fecha de ahora y stale=false, o sea un mapa viejo (o vacío)
+    # presentado como fresco. Se sirve el caché marcado stale, igual que cuando falla el precio, y
+    # no se toca el estado.
+    faltan = [n for n, df in (("OI", oi_df), ("klines", klines_df)) if df is None]
+    if faltan:
+        logger.error(f"Binance no devolvió {' ni '.join(faltan)}. Sirviendo cache como stale; no se publica un mapa parcial.")
+        _servir_cache_stale()
+        return
     funding_rate = fetch_funding_rate()
 
     # 2b. Sesgo long/short: serie real de posicionamiento primero, funding
@@ -1556,8 +1620,14 @@ def collect_and_compute():
     atr_desc = f"{atr:,.1f} USDT" if atr else "no disponible (fallback)"
     logger.info(f"ATR(14,4h) = {atr_desc} -> bucket ${price_bucket}, rango ±{price_range:.1%}")
 
-    # 3. Estado acumulado entre corridas
-    state = load_state()
+    # 3. Estado acumulado entre corridas. Si está ilegible y no hay respaldo, el ciclo se aborta: seguir
+    #    con un estado vacío lo reescribiría al final y borraría el scorecard.
+    try:
+        state = load_state()
+    except EstadoIlegible as e:
+        logger.error(f"{e}. Se aborta el ciclo sin tocar el estado; sirviendo cache como stale.")
+        _servir_cache_stale()
+        return
 
     # 4. Actualiza los extremos de precio de las cohortes YA existentes con las
     #    velas nuevas. Va antes de incorporar las nuevas, que se inicializan

@@ -830,7 +830,10 @@ def construir(symbol: str, dias: int = DIAS_MAXIMOS) -> Optional[Dict]:
 
         # ── 2. ΔOI ───────────────────────────────────────────────────────
         oi_actual = oi.get(t)
-        if oi_actual is None:
+        # Una muestra en cero (o negativa) es un hueco de la API, no un mercado sin posiciones: tomarla
+        # como dato mandaba fraccion=1 y dejaba `escala` en 0, y el siguiente nacimiento dividía por 0
+        # (el símbolo entero fallaba). Se trata como muestra faltante. Con OI sano no cambia nada.
+        if oi_actual is None or oi_actual <= 0:
             oi_previo = oi_previo if oi_previo is not None else None
             continue
         if oi_previo is None:

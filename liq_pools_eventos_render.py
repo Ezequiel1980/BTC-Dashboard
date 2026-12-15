@@ -1505,11 +1505,16 @@ def correr(symbol: str) -> Optional[Dict]:
 
     _anotar_iman(symbol, d.get("precio"), tfs, pools=pools)
 
+    # `generado_at` es la fecha del MODELO (la que trae su archivo), no la del render: si el modelo
+    # falla y este paso sigue corriendo cada 5 minutos sobre un archivo viejo, estampar la hora de
+    # ahora lo hacía pasar por recién calculado. La del render va aparte, en `renderizado_at`.
+    ahora_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     salida = {
         "symbol": symbol,
         "model_version": MODEL_VERSION,
         "modelo": "eventos",
-        "generado_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "generado_at": d.get("generado_at") or ahora_iso,
+        "renderizado_at": ahora_iso,
         "precio": d.get("precio"),
         "ventanas_h": VENTANAS_H,
         "timeframes": tfs,
