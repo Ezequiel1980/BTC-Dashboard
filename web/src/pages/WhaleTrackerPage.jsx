@@ -6,7 +6,9 @@ import Icon from '../components/ui/Icon.jsx';
 import FlujosOnchain from '../components/FlujosOnchain.jsx';
 import PerfilHyperliquid from '../components/PerfilHyperliquid.jsx';
 import Estado from '../components/lt/Estado.jsx';
+import Frescura from '../components/lt/Frescura.jsx';
 import { useMarketSync } from '../hooks/useMarketSync.js';
+import { fmtUsd, fmtPnl, fmtPx, snapshotIso, lecturaActivo, consensoValido, posicionesValidas } from '../lib/ballenasVista.js';
 
 const POLL_MS = 60 * 1000;
 
@@ -17,9 +19,9 @@ const EXPLORER_ADDRESS_URL_BASE = 'https://app.hyperliquid.xyz/explorer/address/
 
 const GLOSARIO = {
   carry:
-    'Libro con casi todo el dinero de un solo lado y muchas posiciones distintas. No son N opiniones direccionales: es carry de funding — vender el perpetuo para cobrar la tasa, normalmente cubierto con spot que desde acá no se ve. Medido en vivo: estas mesas cobraron $108M de funding mientras PERDÍAN $138M en precio. Contarlas como "consenso bajista" sería leer una señal que no existe.',
+    'Libro con casi todo el dinero de un solo lado y muchas posiciones distintas. No son N opiniones direccionales: es carry de funding — vender el perpetuo para cobrar la tasa, normalmente cubierto con spot que desde acá no se ve. En la medición del 9/9/2026 estas mesas habían cobrado $108M de funding mientras PERDÍAN $138M en precio (el dato vivo está en la tarjeta de carry). Contarlas como "consenso bajista" sería leer una señal que no existe.',
   directional:
-    'Libros mixtos o chicos, donde un corto sí puede ser una postura direccional real. Este es el grupo que vale mirar como señal — y aun así, siempre chequeando cuántas ballenas distintas lo sostienen.',
+    'Libros mixtos o chicos, donde un corto sí puede ser una postura direccional real. Es el grupo que se lee como contexto, y aun así conviene chequear cuántas ballenas distintas lo sostienen.',
   concentracion:
     'Qué porcentaje del dinero direccional en ese activo viene de UNA sola ballena. Con 90%+ no hay consenso: hay una wallet grande y el resto mirando.',
   turnover:
@@ -32,11 +34,8 @@ const GLOSARIO = {
     'Wallets clasificadas como "alta frecuencia" (turnover mensual por encima del umbral) quedan visibles acá pero NO se pollean sus fills — su volumen de microtrading de spread no es la señal que interesa seguir, y pollearlas gastaría recursos en datos que nunca van a alertar.',
 };
 
-const fmtUsd = (v) =>
-  v == null ? '—' : Math.abs(v) >= 1e9 ? `$${(v / 1e9).toFixed(2)}B` : Math.abs(v) >= 1e6 ? `$${(v / 1e6).toFixed(1)}M` : Math.abs(v) >= 1e3 ? `$${(v / 1e3).toFixed(0)}K` : `$${v.toFixed(0)}`;
 const fmtAddr = (a) => (a ? `${a.slice(0, 6)}…${a.slice(-4)}` : '—');
-const fmtPnl = (v) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${fmtUsd(v)}`);
-const fmtTurnover = (v) => (v == null ? 'sin dato' : `${v.toFixed(1)}x`);
+const fmtTurnover = (v) => (v == null ? 'sin dato' : `${v.toFixed(1).replace('.', ',')}x`);
 const fmtTs = (epochMs) => {
   if (!epochMs) return '—';
   const d = new Date(epochMs);
@@ -45,6 +44,22 @@ const fmtTs = (epochMs) => {
 
 const STYLE_TONE = { normal: 'info', high_frequency: 'muted' };
 const STYLE_LABEL = { normal: 'discrecional', high_frequency: 'alta frecuencia' };
+
+/**
+ * Pide un recurso y devuelve { ok, data, error }. Un 200 que no tiene la forma esperada (`validar`) cuenta como
+ * error: nginx devuelve el index.html con 200 cuando falta una ruta, y eso no es dato.
+ */
+async function pedir(url, opciones, validar) {
+  try {
+    const r = await fetch(url, opciones);
+    if (!r.ok) return { ok: false, error: `HTTP ${r.status}` };
+    const data = await r.json();
+    if (validar && !validar(data)) return { ok: false, error: 'la respuesta no tiene la forma esperada' };
+    return { ok: true, data };
+  } catch (e) {
+    return { ok: false, error: e?.message || 'sin conexión' };
+  }
+}
 
 /**
  * Esqueleto mientras cargan los cinco endpoints del tracker.
@@ -95,53 +110,48 @@ function Skeleton() {
 export function WhaleTrackerContent({ vista } = {}) {
   const ver = (v) => !vista || vista === v;
   useMarketSync();
+  // Cada recurso guarda { data, error }: si una actualización falla se conserva la última lectura buena y se avisa.
+  const [res, setRes] = useState({});
   const [health, setHealth] = useState(null);
-  const [walletsData, setWalletsData] = useState(null);
-  const [alertsData, setAlertsData] = useState(null);
-  const [fillsData, setFillsData] = useState(null);
-  const [consensusData, setConsensusData] = useState(null);
-  const [positionsData, setPositionsData] = useState(null);
-  const [muestraData, setMuestraData] = useState(null);
-  const [rankingData, setRankingData] = useState(null);
-  const [flujos, setFlujos] = useState(null);
-  const [err, setErr] = useState(null);
+  const [errHealth, setErrHealth] = useState(null);
   const [loading, setLoading] = useState(true);
   const [onlyFlagged, setOnlyFlagged] = useState(true);
   const [styleFilter, setStyleFilter] = useState('');
 
   const load = useCallback(async () => {
-    try {
-      const [h, w, a, f, c, p, rk, fl, mu] = await Promise.all([
-        fetch(`${API}/health`).then((r) => {
-          if (!r.ok) throw new Error(`HTTP ${r.status}`);
-          return r.json();
-        }),
-        fetch(`${API}/wallets`).then((r) => (r.ok ? r.json() : null)),
-        fetch(`${API}/alerts?limit=30`).then((r) => (r.ok ? r.json() : null)),
-        fetch(`${API}/fills?limit=100&only_flagged=${onlyFlagged}`).then((r) => (r.ok ? r.json() : null)),
-        fetch(`${API}/consensus?limit=15`).then((r) => (r.ok ? r.json() : null)),
-        fetch(`${API}/positions`).then((r) => (r.ok ? r.json() : null)),
-        fetch(`${API}/ranking`).then((r) => (r.ok ? r.json() : null)),
-        fetch('/api/flujos.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
-        // Curadas + muestra ampliada (cuentas grandes seguidas sólo por sus posiciones): alimenta el mapa de liquidación real. Si falta, se usa /positions.
-        fetch(`${API}/muestra-posiciones`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
-      ]);
-      setHealth(h);
-      setWalletsData(w);
-      setAlertsData(a);
-      setFillsData(f);
-      setConsensusData(c);
-      setPositionsData(p);
-      setMuestraData(mu);
-      setRankingData(rk);
-      setFlujos(fl);
-      setErr(null);
-    } catch (e) {
-      setErr(e.message);
-    } finally {
-      setLoading(false);
+    // Sólo se pide lo que la pestaña muestra: antes cada una disparaba los nueve endpoints.
+    const quiere = (v) => !vista || vista === v;
+    const pedidos = {};
+    if (quiere('ballenas')) {
+      pedidos.consensus = pedir(`${API}/consensus?limit=15`, undefined, consensoValido);
+      pedidos.positions = pedir(`${API}/positions`, undefined, posicionesValidas);
+      // Curadas + muestra ampliada (cuentas grandes seguidas sólo por sus posiciones): alimenta el mapa de liquidación real. Si falta, se usa /positions.
+      pedidos.muestra = pedir(`${API}/muestra-posiciones`, undefined, posicionesValidas);
+      pedidos.ranking = pedir(`${API}/ranking`);
     }
-  }, [onlyFlagged]);
+    if (quiere('flujos')) pedidos.flujos = pedir('/api/flujos.json', { cache: 'no-store' });
+    if (quiere('actividad')) {
+      pedidos.wallets = pedir(`${API}/wallets`);
+      pedidos.alerts = pedir(`${API}/alerts?limit=30`);
+      pedidos.fills = pedir(`${API}/fills?limit=100&only_flagged=${onlyFlagged}`);
+    }
+    const [h, ...resto] = await Promise.all([pedir(`${API}/health`), ...Object.values(pedidos)]);
+    if (h.ok) {
+      setHealth(h.data);
+      setErrHealth(null);
+    } else {
+      setErrHealth(h.error);
+    }
+    setRes((prev) => {
+      const sig = { ...prev };
+      Object.keys(pedidos).forEach((k, i) => {
+        const r = resto[i];
+        sig[k] = r.ok ? { data: r.data, error: null } : { data: prev[k]?.data ?? null, error: r.error };
+      });
+      return sig;
+    });
+    setLoading(false);
+  }, [onlyFlagged, vista]);
 
   useEffect(() => {
     load();
@@ -155,10 +165,10 @@ export function WhaleTrackerContent({ vista } = {}) {
     return shell(<Skeleton />);
   }
 
-  if (err && !health) {
+  if (errHealth && !health) {
     return shell(
       <Card icon="broadcast" title="Whale Tracker">
-        <Estado tipo="error" compacto titulo="No se pudo consultar el Whale Tracker" detalle={err} />
+        <Estado tipo="error" compacto titulo="No se pudo consultar el Whale Tracker" detalle={errHealth} onReintentar={load} />
         <p className="mt-2 text-[length:var(--fs-2xs)] text-faint">
           Corre en un contenedor aparte. Verificá con:{' '}
           <code className="rounded bg-surface-3 px-1.5 py-0.5">docker ps | grep hyperliquid-whale-tracker</code>
@@ -167,33 +177,41 @@ export function WhaleTrackerContent({ vista } = {}) {
     );
   }
 
-  const wallets = walletsData?.wallets ?? [];
+  const consenso = res.consensus ?? {};
+  const posiciones = res.positions ?? {};
+  const muestra = res.muestra?.data?.wallets?.length ? res.muestra : null;
+  const wallets = res.wallets?.data?.wallets ?? [];
   const visibleWallets = styleFilter ? wallets.filter((w) => w.trading_style === styleFilter) : wallets;
-  const alerts = alertsData?.alerts ?? [];
-  const fills = fillsData?.fills ?? [];
+  const alerts = res.alerts?.data?.alerts ?? [];
+  const fills = res.fills?.data?.fills ?? [];
 
   return shell(
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="text-[length:var(--fs-2xs)] text-faint">
-          {health?.recent_runs?.[0]?.ts ? `Último ciclo: ${health.recent_runs[0].ts} UTC` : ''}
-        </span>
-        <Badge tone="warn">sólo lectura · material de research, no señales de compra</Badge>
-      </div>
+      <p className="text-[length:var(--fs-xs)] text-dim">
+        Sólo lectura. Contexto de research sobre lo que posiciona el dinero grande en Hyperliquid: no son señales de compra ni de venta.
+      </p>
 
-      {ver('ballenas') && <ConsensusCard data={consensusData} />}
+      {ver('ballenas') && <ResumenActivos r={consenso} onReintentar={load} />}
 
-      {ver('flujos') && <FlujosOnchain data={flujos} />}
+      {ver('ballenas') && (
+        <PerfilHyperliquid
+          data={muestra?.data ?? posiciones.data}
+          error={muestra ? res.muestra.error : posiciones.error}
+          onReintentar={load}
+        />
+      )}
 
-      {ver('ballenas') && <RankingCard data={rankingData} />}
+      {ver('ballenas') && <ConsensusCard r={consenso} onReintentar={load} />}
 
-      {ver('ballenas') && <PerfilHyperliquid data={muestraData?.wallets?.length ? muestraData : positionsData} />}
+      {ver('flujos') && <FlujosOnchain data={res.flujos?.data ?? null} />}
 
-      {ver('ballenas') && <PosicionesCard data={positionsData} />}
+      {ver('ballenas') && <PosicionesCard r={posiciones} onReintentar={load} />}
+
+      {ver('ballenas') && <RankingCard r={res.ranking ?? {}} onReintentar={load} />}
 
       {ver('actividad') && <StatusBar health={health} />}
 
-      {ver('ballenas') && (
+      {ver('actividad') && (
       <Card
         icon="flows"
         title="Wallets trackeadas"
@@ -384,8 +402,8 @@ export function WhaleTrackerContent({ vista } = {}) {
         <p className="mt-2 text-[length:var(--fs-2xs)] leading-relaxed text-dim">
           El punto más importante del panel:{' '}
           <b className="text-txt">la mayor parte del dinero corto NO es una apuesta bajista</b>. Son mesas de carry
-          cobrando la tasa de funding, cubiertas con spot que desde acá no se ve — se midió que cobraron $108M de
-          funding mientras perdían $138M en precio. Por eso el consenso separa los dos grupos y nunca los suma: si
+          cobrando la tasa de funding, cubiertas con spot que desde acá no se ve — en la medición del 9/9/2026 cobraron
+          $108M de funding mientras perdían $138M en precio. Por eso el consenso separa los dos grupos y nunca los suma: si
           los mezclara, BTC aparecería "98% corto" cuando lo direccional real es bastante más parejo.
         </p>
         <p className="mt-2 text-[length:var(--fs-2xs)] leading-relaxed text-dim">
@@ -399,35 +417,60 @@ export function WhaleTrackerContent({ vista } = {}) {
   );
 }
 
-const fmtPx = (v) =>
-  v == null ? '—' : v >= 100 ? v.toLocaleString('en-US', { maximumFractionDigits: 0 }) : v >= 1 ? v.toFixed(2) : v.toPrecision(3);
+/** Estado de una tarjeta que lee un recurso: error sin dato previo, o la última lectura con aviso. */
+function avisoRecurso(r, onReintentar, titulo) {
+  if (!r?.error) return null;
+  return (
+    <Estado
+      tipo="error"
+      compacto
+      titulo={r.data ? `${titulo}: no se pudo actualizar, se muestra la última lectura` : `${titulo}: no se pudo consultar`}
+      detalle={r.error}
+      onReintentar={onReintentar}
+    />
+  );
+}
+
+const PORCION_POSICIONES = 10;
 
 /**
  * Las ballenas que operan de verdad y lo que tienen abierto AHORA. Sin market makers: esos ganan por
- * spread y su libro (largo y corto casi iguales) no dice hacia dónde van. Orden: mayor exposición.
+ * spread y su libro (largo y corto casi iguales) no dice hacia dónde van. Orden: direccionales primero,
+ * y dentro de cada grupo, mayor exposición. Se muestran las primeras y el resto bajo demanda.
  */
-function PosicionesCard({ data }) {
+function PosicionesCard({ r, onReintentar }) {
+  const [todas, setTodas] = useState(false);
+  const data = r?.data;
   // Primero las que apuestan a una dirección; las de carry (corto en perpetuos cubierto con spot, para
   // cobrar funding) al final y marcadas: su "corto de $276M" no es una apuesta bajista.
   const wallets = [...(data?.wallets ?? [])].sort(
     (a, b) => (a.book_style === 'carry') - (b.book_style === 'carry'),
   );
+  const visibles = todas ? wallets : wallets.slice(0, PORCION_POSICIONES);
+  const aviso = avisoRecurso(r, onReintentar, 'Posiciones');
   return (
     <Card
       icon="flows"
       title="Ballenas y sus posiciones"
-      actions={<Badge tone="muted">{wallets.length} con posiciones abiertas</Badge>}
+      actions={
+        <>
+          <span className="lt-meta-time">{wallets.length} con posiciones abiertas</span>
+          {data?.snapshot_at && <Frescura iso={snapshotIso(data.snapshot_at)} cadaMin={15} etiqueta="snapshot" />}
+        </>
+      }
     >
+      {aviso}
       {wallets.length === 0 ? (
-        <p className="text-xs text-dim">Todavía no hay un snapshot de posiciones.</p>
+        !r?.error && <Estado tipo="vacio" compacto titulo="Todavía no hay un snapshot de posiciones" texto="El tracker lo arma cada 15 minutos; aparece solo en el próximo ciclo." />
       ) : (
         <div className="space-y-2">
-          {wallets.map((w) => {
+          {visibles.map((w) => {
             const total = (w.long_usd || 0) + (w.short_usd || 0);
             const sesgo = total ? ((w.long_usd || 0) / total) * 100 : 50;
+            const pnl = w.unrealized_pnl || 0;
             return (
               <details key={w.wallet} className="rounded-md border border-line-soft bg-surface-2/40 px-3 py-2">
-                <summary className="flex cursor-pointer flex-wrap items-center gap-x-4 gap-y-1 text-[length:var(--fs-2xs)]">
+                <summary className="flex cursor-pointer flex-wrap items-center gap-x-4 gap-y-1 text-[length:var(--fs-xs)]">
                   <a
                     href={`${EXPLORER_ADDRESS_URL_BASE}${w.wallet}`}
                     target="_blank"
@@ -439,11 +482,14 @@ function PosicionesCard({ data }) {
                   </a>
                   <span className="tabular text-dim">cuenta {fmtUsd(w.perps_account_value)}</span>
                   <span className="tabular text-dim">expuesta {fmtUsd(total)}</span>
-                  <span className="flex w-28 items-center" title={`Largo ${fmtUsd(w.long_usd)} · Corto ${fmtUsd(w.short_usd)}`}>
-                    <span className="lt-ancho h-1.5 bg-bull" style={{ width: `${sesgo}%` }} />
-                    <span className="lt-ancho h-1.5 bg-bear" style={{ width: `${100 - sesgo}%` }} />
+                  <span className="flex items-center gap-2" title={`Largo ${fmtUsd(w.long_usd)} · Corto ${fmtUsd(w.short_usd)}`}>
+                    <span className="flex w-24 items-center">
+                      <span className="lt-ancho h-1.5 bg-bull" style={{ width: `${sesgo}%` }} />
+                      <span className="lt-ancho h-1.5 bg-bear" style={{ width: `${100 - sesgo}%` }} />
+                    </span>
+                    <span className="tabular text-dim">{Math.round(sesgo)}% largo</span>
                   </span>
-                  <span className={`tabular font-semibold ${(w.unrealized_pnl || 0) >= 0 ? 'text-bull' : 'text-bear'}`}>
+                  <span className={`tabular font-semibold ${pnl >= 0 ? 'text-bull' : 'text-bear'}`}>
                     {fmtPnl(w.unrealized_pnl)} no realizado
                   </span>
                   <span className="text-faint">{w.n_positions} posiciones</span>
@@ -488,17 +534,21 @@ function PosicionesCard({ data }) {
               </details>
             );
           })}
+          {wallets.length > PORCION_POSICIONES && (
+            <button type="button" className="lt-btn lt-btn--sm" onClick={() => setTodas((v) => !v)} aria-expanded={todas}>
+              {todas ? `Mostrar sólo las primeras ${PORCION_POSICIONES}` : `Ver las ${wallets.length - PORCION_POSICIONES} restantes`}
+            </button>
+          )}
         </div>
       )}
       <p className="mt-3 text-[length:var(--fs-2xs)] text-faint">
-        Sólo wallets discrecionales: los market makers (alta frecuencia) están excluidos. Snapshot cada 15 minutos
-        {data?.snapshot_at ? ` · último ${data.snapshot_at} UTC` : ''}.
+        Sólo wallets discrecionales: los market makers (alta frecuencia) están excluidos. Primero las direccionales y al final las de carry.
       </p>
     </Card>
   );
 }
 
-const fmtBps = (v) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${v.toFixed(0)}`);
+const fmtBps = (v) => (v == null ? '—' : `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(0)}`);
 
 /** Lo que dice la prueba de persistencia, en una frase y sin forzarla. */
 function veredictoPersistencia(p) {
@@ -517,55 +567,57 @@ function veredictoPersistencia(p) {
  * Qué ballenas aciertan sus entradas. La ventaja es el movimiento del precio DESPUÉS de entrar (a favor de
  * la dirección elegida) menos lo que rinde entrar a ciegas en esa moneda y dirección: así estar corto
  * mientras todo cae no cuenta como talento.
+ *
+ * Es información de método más que de lectura de mercado, por eso va al final y con cuatro columnas;
+ * el detalle completo queda bajo un desplegable.
  */
-function RankingCard({ data }) {
+function RankingCard({ r, onReintentar }) {
+  const data = r?.data;
   const wallets = data?.wallets ?? [];
   const obs = data?.en_observacion ?? [];
   const v = veredictoPersistencia(data?.persistencia);
   const p = data?.persistencia;
+  const nSignificativas = wallets.filter((w) => w.significativa).length;
+  const aviso = avisoRecurso(r, onReintentar, 'Ranking');
   return (
     <Card
       icon="flows"
       title="Ranking: ¿quién acierta sus entradas?"
-      actions={<Badge tone="muted">{wallets.length} con datos · {obs.length} en observación</Badge>}
+      actions={<span className="lt-meta-time">{wallets.length} con datos · {obs.length} en observación</span>}
     >
+      {aviso}
       {wallets.length === 0 ? (
-        <p className="text-xs text-dim">Todavía no se calculó el ranking (se actualiza cada hora).</p>
+        !r?.error && <Estado tipo="vacio" compacto titulo="Todavía no se calculó el ranking" texto="Se actualiza cada hora." />
       ) : (
         <>
+          <p className="mb-3 text-[length:var(--fs-sm)] text-txt">
+            {nSignificativas === 0
+              ? 'Ninguna wallet se distingue del azar todavía.'
+              : `${nSignificativas} de ${wallets.length} wallets superan el azar, corrigiendo por mirar a tantas a la vez.`}
+          </p>
           <div className="lt-table-wrap">
             <table className="lt-table lt-table--compact">
               <thead>
                 <tr>
-                  <th>#</th>
                   <th>Wallet</th>
                   <th className="is-num">Días</th>
                   <th className="is-num" title="Ventaja a 24 h tras entrar, en puntos básicos (0,01%), descontando lo que rinde entrar a ciegas">Ventaja 24 h</th>
-                  <th className="is-num">Ventaja 4 h</th>
-                  <th className="is-num" title="Ventaja en la 1ª y en la 2ª mitad de sus días: si las dos son positivas, no fue una sola racha">1ª / 2ª mitad</th>
-                  <th className="is-num" title="Cierres con ganancia sobre cierres totales">Acierto</th>
-                  <th className="is-num">PnL neto</th>
                   <th title="Significativa = supera el azar aun corrigiendo por mirar a tantas ballenas a la vez">Confianza</th>
                 </tr>
               </thead>
               <tbody>
                 {wallets.map((w) => (
                   <tr key={w.wallet}>
-                    <td className="tabular lt-muted">{w.posicion}</td>
                     <td>
                       <a href={`${EXPLORER_ADDRESS_URL_BASE}${w.wallet}`} target="_blank" rel="noreferrer"
                          className="font-semibold text-info hover:underline">{fmtAddr(w.wallet)}</a>
                     </td>
                     <td className="tabular is-num lt-muted">{w.dias_24h}</td>
                     <td className={`tabular is-num font-semibold ${w.ventaja_24h_bps>= 0 ? 'lt-pos' : 'lt-neg'}`}>{fmtBps(w.ventaja_24h_bps)} pb</td>
-                    <td className={`tabular is-num ${w.ventaja_4h_bps>= 0 ? 'lt-pos' : 'lt-neg'}`}>{fmtBps(w.ventaja_4h_bps)}</td>
-                    <td className="tabular is-num lt-muted">{fmtBps(w.h1_bps)} / {fmtBps(w.h2_bps)}</td>
-                    <td className="tabular is-num lt-muted">{w.acierto_cierres_pct != null ? `${w.acierto_cierres_pct}%` : '—'}</td>
-                    <td className={`tabular is-num ${(w.pnl_neto || 0)>= 0 ? 'lt-pos' : 'lt-neg'}`}>{fmtPnl(w.pnl_neto)}</td>
-                    <td>
+                    <td className="lt-muted">
                       {w.significativa
-                        ? <Badge tone={w.dias_24h >= 20 ? 'bull' : 'warn'} size="sm">{w.dias_24h >= 20 ? 'significativa' : 'significativa, pocos días'}</Badge>
-                        : <Badge tone="muted" size="sm">no distinguible del azar</Badge>}
+                        ? (w.dias_24h >= 20 ? 'significativa' : 'significativa, pocos días')
+                        : 'no distinguible del azar'}
                     </td>
                   </tr>
                 ))}
@@ -573,14 +625,44 @@ function RankingCard({ data }) {
             </table>
           </div>
 
-          <div className="mt-3 rounded-md border border-line-soft bg-surface-2/40 p-3 text-[length:var(--fs-2xs)]">
+          <details className="mt-3">
+            <summary className="cursor-pointer text-[length:var(--fs-xs)] text-dim">Ver todas las columnas</summary>
+            <div className="lt-table-wrap mt-2">
+              <table className="lt-table lt-table--compact">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Wallet</th>
+                    <th className="is-num">Ventaja 4 h</th>
+                    <th className="is-num" title="Ventaja en la 1ª y en la 2ª mitad de sus días: si las dos son positivas, no fue una sola racha">1ª / 2ª mitad</th>
+                    <th className="is-num" title="Cierres con ganancia sobre cierres totales">Acierto</th>
+                    <th className="is-num">PnL neto</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {wallets.map((w) => (
+                    <tr key={w.wallet}>
+                      <td className="tabular lt-muted">{w.posicion}</td>
+                      <td className="font-semibold">{fmtAddr(w.wallet)}</td>
+                      <td className={`tabular is-num ${w.ventaja_4h_bps>= 0 ? 'lt-pos' : 'lt-neg'}`}>{fmtBps(w.ventaja_4h_bps)} pb</td>
+                      <td className="tabular is-num lt-muted">{fmtBps(w.h1_bps)} / {fmtBps(w.h2_bps)} pb</td>
+                      <td className="tabular is-num lt-muted">{w.acierto_cierres_pct != null ? `${w.acierto_cierres_pct}%` : '—'}</td>
+                      <td className={`tabular is-num ${(w.pnl_neto || 0)>= 0 ? 'lt-pos' : 'lt-neg'}`}>{fmtPnl(w.pnl_neto)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+
+          <div className="mt-3 rounded-md border border-line-soft bg-surface-2/40 p-3 text-[length:var(--fs-xs)]">
             <p className="font-semibold">¿Sirve seguir a las primeras?</p>
             <p className="mt-1 text-dim">{v.texto}</p>
             {p?.disponible && (
               <p className="mt-1 text-[length:var(--fs-2xs)] text-faint">
                 Ordenadas sólo con la primera mitad de la ventana, las {p.top_k} mejores tuvieron {fmtBps(p.top_h2_bps)} pb
                 en la segunda; el promedio de las {p.n} ballenas fue {fmtBps(p.todas_h2_bps)} pb
-                (correlación entre mitades {p.correlacion_mitades ?? '—'}).
+                (correlación entre mitades {p.correlacion_mitades != null ? String(p.correlacion_mitades).replace('.', ',') : '—'}).
               </p>
             )}
           </div>
@@ -602,36 +684,109 @@ function RankingCard({ data }) {
   );
 }
 
+/** Ayuda en línea: un botón (teclado y táctil) que abre el texto; antes era sólo un `title` que pedía mouse. */
 function Info({ text }) {
+  const [abierto, setAbierto] = useState(false);
   return (
-    <span className="ml-1 inline-block cursor-help text-faint" title={text}>
-      (?)
-    </span>
+    <>
+      <button
+        type="button"
+        className="ml-1 cursor-help text-faint"
+        aria-expanded={abierto}
+        aria-label="Qué significa"
+        title={text}
+        onClick={() => setAbierto((v) => !v)}
+        style={{ minWidth: 20, minHeight: 20 }}
+      >
+        (?)
+      </button>
+      {abierto && (
+        <span
+          role="note"
+          className="mt-1 block text-[length:var(--fs-2xs)] font-normal normal-case leading-relaxed tracking-normal text-dim"
+          style={{ maxWidth: 320, whiteSpace: 'normal' }}
+        >
+          {text}
+        </span>
+      )}
+    </>
+  );
+}
+
+const sentido = (l) => (l.lado === 'parejo' ? 'parejo' : `${l.pct}% ${l.lado}`);
+
+/**
+ * Lo primero que se ve: qué hace el dinero direccional en BTC y ETH ahora. Un número por activo, con el
+ * tamaño de la muestra (cuántas ballenas y cuánto dinero) y la concentración al lado, y la frescura del dato.
+ * Es el consenso de las ballenas que sigue el tracker, NO todo Hyperliquid. Carry aparte, nunca sumado.
+ */
+function ResumenActivos({ r, onReintentar }) {
+  const data = r?.data;
+  const aviso = avisoRecurso(r, onReintentar, 'Consenso');
+  const asset = (coin) => (data?.assets ?? []).find((a) => a.coin === coin);
+  return (
+    <Card
+      icon="derivatives"
+      title="Qué hace el dinero grande en BTC y ETH"
+      actions={data?.snapshot_at && <Frescura iso={snapshotIso(data.snapshot_at)} cadaMin={15} etiqueta="snapshot" />}
+    >
+      {aviso}
+      {!data ? (
+        !r?.error && <Estado tipo="cargando" filas={2} />
+      ) : (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {['BTC', 'ETH'].map((coin) => {
+              const l = lecturaActivo(asset(coin));
+              return (
+                <div key={coin} className="rounded-[var(--r-lg)] border border-line-soft bg-surface-2 p-3.5">
+                  <p className="lt-section-label">{coin} · direccional</p>
+                  {!l ? (
+                    <p className="mt-2 text-[length:var(--fs-sm)] text-dim">Ninguna ballena direccional tiene posiciones abiertas en {coin} ahora.</p>
+                  ) : (
+                    <>
+                      <p className="tabular mt-1 text-[length:var(--fs-2xl)] font-semibold text-txt">{sentido(l)}</p>
+                      <SideBar longUsd={asset(coin).dir_long_usd} shortUsd={asset(coin).dir_short_usd} />
+                      <p className="mt-2 text-[length:var(--fs-xs)] text-dim">
+                        {l.nTotal} ballena{l.nTotal === 1 ? '' : 's'} ({l.nLargo} larga{l.nLargo === 1 ? '' : 's'}, {l.nCorto} corta{l.nCorto === 1 ? '' : 's'}) · {fmtUsd(l.total)}
+                      </p>
+                      <p className="mt-0.5 text-[length:var(--fs-xs)] text-faint">
+                        {l.unaSolaBallena
+                          ? `Una sola ballena sostiene el ${l.topPct}%: no es un consenso.`
+                          : l.topPct != null ? `La mayor concentra el ${l.topPct}% del dinero.` : ''}
+                        {l.carryUsd > 0 ? ` Carry aparte: ${fmtUsd(l.carryUsd)}.` : ''}
+                      </p>
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          <p className="mt-3 text-[length:var(--fs-2xs)] text-faint">
+            Muestra: las ballenas con libros mixtos que sigue el tracker, no todo Hyperliquid. Los libros de carry (cortos cubiertos con
+            spot, para cobrar funding) van aparte y no se suman a la dirección. Es contexto, no una señal.
+          </p>
+        </>
+      )}
+    </Card>
   );
 }
 
 /**
- * La vista principal: qué están posicionando las ballenas, por activo.
+ * Todos los activos: qué están posicionando las ballenas, por activo.
  *
  * El carry va SEPARADO del direccional a propósito y nunca sumado — ver el
  * docstring de app/positions.py en el backend. Mezclarlos mostraría "98%
  * corto en BTC" cuando eso es una mesa cobrando funding, no una apuesta
  * bajista; es la lectura equivocada más cara que podría inducir este panel.
  */
-function ConsensusCard({ data }) {
+function ConsensusCard({ r, onReintentar }) {
+  const data = r?.data;
+  const aviso = avisoRecurso(r, onReintentar, 'Consenso');
   if (!data) {
     return (
-      <Card icon="derivatives" title="Consenso por activo">
-        <p className="text-xs text-dim">No se pudo consultar el consenso.</p>
-      </Card>
-    );
-  }
-  if (!data.snapshot_at) {
-    return (
-      <Card icon="derivatives" title="Consenso por activo">
-        <p className="py-6 text-center text-[length:var(--fs-2xs)] text-faint">
-          Todavía no corrió ningún snapshot de posiciones. Se llena solo en el próximo ciclo.
-        </p>
+      <Card icon="derivatives" title="Todos los activos">
+        {aviso ?? <Estado tipo="vacio" compacto titulo="Todavía no corrió ningún snapshot de posiciones" texto="Se llena solo en el próximo ciclo." />}
       </Card>
     );
   }
@@ -646,30 +801,25 @@ function ConsensusCard({ data }) {
   const assets = (data.assets ?? []).filter((a) => a.dir_total_usd > 0);
 
   return (
-    <Card
-      icon="derivatives"
-      title="Consenso por activo"
-      actions={<Badge tone="muted">{data.snapshot_at} UTC</Badge>}
-    >
-      {/* Titular: qué hace cada grupo, para no confundir carry con dirección. */}
+    <Card icon="derivatives" title="Todos los activos">
+      {aviso}
+      {/* Qué hace cada grupo, para no confundir carry con dirección. */}
       <div className="grid gap-2.5 sm:grid-cols-2">
         <div className="rounded-[var(--r-lg)] border border-line-soft bg-surface-2 p-3.5">
           <div className="mb-1.5 flex items-center gap-1.5">
-            <span className="text-[length:var(--fs-2xs)] uppercase tracking-wider text-faint">
-              Direccional — la señal que importa
-            </span>
+            <span className="lt-section-label">Direccional (libros mixtos)</span>
             <Info text={GLOSARIO.directional} />
           </div>
           <div className="flex items-baseline gap-2">
-            <span className="tabular font-display text-[length:var(--fs-xl)] font-bold text-txt">
+            <span className="tabular text-[length:var(--fs-xl)] font-semibold text-txt">
               {dirPctShort == null ? '—' : `${dirPctShort.toFixed(0)}% corto`}
             </span>
-            <span className="text-[length:var(--fs-2xs)] text-faint">
+            <span className="text-[length:var(--fs-xs)] text-faint">
               {dir.n_wallets} ballena{dir.n_wallets === 1 ? '' : 's'} · {fmtUsd(dirTotal)}
             </span>
           </div>
           <SideBar longUsd={dir.long_usd} shortUsd={dir.short_usd} />
-          <p className="mt-1.5 text-[length:var(--fs-2xs)] text-faint">
+          <p className="mt-1.5 text-[length:var(--fs-xs)] text-faint">
             PnL de precio:{' '}
             <b className={dir.unrealized_pnl >= 0 ? 'text-bull' : 'text-bear'}>{fmtPnl(dir.unrealized_pnl)}</b>
           </p>
@@ -677,20 +827,18 @@ function ConsensusCard({ data }) {
 
         <div className="rounded-[var(--r-lg)] border border-line-soft bg-surface-2 p-3.5 opacity-75">
           <div className="mb-1.5 flex items-center gap-1.5">
-            <span className="text-[length:var(--fs-2xs)] uppercase tracking-wider text-faint">
-              Carry de funding — NO es señal direccional
-            </span>
+            <span className="lt-section-label">Carry de funding: no es dirección</span>
             <Info text={GLOSARIO.carry} />
           </div>
           <div className="flex items-baseline gap-2">
-            <span className="tabular font-display text-[length:var(--fs-xl)] font-bold text-dim">
+            <span className="tabular text-[length:var(--fs-xl)] font-semibold text-dim">
               {fmtUsd((carry.long_usd || 0) + (carry.short_usd || 0))}
             </span>
-            <span className="text-[length:var(--fs-2xs)] text-faint">
+            <span className="text-[length:var(--fs-xs)] text-faint">
               {carry.n_wallets} mesa{carry.n_wallets === 1 ? '' : 's'}
             </span>
           </div>
-          <p className="mt-2 text-[length:var(--fs-2xs)] leading-relaxed text-faint">
+          <p className="mt-2 text-[length:var(--fs-xs)] leading-relaxed text-faint">
             Cobraron <b className="text-bull">{fmtPnl(carry.funding_collected)}</b> de funding mientras perdían{' '}
             <b className="text-bear">{fmtPnl(carry.unrealized_pnl)}</b> en precio. Están cortas para cobrar la
             tasa, no porque esperen una caída.
@@ -699,7 +847,7 @@ function ConsensusCard({ data }) {
       </div>
 
       {!assets.length ? (
-        <p className="py-6 text-center text-[length:var(--fs-2xs)] text-faint">
+        <p className="py-6 text-center text-[length:var(--fs-xs)] text-faint">
           Ninguna ballena direccional tiene posiciones abiertas en este momento
           {flat.n_wallets ? ` (${flat.n_wallets} están planas)` : ''}.
         </p>
@@ -722,35 +870,31 @@ function ConsensusCard({ data }) {
             </thead>
             <tbody>
               {assets.map((a) => {
-                const pct = a.dir_pct_short;
-                const concentrado = a.top_wallet_share != null && a.top_wallet_share >= 0.9;
-                const carryUsd = (a.carry_long_usd || 0) + (a.carry_short_usd || 0);
+                const l = lecturaActivo(a);
                 return (
                   <tr key={a.coin}>
                     <td className="font-semibold text-txt">{a.coin}</td>
                     <td style={{ minWidth: 160 }}>
                       <SideBar longUsd={a.dir_long_usd} shortUsd={a.dir_short_usd} />
-                      <span className="mt-0.5 block text-[length:var(--fs-2xs)] text-faint">
-                        {pct == null ? '—' : pct >= 0.5 ? `${(pct * 100).toFixed(0)}% corto` : `${((1 - pct) * 100).toFixed(0)}% largo`}
-                      </span>
+                      <span className="mt-0.5 block text-[length:var(--fs-xs)] text-faint">{sentido(l)}</span>
                     </td>
                     <td className="tabular is-num lt-muted">{fmtUsd(a.dir_total_usd)}</td>
                     <td className="tabular is-cat lt-muted">
-                      <span className="text-bull">{a.dir_n_long}L</span>
-                      <span className="text-faint"> / </span>
-                      <span className="text-bear">{a.dir_n_short}S</span>
+                      <span className="text-bull">{a.dir_n_long} {a.dir_n_long === 1 ? 'larga' : 'largas'}</span>
+                      <span className="text-faint"> · </span>
+                      <span className="text-bear">{a.dir_n_short} {a.dir_n_short === 1 ? 'corta' : 'cortas'}</span>
                     </td>
                     <td>
-                      {concentrado ? (
+                      {l.unaSolaBallena ? (
                         <Badge tone="warn" size="sm">1 sola ballena</Badge>
                       ) : (
-                        <span className="tabular text-[length:var(--fs-2xs)] text-faint">
-                          {a.top_wallet_share == null ? '—' : `top ${(a.top_wallet_share * 100).toFixed(0)}%`}
+                        <span className="tabular text-[length:var(--fs-xs)] text-faint">
+                          {l.topPct == null ? '—' : `la mayor: ${l.topPct}%`}
                         </span>
                       )}
                     </td>
                     <td className="tabular is-num lt-muted">
-                      {carryUsd > 0 ? fmtUsd(carryUsd) : '—'}
+                      {l.carryUsd > 0 ? fmtUsd(l.carryUsd) : '—'}
                     </td>
                   </tr>
                 );
@@ -769,13 +913,13 @@ function ConsensusCard({ data }) {
   );
 }
 
-/** Barra largo/corto: la proporción se lee de un vistazo, sin hacer la cuenta. */
+/** Barra largo/corto: la proporción se lee de un vistazo, sin hacer la cuenta (el texto la repite al lado). */
 function SideBar({ longUsd = 0, shortUsd = 0 }) {
   const total = (longUsd || 0) + (shortUsd || 0);
   if (total <= 0) return <div className="h-1.5 rounded-full bg-surface-3" />;
   const longPct = (longUsd / total) * 100;
   return (
-    <div className="flex h-1.5 overflow-hidden rounded-full bg-surface-3">
+    <div className="flex h-1.5 overflow-hidden rounded-full bg-surface-3" role="img" aria-label={`Largo ${Math.round(longPct)}%, corto ${Math.round(100 - longPct)}%`}>
       <div className="lt-ancho bg-bull" style={{ width: `${longPct}%` }} title={`Largo ${fmtUsd(longUsd)}`} />
       <div className="lt-ancho bg-bear" style={{ width: `${100 - longPct}%` }} title={`Corto ${fmtUsd(shortUsd)}`} />
     </div>
