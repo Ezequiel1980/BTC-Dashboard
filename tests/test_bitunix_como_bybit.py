@@ -162,6 +162,24 @@ def test_saldo_con_la_forma_de_bybit(bx):
 
 
 def test_ruta_desconocida_no_se_inventa(bx):
+    assert B.get("/v5/account/otra-cosa", {})["ok"] is False
+
+
+def test_transaction_log_sale_del_historial_de_posiciones(bx):
+    filas = B.get("/v5/account/transaction-log", {"limit": 200})["result"]["list"]
+    assert [(f["type"], f["fee"]) for f in filas] == [("TRADE", "0.002282355")]
+
+
+def test_transaction_log_con_funding_agrega_su_fila(bx):
+    bx.rutas[A.RUTA_HIST_POSICIONES] = {"ok": True, "data": {"positionList": [{**HIST_POS["positionList"][0], "funding": "-0.5"}]}}
+    filas = B.get("/v5/account/transaction-log", {})["result"]["list"]
+    assert [(f["type"], f["cashFlow"]) for f in filas] == [("TRADE", "0"), ("FUNDING", "-0.5")]
+
+
+def test_transaction_log_filtra_por_start_time_y_propaga_el_error(bx):
+    assert B.get("/v5/account/transaction-log", {"startTime": 1797296040001})["result"]["list"] == []
+    assert len(B.get("/v5/account/transaction-log", {"startTime": 1797296040000})["result"]["list"]) == 1
+    bx.rutas[A.RUTA_HIST_POSICIONES] = {"ok": False, "motivo": "caído"}
     assert B.get("/v5/account/transaction-log", {})["ok"] is False
 
 

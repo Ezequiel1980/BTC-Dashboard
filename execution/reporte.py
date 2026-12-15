@@ -217,9 +217,15 @@ def _comisiones_y_funding() -> Dict:
     """
     from signals.exchange import bybit_auth
 
-    resp = bybit_auth.get("/v5/account/transaction-log",
-                          {"accountType": "UNIFIED", "category": "linear",
-                           "limit": 200})
+    params = {"accountType": "UNIFIED", "category": "linear", "limit": 200}
+    from signals.exchange import es_bitunix
+    if es_bitunix():
+        # La cuenta de Bitunix tiene posiciones anteriores al bot: sólo cuentan los costos desde su primer trade.
+        inicios = [t.get("abierto_at") for t in _trades() if _es_real(t) and t.get("abierto_at")]
+        if inicios:
+            primero = datetime.strptime(min(inicios), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+            params["startTime"] = int(primero.timestamp() * 1000)
+    resp = bybit_auth.get("/v5/account/transaction-log", params)
     if not resp.get("ok"):
         return {"ok": False, "motivo": resp.get("motivo")}
 

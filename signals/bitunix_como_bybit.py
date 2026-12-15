@@ -18,7 +18,9 @@ TRADUCCIONES (todas verificadas contra la API real el 14/12/2026 salvo lo marcad
     como si estuviera bien.
   * closed-pnl: una fila por posición cerrada (get_history_positions). `closedPnl` = realizedPNL, que ya es neto de
     comisiones, igual que el de Bybit. Bitunix no separa comisión de apertura y cierre: va todo en `openFee`.
-  * `transaction-log` (comisiones y funding del reporte): sin traducción; el reporte muestra el motivo.
+  * `transaction-log` (comisiones y funding del reporte): se arma desde el historial de posiciones cerradas, una fila de comisión
+    (`fee`, positiva si se pagó) y una de funding por posición. Bitunix no tiene un log de transacciones. El signo del funding se
+    pasa tal cual viene: todavía no se vio uno distinto de 0, así que no está verificado. `startTime` (ms) filtra por cierre.
   * Entradas con disparo por precio (triggerPrice, "entrada stop"): Bitunix no las tiene en place_order. Se RECHAZAN con un
     motivo claro; nunca se convierten en una orden a mercado.
 
@@ -180,9 +182,28 @@ def _closed_pnl(symbol: Optional[str], limite: int) -> Dict:
     return _lista(filas, r.get("latencia_ms"))
 
 
+def _transaction_log(desde_ms: int, limite: int) -> Dict:
+    r = A.historial_posiciones(None, min(max(limite, 1), 100))
+    if not r.get("ok"):
+        return _error(r)
+    filas = []
+    for p in r["posiciones"]:
+        if desde_ms and int(p.get("cerrada_ms") or 0) < desde_ms:
+            continue
+        t = str(p.get("cerrada_ms") or 0)
+        filas.append({"type": "TRADE", "symbol": p["symbol"], "fee": str(p.get("comisiones") or 0), "cashFlow": "0",
+                      "transactionTime": t})
+        if p.get("funding"):
+            filas.append({"type": "FUNDING", "symbol": p["symbol"], "fee": "0", "cashFlow": str(p["funding"]),
+                          "transactionTime": t})
+    return _lista(filas, r.get("latencia_ms"))
+
+
 def get(ruta: str, params: Optional[Dict[str, Any]] = None) -> Dict:
     params = params or {}
     symbol = params.get("symbol")
+    if ruta == "/v5/account/transaction-log":
+        return _transaction_log(int(params.get("startTime") or 0), int(params.get("limit") or 100))
     if ruta in ("/v5/order/realtime", "/v5/order/history"):
         if params.get("orderLinkId"):
             return _ordenes_por_link_id(params["orderLinkId"], symbol)
