@@ -695,7 +695,7 @@ def _cancelar_orden(trade: Dict) -> bool:
     return False
 
 
-def cancelar_entradas_pendientes(motivo: str) -> List[Dict]:
+def cancelar_entradas_pendientes(motivo: str, origen: str = "el kill switch") -> List[Dict]:
     """
     Cancela las órdenes de ENTRADA que todavía no se llenaron (modo LIVE). No toca posiciones abiertas: su stop y su
     objetivo siguen en el exchange.
@@ -720,10 +720,10 @@ def cancelar_entradas_pendientes(motivo: str) -> List[Dict]:
         if not ok:
             continue
         t.update({"estado": "cancelado", "cerrado_at": _ts(_ahora()),
-                  "motivo_cierre": f"cancelada por el kill switch: {motivo}", "r_multiple": None})
+                  "motivo_cierre": f"cancelada por {origen}: {motivo}", "r_multiple": None})
         canceladas.append({"symbol": t.get("symbol"), "setup": t.get("setup"), "side": t.get("side"),
                            "de": "colocada", "a": "cancelado", "motivo": t["motivo_cierre"], "r_multiple": None})
-        logger.warning(f"kill switch · entrada pendiente cancelada: {t.get('symbol')} {t.get('side')}")
+        logger.warning(f"{origen} · entrada pendiente cancelada: {t.get('symbol')} {t.get('side')}")
     if canceladas:
         _guardar(d)
     return canceladas

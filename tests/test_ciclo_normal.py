@@ -91,11 +91,11 @@ def test_ciclo_normal_coloca_la_senal_valida_y_publica(a):
 
 
 def test_el_orden_del_ciclo(a):
-    """Salud → kill switch → pausas → seguimiento (libera lugares) → motor → colocar → publicar."""
+    """Salud → kill switch → seguimiento (registra cierres) → pausas → motor → colocar → publicar."""
     a.resultado["señales"] = [señal_falsa()]
     a.correr()
-    for antes, despues in [("salud", "kill_revisar"), ("kill_revisar", "pausas"), ("pausas", "seguimiento"),
-                           ("seguimiento", "motor"), ("motor", "colocar"), ("colocar", "publicar")]:
+    for antes, despues in [("salud", "kill_revisar"), ("kill_revisar", "seguimiento"), ("seguimiento", "pausas"),
+                           ("pausas", "motor"), ("motor", "colocar"), ("colocar", "publicar")]:
         assert a.orden(antes, despues), f"{antes} debía ir antes que {despues}"
 
 
@@ -199,3 +199,55 @@ def test_registro_ilegible_corta_antes_de_tocar_nada(a):
     out = a.correr()
     assert out["pausado"] is True and "no se puede leer" in out["motivo"]
     assert not a.hubo("kill_revisar") and not a.hubo("motor") and not a.hubo("colocar")
+
+
+def test_la_pausa_ve_los_cierres_de_este_ciclo(a, monkeypatch):
+    """15/12/2026: el tope diario miraba el R del ciclo anterior. Las pausas se revisan DESPUÉS de registrar los cierres,
+    así que lo que cerró entre dos ciclos ya cuenta cuando se decide si se coloca algo."""
+    from execution import pausas, seguimiento
+    registrado = {"cierres": False}
+    monkeypatch.setattr(seguimiento, "actualizar", lambda: registrado.update(cierres=True) or a.seg)
+
+    def revisar(*args, **kw):
+        a.calls.append("pausas")
+        return {"pausado": registrado["cierres"], "motivos": ["pérdida diaria -4.1R"]}
+    monkeypatch.setattr(pausas, "revisar", revisar)
+    monkeypatch.setattr(seguimiento, "cancelar_entradas_pendientes", lambda *x, **k: [])
+    a.resultado["señales"] = [señal_falsa()]
+    out = a.correr()
+    assert out["pausado"] is True and out["colocadas"] == []
+    assert not a.hubo("colocar")
+
+
+def test_con_pausa_se_cancelan_las_entradas_pendientes(a, monkeypatch):
+    from execution import seguimiento
+    llamadas = []
+    cancelada = {"symbol": "BTCUSDT", "setup": "A", "side": "short", "a": "cancelado"}
+
+    def cancelar(motivo, origen="el kill switch"):
+        llamadas.append((motivo, origen))
+        return [cancelada]
+    monkeypatch.setattr(seguimiento, "cancelar_entradas_pendientes", cancelar)
+    a.pausa = {"pausado": True, "motivos": ["pérdida diaria -4.1R"]}
+    out = a.correr()
+    assert llamadas == [("pérdida diaria -4.1R", "la pausa por pérdida")]
+    assert out["entradas_canceladas"] == [cancelada]
+    # sin mensaje propio: la pausa ya avisa una vez por episodio
+    assert not a.hubo("aviso:alarma")
+
+
+def test_sin_pausa_no_se_cancela_nada(a, monkeypatch):
+    from execution import seguimiento
+    monkeypatch.setattr(seguimiento, "cancelar_entradas_pendientes",
+                        lambda *x, **k: (_ for _ in ()).throw(AssertionError("no debía cancelar")))
+    out = a.correr()
+    assert "entradas_canceladas" not in out
+
+
+def test_un_error_al_cancelar_con_pausa_no_rompe_el_ciclo(a, monkeypatch):
+    from execution import seguimiento
+    monkeypatch.setattr(seguimiento, "cancelar_entradas_pendientes",
+                        lambda *x, **k: (_ for _ in ()).throw(OSError("sin red")))
+    a.pausa = {"pausado": True, "motivos": ["x"]}
+    out = a.correr()
+    assert out["pausado"] is True and a.calls[-1] == "publicar"

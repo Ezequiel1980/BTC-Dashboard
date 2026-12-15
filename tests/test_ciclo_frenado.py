@@ -127,3 +127,11 @@ def test_si_no_se_puede_leer_la_cuenta_no_se_anota_nada_ni_se_rompe(datos_aislad
     monkeypatch.setattr(ciclo, "_capital", lambda: None)
     r, _ = _ciclo_con_freno(datos_aislados, monkeypatch, [])
     assert anotados == [] and r["ejecutado"] is False
+
+
+def test_el_motivo_dice_quien_cancelo(datos_aislados, monkeypatch):
+    seg = _seguimiento(datos_aislados, [_trade("colocada")])
+    monkeypatch.setattr(seg, "_cancelar_orden", lambda t: True)
+    seg.cancelar_entradas_pendientes("pérdida diaria -4.1R", origen="la pausa por pérdida")
+    t = json.loads((datos_aislados / "bot_trades.json").read_text(encoding="utf-8"))["trades"][0]
+    assert t["motivo_cierre"] == "cancelada por la pausa por pérdida: pérdida diaria -4.1R"

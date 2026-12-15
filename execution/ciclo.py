@@ -303,21 +303,9 @@ def correr(*, saltear_horario: bool = False,
         out.update({"ejecutado": False, "motivo": "kill switch disparó en la revisión"})
         return _ciclo_frenado(out, kill_switch.leer().get("motivo") or "sin motivo")
 
-    # 4a — pausas por porcentaje del capital.
-    #
-    # Van después del kill switch y antes de generar señales. A diferencia del
-    # freno, una pausa NO corta el ciclo: el seguimiento tiene que correr igual
-    # para cerrar lo que terminó. Lo único que impide es abrir algo nuevo.
+    # 4a — saldo del ciclo. La REVISIÓN de las pausas ya no va acá sino en 4b2, después de registrar los cierres.
     comp = _composicion()
     equity_usdt = comp["usdt_equity"] if comp else None
-    pausa = pausas.revisar(equity, equity_usdt)
-    out["pausa"] = pausa
-    _anotar_equity(comp, equity)
-    if pausa.get("pausado"):
-        # UNA vez por episodio: el ciclo corre cada 15 min y la pausa dura horas; reenviarla cada vez eran ~96 mensajes iguales por día.
-        avisos.pausa_por_perdida_una_vez(pausa)
-    else:
-        avisos.olvidar_aviso("pausa")             # se levantó: la próxima pausa vuelve a avisar
 
     # La configuración se congela en cada ciclo. Es idempotente: sólo crea
     # una versión nueva si algún parámetro cambió, y entonces avisa.
@@ -346,6 +334,31 @@ def correr(*, saltear_horario: bool = False,
     for c in seg.get("cambios") or []:
         if c.get("a") in ("cerrado", "cancelado"):
             avisos.trade_cerrado(c)
+
+    # 4b2 — pausas por pérdida, DESPUÉS de registrar los cierres.
+    #
+    # Estaban antes del seguimiento (15/12/2026): un stop que cerró entre dos ciclos recién se anotaba en 4b, así que el
+    # tope diario miraba el R del ciclo anterior. Ese día cuatro stops sumaban -4,1 R con el tope en -3 R, el chequeo
+    # todavía veía -2,1 R, el bot copió dos órdenes más y las dos se cortaron por stop en segundos: -6,1 R y ~-191 USD.
+    # Una pausa NO corta el ciclo: el seguimiento ya corrió y lo único que se impide es abrir algo nuevo.
+    pausa = pausas.revisar(equity, equity_usdt)
+    out["pausa"] = pausa
+    _anotar_equity(comp, equity)
+    if pausa.get("pausado"):
+        # UNA vez por episodio: el ciclo corre cada 15 min y la pausa dura horas; reenviarla cada vez eran ~96 mensajes iguales por día.
+        avisos.pausa_por_perdida_una_vez(pausa)
+        # Una pausa también deja sin efecto lo que ya estaba esperando llenarse: una orden límite colocada antes de la
+        # pausa es riesgo nuevo igual que una colocada después. Las posiciones abiertas siguen con su stop y objetivo.
+        # Sin mensaje propio: la pausa ya avisa, y esto queda en el log y en el estado del ciclo.
+        try:
+            canceladas = seguimiento.cancelar_entradas_pendientes(
+                " · ".join(pausa.get("motivos") or []) or "pausa por pérdida", origen="la pausa por pérdida")
+            if canceladas:
+                out["entradas_canceladas"] = canceladas
+        except Exception as e:  # noqa: BLE001
+            logger.error(f"cancelar entradas con el bot pausado: {e!r}")
+    else:
+        avisos.olvidar_aviso("pausa")             # se levantó: la próxima pausa vuelve a avisar
 
     # 4c — ¿quedó algo que nadie puede cerrar?
     #
