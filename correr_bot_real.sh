@@ -52,7 +52,10 @@ fi
 # niveles_del_dia_<símbolo> (más su índice, que mira signals/salud.py). Sin los niveles del día el motor no
 # generaría ninguna señal.
 for f in "${COLECTOR}"/liq_heatmap_*.json "${COLECTOR}"/niveles_del_dia_*.json          "${COLECTOR}/liq_levels.json" "${COLECTOR}/liq_listener_status.json"          "${COLECTOR}/calendario_macro.json" "${COLECTOR}/informe_data.json"          "${COLECTOR}/bot_libro_muestras.json"; do
-    [ -e "$f" ] && ln -sfn "$f" "${REAL}/$(basename "$f")"
+    # `|| true`: el ciclo y el vigía caen en el mismo minuto (:17 y :47) y los dos corren este bucle a la vez; `ln -sfn` no es
+    # atómico y el segundo recibe "File exists". Con `set -e` eso abortaba la corrida entera (15/12/2026: el ciclo de las 12:47 no
+    # corrió y el bot real quedó con su registro y sus pausas viejas). El enlace que ya está apunta al mismo archivo.
+    [ -e "$f" ] && { ln -sfn "$f" "${REAL}/$(basename "$f")" || [ -L "${REAL}/$(basename "$f")" ]; }
 done
 # EXCEPCIÓN a la regla de no enlazar bot_*: bot_libro_muestras.json. No es estado del bot: lo escribe SOLO el
 # muestreador (muestreador_libro.py, cron de 1 minuto, os.replace atómico) y el bot lo LEE (signals/liquidez.py). Si el real
