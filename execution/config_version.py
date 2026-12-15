@@ -151,10 +151,12 @@ PARAMETROS = {
     "BOT_ETAPA_MICRO_PISO_USD": "30",
     "BOT_MAX_FEED_SEGUNDOS": "300",
     "BOT_MAX_ERRORES_SEGUIDOS": "3",
+    # Sólo el bot real lo define: sin esa variable no entra en la huella y el demo no cambia de versión.
+    "BOT_ENFRIAMIENTO_TRAS_STOP_H": None,
 }
 
 
-OPCIONALES = ("BOT_RIESGO_PCT_CAPITAL", "BOT_GATING_OVERRIDE")
+OPCIONALES = ("BOT_RIESGO_PCT_CAPITAL", "BOT_GATING_OVERRIDE", "BOT_ENFRIAMIENTO_TRAS_STOP_H")
 
 
 def valores() -> Dict[str, str]:

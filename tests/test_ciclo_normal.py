@@ -322,3 +322,30 @@ def test_si_no_se_puede_leer_el_kill_switch_no_se_coloca(a, monkeypatch):
     a.resultado["señales"] = [señal_falsa()]
     out = a.correr()
     assert not a.hubo("colocar") and out.get("frenado_durante_la_colocacion") is True
+
+
+def test_enfriamiento_vigente_registra_pero_no_coloca_ni_avisa(a, monkeypatch):
+    from execution import enfriamiento
+    monkeypatch.setattr(enfriamiento, "vigente", lambda *x, **k: {"hasta": "2026-12-15T20:00:00Z", "ultimo_stop": "2026-12-15T16:00:00Z",
+                                                                  "symbol": "BTCUSDT", "horas": 4.0})
+    a.resultado["señales"] = [señal_falsa(), señal_falsa()]
+    out = a.correr()
+    assert not a.hubo("colocar") and out["colocadas"] == []
+    assert out["no_colocadas_por_enfriamiento"] == 2 and out["enfriamiento"]["symbol"] == "BTCUSDT"
+    assert not a.hubo("aviso:pausa_por_perdida_una_vez")
+
+
+def test_sin_enfriamiento_el_ciclo_coloca_como_siempre(a, monkeypatch):
+    from execution import enfriamiento
+    monkeypatch.setattr(enfriamiento, "vigente", lambda *x, **k: None)
+    a.resultado["señales"] = [señal_falsa()]
+    out = a.correr()
+    assert a.calls.count("colocar") == 1 and "enfriamiento" not in out
+
+
+def test_si_el_enfriamiento_falla_no_bloquea_la_colocacion(a, monkeypatch):
+    from execution import enfriamiento
+    monkeypatch.setattr(enfriamiento, "vigente", lambda *x, **k: (_ for _ in ()).throw(RuntimeError("x")))
+    a.resultado["señales"] = [señal_falsa()]
+    a.correr()
+    assert a.calls.count("colocar") == 1

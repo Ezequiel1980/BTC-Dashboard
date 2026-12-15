@@ -208,6 +208,7 @@ def correr(*, saltear_horario: bool = False,
     """Una pasada. Devuelve qué hizo y por qué."""
     from signals import motor, salud
     from . import avisos, kill_switch, modos, ordenes, pausas, seguimiento
+    from . import enfriamiento as enfriamiento_mod
 
     t0 = time.time()
     out: Dict = {
@@ -443,6 +444,21 @@ def correr(*, saltear_horario: bool = False,
                        f"colocadas · {out['motivo']}")
         publicar_estado(out)
         return out
+
+    # Enfriamiento tras un stop (sólo si está configurado, o sea el real): se registran las señales pero no se colocan.
+    try:
+        enfriamiento = enfriamiento_mod.vigente()
+    except Exception as e:  # noqa: BLE001
+        logger.error(f"enfriamiento: no se pudo evaluar: {e!r}")
+        enfriamiento = None
+    if enfriamiento:
+        out["enfriamiento"] = enfriamiento
+        n = len(resultado.get("señales") or [])
+        if n:
+            logger.warning(f"{n} señales NO colocadas: enfriamiento tras el stop de "
+                           f"{enfriamiento.get('symbol')} ({enfriamiento.get('ultimo_stop')}), hasta {enfriamiento.get('hasta')}")
+        out["no_colocadas_por_enfriamiento"] = n
+        resultado = {**resultado, "señales": []}
 
     for señal in resultado.get("señales") or []:
         # El freno se vuelve a mirar ANTES de cada orden: un tercer error de ejecución o un "frenar" manual a mitad de
