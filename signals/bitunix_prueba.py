@@ -57,7 +57,8 @@ def precio_actual(symbol: str) -> float:
 
 def armar_plan(symbol: str, lado: str, precio: float, min_qty: float, *, qty: Optional[float] = None,
                stop_pct: float = STOP_PCT_DEFECTO, tp_pct: float = TP_PCT_DEFECTO,
-               apalancamiento: int = APALANCAMIENTO_DEFECTO, dec_precio: Optional[int] = None) -> Dict:
+               apalancamiento: int = APALANCAMIENTO_DEFECTO, dec_precio: Optional[int] = None,
+               stop_precio: Optional[float] = None, tp_precio: Optional[float] = None) -> Dict:
     """Todo lo que se va a mandar, validado contra los topes. Puro: no toca la red."""
     if symbol not in SIMBOLOS:
         raise PruebaInvalida(f"símbolo no permitido en la prueba: {symbol} (sólo {', '.join(SIMBOLOS)})")
@@ -78,6 +79,15 @@ def armar_plan(symbol: str, lado: str, precio: float, min_qty: float, *, qty: Op
     signo = 1 if lado == "long" else -1
     sl = precio * (1 - signo * stop_pct / 100)
     tp = precio * (1 + signo * tp_pct / 100)
+    if stop_precio is not None:                          # niveles absolutos (los de un dibujo): mandan sobre los porcentajes
+        sl = stop_precio
+    if tp_precio is not None:
+        tp = tp_precio
+    for nombre, nivel in (("stop", sl), ("objetivo", tp)):
+        if abs(nivel / precio - 1) * 100 > PCT_MAX:
+            raise PruebaInvalida(f"el {nombre} {nivel} está a más de {PCT_MAX} % del precio {precio}")
+    if (lado == "long" and not sl < precio < tp) or (lado == "short" and not tp < precio < sl):
+        raise PruebaInvalida(f"con el precio {precio}, el stop {sl} y el objetivo {tp} no quedan del lado correcto de un {lado}")
     if dec_precio is not None:                           # el exchange rechaza precios con más decimales que el par
         sl, tp = round(sl, dec_precio), round(tp, dec_precio)
         if sl == tp or (lado == "long" and not sl < precio < tp) or (lado == "short" and not tp < precio < sl):
@@ -112,7 +122,8 @@ def _imprimir(titulo: str, obj) -> None:
 def _plan(a) -> Dict:
     reglas = _reglas(a.symbol)
     return armar_plan(a.symbol, a.lado, precio_actual(a.symbol), reglas["min_qty"], qty=a.qty, stop_pct=a.stop, tp_pct=a.tp,
-                      apalancamiento=a.apal, dec_precio=int(reglas["decimales_precio"]))
+                      apalancamiento=a.apal, dec_precio=int(reglas["decimales_precio"]),
+                      stop_precio=a.stop_precio, tp_precio=a.tp_precio)
 
 
 def cmd_plan(a) -> int:
@@ -201,6 +212,8 @@ def main(argv=None) -> int:
             p.add_argument("--stop", type=float, default=STOP_PCT_DEFECTO, help="distancia del stop en %% (defecto 1)")
             p.add_argument("--tp", type=float, default=TP_PCT_DEFECTO, help="distancia del objetivo en %% (defecto 1,5)")
             p.add_argument("--apal", type=int, default=APALANCAMIENTO_DEFECTO)
+            p.add_argument("--stop-precio", type=float, default=None, help="stop como precio (manda sobre --stop)")
+            p.add_argument("--tp-precio", type=float, default=None, help="objetivo como precio (manda sobre --tp)")
         if nombre in ("abrir", "cerrar"):
             p.add_argument("--confirmo", action="store_true", help="autoriza a escribir (además de BITUNIX_ESCRITURA=1)")
     a = ap.parse_args(argv)

@@ -160,3 +160,18 @@ def test_stop_y_objetivo_se_redondean_a_la_precision_del_par():
 def test_si_el_redondeo_deja_stop_o_objetivo_pegados_al_precio_se_rechaza():
     with pytest.raises(P.PruebaInvalida):
         plan(precio=100.0, stop_pct=0.01, tp_pct=0.01, dec_precio=1)
+
+
+def test_niveles_absolutos_mandan_sobre_los_porcentajes():
+    p = plan(lado="short", precio=45_676.5, stop_precio=45_802.7, tp_precio=45_251.8, dec_precio=1)
+    assert p["stop"] == "45802.7" and p["objetivo"] == "45251.8" and p["cuerpo"]["side"] == "SELL"
+
+
+@pytest.mark.parametrize("lado,sl,tp", [("short", 45_600.0, 45_251.8),      # stop abajo del precio en un short
+                                         ("short", 45_802.7, 45_700.0),      # objetivo arriba del precio
+                                         ("long", 45_802.7, 46_000.0),       # stop arriba en un long
+                                         ("short", 48_500.0, 45_251.8),      # stop a más de 5 %
+                                         ("short", 45_802.7, 40_000.0)])     # objetivo a más de 5 %
+def test_niveles_absolutos_invalidos_se_rechazan(lado, sl, tp):
+    with pytest.raises(P.PruebaInvalida):
+        plan(lado=lado, precio=45_676.5, stop_precio=sl, tp_precio=tp, dec_precio=1)
