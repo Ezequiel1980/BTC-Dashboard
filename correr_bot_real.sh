@@ -57,6 +57,18 @@ done
 # El libro de muestras de liquidez arranca con una copia del demo (acumula su propia historia desde ahí).
 [ -f "${REAL}/bot_libro_muestras.json" ] || { [ -f "${COLECTOR}/bot_libro_muestras.json" ] && cp "${COLECTOR}/bot_libro_muestras.json" "${REAL}/"; } || true
 
+# BITUNIX. Las claves viven en su propio archivo (nunca en el .env de la instancia, que se puede mostrar sin riesgo). Se
+# cargan acá y no en correr_bot.sh para que el demo no las vea jamás. BITUNIX_ESCRITURA=1 (el interruptor que deja salir
+# órdenes de verdad) NO se pone acá: lo prende a mano quien activa el bot real.
+BITUNIX_ENV="${REAL}/bitunix.env"
+if [ -f "${BITUNIX_ENV}" ]; then
+    [ "$(tr -cd '' < "${BITUNIX_ENV}" | wc -c)" -eq 0 ] || abortar "${BITUNIX_ENV} tiene fines de línea de Windows (CRLF): convertilo con dos2unix"
+    set -a
+    # shellcheck disable=SC1090
+    . "${BITUNIX_ENV}"
+    set +a
+fi
+
 export LIQ_DATA_DIR="${REAL}"
 export LIQ_ENV_FILE="${REAL}/.env"
 export BOT_NOMBRE="${BOT_NOMBRE:-REAL}"

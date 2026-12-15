@@ -43,6 +43,7 @@ RUTA_POSICIONES = "/api/v1/futures/position/get_pending_positions"
 RUTA_ORDENES = "/api/v1/futures/trade/get_pending_orders"
 RUTA_PARES = "/api/v1/futures/market/trading_pairs"
 RUTA_HIST_POSICIONES = "/api/v1/futures/position/get_history_positions"
+RUTA_HIST_ORDENES = "/api/v1/futures/trade/get_history_orders"
 RUTA_TPSL_PENDIENTES = "/api/v1/futures/tpsl/get_pending_orders"
 RUTA_TPSL_HISTORIAL = "/api/v1/futures/tpsl/get_history_orders"
 
@@ -252,6 +253,30 @@ def historial_posiciones(symbol: Optional[str] = None, limite: int = 20) -> Dict
             "abierta_ms": p.get("ctime"), "cerrada_ms": p.get("mtime"),
         })
     return {"ok": True, "posiciones": out, "latencia_ms": r.get("latencia_ms")}
+
+
+def historial_ordenes(symbol: Optional[str] = None, limite: int = 50, desde_ms: Optional[int] = None) -> Dict:
+    """
+    Órdenes ya terminadas (llenas o canceladas), de la más nueva a la más vieja. Campos verificados en vivo (14/12/2026):
+    `avgPrice` (precio medio de llenado; no está en la doc), `tradeQty`, `fee` de ESA orden, `price` = "MARKET" en las de
+    mercado, `reduceOnly`, `effect` (IOC en mercado), y SL/TP en null (esos viven en las órdenes TP/SL, no en la orden).
+    """
+    r = _get(RUTA_HIST_ORDENES, {"symbol": symbol, "limit": limite, "startTime": desde_ms})
+    if not r["ok"]:
+        return r
+    data = r.get("data")
+    lista = (data.get("orderList") if isinstance(data, dict) else data) or []
+    out = []
+    for o in lista:
+        out.append({
+            "id": o.get("orderId"), "client_id": o.get("clientId"), "symbol": o.get("symbol"),
+            "side": _lado(o.get("side")), "tipo": o.get("orderType"), "estado": o.get("status"),
+            "qty": _numero(o.get("qty")), "ejecutado": _numero(o.get("tradeQty")),
+            "precio_medio": _numero(o.get("avgPrice")) or None, "fee": _numero(o.get("fee")),
+            "pnl": _numero(o.get("realizedPNL")), "reduce_only": bool(o.get("reduceOnly")),
+            "creada_ms": o.get("ctime"), "actualizada_ms": o.get("mtime"),
+        })
+    return {"ok": True, "ordenes": out, "latencia_ms": r.get("latencia_ms")}
 
 
 def ordenes_abiertas(symbol: Optional[str] = None, limite: int = 100) -> Dict:

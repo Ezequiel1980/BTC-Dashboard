@@ -37,7 +37,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from . import bybit_auth
+from .exchange import bybit_auth
 
 logger = logging.getLogger(__name__)
 

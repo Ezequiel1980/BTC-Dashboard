@@ -141,6 +141,12 @@ def instrumentos(testnet: bool = False) -> Dict[str, Dict]:
     """
     global _INSTRUMENTOS, _INSTRUMENTOS_TS
 
+    from . import exchange
+    if exchange.es_bitunix():
+        # Se opera en Bitunix: el redondeo de precio y cantidad tiene que ser el de SU libro, no el de Bybit.
+        from . import bitunix_como_bybit
+        return bitunix_como_bybit.instrumentos()
+
     if _INSTRUMENTOS and (time.time() - _INSTRUMENTOS_TS) < _INSTRUMENTOS_TTL:
         return _INSTRUMENTOS
 

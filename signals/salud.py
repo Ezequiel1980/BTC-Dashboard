@@ -92,6 +92,15 @@ def probar_auth() -> Dict:
     depende de que haya posiciones ni órdenes. Un 401 acá es la señal
     temprana de que la IP cambió.
     """
+    from . import exchange
+    if exchange.es_bitunix():
+        # Con Bitunix no hay claves de Bybit: el GET autenticado de sólo lectura es el saldo de Bitunix.
+        from . import bitunix_como_bybit
+        r = bitunix_como_bybit.saldo()
+        if r.get("ok"):
+            return {"ok": True, "código": 0, "latencia_ms": r.get("latencia_ms")}
+        return {"ok": False, "código": r.get("código"), "http": r.get("http"), "motivo": r.get("motivo"), "latencia_ms": None}
+
     if not (API_KEY and API_SECRET):
         return {"ok": False, "motivo": "sin credenciales configuradas", "código": None}
 

@@ -73,7 +73,7 @@ def equity_total(forzar: bool = False) -> Optional[float]:
     if not forzar and guardado and (time.time() - guardado[0]) < _TTL:
         return guardado[1]
 
-    from . import bybit_auth
+    from .exchange import bybit_auth
 
     s = bybit_auth.saldo()
     if not s.get("ok"):

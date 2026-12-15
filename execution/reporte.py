@@ -215,7 +215,7 @@ def _comisiones_y_funding() -> Dict:
     tiempo estuvo abierta la posición en cada ventana de 8 horas. Estimar
     cualquiera de los dos daría un número que parece preciso y no lo es.
     """
-    from signals import bybit_auth
+    from signals.exchange import bybit_auth
 
     resp = bybit_auth.get("/v5/account/transaction-log",
                           {"accountType": "UNIFIED", "category": "linear",
@@ -337,7 +337,7 @@ def posiciones_vivas() -> List[Dict]:
     orden puede haberse llenado y el stop haberse rechazado, y ésa es
     justamente la situación que hay que poder ver de un vistazo.
     """
-    from signals import bybit_auth
+    from signals.exchange import bybit_auth
 
     resp = bybit_auth.posiciones()
     if not resp.get("ok"):
@@ -432,7 +432,7 @@ def posiciones_vivas() -> List[Dict]:
 
 def ordenes_pendientes() -> List[Dict]:
     """Límites y stops colocados que todavía no se ejecutaron."""
-    from signals import bybit_auth
+    from signals.exchange import bybit_auth
 
     resp = bybit_auth.ordenes_abiertas()
     if not resp.get("ok"):

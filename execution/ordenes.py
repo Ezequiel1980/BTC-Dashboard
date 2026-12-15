@@ -273,7 +273,7 @@ def _consultar_por_link_id(symbol, olid: str) -> Dict:
     {"consulta_ok": bool, "existe": bool, "orderId": str|None}. Mira las órdenes
     recientes (realtime incluye las ya llenadas/canceladas) y, si no está, el historial.
     """
-    from signals import bybit_auth
+    from signals.exchange import bybit_auth
 
     ok = False
     for ruta in ("/v5/order/realtime", "/v5/order/history"):
@@ -289,7 +289,7 @@ def _consultar_por_link_id(symbol, olid: str) -> Dict:
 
 def _colocar_real(señal: Dict, registro: Dict, olid: str,
                   permiso: Dict) -> Dict:
-    from signals import bybit_auth
+    from signals.exchange import bybit_auth
     from . import kill_switch
 
     qty = registro.get("qty")
@@ -411,7 +411,7 @@ def configurar_apalancamiento(symbols: List[str]) -> Dict:
     propiedad de la posición en Bybit, y mandarlo repetido devuelve 110043
     ("leverage not modified"), que no es un error pero ensucia el log.
     """
-    from signals import bybit_auth
+    from signals.exchange import bybit_auth
 
     out = {}
     for s in symbols:

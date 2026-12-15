@@ -54,7 +54,7 @@ def main(argv=None) -> int:
         return 0
 
     if cmd == "saldo":
-        from signals import bybit_auth
+        from signals.exchange import bybit_auth
         s = bybit_auth.saldo()
         # Nunca se imprime la credencial, sólo el resultado de usarla.
         _p({k: v for k, v in s.items() if "key" not in k.lower()})

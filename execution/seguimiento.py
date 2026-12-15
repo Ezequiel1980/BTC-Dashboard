@@ -538,7 +538,7 @@ def _cierre_por_ordenes(trade: Dict, hermanos: List[Dict]) -> Optional[Dict]:
     El PnL es precio de salida contra precio de entrada menos las comisiones de las órdenes; no incluye funding, que
     cae cada 8 h (00/08/16 UTC) y por eso se anota `pnl_sin_funding`.
     """
-    from signals import bybit_auth
+    from signals.exchange import bybit_auth
 
     if hermanos or not trade.get("order_link_id") or not trade.get("qty"):
         return None
@@ -598,7 +598,7 @@ def _resolver_live(trade: Dict, hermanos: Optional[List[Dict]] = None) -> Option
     El exchange los fusiona en una sola posición, así que hacen falta para
     repartir el cierre — ver `_reparto_del_cierre`.
     """
-    from signals import bybit_auth
+    from signals.exchange import bybit_auth
 
     hermanos = hermanos or []
 
@@ -682,7 +682,7 @@ def _resolver_live(trade: Dict, hermanos: Optional[List[Dict]] = None) -> Option
 
 def _cancelar_orden(trade: Dict) -> bool:
     """Cancela en el exchange una orden que venció sin llenarse. True si Bybit confirmó la cancelación."""
-    from signals import bybit_auth
+    from signals.exchange import bybit_auth
     resp = bybit_auth.post("/v5/order/cancel", {
         "category": "linear", "symbol": trade["symbol"],
         "orderLinkId": trade.get("order_link_id"),
@@ -744,7 +744,7 @@ def cancelar_entradas_vencidas() -> List[Dict]:
         medias escondería una posición abierta.
       * se marca "cancelado" SÓLO si Bybit confirmó la cancelación (como `cancelar_entradas_pendientes`).
     """
-    from signals import bybit_auth
+    from signals.exchange import bybit_auth
 
     d = _leer()
     canceladas: List[Dict] = []
