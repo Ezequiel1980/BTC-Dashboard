@@ -477,7 +477,61 @@ def ordenes_pendientes() -> List[Dict]:
                       f"del setup {t.get('setup') or '?'}",
             "se_cancela": (f"a las {HORAS_VALIDEZ_ENTRADA:.0f} h sin llenarse"),
         })
+    out.extend(_protecciones_bitunix(por_olid))
     return out
+
+
+def _protecciones_bitunix(trades_por_olid: Dict) -> List[Dict]:
+    """
+    Stops y objetivos VIVOS de Bitunix, para el panel. En Bitunix no son órdenes comunes: viven en un listado aparte
+    (TP/SL atados a la posición) y no salen en `ordenes_abiertas`, así que el panel del real los mostraba vacíos aunque
+    estuvieran puestos en el exchange. Sólo se lee, y sólo para mostrar: NO se agregan a `ordenes_abiertas` porque ese
+    listado lo usa la cancelación de entradas vencidas. Si algo falla devuelve [] (el panel sigue como antes).
+    """
+    try:
+        from signals.exchange import es_bitunix
+        if not es_bitunix():
+            return []
+        from signals import bitunix_auth as A
+        pos = A.posiciones()
+        tp = A.tpsl_pendientes()
+        if not (pos.get("ok") and tp.get("ok")):
+            return []
+        lado_pos = {str(p["id"]): p.get("side") for p in pos["posiciones"]}
+        # Sólo trades REALES y vivos (las virtuales y las entradas pendientes de otro setup no son la posición protegida);
+        # si hay un abierto y uno colocado del mismo símbolo, gana el abierto.
+        setup_por_simbolo = {}
+        for estado in ("colocada", "abierto"):
+            for t in trades_por_olid.values():
+                if _es_real(t) and t.get("estado") == estado:
+                    setup_por_simbolo[t.get("symbol")] = t.get("setup")
+        filas = []
+        for o in tp["ordenes"]:
+            lado = lado_pos.get(str(o.get("position_id")))
+            if lado not in ("long", "short"):
+                continue                                         # sin posición viva no es una protección vigente
+            for etiqueta, precio, cant in (("Stop loss", o.get("stop"), o.get("stop_qty")),
+                                           ("Take profit", o.get("objetivo"), o.get("objetivo_qty"))):
+                if not precio:
+                    continue
+                filas.append({
+                    "symbol": o.get("symbol"),
+                    "setup": setup_por_simbolo.get(o.get("symbol")),
+                    "side": "short" if lado == "long" else "long",   # el lado de la orden que CIERRA, como en el demo
+                    "tipo": etiqueta,
+                    "precio": _oculto(precio),
+                    "cantidad": _oculto(cant),
+                    "orden_id": _oculto(o.get("id")),
+                    "creada_at": None,
+                    "horas": None,
+                    "vence_en_horas": None,
+                    "motivo": f"{etiqueta.lower()} nativo de la posición {lado}",
+                    "se_cancela": "al cerrarse la posición",
+                })
+        return filas
+    except Exception:
+        logger.exception("no se pudieron leer los TP/SL de Bitunix para el panel")
+        return []
 
 
 # ── Historial ──────────────────────────────────────────────────────────────

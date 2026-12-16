@@ -461,3 +461,65 @@ def test_panel_no_inventa_1969_si_falta_la_hora_de_creacion(monkeypatch):
     monkeypatch.setattr(reporte, "_trades", lambda: [])
     p = reporte.ordenes_pendientes()[0]
     assert p["horas"] is None and p["vence_en_horas"] is None and "1969" not in str(p["creada_at"])
+
+
+def test_panel_del_real_muestra_el_stop_y_el_objetivo_vivos(monkeypatch):
+    from execution import reporte
+    from signals import bitunix_auth as AA
+    monkeypatch.setenv("BOT_EXCHANGE", "bitunix")
+    monkeypatch.setattr(reporte, "_trades", lambda: [{"order_link_id": "x", "symbol": "BTCUSDT", "setup": "A", "estado": "abierto"}])
+    monkeypatch.setattr(AA, "ordenes_abiertas", lambda *a, **k: {"ok": True, "ordenes": []})
+    monkeypatch.setattr(AA, "posiciones", lambda *a, **k: {"ok": True, "posiciones": [{"id": "9", "side": "short"}]})
+    monkeypatch.setattr(AA, "tpsl_pendientes", lambda *a, **k: {"ok": True, "ordenes": [
+        {"id": "a", "position_id": "9", "symbol": "BTCUSDT", "stop": 44725.1, "stop_qty": 0.1118},
+        {"id": "b", "position_id": "9", "symbol": "BTCUSDT", "objetivo": 43045.8, "objetivo_qty": 0.1118}]})
+    f = reporte.ordenes_pendientes()
+    assert [(x["tipo"], x["precio"], x["side"]) for x in f] == [("Stop loss", 44725.1, "long"), ("Take profit", 43045.8, "long")]
+    assert all(x["horas"] is None and x["setup"] == "A" for x in f)
+
+
+def test_panel_del_real_sin_tpsl_no_rompe(monkeypatch):
+    from execution import reporte
+    from signals import bitunix_auth as AA
+    monkeypatch.setenv("BOT_EXCHANGE", "bitunix")
+    monkeypatch.setattr(reporte, "_trades", lambda: [])
+    monkeypatch.setattr(AA, "ordenes_abiertas", lambda *a, **k: {"ok": True, "ordenes": []})
+    monkeypatch.setattr(AA, "posiciones", lambda *a, **k: {"ok": True, "posiciones": []})
+    monkeypatch.setattr(AA, "tpsl_pendientes", lambda *a, **k: {"ok": False})
+    assert reporte.ordenes_pendientes() == []
+
+
+def _armar_panel_real(monkeypatch, trades, posiciones, tpsl):
+    from execution import reporte
+    from signals import bitunix_auth as AA
+    monkeypatch.setenv("BOT_EXCHANGE", "bitunix")
+    monkeypatch.setattr(reporte, "_trades", lambda: trades)
+    monkeypatch.setattr(AA, "ordenes_abiertas", lambda *a, **k: {"ok": True, "ordenes": []})
+    monkeypatch.setattr(AA, "posiciones", lambda *a, **k: {"ok": True, "posiciones": posiciones})
+    monkeypatch.setattr(AA, "tpsl_pendientes", lambda *a, **k: {"ok": True, "ordenes": tpsl})
+    return reporte
+
+
+def test_protecciones_position_id_entero_y_posicion_cerrada(monkeypatch):
+    r = _armar_panel_real(monkeypatch, [], [{"id": "9", "side": "long"}],
+                          [{"id": "a", "position_id": 9, "symbol": "BTCUSDT", "stop": 100.0, "stop_qty": 1.0},
+                           {"id": "b", "position_id": 77, "symbol": "BTCUSDT", "stop": 5.0, "stop_qty": 1.0}])
+    f = r.ordenes_pendientes()
+    assert len(f) == 1 and f[0]["precio"] == 100.0 and f[0]["side"] == "short"      # long -> la orden que cierra es short; la de 77 no tiene posición
+
+
+def test_protecciones_el_setup_sale_del_trade_real_y_abierto(monkeypatch):
+    trades = [{"order_link_id": "v", "symbol": "BTCUSDT", "setup": "B", "estado": "abierto", "modo": "VIRTUAL"},
+              {"order_link_id": "p", "symbol": "BTCUSDT", "setup": "C", "estado": "colocada", "modo": "LIVE"},
+              {"order_link_id": "r", "symbol": "BTCUSDT", "setup": "A", "estado": "abierto", "modo": "LIVE"}]
+    r = _armar_panel_real(monkeypatch, trades, [{"id": "9", "side": "short"}],
+                          [{"id": "a", "position_id": "9", "symbol": "BTCUSDT", "stop": 1.0, "stop_qty": 1.0}])
+    assert r.ordenes_pendientes()[0]["setup"] == "A"
+
+
+def test_protecciones_en_modo_publico_ocultan_precio_cantidad_e_id(monkeypatch):
+    r = _armar_panel_real(monkeypatch, [], [{"id": "9", "side": "short"}],
+                          [{"id": "a", "position_id": "9", "symbol": "BTCUSDT", "stop": 1.0, "stop_qty": 2.0}])
+    monkeypatch.setattr(r, "PUBLICO", True)
+    f = r.ordenes_pendientes()[0]
+    assert f["precio"] is None and f["cantidad"] is None and f["orden_id"] is None

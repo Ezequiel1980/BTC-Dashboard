@@ -363,7 +363,7 @@ function Pendientes({ os, publico }) {
                 <Valor v={o.cantidad} fmt={(x) => String(x)} publico={publico} />
               </td>
               <td className="lt-muted">{o.creada_at}</td>
-              <td className="is-num">{o.horas} h</td>
+              <td className="is-num">{o.horas != null ? `${o.horas} h` : '—'}</td>
               <td className="lt-muted">
                 {o.vence_en_horas != null && o.vence_en_horas > 0
                   ? `en ${o.vence_en_horas} h`
