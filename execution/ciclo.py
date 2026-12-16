@@ -267,6 +267,27 @@ def correr(*, saltear_horario: bool = False,
         _publicar_sin_romper(out)
         return out
 
+    # 3a — cerrar lo que terminó, ANTES de reconciliar. Un TP/SL nativo que cerró entre dos ciclos deja al bot con un
+    # trade "abierto" que el exchange ya no tiene: reconciliando primero se lo marcaba "fantasma" (error y
+    # puede_operar=False) por unos minutos, cuando en realidad sólo faltaba registrar el cierre.
+    #
+    # Va ANTES de generar señales, no después: los lugares que libera tienen que estar libres para la corrida de este
+    # ciclo. Si se hiciera al final, el bot operaría siempre con la foto de exposición del ciclo anterior y perdería una
+    # señal por cada trade que cerró.
+    try:
+        seg = seguimiento.actualizar()
+    except Exception as e:  # noqa: BLE001
+        # Si el seguimiento no corrió no se sabe qué cerró: se trata como "sin resolver" (pausa este ciclo), en vez de
+        # cortar el ciclo y dejar sin cancelar las entradas pendientes.
+        logger.error(f"seguimiento falló: {e!r}")
+        seg = {"revisado": 0, "cambios": [], "sin_resolver": [{"symbol": "*", "side": None, "estado": None,
+                                                              "motivo": f"el seguimiento falló: {e}"[:200]}]}
+
+    out["seguimiento"] = seg
+    for c in seg.get("cambios") or []:
+        if c.get("a") in ("cerrado", "cancelado"):
+            avisos.trade_cerrado(c)
+
     # 3 y 4 — reconciliación, feed, equity, degradación
     #
     # Si un dato no se pudo obtener, su condición del kill switch no se evalúa.
@@ -324,24 +345,7 @@ def correr(*, saltear_horario: bool = False,
         avisos.degradacion(cambios)
         out["degradaciones"] = cambios
 
-    # 4b — cerrar lo que terminó.
-    #
-    # Va ANTES de generar señales, no después: los lugares que libera tienen
-    # que estar libres para la corrida de este ciclo. Si se hiciera al final,
-    # el bot operaría siempre con la foto de exposición del ciclo anterior y
-    # perdería una señal por cada trade que cerró.
-    try:
-        seg = seguimiento.actualizar()
-    except Exception as e:  # noqa: BLE001
-        # Si el seguimiento no corrió no se sabe qué cerró: se trata como "sin resolver" (pausa este ciclo), en vez de
-        # cortar el ciclo y dejar sin cancelar las entradas pendientes.
-        logger.error(f"seguimiento falló: {e!r}")
-        seg = {"revisado": 0, "cambios": [], "sin_resolver": [{"symbol": "*", "side": None, "estado": None,
-                                                              "motivo": f"el seguimiento falló: {e}"[:200]}]}
-    out["seguimiento"] = seg
-    for c in seg.get("cambios") or []:
-        if c.get("a") in ("cerrado", "cancelado"):
-            avisos.trade_cerrado(c)
+    # 4b — el seguimiento ya corrió arriba (3a), con su registro y sus avisos.
 
     # 4b2 — pausas por pérdida, DESPUÉS de registrar los cierres.
     #

@@ -91,12 +91,18 @@ def test_ciclo_normal_coloca_la_senal_valida_y_publica(a):
 
 
 def test_el_orden_del_ciclo(a):
-    """Salud → kill switch → seguimiento (registra cierres) → pausas → motor → colocar → publicar."""
+    """Salud → seguimiento (registra cierres) → kill switch (reconcilia) → pausas → motor → colocar → publicar."""
     a.resultado["señales"] = [señal_falsa()]
     a.correr()
-    for antes, despues in [("salud", "kill_revisar"), ("kill_revisar", "seguimiento"), ("seguimiento", "pausas"),
+    for antes, despues in [("salud", "seguimiento"), ("seguimiento", "kill_revisar"), ("kill_revisar", "pausas"),
                            ("pausas", "motor"), ("motor", "colocar"), ("colocar", "publicar")]:
         assert a.orden(antes, despues), f"{antes} debía ir antes que {despues}"
+
+
+def test_el_cierre_se_registra_antes_de_reconciliar(a):
+    """Un TP/SL nativo que cerró entre dos ciclos no debe verse como 'fantasma' en la reconciliación del mismo ciclo."""
+    a.correr()
+    assert a.orden("seguimiento", "kill_revisar")
 
 
 def test_el_motor_recibe_las_posiciones_reales(a):
