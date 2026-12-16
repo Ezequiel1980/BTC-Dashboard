@@ -130,6 +130,7 @@ def ordenes_abiertas(symbol: Optional[str] = None) -> Dict:
             "symbol": o["symbol"], "side": _bybit_lado(o["side"]), "orderType": "Limit" if str(o["tipo"]).upper() == "LIMIT" else "Market",
             "price": str(o["precio"] or ""), "qty": str(o["qty"]), "orderId": o["id"], "orderLinkId": o["client_id"],
             "stopLoss": str(o["stop"] or ""), "takeProfit": str(o["take_profit"] or ""),
+            "createdTime": str(o.get("creada_ms") or 0),
         })
     return _lista(filas, r.get("latencia_ms"))
 

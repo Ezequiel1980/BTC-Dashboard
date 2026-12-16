@@ -300,6 +300,7 @@ def ordenes_abiertas(symbol: Optional[str] = None, limite: int = 100) -> Dict:
             "reduce_only": bool(o.get("reduceOnly")),
             "stop": _numero(o.get("slPrice")) or None,
             "take_profit": _numero(o.get("tpPrice")) or None,
+            "creada_ms": o.get("ctime"),
         })
     return {"ok": True, "ordenes": out, "total": (r.get("data") or {}).get("total"),
             "latencia_ms": r.get("latencia_ms")}

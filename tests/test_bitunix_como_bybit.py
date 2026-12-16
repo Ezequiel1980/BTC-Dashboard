@@ -441,3 +441,23 @@ def test_largo_y_corto_distintos_se_corrigen(bx, monkeypatch):
     bx.post_resp.append(bx.R({"code": 0, "data": {}}))
     r, c = _enviar(bx, "Sell", price="82514.7", stopLoss="82891.7")
     assert r["ok"] and bx.posts[0][0].endswith("change_leverage")
+
+
+def test_ordenes_abiertas_pasa_la_hora_de_creacion(bx):
+    bx.rutas[A.RUTA_ORDENES] = {"ok": True, "data": {"total": 1, "orderList": [{
+        "orderId": "7", "clientId": "liqx", "symbol": "BTCUSDT", "side": "SELL", "orderType": "LIMIT", "qty": "0.1", "price": "44338.4",
+        "status": "NEW", "ctime": "1797295976000"}]}}
+    f = B.ordenes_abiertas()["result"]["list"][0]
+    assert f["createdTime"] == "1797295976000"
+
+
+def test_panel_no_inventa_1969_si_falta_la_hora_de_creacion(monkeypatch):
+    from execution import reporte
+    fila = {"symbol": "BTCUSDT", "side": "Sell", "orderType": "Limit", "price": "1", "qty": "1", "orderId": "7", "orderLinkId": "x",
+            "createdTime": "0"}
+    monkeypatch.delenv("BOT_EXCHANGE", raising=False)
+    import signals.bybit_auth as ba
+    monkeypatch.setattr(ba, "ordenes_abiertas", lambda *a, **k: {"ok": True, "result": {"list": [fila]}})
+    monkeypatch.setattr(reporte, "_trades", lambda: [])
+    p = reporte.ordenes_pendientes()[0]
+    assert p["horas"] is None and p["vence_en_horas"] is None and "1969" not in str(p["creada_at"])

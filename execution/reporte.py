@@ -453,9 +453,11 @@ def ordenes_pendientes() -> List[Dict]:
         t = por_olid.get(olid) or {}
         creada = None
         try:
-            creada = datetime.fromtimestamp(
-                int(o.get("createdTime") or 0) / 1000, tz=timezone.utc)
-        except (TypeError, ValueError):
+            # 0 o vacío = el exchange no informó la hora: no se inventa una (daba 1969-12-31 y 499.284 h de antigüedad).
+            ms = int(o.get("createdTime") or 0)
+            if ms > 0:
+                creada = datetime.fromtimestamp(ms / 1000, tz=timezone.utc)
+        except (TypeError, ValueError, OverflowError, OSError):
             pass
 
         horas = round((ahora - creada).total_seconds() / 3600, 2) if creada else None
