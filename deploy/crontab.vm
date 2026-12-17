@@ -52,6 +52,8 @@
 23 6,22 * * * flock -n /tmp/liq-contexto_macro.lock -c "cd /home/ubuntu/liq-collector && ./venv/bin/python3 contexto_macro.py >> /home/ubuntu/liq-collector/contexto_macro.log 2>&1"
 41 14,22 * * * flock -n /tmp/liq-treasury_drain.lock -c "cd /home/ubuntu/liq-collector && ./venv/bin/python3 treasury_drain.py >> /home/ubuntu/liq-collector/treasury_drain.log 2>&1"
 31 * * * * flock -n /tmp/liq-archivar_mapa_ciclo.lock -c "cd /home/ubuntu/liq-collector && ./venv/bin/python3 archivar_mapa_ciclo.py >> /home/ubuntu/liq-collector/archivar_mapa_ciclo.log 2>&1"
+# Foto horaria del mapa de COHORTES (el que lee el bot), BTC y ETH, retención 90 días. SOLO LEE (17/12/2026).
+34 * * * * flock -n /tmp/liq-archivar_heatmap_cohortes.lock -c "cd /home/ubuntu/liq-collector && ./venv/bin/python3 archivar_heatmap_cohortes.py >> /home/ubuntu/liq-collector/archivar_heatmap_cohortes.log 2>&1"
 # Medición diaria de escala (17/12/2026): ciclo del modelo, disco, carpetas que crecen y volúmenes de Docker. SOLO MIDE, no avisa.
 41 6 * * * flock -n /tmp/liq-medir_escala.lock -c "cd /home/ubuntu/liq-collector && ./venv/bin/python3 medir_escala.py >> /home/ubuntu/liq-collector/medir_escala.log 2>&1"
 # Copia completa mensual (17/12/2026): un .tar.zst con lo irreemplazable, para llevarlo fuera de la VM (Windows la trae a OneDrive los domingos). Solo LEE.
