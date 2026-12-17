@@ -49,7 +49,13 @@ def entorno(tmp_path):
     intentos.write_text('{"fase": 15}\n')
     env = tmp_path / "bot.env"
     env.write_text("BYBIT_API_SECRET=Zq8vL2mN4pR7tY1wAAAA\n")
-    e = {**os.environ, "LIQ_BACKUP_REPO": str(remoto), "LIQ_BACKUP_DIR": str(tmp_path / "clon"),
+    real_dir = tmp_path / "liq-real"
+    real_dir.mkdir()
+    (real_dir / "bot_trades.json").write_text('{"trades": [1]}')
+    (real_dir / ".env").write_text("BITUNIX_API_SECRET=Zq8vL2mN4pR7tY1wBBBB" + chr(10))
+    (real_dir / "bot_status.json").write_text('{"saldo": 1}')
+    (real_dir / "bot.log").write_text("log")
+    e = {**os.environ, "LIQ_BACKUP_REAL": str(real_dir), "LIQ_BACKUP_REPO": str(remoto), "LIQ_BACKUP_DIR": str(tmp_path / "clon"),
          "LIQ_BACKUP_ORIGEN": str(origen), "LIQ_BACKUP_INTENTOS": str(intentos), "LIQ_BACKUP_ENVS": str(env),
          "LIQ_BACKUP_ESCANER": str(RAIZ / "deploy" / "escanear_secretos.py"), "HOME": str(tmp_path),
          "GIT_CONFIG_GLOBAL": str(tmp_path / "gitconfig")}
@@ -90,4 +96,24 @@ def test_sin_escaner_no_sube_nada(entorno):
     e["LIQ_BACKUP_ESCANER"] = "/no/existe.py"
     r = _correr(e)
     assert r.returncode == 3
+    assert subprocess.run(["git", "rev-parse", "main"], cwd=remoto, capture_output=True).returncode != 0
+
+
+def test_sube_solo_la_lista_fija_de_la_instancia_real(entorno):
+    e, remoto, _ = entorno
+    assert _correr(e).returncode == 0
+    arch = _git(remoto, "ls-tree", "-r", "--name-only", "main")
+    assert "real/bot_trades.json" in arch
+    for no in ("real/.env", "real/bot_status.json", "real/bot.log"):
+        assert no not in arch
+
+
+def test_si_un_secreto_del_real_aparece_en_lo_que_se_sube_no_hay_push(entorno):
+    e, remoto, _ = entorno
+    real_dir = Path(e["LIQ_BACKUP_REAL"])
+    e["LIQ_BACKUP_ENVS"] = str(real_dir / ".env")
+    (real_dir / "bot_trades.json").write_text('{"nota": "Zq8vL2mN4pR7tY1wBBBB"}')
+    r = _correr(e)
+    assert r.returncode == 3 and "ABORTADO" in r.stdout
+    assert "Zq8vL2mN4pR7tY1wBBBB" not in r.stdout + r.stderr
     assert subprocess.run(["git", "rev-parse", "main"], cwd=remoto, capture_output=True).returncode != 0

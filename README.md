@@ -1,7 +1,7 @@
 # Liquidation Terminal
 
-Mapa de liquidaciones de criptomonedas (inferido del interés abierto de Binance), un bot que opera señales derivadas de ese mapa en
-Bybit **demo**, y las herramientas alrededor: seguimiento de ballenas de Hyperliquid, diario de operaciones, contexto de mercado e
+Mapa de liquidaciones de criptomonedas (inferido del interés abierto de Binance), un bot que opera señales derivadas de ese mapa (instancia demo en
+Bybit **demo** e instancia paralela con cuenta real en Bitunix, `/bot-real/`), y las herramientas alrededor: seguimiento de ballenas de Hyperliquid, diario de operaciones, contexto de mercado e
 investigación con validación estadística. Corre en una VM (`openclaw-vm2`, Multipass) detrás de nginx.
 
 > Este README es solo la puerta de entrada. Lo que está medido y decidido vive en [docs/](docs/): empezá por
@@ -45,7 +45,7 @@ investigacion/  código y resultados de los estudios        docs/  documentació
 ## Desarrollo
 
 ```bash
-bash verificar.sh            # todo: pytest (892 + 1 salteado), Journal, Tracker, front (pruebas, build, smoke), sintaxis de .sh
+bash verificar.sh            # todo: pytest (1487 + 1 salteado), Journal, Tracker, front (pruebas, build, smoke), sintaxis de .sh
 bash verificar.sh rapido     # sin el pytest lento
 cd web && npm install && npm run dev      # front local; web/dev-data/ trae los JSON de ejemplo para trabajar sin la VM
 ```
@@ -65,6 +65,7 @@ Python 3.13 (en la VM 3.14); dependencias en [requirements.txt](requirements.txt
 | Documento | Para qué |
 |---|---|
 | [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) | Máquina, rutas, endpoints, procesos, dónde tocar qué |
+| [docs/OPERACION.md](docs/OPERACION.md) | Qué corre en la VM, qué está respaldado y qué no, cómo rearmarla, cuánto margen queda |
 | [docs/BOT.md](docs/BOT.md) | El bot: señales, sizing, entornos de Bybit, kill switch, portón de LIVE |
 | [docs/SIMULADORES.md](docs/SIMULADORES.md) | Qué mide cada simulador (no mezclar sus R) |
 | [docs/VALIDACION_LIQUIDEZ.md](docs/VALIDACION_LIQUIDEZ.md) | Qué se midió del modelo de liquidez y qué no |

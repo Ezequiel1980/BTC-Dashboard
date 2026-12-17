@@ -5,7 +5,8 @@ import { InformeHero, Seccion, Metricas, Metrica, BloqueGrafico, num, dinero } f
 import Estado from '../components/lt/Estado.jsx';
 import BarSeriesChart from '../components/charts/BarSeriesChart.jsx';
 import ZoneLineChart from '../components/charts/ZoneLineChart.jsx';
-import { useMarketSync } from '../hooks/useMarketSync.js';
+import { useMarketSync } from '../hooks/useMarketSync.js';
+import { sondear } from '../lib/sondeo.js';
 import {
   fmt, pct, nuplPhase, fundingReading, mvrvReading, dvolReading, putCallReading,
   fngReading, us10yReading, chgReading, realizedDistance, etfStaleness, queMirar, GLOSARIO, SOURCE_NAMES, sourceOk,
@@ -24,7 +25,7 @@ export function InformeContent() {
     let alive = true;
     const load = async () => {
       try {
-        const r = await fetch('/api/informe.json', { cache: 'no-store' });
+        const r = await fetch('/api/informe.json', { cache: 'no-cache' });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const json = await r.json();
         if (alive) { setD(json); setErr(null); }
@@ -35,8 +36,8 @@ export function InformeContent() {
       }
     };
     load();
-    const id = window.setInterval(load, POLL_MS);
-    return () => { alive = false; window.clearInterval(id); };
+    const parar = sondear(load, POLL_MS);
+    return () => { alive = false; parar(); };
   }, []);
 
   if (loading && !d) {

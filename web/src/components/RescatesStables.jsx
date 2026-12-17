@@ -3,7 +3,8 @@ import { Card } from './shell/AppShell.jsx';
 import Badge from './ui/Badge.jsx';
 import Estado from './lt/Estado.jsx';
 import Grafico from './Grafico.jsx';
-import { agrupar } from '../lib/rescatesAgrupar.js';
+import { agrupar } from '../lib/rescatesAgrupar.js';
+import { sondear } from '../lib/sondeo.js';
 
 /**
  * RescatesStables — rescates (redeems) y emisiones de stablecoins con HISTORIA de años, para buscar patrones.
@@ -112,7 +113,7 @@ export default function RescatesStables() {
     let vivo = true;
     const cargar = async () => {
       try {
-        const r = await fetch('/api/rescates.json', { cache: 'no-store' });
+        const r = await fetch('/api/rescates.json', { cache: 'no-cache' });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const j = await r.json();
         if (vivo) { setD(j); setError(null); }
@@ -121,8 +122,8 @@ export default function RescatesStables() {
       }
     };
     cargar();
-    const t = setInterval(cargar, REFRESCO_MS);
-    return () => { vivo = false; clearInterval(t); };
+    const parar = sondear(cargar, REFRESCO_MS);
+    return () => { vivo = false; parar(); };
   }, []);
 
   const agrup = modo ?? (rango === 90 ? 'dia' : rango === 365 ? 'semana' : 'mes');

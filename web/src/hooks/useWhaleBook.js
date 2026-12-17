@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { sondear } from '../lib/sondeo.js';
 
 const POLL_MS = 15000;
 
@@ -23,7 +24,7 @@ export function useWhaleBook() {
 
   const load = useCallback(async () => {
     try {
-      const r = await fetch('/whales/whale_state.json', { cache: 'no-store' });
+      const r = await fetch('/whales/whale_state.json', { cache: 'no-cache' });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const json = await r.json();
       if (!alive.current) return;
@@ -50,10 +51,10 @@ export function useWhaleBook() {
   useEffect(() => {
     alive.current = true;
     load();
-    const id = window.setInterval(load, POLL_MS);
+    const parar = sondear(load, POLL_MS);
     return () => {
       alive.current = false;
-      window.clearInterval(id);
+      parar();
     };
   }, [load]);
 

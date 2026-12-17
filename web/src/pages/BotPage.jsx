@@ -5,7 +5,8 @@ import Frescura from '../components/lt/Frescura.jsx';
 import Estado from '../components/lt/Estado.jsx';
 import BotonReanudar from '../components/BotonReanudar.jsx';
 import SerieSvg from '../components/graficos/SerieSvg.jsx';
-import { BarraV } from '../components/graficos/Barra.jsx';
+import { BarraV } from '../components/graficos/Barra.jsx';
+import { sondear } from '../lib/sondeo.js';
 
 /**
  * Estado del LIQ-Bot.
@@ -1071,7 +1072,7 @@ export default function BotPage({ real = false }) {
     let vivo = true;
     const cargar = async () => {
       try {
-        const r = await fetch(FUENTE, { cache: 'no-store' });
+        const r = await fetch(FUENTE, { cache: 'no-cache' });
         if (r.status === 404) {
           if (vivo) { setSinArchivo(true); setError('HTTP 404'); }
           return;
@@ -1088,7 +1089,7 @@ export default function BotPage({ real = false }) {
         // Es una capa de lectura: si falta, es viejo (> 5 min) o no se puede leer, se queda lo del ciclo sin avisar de error.
         {
           try {
-            const rv = await fetch(FUENTE_VIVO, { cache: 'no-store' });
+            const rv = await fetch(FUENTE_VIVO, { cache: 'no-cache' });
             const v = rv.ok ? await rv.json() : null;
             const edadMs = v && v.generado_at ? Date.now() - new Date(v.generado_at).getTime() : Infinity;
             if (v && Array.isArray(v.posiciones) && Array.isArray(v.pendientes) && edadMs < 300_000) {
@@ -1104,8 +1105,8 @@ export default function BotPage({ real = false }) {
       }
     };
     cargar();
-    const t = setInterval(cargar, REFRESCO_MS);
-    return () => { vivo = false; clearInterval(t); };
+    const parar = sondear(cargar, REFRESCO_MS);
+    return () => { vivo = false; parar(); };
   }, [FUENTE, intento]);
   const reintentar = () => setIntento((n) => n + 1);
 

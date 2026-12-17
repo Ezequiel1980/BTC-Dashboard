@@ -8,7 +8,8 @@ import { useMarketSync } from '../hooks/useMarketSync.js';
 import {
   REGIMES, floorSignals, topSignals, classifyRegime, toSignalInput, loadPrevRegime, savePrevRegime, explicarFondo, explicarEstructura,
 } from '../lib/cycleSignals.js';
-import { fmt, pct } from '../lib/informeReadings.js';
+import { fmt, pct } from '../lib/informeReadings.js';
+import { sondear } from '../lib/sondeo.js';
 
 const POLL_MS = 5 * 60 * 1000;
 
@@ -50,7 +51,7 @@ export function CycleContent() {
     let alive = true;
     const load = async () => {
       try {
-        const r = await fetch('/api/ciclo.json', { cache: 'no-store' });
+        const r = await fetch('/api/ciclo.json', { cache: 'no-cache' });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const json = await r.json();
         if (alive) { setD(json); setErr(null); }
@@ -61,8 +62,8 @@ export function CycleContent() {
       }
     };
     load();
-    const id = window.setInterval(load, POLL_MS);
-    return () => { alive = false; window.clearInterval(id); };
+    const parar = sondear(load, POLL_MS);
+    return () => { alive = false; parar(); };
   }, []);
 
   const s = useMemo(() => (d ? toSignalInput(d) : null), [d]);

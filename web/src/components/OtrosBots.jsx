@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import SerieSvg from './graficos/SerieSvg.jsx';
-import { COLORES } from '../lib/graficos/tema.js';
+import { COLORES } from '../lib/graficos/tema.js';
+import { sondear } from '../lib/sondeo.js';
 
 /**
  * OtrosBots — los bots que NO operan en el exchange, debajo del LIQ-Bot.
@@ -524,7 +525,7 @@ export default function OtrosBots() {
     let vivo = true;
     const cargar = async () => {
       try {
-        const r = await fetch('/api/otros-bots.json', { cache: 'no-store' });
+        const r = await fetch('/api/otros-bots.json', { cache: 'no-cache' });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const j = await r.json();
         if (vivo) { setD(j); setError(null); }
@@ -533,8 +534,8 @@ export default function OtrosBots() {
       }
     };
     cargar();
-    const t = setInterval(cargar, REFRESCO_MS);
-    return () => { vivo = false; clearInterval(t); };
+    const parar = sondear(cargar, REFRESCO_MS);
+    return () => { vivo = false; parar(); };
   }, []);
 
   return (

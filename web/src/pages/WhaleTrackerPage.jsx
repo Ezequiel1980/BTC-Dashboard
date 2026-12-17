@@ -11,7 +11,8 @@ import CabeceraActivo from '../components/CabeceraActivo.jsx';
 import Estado from '../components/lt/Estado.jsx';
 import Frescura from '../components/lt/Frescura.jsx';
 import { useMarketSync } from '../hooks/useMarketSync.js';
-import { fmtUsd, fmtPnl, fmtPx, snapshotIso, lecturaActivo, consensoValido, posicionesValidas } from '../lib/ballenasVista.js';
+import { fmtUsd, fmtPnl, fmtPx, snapshotIso, lecturaActivo, consensoValido, posicionesValidas } from '../lib/ballenasVista.js';
+import { sondear } from '../lib/sondeo.js';
 
 const POLL_MS = 60 * 1000;
 
@@ -133,7 +134,7 @@ export function WhaleTrackerContent({ vista } = {}) {
       pedidos.muestra = pedir(`${API}/muestra-posiciones`, undefined, posicionesValidas);
       pedidos.ranking = pedir(`${API}/ranking`);
     }
-    if (quiere('flujos')) pedidos.flujos = pedir('/api/flujos.json', { cache: 'no-store' });
+    if (quiere('flujos')) pedidos.flujos = pedir('/api/flujos.json', { cache: 'no-cache' });
     if (quiere('actividad')) {
       pedidos.wallets = pedir(`${API}/wallets`);
       pedidos.alerts = pedir(`${API}/alerts?limit=30`);
@@ -159,8 +160,8 @@ export function WhaleTrackerContent({ vista } = {}) {
 
   useEffect(() => {
     load();
-    const id = window.setInterval(load, POLL_MS);
-    return () => window.clearInterval(id);
+    const parar = sondear(load, POLL_MS);
+    return () => parar();
   }, [load]);
 
   const shell = (children) => <>{children}</>;

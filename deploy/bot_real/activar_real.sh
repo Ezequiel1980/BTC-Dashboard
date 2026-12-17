@@ -27,4 +27,4 @@ else
   { crontab -l 2>/dev/null; grep -vE '^\s*#|^\s*$' "${REAL}/crontab-bot-real.txt"; } | crontab -
   echo "crons instalados"
 fi
-echo "Listo. Primer ciclo de señales: minutos 14/29/44/59; ciclo: 12/27/42/57."
+echo "Listo. Señales: minutos 7/22/37/52; ciclo: 2/17/32/47 (ver crontab-bot-real.txt)."

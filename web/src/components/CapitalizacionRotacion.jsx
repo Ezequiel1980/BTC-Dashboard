@@ -3,7 +3,8 @@ import { Card } from './shell/AppShell.jsx';
 import Badge from './ui/Badge.jsx';
 import Estado from './lt/Estado.jsx';
 import Grafico from './Grafico.jsx';
-import RescatesStables from './RescatesStables.jsx';
+import RescatesStables from './RescatesStables.jsx';
+import { sondear } from '../lib/sondeo.js';
 
 /**
  * CapitalizacionRotacion — capitalización de stablecoins, BTC y ETH, y la rotación entre ellas.
@@ -57,7 +58,7 @@ export default function CapitalizacionRotacion() {
     let vivo = true;
     const cargar = async () => {
       try {
-        const r = await fetch('/api/capitalizaciones.json', { cache: 'no-store' });
+        const r = await fetch('/api/capitalizaciones.json', { cache: 'no-cache' });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const j = await r.json();
         if (vivo) { setD(j); setError(null); }
@@ -66,8 +67,8 @@ export default function CapitalizacionRotacion() {
       }
     };
     cargar();
-    const t = setInterval(cargar, REFRESCO_MS);
-    return () => { vivo = false; clearInterval(t); };
+    const parar = sondear(cargar, REFRESCO_MS);
+    return () => { vivo = false; parar(); };
   }, []);
 
   const rec = useMemo(() => {

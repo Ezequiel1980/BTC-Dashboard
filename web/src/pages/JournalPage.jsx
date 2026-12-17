@@ -9,7 +9,8 @@ import Estado from '../components/lt/Estado.jsx';
 import SerieSvg from '../components/graficos/SerieSvg.jsx';
 import Barra, { BarraV } from '../components/graficos/Barra.jsx';
 import { COLORES } from '../lib/graficos/tema.js';
-import { useMarketSync } from '../hooks/useMarketSync.js';
+import { useMarketSync } from '../hooks/useMarketSync.js';
+import { sondear } from '../lib/sondeo.js';
 
 /** nginx proxea /api/journal/* al contenedor trading-journal en 127.0.0.1:8091. */
 const API = '/api/journal';
@@ -138,8 +139,8 @@ export default function JournalPage() {
 
   useEffect(() => {
     load();
-    const id = window.setInterval(load, POLL_MS);
-    return () => window.clearInterval(id);
+    const parar = sondear(load, POLL_MS);
+    return () => parar();
   }, [load]);
 
   const connected = health?.credentials;
