@@ -61,7 +61,7 @@ del volumen del tracker, cuyo ritmo no se midió.
 enciende el PC si estaba apagado). Ejecuta `deploy/windows/traer_backup_vm.ps1`: pregunta a la VM cuál es la copia más nueva, la baja por `scp` a
 `%LOCALAPPDATA%\liq-backup\staging`, compara el SHA-256 con el de la VM y **solo si coincide** la mueve a `OneDrive\Backups-LIQ`, donde OneDrive la sube. Después
 borra las copias viejas y deja las últimas 2 (≈ 2,4 GB de los 5 GB de la cuenta). Si el SHA no coincide, borra la descarga y no copia nada. Es idempotente (sin copia nueva
-no hace nada) y **no avisa por ningún medio**: el resultado queda en `%LOCALAPPDATA%\liq-backup	raer_backup.log` y en `Get-ScheduledTaskInfo`. Se registra con
+no hace nada) y **no avisa por ningún medio**: el resultado queda en `%LOCALAPPDATA%\liq-backup\traer_backup.log` y en `Get-ScheduledTaskInfo`. Se registra con
 `deploy/windows/registrar_tarea_backup.ps1` (y `-Quitar` la borra). Probado el 2026-12-17: descarga y verificación reales, segunda corrida sin repetir, rechazo de un SHA falso
 y ejecución desde el Programador de tareas.
 
