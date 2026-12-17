@@ -10,6 +10,7 @@ Las acciones manuales del bot.
     python -m execution.cli resumen
     python -m execution.cli ciclo [--saltear-horario]
     python -m execution.cli vencidas                  # cancela entradas límite de más de 4 h; corre solo, cada 5 min
+    python -m execution.cli vivo                      # refresca bot_vivo.json (posiciones y pendientes del panel); solo lectura, cada 1 min
 
 Hay un comando para reanudar y ninguno para "reanudar y seguir donde iba":
 después de un kill switch, el ciclo siguiente arranca de cero con todas las
@@ -113,6 +114,12 @@ def main(argv=None) -> int:
     if cmd == "estado-publico":
         from . import ciclo
         _p(ciclo.publicar_estado())
+        return 0
+
+    if cmd == "vivo":
+        # Capa de panel, SÓLO LECTURA: no toma el candado del ciclo ni escribe nada del bot (ver execution/vivo.py).
+        from . import vivo
+        _p(vivo.publicar())
         return 0
 
     if cmd == "vigia":

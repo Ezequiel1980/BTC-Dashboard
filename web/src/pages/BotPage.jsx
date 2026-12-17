@@ -1048,6 +1048,7 @@ function pestanaInicial() {
  *  reanudar (ese apunta al bot demo; el real se reanuda por la VM). */
 export default function BotPage({ real = false }) {
   const FUENTE = real ? '/api/bot-real-status.json' : '/api/bot-status.json';
+  const FUENTE_VIVO = '/api/bot-real-vivo.json';
   const TITULO = real ? 'LIQ-Bot real' : 'LIQ-Bot';
   const HREF = real ? '/bot-real/' : '/bot/';
   const [tab, setTab] = useState(pestanaInicial);
@@ -1082,6 +1083,20 @@ export default function BotPage({ real = false }) {
         } catch {
           // nginx devuelve el index.html con 200 cuando falta una ruta: no es JSON.
           throw new Error('la respuesta no es JSON (el servidor devolvió otra cosa, p. ej. una página)');
+        }
+        // Solo el real: posiciones y ordenes pendientes se refrescan cada 1 min en un archivo aparte (execution/vivo.py).
+        // Es una capa de lectura: si falta, es viejo (> 5 min) o no se puede leer, se queda lo del ciclo sin avisar de error.
+        if (real) {
+          try {
+            const rv = await fetch(FUENTE_VIVO, { cache: 'no-store' });
+            const v = rv.ok ? await rv.json() : null;
+            const edadMs = v && v.generado_at ? Date.now() - new Date(v.generado_at).getTime() : Infinity;
+            if (v && Array.isArray(v.posiciones) && Array.isArray(v.pendientes) && edadMs < 300_000) {
+              j = { ...j, posiciones: v.posiciones, pendientes: v.pendientes, vivo_at: v.generado_at };
+            }
+          } catch {
+            /* sin capa en vivo: se muestra lo del ciclo */
+          }
         }
         if (vivo) { setD(j); setError(null); setSinArchivo(false); setOkEn(new Date().toISOString()); }
       } catch (e) {
@@ -1152,6 +1167,13 @@ export default function BotPage({ real = false }) {
             <h2 className="text-xl font-semibold text-slate-100">{TITULO}</h2>
             <p className="text-xs text-slate-500">
               <Frescura iso={d.generado_at} cadaMin={15} /> &middot; el bot lo renueva cada 15 min, esta página lo revisa cada 30 s
+              {d.vivo_at && (
+                <>
+                  {' · posiciones y ordenes: '}
+                  <Frescura iso={d.vivo_at} cadaMin={1} />
+                  {' (cada 1 min; el resultado oficial de un cierre se registra en el ciclo)'}
+                </>
+              )}
               {cv.hash && (
                 <>
                   {' \u00b7 config '}

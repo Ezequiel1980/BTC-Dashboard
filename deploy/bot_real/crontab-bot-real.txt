@@ -14,3 +14,5 @@
 2,17,32,47 * * * * flock -n /tmp/liq-real-ciclo.lock -c '/home/ubuntu/liq-collector/correr_bot_real.sh ciclo >> /home/ubuntu/liq-real/bot.log 2>&1'
 7-59/10 * * * * flock -n /tmp/liq-real-vigia.lock -c '/home/ubuntu/liq-collector/correr_bot_real.sh vigia >> /home/ubuntu/liq-real/bot_vigia.log 2>&1'
 1-56/5 * * * * flock -n /tmp/liq-real-vencidas.lock -c 'timeout 300 /home/ubuntu/liq-collector/correr_bot_real.sh vencidas >> /home/ubuntu/liq-real/bot_vencidas.log 2>&1'
+# Capa de panel en vivo (14/12/2026 -> 17/12/2026): refresca posiciones y ordenes pendientes cada 1 min. SOLO LECTURA: no toma el candado del ciclo.
+* * * * * flock -n /tmp/liq-real-vivo.lock -c 'timeout 50 /home/ubuntu/liq-collector/correr_bot_real.sh vivo >> /home/ubuntu/liq-real/bot_vivo.log 2>&1'
