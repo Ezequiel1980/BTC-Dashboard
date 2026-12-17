@@ -1048,7 +1048,7 @@ function pestanaInicial() {
  *  reanudar (ese apunta al bot demo; el real se reanuda por la VM). */
 export default function BotPage({ real = false }) {
   const FUENTE = real ? '/api/bot-real-status.json' : '/api/bot-status.json';
-  const FUENTE_VIVO = '/api/bot-real-vivo.json';
+  const FUENTE_VIVO = real ? '/api/bot-real-vivo.json' : '/api/bot-vivo.json';
   const TITULO = real ? 'LIQ-Bot real' : 'LIQ-Bot';
   const HREF = real ? '/bot-real/' : '/bot/';
   const [tab, setTab] = useState(pestanaInicial);
@@ -1084,9 +1084,9 @@ export default function BotPage({ real = false }) {
           // nginx devuelve el index.html con 200 cuando falta una ruta: no es JSON.
           throw new Error('la respuesta no es JSON (el servidor devolvió otra cosa, p. ej. una página)');
         }
-        // Solo el real: posiciones y ordenes pendientes se refrescan cada 1 min en un archivo aparte (execution/vivo.py).
+        // Posiciones y ordenes pendientes se refrescan cada 1 min en un archivo aparte (execution/vivo.py), en el real y en el demo.
         // Es una capa de lectura: si falta, es viejo (> 5 min) o no se puede leer, se queda lo del ciclo sin avisar de error.
-        if (real) {
+        {
           try {
             const rv = await fetch(FUENTE_VIVO, { cache: 'no-store' });
             const v = rv.ok ? await rv.json() : null;

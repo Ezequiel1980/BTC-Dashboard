@@ -106,6 +106,7 @@ const PAGES = [
       '/api/informe.json': 'dev-data/informe-data.json',
       '/api/ciclo.json': 'dev-data/cycle-data.json',
       '/api/bot-status.json': 'dev-data/bot-status.json',
+      '/api/bot-vivo.json': 'dev-data/bot-status.json',
       '/api/otros-bots.json': 'dev-data/otros-bots.json',
       '/api/flujos.json': 'dev-data/flujos.json',
     } },

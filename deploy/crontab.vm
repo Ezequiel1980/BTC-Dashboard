@@ -20,6 +20,8 @@
 # --- panel: resumen de los otros bots (paper A/B, sombras) cada 30 min ---
 24,54 * * * * flock -n /tmp/liq-otros_bots.lock -c 'cd /home/ubuntu/liq-collector && /home/ubuntu/liq-collector/venv/bin/python3 otros_bots.py >> /home/ubuntu/liq-collector/otros_bots.log 2>&1'
 */10 * * * * /home/ubuntu/liq-collector/correr_bot.sh vigia >> /home/ubuntu/liq-collector/bot_vigia.log 2>&1
+# Capa de panel en vivo del demo (17/12/2026): posiciones y ordenes pendientes cada 1 min. SOLO LECTURA.
+* * * * * flock -n /tmp/liq-correr_bot-vivo.lock -c 'timeout 50 /home/ubuntu/liq-collector/correr_bot.sh vivo >> /home/ubuntu/liq-collector/bot_vivo.log 2>&1'
 # --- Fase 12b: sombra del carry cruzado (lunes 00:17 UTC, pesos del domingo, sin ejecutor) ---
 17 0 * * 1 flock -n /tmp/liq-carry_sombra.lock -c 'cd /home/ubuntu/liq-collector && /home/ubuntu/liq-collector/venv/bin/python3 carry_sombra.py registrar >> /home/ubuntu/liq-sombra/carry.log 2>&1'
 # --- flujos on-chain tipo Whale Alert (cada 5 min, con candado) ---

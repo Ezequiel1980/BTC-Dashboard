@@ -53,6 +53,7 @@ function devApi() {
       serveDevDataFile(server, '/api/rescates.json', 'rescates.json', 'Ejemplo de desarrollo; el real lo escribe la VM');
       serveDevDataFile(server, '/api/otros-bots.json', 'otros-bots.json', 'Ejemplo de desarrollo; el real lo escribe otros_bots.py en la VM');
       serveDevDataFile(server, '/api/bot-status.json', 'bot-status.json', 'Ejemplo de desarrollo; el real lo escribe el bot en la VM');
+      serveDevDataFile(server, '/api/bot-vivo.json', 'bot-status.json', 'Ejemplo de desarrollo: generado_at viejo, asi que el panel lo ignora y muestra lo del ciclo');
       serveDevDataFile(server, '/api/bot-real-status.json', 'bot-status.json', 'Ejemplo de desarrollo (el mismo del bot demo); el real lo escribe la instancia real en la VM');
       serveDevDataFile(server, '/api/bot-real-vivo.json', 'bot-status.json', 'Ejemplo de desarrollo: generado_at viejo, asi que el panel lo ignora y muestra lo del ciclo');
       serveDevDataFile(server, '/api/treasury-drain.json', 'treasury-drain.json', 'Generalo con: python treasury_drain.py (o copialo de la VM)');
