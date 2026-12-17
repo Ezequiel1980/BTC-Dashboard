@@ -320,6 +320,7 @@ function Posiciones({ ps, publico }) {
               <div><dt>Stop</dt><dd>{V(p.sl)}<small>{fmtPct(p.dist_sl_pct)}</small></dd></div>
               <div><dt>Objetivo</dt><dd>{V(p.tp)}<small>{fmtPct(p.dist_tp_pct)}</small></dd></div>
               <div><dt>Liquidación</dt><dd>{V(p.liquidacion)}<small>{fmtPct(p.dist_liq_pct)}</small></dd></div>
+              {p.pool_objetivo != null && <div><dt>Pool objetivo</dt><dd>{V(p.pool_objetivo)}<small>{fmtPct(p.pool_dist_pct)}{p.pool_medido === false ? ' · estimado' : ''}</small></dd></div>}
               <div><dt>Nocional</dt><dd><Valor v={p.nocional_usd} publico={publico} /></dd></div>
               <div><dt>Margen</dt><dd><Valor v={p.margen_usd} publico={publico} /></dd></div>
               <div><dt>Slippage</dt><dd className={(p.slippage_entrada_pct ?? 0) > 0 ? 'lt-neg' : 'lt-pos'}>{fmtPct(p.slippage_entrada_pct, 4)}</dd></div>
@@ -346,6 +347,7 @@ function Pendientes({ os, publico }) {
             <th>Tipo</th>
             <th className="is-num">Precio</th>
             <th className="is-num">Cantidad</th>
+            <th className="is-num">Pool objetivo</th>
             <th>Colocada</th>
             <th className="is-num">Antiguedad</th>
             <th>Se cancela</th>
@@ -363,6 +365,7 @@ function Pendientes({ os, publico }) {
               <td className="is-num font-mono">
                 <Valor v={o.cantidad} fmt={(x) => String(x)} publico={publico} />
               </td>
+              <td className="is-num font-mono">{o.pool_objetivo != null ? <><Valor v={o.pool_objetivo} fmt={(x) => String(x)} publico={publico} /><small className="lt-muted"> {fmtPct(o.pool_dist_pct)}</small></> : '—'}</td>
               <td className="lt-muted">{o.creada_at}</td>
               <td className="is-num">{o.horas != null ? `${o.horas} h` : '—'}</td>
               <td className="lt-muted">

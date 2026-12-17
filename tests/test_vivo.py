@@ -53,3 +53,18 @@ def test_no_toca_el_estado_del_bot(monkeypatch, tmp_path):
     vivo.publicar(tmp_path)
     assert antes == {n: (tmp_path / n).read_bytes() for n in antes}
     assert sorted(p.name for p in tmp_path.iterdir()) == ["bot_status.json", "bot_trades.json", "bot_vivo.json"]
+
+
+def test_pool_de_lee_el_nivel_guardado_y_mide_la_distancia():
+    from execution import reporte
+    t = {"trazabilidad": {"nivel": 42923.87, "nivel_medido": True}}
+    r = reporte._pool_de(t, 44768.2)
+    assert r["pool_objetivo"] == 42923.87
+    assert r["pool_medido"] is True
+    assert r["pool_dist_pct"] == round(100 * (42923.87 - 44768.2) / 44768.2, 3)
+
+
+def test_pool_de_sin_nivel_no_inventa_nada():
+    from execution import reporte
+    assert reporte._pool_de({}, 100) == {}
+    assert reporte._pool_de({"trazabilidad": {"nivel": None}}, 100) == {}

@@ -334,6 +334,28 @@ def resumen() -> Dict:
 
 # ── Posiciones abiertas, en vivo ───────────────────────────────────────────
 
+def _pool_de(t: Dict, referencia) -> Dict:
+    """El pool de liquidez al que apunta la operación (sólo para mostrar).
+
+    Sale de la trazabilidad que el bot guardó al decidir: `nivel` es el pool objetivo (Setup A) o el nivel
+    barrido (Setup B). La distancia se mide contra `referencia` (precio de marca o precio de la orden).
+    """
+    tr = (t or {}).get("trazabilidad") or {}
+    nivel = tr.get("nivel")
+    try:
+        nivel = float(nivel) if nivel not in (None, '') else None
+        ref = float(referencia) if referencia not in (None, '') else None
+    except (TypeError, ValueError):
+        return {}
+    if not nivel:
+        return {}
+    return {
+        "pool_objetivo": _oculto(nivel),
+        "pool_medido": tr.get("nivel_medido"),
+        "pool_dist_pct": round(100 * (nivel - ref) / ref, 3) if ref else None,
+    }
+
+
 def posiciones_vivas() -> List[Dict]:
     """
     Lo que hay abierto en Bybit, cruzado con lo que el bot sabe de cada una.
@@ -431,6 +453,7 @@ def posiciones_vivas() -> List[Dict]:
             "horas_para_time_stop": round(HORAS_MAX_POSICION - horas, 2)
             if horas is not None else None,
             "conocida_por_el_bot": bool(t),
+            **_pool_de(t, marca),
         })
 
     return out
@@ -476,6 +499,7 @@ def ordenes_pendientes() -> List[Dict]:
             "motivo": f"entrada {t.get('entry_type') or o.get('orderType')} "
                       f"del setup {t.get('setup') or '?'}",
             "se_cancela": (f"a las {HORAS_VALIDEZ_ENTRADA:.0f} h sin llenarse"),
+            **_pool_de(t, o.get("price") or o.get("triggerPrice")),
         })
     out.extend(_protecciones_bitunix(por_olid))
     return out
