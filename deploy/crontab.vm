@@ -54,5 +54,7 @@
 31 * * * * flock -n /tmp/liq-archivar_mapa_ciclo.lock -c "cd /home/ubuntu/liq-collector && ./venv/bin/python3 archivar_mapa_ciclo.py >> /home/ubuntu/liq-collector/archivar_mapa_ciclo.log 2>&1"
 # Medición diaria de escala (17/12/2026): ciclo del modelo, disco, carpetas que crecen y volúmenes de Docker. SOLO MIDE, no avisa.
 41 6 * * * flock -n /tmp/liq-medir_escala.lock -c "cd /home/ubuntu/liq-collector && ./venv/bin/python3 medir_escala.py >> /home/ubuntu/liq-collector/medir_escala.log 2>&1"
+# Copia completa mensual (17/12/2026): un .tar.zst con lo irreemplazable, para llevarlo fuera de la VM (Windows la trae a OneDrive los domingos). Solo LEE.
+20 2 1 * * flock -n /tmp/liq-backup_completo.lock -c "/home/ubuntu/liq-collector/backup_completo.sh >> /home/ubuntu/liq-collector/backup_completo.log 2>&1"
 # --- niveles del mapa para TakeProfit: CSV de BTC/ETH y subida al Blob publico (minuto 33, tras el archivo del minuto 31) ---
 #PAUSADO-TP (12/2026, sin uso; límite gratis de Vercel Blob) 33 * * * * flock -n /tmp/liq-niveles_tp.lock -c "cd /home/ubuntu/liq-collector && ./venv/bin/python3 exportar_niveles_tp.py >> /home/ubuntu/liq-collector/niveles_tp.log 2>&1 && ./venv/bin/python3 subir_blob_tp.py >> /home/ubuntu/liq-collector/niveles_tp.log 2>&1"

@@ -55,9 +55,17 @@ del volumen del tracker, cuyo ritmo no se midió.
 | JSONL de las sombras, `intentos.jsonl`, `no_llenadas.jsonl` | repositorio **privado** de GitHub (`liq-backup`), deploy key propia | 05:05 diario (`backup_sombras.sh`) | **fuera de la VM** |
 | **Registro de la instancia real** (desde el 2026-12-17): `bot_trades`, `bot_decisiones`, `bot_equity_historial`, `bot_config_versions`, `bot_pausas`, `bot_modos`, `bot_reconciliacion`, `bot_sesgo_estado` | el mismo repositorio, carpeta `real/` | 05:05 diario | **fuera de la VM**. Lista fija: nunca el `.env`, los logs ni `bot_status.json` (trae saldo e ids de órdenes vivas) |
 | Bases del Journal y del tracker | `~/backups` en la **misma VM** | 04:17 diario (`backup_bases.sh`) | protege de un borrado o una corrupción, **no de perder el disco** |
-| **Copia completa** `liq-completo-AAAAMMDD.tar.zst` (+ `.sha256`) | `~/backups-completos` en la VM; está pensada para llevarla fuera (OneDrive, disco externo) | a mano por ahora (`deploy/backup_completo.sh`) | 1,2 GB. Lleva la base del tracker (copia consistente de SQLite), `mapa_largo`, replay, liquidaciones, `liq-collector`, el real, las sombras y el archivo de posiciones del tracker. **No** lleva `mapa_ciclo` (2,3 GB, ya comprimido y rotado a 60 días), ningún `.env`, `panel_token`, claves, `bot_status.json` ni `bot_vivo.json`. Guarda las 2 últimas |
+| **Copia completa** `liq-completo-AAAAMMDD.tar.zst` (+ `.sha256`) | `~/backups-completos` en la VM; está pensada para llevarla fuera (OneDrive, disco externo) | cron el día 1 de cada mes a las 02:20 (`deploy/backup_completo.sh`); log en `~/liq-collector/backup_completo.log` | 1,2 GB. Lleva la base del tracker (copia consistente de SQLite), `mapa_largo`, replay, liquidaciones, `liq-collector`, el real, las sombras y el archivo de posiciones del tracker. **No** lleva `mapa_ciclo` (2,3 GB, ya comprimido y rotado a 60 días), ningún `.env`, `panel_token`, claves, `bot_status.json` ni `bot_vivo.json`. Guarda las 2 últimas |
 
-Antes de cada subida, `deploy/escanear_secretos.py` revisa lo que se va a subir contra los valores reales de los `.env`; si encuentra algo no hace commit ni push y
+**Cómo llega a OneDrive (desde 2026-12-17):** una tarea programada de Windows, `LIQ - Traer copia completa de la VM`, corre los domingos a las 11:00 (y apenas se
+enciende el PC si estaba apagado). Ejecuta `deploy/windows/traer_backup_vm.ps1`: pregunta a la VM cuál es la copia más nueva, la baja por `scp` a
+`%LOCALAPPDATA%\liq-backup\staging`, compara el SHA-256 con el de la VM y **solo si coincide** la mueve a `OneDrive\Backups-LIQ`, donde OneDrive la sube. Después
+borra las copias viejas y deja las últimas 2 (≈ 2,4 GB de los 5 GB de la cuenta). Si el SHA no coincide, borra la descarga y no copia nada. Es idempotente (sin copia nueva
+no hace nada) y **no avisa por ningún medio**: el resultado queda en `%LOCALAPPDATA%\liq-backup	raer_backup.log` y en `Get-ScheduledTaskInfo`. Se registra con
+`deploy/windows/registrar_tarea_backup.ps1` (y `-Quitar` la borra). Probado el 2026-12-17: descarga y verificación reales, segunda corrida sin repetir, rechazo de un SHA falso
+y ejecución desde el Programador de tareas.
+
+Antes de cada subida a GitHub, `deploy/escanear_secretos.py` revisa lo que se va a subir contra los valores reales de los `.env`; si encuentra algo no hace commit ni push y
 no imprime lo encontrado.
 
 **Sin ninguna copia fuera de la VM:**
@@ -66,7 +74,7 @@ no imprime lo encontrado.
 - Del tracker, dentro del volumen: de los 2,2 GB de la base, los fills (968 mil filas) se reconstruyen desde la API (lo dice `backup_bases.sh`); no se reconstruyen `rhwt_wallet_snapshots`, `rhwt_alerts`, `rhwt_runs` ni el archivo de posiciones. La copia completa los incluye.
 - Los `.env` y tokens (por diseño no se suben; ver §4).
 
-Lo que falta decidir es **dónde** guardar lo grande. El repositorio privado actual sirve para JSON pequeños, no para gigabytes.
+Lo que sigue **sin copia fuera de la VM**: `mapa_ciclo` (2,3 GB, que la VM rota a 60 días) y lo que pase entre dos copias mensuales. Un PC apagado o una VM suspendida el día 1 puede dejar un mes sin copia nueva: revisar `backup_completo.log` y el log de Windows de vez en cuando.
 
 ## 4. Rearmar la VM (lista, **no probada de punta a punta**)
 
