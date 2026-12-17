@@ -55,6 +55,7 @@ del volumen del tracker, cuyo ritmo no se midió.
 | JSONL de las sombras, `intentos.jsonl`, `no_llenadas.jsonl` | repositorio **privado** de GitHub (`liq-backup`), deploy key propia | 05:05 diario (`backup_sombras.sh`) | **fuera de la VM** |
 | **Registro de la instancia real** (desde el 2026-12-17): `bot_trades`, `bot_decisiones`, `bot_equity_historial`, `bot_config_versions`, `bot_pausas`, `bot_modos`, `bot_reconciliacion`, `bot_sesgo_estado` | el mismo repositorio, carpeta `real/` | 05:05 diario | **fuera de la VM**. Lista fija: nunca el `.env`, los logs ni `bot_status.json` (trae saldo e ids de órdenes vivas) |
 | Bases del Journal y del tracker | `~/backups` en la **misma VM** | 04:17 diario (`backup_bases.sh`) | protege de un borrado o una corrupción, **no de perder el disco** |
+| **Copia completa** `liq-completo-AAAAMMDD.tar.zst` (+ `.sha256`) | `~/backups-completos` en la VM; está pensada para llevarla fuera (OneDrive, disco externo) | a mano por ahora (`deploy/backup_completo.sh`) | 1,2 GB. Lleva la base del tracker (copia consistente de SQLite), `mapa_largo`, replay, liquidaciones, `liq-collector`, el real, las sombras y el archivo de posiciones del tracker. **No** lleva `mapa_ciclo` (2,3 GB, ya comprimido y rotado a 60 días), ningún `.env`, `panel_token`, claves, `bot_status.json` ni `bot_vivo.json`. Guarda las 2 últimas |
 
 Antes de cada subida, `deploy/escanear_secretos.py` revisa lo que se va a subir contra los valores reales de los `.env`; si encuentra algo no hace commit ni push y
 no imprime lo encontrado.
@@ -62,7 +63,7 @@ no imprime lo encontrado.
 **Sin ninguna copia fuera de la VM:**
 - `~/liq-archivo` completo (mapas por hora y de largo plazo, replay, liquidaciones).
 - El estado del bot **demo** en `~/liq-collector` (trades, decisiones, pausas). Una parte llega al Journal, que sí tiene copia, pero en la misma VM.
-- El volumen del tracker de ballenas (2,9 GB) y las bases del Journal (solo copia local).
+- Del tracker, dentro del volumen: de los 2,2 GB de la base, los fills (968 mil filas) se reconstruyen desde la API (lo dice `backup_bases.sh`); no se reconstruyen `rhwt_wallet_snapshots`, `rhwt_alerts`, `rhwt_runs` ni el archivo de posiciones. La copia completa los incluye.
 - Los `.env` y tokens (por diseño no se suben; ver §4).
 
 Lo que falta decidir es **dónde** guardar lo grande. El repositorio privado actual sirve para JSON pequeños, no para gigabytes.
@@ -79,7 +80,7 @@ corregir este documento con lo que aparezca.
    Journal y, si no está definida, se genera una vez: sin la clave original esas credenciales **no se pueden descifrar**; no cambiarla sin migrar.
 4. Journal y tracker: `scp` de `app/` y `docker compose up -d --build` en cada carpeta (no los instala `deploy.sh`).
 5. Daemons de `systemd --user` y crons: `crontab-bot-real.txt` se instala con `deploy/bot_real/activar_real.sh`.
-6. Datos: clonar `liq-backup` y copiar `real/` y `sombras/` a `~/liq-real` y `~/liq-sombra`. Las bases del Journal y del tracker salen de `~/backups`, que **se pierde con la VM**.
+6. Datos: lo más completo es la copia `liq-completo-*.tar.zst`: `sha256sum -c` y `zstd -dc liq-completo-*.tar.zst | tar -xf - -C <destino>` (sale con rutas relativas al HOME). **Extraer en el disco, no en `/tmp`**: es un tmpfs de 3,9 GB y la copia descomprimida pesa 3,9 GB. La base del tracker queda como `whale_tracker.db`, que va en el volumen `/data` del contenedor. Probado el 2026-12-17 sobre la copia real: `quick_check` ok, mismas filas que la base viva y `mapa_largo` y `tracker-archivo` con la misma cantidad de archivos. Si no hay copia completa, el registro del real y las sombras están en el repo `liq-backup` (`real/`, `sombras/`); las bases del Journal y del tracker salen de `~/backups`, que **se pierde con la VM**.
 7. Verificar el **contenido** servido, no el 200 (nginx devuelve `index.html` con 200 para cualquier ruta que falte).
 
 ## 5. Medir si todavía entra: `medir_escala.py`
